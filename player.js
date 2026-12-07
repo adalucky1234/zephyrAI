@@ -588,14 +588,36 @@ async function initPushAlerts() {
     }
     return;
   }
-  try {
-    const reg = await navigator.serviceWorker.register("/sw.js");
-    navigator.serviceWorker.addEventListener("message", (e) => {
-      if (e.data?.type !== "open-url" || !e.data.url) return;
-      const u = new URL(e.data.url, location.href);
+  async function openFromPushUrl(rawUrl) {
+    try {
+      const u = new URL(rawUrl, location.href);
       const id = u.searchParams.get("d");
       const target = DOMAINS.find((d) => d.id === id);
-      if (target) switchDomain(target, { push: true, toast: true });
+      if (target && target.id !== curDomain.id) await switchDomain(target, { push: true, toast: true });
+    } catch {}
+  }
+
+  async function checkPendingNav() {
+    if (!("caches" in window)) return;
+    try {
+      const c = await caches.open("zephyr-nav");
+      const hit = await c.match("/__pending_nav");
+      if (!hit) return;
+      await c.delete("/__pending_nav");
+      const data = await hit.json();
+      if (data?.url && Date.now() - (data.ts || 0) < 120_000) await openFromPushUrl(data.url);
+    } catch {}
+  }
+
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") checkPendingNav(); });
+  window.addEventListener("focus", checkPendingNav);
+  checkPendingNav();
+
+  try {
+    const reg = await navigator.serviceWorker.register("/sw.js", { updateViaCache: "none" });
+    reg.update().catch(() => {});
+    navigator.serviceWorker.addEventListener("message", (e) => {
+      if (e.data?.type === "open-url" && e.data.url) openFromPushUrl(e.data.url);
     });
     const existing = await reg.pushManager.getSubscription();
     if (existing) {
