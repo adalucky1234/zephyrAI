@@ -4,15 +4,30 @@
 import { writeFile, mkdir, readFile, readdir, rm } from "node:fs/promises";
 import { execFileSync } from "node:child_process";
 
-const TEXT_MODEL = "gemini-3.8-flash";
+const TEXT_MODELS = ["gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-3.5-flash", "gemini-3.1-flash-lite", "gemini-3.8-flash", "gemini-3.7-flash"];
 const TTS_MODEL = "gemini-3.8-flash-tts";
-const IMG_MODEL = "gemini-3.1-flash-image";
+const IMG_MODELS = ["gemini-3.1-flash-lite-image", "gemini-3.1-flash-image"];
 const KEY = process.env.GEMINI_API_KEY;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const gen = (model, body) =>
   fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${KEY}`, {
-    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(60000),
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(45000),
   }).then((r) => r.json());
+
+async function genWithFallback(models, body) {
+  let lastErr = "all models failed";
+  for (const m of models) {
+    try {
+      const r = await gen(m, body);
+      if (!r.error && r.candidates?.[0]?.content?.parts?.length) return { model: m, res: r };
+      lastErr = `${m}: ${r.error?.message || "empty response"}`;
+    } catch (e) {
+      lastErr = `${m}: ${e.message}`;
+    }
+    await sleep(1000);
+  }
+  throw new Error(lastErr);
+}
 
 const domains = JSON.parse(await readFile("domains.json", "utf8"));
 const arg = process.argv[2] || "all";
@@ -111,7 +126,7 @@ async function addImage(dir, ep, d) {
   try {
     await mkdir(`${dir}/img`, { recursive: true });
     const prompt = `Minimalist 16:9 editorial spot illustration in the style of Anthropic Research: warm off-white parchment background (#F4F3EE), crisp charcoal ink linework (#141413), flat muted ${d.color} accents, generous whitespace, NO text or letters anywhere. Subject (${d.name}): ${ep.headline}. ${ep.scenes[0]?.hook || ""}`;
-    const r = await gen(IMG_MODEL, {
+    const { res: r } = await genWithFallback(IMG_MODELS, {
       contents: [{ parts: [{ text: prompt }] }],
       generationConfig: { responseModalities: ["IMAGE"] },
     });
@@ -134,8 +149,7 @@ async function run(d) {
   const item = (await fetchItems(d)).find((i) => i.title && !seen.has(i.title));
   if (!item) return console.log(`[${d.id}] no new items, skipped`);
 
-  const res = await gen(TEXT_MODEL, { contents: [{ parts: [{ text: PROMPT(d, item) }] }], generationConfig: { responseMimeType: "application/json" } });
-  if (res.error) throw new Error(res.error.message || JSON.stringify(res.error));
+  const { model: usedModel, res } = await genWithFallback(TEXT_MODELS, { contents: [{ parts: [{ text: PROMPT(d, item) }] }], generationConfig: { responseMimeType: "application/json" } });
   const raw = res.candidates?.[0]?.content?.parts?.[0]?.text;
   if (!raw) throw new Error("empty model response");
   const ep = JSON.parse(raw);
@@ -145,11 +159,12 @@ async function run(d) {
   ep.id = now.slice(0, 13); ep.generatedAt = now; ep.domain = d.id; ep.source = { title: item.title, url: directUrl };
   if (hasEdgeTts || d.tts) await addAudio(dir, ep, Boolean(d.tts));
   await addImage(dir, ep, d);
+  if (!ep.image && idx[0]?.image) ep.image = idx[0].image;
   await writeFile(`${dir}/latest.json`, JSON.stringify(ep, null, 2));
   await writeFile(`${dir}/${ep.id}.json`, JSON.stringify(ep, null, 2));
   idx = [{ id: ep.id, generatedAt: ep.generatedAt, headline: ep.headline, source: item.title, ...(ep.image ? { image: ep.image } : {}) }, ...idx.filter((e) => e.id !== ep.id)];
   await writeFile(`${dir}/index.json`, JSON.stringify(idx, null, 2));
-  console.log(`[${d.id}] saved ${ep.id}: ${ep.headline}`);
+  console.log(`[${d.id}] saved ${ep.id} (${usedModel}): ${ep.headline}`);
 }
 
 for (const d of todo) {
