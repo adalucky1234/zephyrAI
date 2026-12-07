@@ -1,0 +1,155 @@
+// Hourly pipeline, per domain: Google News RSS -> newest unseen item -> Gemini writes kid-friendly episode JSON
+// -> validate -> (optional neural TTS) -> save under episodes/<domain>/.
+// Run: GEMINI_API_KEY=... node pipeline/generate.mjs [domainId|all]    (Node 20+, zero dependencies)
+import { writeFile, mkdir, readFile, readdir, rm } from "node:fs/promises";
+import { execFileSync } from "node:child_process";
+
+const TEXT_MODEL = "gemini-2.0-flash";
+const TTS_MODEL = "gemini-2.5-flash-preview-tts";
+const IMG_MODEL = "gemini-2.5-flash-image";
+const KEY = process.env.GEMINI_API_KEY;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const gen = (model, body) =>
+  fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${KEY}`, {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
+  }).then((r) => r.json());
+
+const domains = JSON.parse(await readFile("domains.json", "utf8"));
+const arg = process.argv[2] || "all";
+const todo = arg === "all" ? domains : domains.filter((d) => d.id === arg);
+if (!todo.length) throw new Error("unknown domain " + arg);
+
+const decodeXml = (s) => s.replace(/<!\[CDATA\[|\]\]>/g, "").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'");
+const strip = (s) => decodeXml(s).replace(/<[^>]+>/g, " ").replace(/&[a-z#0-9]+;/gi, " ").replace(/\s+/g, " ").trim();
+const tag = (x, t) => strip((x.match(new RegExp(`<${t}[^>]*>([\\s\\S]*?)</${t}>`)) || [, ""])[1]);
+const urlTag = (x, t) => decodeXml((x.match(new RegExp(`<${t}[^>]*>([\\s\\S]*?)</${t}>`)) || [, ""])[1]).trim();
+
+async function resolveArticleUrl(u) {
+  if (!u) return u;
+  try {
+    const r = await fetch(u, { redirect: "follow", headers: { "user-agent": "Mozilla/5.0" } });
+    if (r.url && !r.url.includes("consent.google")) return r.url;
+  } catch {}
+  return u;
+}
+
+async function fetchItems(d) {
+  const url = `https://news.google.com/rss/search?q=${encodeURIComponent(d.query + " when:1d")}&hl=en-US&gl=US&ceid=US:en`;
+  const xml = await (await fetch(url)).text();
+  return [...xml.matchAll(/<item>[\s\S]*?<\/item>/g)].slice(0, 10).map((m) => ({
+    title: tag(m[0], "title"), text: tag(m[0], "description"), url: urlTag(m[0], "link"),
+  }));
+}
+
+const PROMPT = (d, item) => `You are Zephy, a warm, witty, wise host explaining ${d.name} news to a curious 20-year-old over coffee.
+Tone: humorous (dry wit, clever everyday metaphors), full of quiet wisdom, genuinely approachable and easy to follow. Never stiff, never textbook-y, never talking down. Define real technical terms naturally in a few plain words, and weave one memorable takeaway of wisdom into each scene. Write narration to be spoken aloud with natural rhythm and conversational pauses.
+Turn this news item into ONE JSON episode. Output JSON only. State as fact only what the source supports. Background explanation of how the underlying tech generally works is allowed, but do not invent specifics about this announcement; say "typical design" in narration where needed.
+Schema: {id,generatedAt,headline(<=60 chars, punchy),source:{title,url},scenes:[
+ {type:"problem",title,narration(60-90 words),i18n:{"zh-CN":(natural Simplified Chinese translation of narration)},hook(1 sentence),stats:[3 x {value,label}] (only numbers present in the source),bullets[3]},
+ {type:"hld",title,narration(60-90 words walking the flow),i18n:{"zh-CN":(natural Simplified Chinese translation of narration)},
+   layers:[3-5 x {id,label}] (left-to-right swimlanes, e.g. Client/Gateway/Services/Data or domain equivalents),
+   nodes:[8-11 x {id,layer,label,kind(client|service|model|data|external|infra),tip(1-2 sentences: what it does),tradeoff(optional: cost/limit/risk)}],
+   edges:[8-14 x {from,to,label(<=4 words describing what flows)}],
+   flow:[6-9 node ids: ordered main request/data path; every consecutive pair MUST have an edge]},
+ {type:"algorithm",title,narration(60-90 words),i18n:{"zh-CN":(natural Simplified Chinese translation of narration)},analogy(relatable to a 20-year-old),steps:[4-5 x {t,d}],code(optional 2-5 line pseudocode),formula(optional),gotcha,quiz:{q,options[3],answer(index),why}},
+ {type:"apps",title,narration(40-70 words),i18n:{"zh-CN":(natural Simplified Chinese translation of narration)},cards:[3 x {emoji,title,text,stack(tech stack hint)}],tldr(1 sentence)}],
+ faq:[3 x {q,a(2-3 concise sentences answering a likely follow-up on the key stats or implications, grounded in the source)}]}
+SOURCE: ${item.title}\n${item.text}\n${item.url}`;
+
+function validate(ep) {
+  const types = ep.scenes?.map((s) => s.type).join();
+  if (types !== "problem,hld,algorithm,apps") throw new Error("bad scene order: " + types);
+  const h = ep.scenes[1], ids = new Set(h.nodes.map((n) => n.id)), layers = new Set(h.layers.map((l) => l.id));
+  if (h.nodes.length < 8 || h.layers.length < 3) throw new Error("diagram too small");
+  if (!h.nodes.every((n) => layers.has(n.layer))) throw new Error("node with unknown layer");
+  if (!h.edges.every((e) => ids.has(e.from) && ids.has(e.to))) throw new Error("bad edges");
+  const has = (a, b) => h.edges.some((e) => (e.from === a && e.to === b) || (e.from === b && e.to === a));
+  if (!h.flow || h.flow.length < 5 || !h.flow.every((id, i) => ids.has(id) && (i === 0 || has(h.flow[i - 1], id)))) throw new Error("bad flow");
+}
+
+function wav(pcm) { // 24kHz 16-bit mono
+  const h = Buffer.alloc(44);
+  h.write("RIFF", 0); h.writeUInt32LE(36 + pcm.length, 4); h.write("WAVEfmt ", 8); h.writeUInt32LE(16, 16);
+  h.writeUInt16LE(1, 20); h.writeUInt16LE(1, 22); h.writeUInt32LE(24000, 24); h.writeUInt32LE(48000, 28);
+  h.writeUInt16LE(2, 32); h.writeUInt16LE(16, 34); h.write("data", 36); h.writeUInt32LE(pcm.length, 40);
+  return Buffer.concat([h, pcm]);
+}
+let hasFfmpeg = true;
+try { execFileSync("ffmpeg", ["-version"], { stdio: "ignore" }); } catch { hasFfmpeg = false; }
+
+let hasEdgeTts = true;
+try { execFileSync("python3", ["-c", "import edge_tts"], { stdio: "ignore" }); } catch { hasEdgeTts = false; }
+
+async function addAudio(dir, ep, allowGeminiFallback) {
+  await mkdir(`${dir}/audio/${ep.id}`, { recursive: true });
+  for (const [i, s] of ep.scenes.entries()) {
+    const mp3 = `${dir}/audio/${ep.id}/${i}.mp3`;
+    if (hasEdgeTts) {
+      try {
+        execFileSync("python3", ["-m", "edge_tts", "--voice", "en-US-AndrewMultilingualNeural", "--rate=+2%", "--text", s.narration, "--write-media", mp3], { stdio: "ignore" });
+        s.audio = mp3;
+        continue;
+      } catch (e) { console.warn("  edge-tts failed scene", i, e.message); }
+    }
+    if (!allowGeminiFallback) continue;
+    try {
+      const r = await gen(TTS_MODEL, {
+        contents: [{ parts: [{ text: `Speak clearly and naturally, like a warm, witty, wise research podcast host: ${s.narration}` }] }],
+        generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: "Puck" } } } },
+      });
+      const base = `${dir}/audio/${ep.id}/${i}`;
+      await writeFile(`${base}.wav`, wav(Buffer.from(r.candidates[0].content.parts[0].inlineData.data, "base64")));
+      if (hasFfmpeg) { execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-i", `${base}.wav`, "-b:a", "64k", mp3]); await rm(`${base}.wav`); s.audio = mp3; }
+      else s.audio = `${base}.wav`;
+      await sleep(7000);
+    } catch (e) { console.warn("  tts failed scene", i, e.message); }
+  }
+  for (const old of (await readdir(`${dir}/audio`)).sort().reverse().slice(24)) await rm(`${dir}/audio/${old}`, { recursive: true, force: true });
+}
+
+async function addImage(dir, ep, d) {
+  try {
+    await mkdir(`${dir}/img`, { recursive: true });
+    const prompt = `Minimalist 16:9 editorial spot illustration in the style of Anthropic Research: warm off-white parchment background (#F4F3EE), crisp charcoal ink linework (#141413), flat muted ${d.color} accents, generous whitespace, NO text or letters anywhere. Subject (${d.name}): ${ep.headline}. ${ep.scenes[0]?.hook || ""}`;
+    const r = await gen(IMG_MODEL, {
+      contents: [{ parts: [{ text: prompt }] }],
+      generationConfig: { responseModalities: ["IMAGE"] },
+    });
+    const part = r.candidates?.[0]?.content?.parts?.find((p) => p.inlineData?.data);
+    if (!part) return;
+    const ext = part.inlineData.mimeType?.includes("jpeg") ? "jpg" : "png";
+    const file = `${dir}/img/${ep.id}.${ext}`;
+    await writeFile(file, Buffer.from(part.inlineData.data, "base64"));
+    ep.image = file;
+    for (const old of (await readdir(`${dir}/img`)).sort().reverse().slice(48)) await rm(`${dir}/img/${old}`, { force: true });
+  } catch (e) { console.warn("  img failed:", e.message); }
+}
+
+async function run(d) {
+  const dir = `episodes/${d.id}`;
+  await mkdir(dir, { recursive: true });
+  let idx = [];
+  try { idx = JSON.parse(await readFile(`${dir}/index.json`, "utf8")); } catch {}
+  const seen = new Set(idx.map((e) => e.source));
+  const item = (await fetchItems(d)).find((i) => i.title && !seen.has(i.title));
+  if (!item) return console.log(`[${d.id}] no new items, skipped`);
+
+  const res = await gen(TEXT_MODEL, { contents: [{ parts: [{ text: PROMPT(d, item) }] }], generationConfig: { responseMimeType: "application/json" } });
+  const ep = JSON.parse(res.candidates[0].content.parts[0].text);
+  validate(ep);
+  const now = new Date().toISOString();
+  const directUrl = await resolveArticleUrl(item.url);
+  ep.id = now.slice(0, 13); ep.generatedAt = now; ep.domain = d.id; ep.source = { title: item.title, url: directUrl };
+  if (hasEdgeTts || d.tts) await addAudio(dir, ep, Boolean(d.tts));
+  await addImage(dir, ep, d);
+  await writeFile(`${dir}/latest.json`, JSON.stringify(ep, null, 2));
+  await writeFile(`${dir}/${ep.id}.json`, JSON.stringify(ep, null, 2));
+  idx = [{ id: ep.id, generatedAt: ep.generatedAt, headline: ep.headline, source: item.title, ...(ep.image ? { image: ep.image } : {}) }, ...idx.filter((e) => e.id !== ep.id)];
+  await writeFile(`${dir}/index.json`, JSON.stringify(idx, null, 2));
+  console.log(`[${d.id}] saved ${ep.id}: ${ep.headline}`);
+}
+
+for (const d of todo) {
+  try { await run(d); } catch (e) { console.error(`[${d.id}] failed:`, e.message); } // one bad domain never blocks the rest
+  await sleep(4000); // text model free-tier RPM
+}

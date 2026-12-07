@@ -1,0 +1,307 @@
+{
+  "id": "2026-12-06T16",
+  "generatedAt": "2026-12-06T16:15:00-08:00",
+  "domain": "ai",
+  "headline": "Stop Paying Frontier Prices for Easy Prompts",
+  "source": {
+    "title": "Industry pivots from benchmark chasing to cost-to-outcome: routers, small models, open weights (Amazon Ergo 1.0, Qwen4, Gemini 4 Neon)",
+    "url": "https://venturebeat.com/technology/we-tested-9-frontier-ai-models-on-real-world-debugging-gemini-4-neon-leads-amazon-ergo-undercuts-qwen-by-6-5x-and-every-model-missed-the-same-trap"
+  },
+  "scenes": [
+    {
+      "type": "problem",
+      "title": "The Problem",
+      "hook": "The AI race is shifting from \"who has the biggest model\" to \"who delivers the right answer for the least money.\"",
+      "stats": [
+        {
+          "value": "1.1T",
+          "label": "params in the largest Amazon Ergo 1.0 tier, served on Trainium"
+        },
+        {
+          "value": "cost / pass",
+          "label": "the metric replacing raw benchmark scores"
+        },
+        {
+          "value": "3 tiers",
+          "label": "small → mid → frontier: the typical cascade"
+        }
+      ],
+      "bullets": [
+        "Frontier models crush hard tasks but cost the most per token",
+        "Most real traffic (autocomplete, extraction, FAQ) doesn't need that firepower",
+        "Nadella and others now push cost-to-outcome over benchmark chasing"
+      ],
+      "narration": "Here is a funny truth about artificial intelligence right now: we built digital PhDs, and then immediately started paying them to proofread lunch invites. Frontier models are extraordinary, sure, but using one for every simple prompt is like hiring a Michelin-star chef to butter your toast. So the industry is finally growing up. Instead of bragging about benchmark scores, leaders are asking a much wiser question: how much did it actually cost to get the right answer?",
+      "audio": "episodes/ai/audio/2026-12-06T16/0.mp3",
+      "i18n": {
+        "zh-CN": "眼下人工智能圈有个挺幽默的现象：我们好不容易造出了数字博士，结果转头就花高价请它们改午餐邀请函。前沿大模型固然惊艳，但拿它处理每一句简单提问，就像专门请米其林主厨来帮你给吐司抹黄油。好在行业终于开始成熟了——大家不再一味攀比跑分，而是开始追问一个更有智慧的问题：拿到一个靠谱答案，究竟要花多少钱？"
+      }
+    },
+    {
+      "type": "hld",
+      "title": "Architecture",
+      "narration": "Walk through the architecture with me, because it is delightfully practical. First, your prompt hits a semantic cache — basically asking, hey, have we answered this before? If not, a lightweight router sizes up how hard the question really is. Easy jobs go straight to a fast, cheap small model. Then a verifier double-checks the work. Only if the small model stumbles does the system wake up the expensive frontier brain. Every win and stumble gets logged, so the router gets smarter every week.",
+      "layers": [
+        {
+          "id": "c",
+          "label": "Client"
+        },
+        {
+          "id": "g",
+          "label": "Gateway"
+        },
+        {
+          "id": "m",
+          "label": "Model tiers"
+        },
+        {
+          "id": "o",
+          "label": "Feedback loop"
+        }
+      ],
+      "nodes": [
+        {
+          "id": "app",
+          "layer": "c",
+          "label": "App / Agent",
+          "kind": "client",
+          "tip": "Your product sends a prompt plus metadata like task type, latency budget and user tier.",
+          "detail": "Your product sends a prompt plus metadata like task type, latency budget and user tier."
+        },
+        {
+          "id": "cache",
+          "layer": "g",
+          "label": "Semantic Cache",
+          "kind": "data",
+          "tip": "Embeds the prompt and returns a stored answer if a near-duplicate was already solved.",
+          "detail": "Embeds the prompt and returns a stored answer if a near-duplicate was already solved.",
+          "tradeoff": "Saves 100% of cost on hits, but a loose similarity threshold returns stale or wrong answers."
+        },
+        {
+          "id": "router",
+          "layer": "g",
+          "label": "Router / Difficulty Classifier",
+          "kind": "service",
+          "tip": "A small classifier predicts how hard the prompt is and what could go wrong.",
+          "detail": "A small classifier predicts how hard the prompt is and what could go wrong.",
+          "tradeoff": "Routing errors are silent: it can under-route a hard prompt."
+        },
+        {
+          "id": "policy",
+          "layer": "g",
+          "label": "Budget & Policy Engine",
+          "kind": "service",
+          "tip": "Applies spend caps, latency SLOs, data-residency and privacy rules before picking a tier.",
+          "detail": "Applies spend caps, latency SLOs, data-residency and privacy rules before picking a tier.",
+          "tradeoff": "More rules means more latency and more config to maintain."
+        },
+        {
+          "id": "slm",
+          "layer": "m",
+          "label": "Small / Open-weight Model",
+          "kind": "model",
+          "tip": "Cheap, fast tier for routine work. Can be self-hosted, e.g. on custom accelerators.",
+          "detail": "Cheap, fast tier for routine work. Can be self-hosted, e.g. on custom accelerators.",
+          "tradeoff": "Lower ceiling on reasoning and long-horizon tasks."
+        },
+        {
+          "id": "mid",
+          "layer": "m",
+          "label": "Mid-tier Model",
+          "kind": "model",
+          "tip": "Balanced tier for medium-difficulty prompts.",
+          "detail": "Balanced tier for medium-difficulty prompts.",
+          "tradeoff": "Another tier to evaluate, monitor and pay for."
+        },
+        {
+          "id": "big",
+          "layer": "m",
+          "label": "Frontier Model",
+          "kind": "model",
+          "tip": "Most capable tier, reserved for hard reasoning and agentic workflows.",
+          "detail": "Most capable tier, reserved for hard reasoning and agentic workflows.",
+          "tradeoff": "Highest cost and latency. Overuse kills the savings."
+        },
+        {
+          "id": "ver",
+          "layer": "m",
+          "label": "Verifier / Evals",
+          "kind": "service",
+          "tip": "Checks outputs with unit tests, schema validation or a judge model. Failed checks escalate.",
+          "detail": "Checks outputs with unit tests, schema validation or a judge model. Failed checks escalate.",
+          "tradeoff": "A weak verifier lets cheap-tier errors through."
+        },
+        {
+          "id": "tel",
+          "layer": "o",
+          "label": "Telemetry: cost, latency, pass-rate",
+          "kind": "data",
+          "tip": "Logs per-request cost, latency and whether the outcome succeeded.",
+          "detail": "Logs per-request cost, latency and whether the outcome succeeded.",
+          "tradeoff": "Needs ground-truth labels, which are expensive."
+        },
+        {
+          "id": "tune",
+          "layer": "o",
+          "label": "Router Tuner",
+          "kind": "service",
+          "tip": "Retrains the router from logged outcomes so routing improves over time.",
+          "detail": "Retrains the router from logged outcomes so routing improves over time.",
+          "tradeoff": "Feedback loops can drift if the traffic mix changes."
+        }
+      ],
+      "edges": [
+        {
+          "from": "app",
+          "to": "cache",
+          "label": "prompt"
+        },
+        {
+          "from": "cache",
+          "to": "router",
+          "label": "cache miss"
+        },
+        {
+          "from": "router",
+          "to": "policy",
+          "label": "difficulty + risk score"
+        },
+        {
+          "from": "policy",
+          "to": "slm",
+          "label": "easy → cheap tier"
+        },
+        {
+          "from": "router",
+          "to": "mid",
+          "label": "medium"
+        },
+        {
+          "from": "slm",
+          "to": "ver",
+          "label": "draft answer"
+        },
+        {
+          "from": "mid",
+          "to": "ver",
+          "label": "draft answer"
+        },
+        {
+          "from": "ver",
+          "to": "big",
+          "label": "check failed → escalate"
+        },
+        {
+          "from": "big",
+          "to": "tel",
+          "label": "answer + token cost"
+        },
+        {
+          "from": "ver",
+          "to": "app",
+          "label": "pass → return"
+        },
+        {
+          "from": "tel",
+          "to": "tune",
+          "label": "labelled outcomes"
+        },
+        {
+          "from": "tune",
+          "to": "router",
+          "label": "new weights"
+        }
+      ],
+      "flow": [
+        "app",
+        "cache",
+        "router",
+        "policy",
+        "slm",
+        "ver",
+        "big",
+        "tel"
+      ],
+      "audio": "episodes/ai/audio/2026-12-06T16/1.mp3",
+      "i18n": {
+        "zh-CN": "跟我一起拆解这套相当务实的架构。首先，你的提问会经过语义缓存——相当于先问一句：嘿，这题咱们之前是不是答过？如果没命中，轻量级路由器会评估问题到底有多难。简单的活儿直接交给又快又便宜的小模型，再由验证器做质量复核；只有小模型招架不住时，系统才会唤醒昂贵的前沿大模型。每一次成功与翻车都会记录在案，让路由器每周都变得更聪明。"
+      }
+    },
+    {
+      "type": "algorithm",
+      "title": "The Clever Part",
+      "analogy": "It's like a support desk: tier-1 handles the easy tickets, and only the weird ones page the senior engineer.",
+      "steps": [
+        {
+          "t": "Score.",
+          "d": "Classify prompt difficulty and risk."
+        },
+        {
+          "t": "Try cheap.",
+          "d": "Send to the cheapest tier that clears the quality bar."
+        },
+        {
+          "t": "Verify.",
+          "d": "Run tests, schema checks or a judge model on the draft."
+        },
+        {
+          "t": "Escalate.",
+          "d": "On failure, retry on a stronger tier."
+        },
+        {
+          "t": "Learn.",
+          "d": "Log the outcome and retrain the router."
+        }
+      ],
+      "code": "for tier in [small, mid, frontier]:\n    out = tier.generate(prompt)\n    if verify(out):\n        return out   # stop at first pass",
+      "formula": "E[cost] = c1 + p_fail1 · (c2 + p_fail2 · c3)",
+      "gotcha": "If the verifier is weak, you get cheap and confidently wrong answers.",
+      "quiz": {
+        "q": "A cascade sends most traffic to a model that's 20x cheaper. What's the biggest risk?",
+        "options": [
+          "The verifier misses bad cheap-tier answers",
+          "The frontier model gets slower",
+          "Token prices go up"
+        ],
+        "answer": 0,
+        "why": "Savings only count if failures are caught. Verifier quality is the whole game."
+      },
+      "narration": "Think of it like a good hospital triage desk. You do not send a scraped knee straight to the head of neurosurgery — you handle it quickly at the front desk, and save the specialist for real emergencies. In software, this is a model cascade: try cheap, verify rigorously, escalate only on failure. Here is the quiet wisdom in all of this: your savings are only as honest as your verifier. A cheap wrong answer is the most expensive mistake you can buy.",
+      "audio": "episodes/ai/audio/2026-12-06T16/2.mp3",
+      "i18n": {
+        "zh-CN": "把它想象成医院的分诊台就很好懂了：擦破点皮没必要直接挂神经外科主任的号，前台快速处理就好，把顶尖专家留给真正的急重症。在工程上，这叫模型级联——先用低成本模型尝试，严格验证，失败再升级。这里藏着一条朴素的智慧：省下来的钱真不真实，全看验证器严不严格。廉价的错误答案，往往才是最昂贵的代价。"
+      }
+    },
+    {
+      "type": "apps",
+      "title": "What You Could Build",
+      "cards": [
+        {
+          "emoji": "🧑‍💻",
+          "title": "Cost-aware coding agent",
+          "text": "Small model for lint fixes and boilerplate, frontier for architecture and debugging.",
+          "stack": "router + test-runner verifier"
+        },
+        {
+          "emoji": "🎧",
+          "title": "Support copilot",
+          "text": "FAQ-tier answers cached, risky refund cases escalate.",
+          "stack": "semantic cache + policy rules"
+        },
+        {
+          "emoji": "📱",
+          "title": "Hybrid on-device + cloud",
+          "text": "Private tasks stay local, hard ones go to the cloud.",
+          "stack": "local SLM + cloud fallback"
+        }
+      ],
+      "tldr": "Don't use a Ferrari to fetch groceries. Route by difficulty and verify the result.",
+      "narration": "Once you think this way, whole new products open up. A coding agent that uses a tiny model for lint fixes and saves the heavy brain for gnarly architecture bugs. A support copilot that caches routine answers and escalates tricky edge cases. Even a phone app that keeps private tasks local. The lesson is timeless: power is impressive, but knowing when not to use it is wisdom.",
+      "audio": "episodes/ai/audio/2026-12-06T16/3.mp3",
+      "i18n": {
+        "zh-CN": "换上这种思路，许多新产品就顺理成章了：用小模型修代码格式、把前沿大模型留给疑难架构排错的编程助手；缓存常见问答、只把复杂退款交给大模型的客服副驾；甚至把隐私任务留在本地运行的手机应用。道理历久弥新：算力强大令人赞叹，但懂得何时克制不用，才是真正的智慧。"
+      }
+    }
+  ],
+  "image": "episodes/ai/img/2026-12-06T16.jpg"
+}

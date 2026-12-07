@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>zephyrAI — Archive</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header>
+  <div class="header-inner">
+    <a class="logo" href="index.html">zephyrAI</a>
+    <div class="header-right">
+      <a class="nav-link back" href="index.html">← Latest briefing</a>
+    </div>
+  </div>
+</header>
+<main class="archive-main">
+  <div class="hero">
+    <div class="eyebrow" id="arch-eyebrow">Archive</div>
+    <h1>Briefing Archive</h1>
+  </div>
+  <input id="q" class="search" type="search" placeholder="Filter by headline or source…">
+  <div id="list" class="archive-list">Loading…</div>
+</main>
+<script type="module">
+import { domain, renderTabs } from "./domains.js";
+renderTabs("archive.html");
+const $ = (s) => document.querySelector(s);
+$("#arch-eyebrow").textContent = `${domain.name} · Archive`;
+$("h1").textContent = `${domain.name} Briefings`;
+$(".back").href = `index.html?d=${domain.id}`;
+const esc = (s) => String(s).replace(/[&<>"]/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[m]));
+let eps = [];
+function render() {
+  const f = $("#q").value.toLowerCase();
+  const rows = eps.filter((e) => (e.headline + e.source).toLowerCase().includes(f));
+  let day = "", html = "";
+  for (const e of rows) {
+    const d = e.id.slice(0, 10);
+    if (d !== day) { day = d; html += `<div class="day">${d}</div>`; }
+    const thumb = e.image ? `<img class="ep-thumb" src="${esc(e.image)}" alt="" loading="lazy">` : "";
+    html += `<a class="ep" href="index.html?d=${domain.id}&ep=${encodeURIComponent(e.id)}">${thumb}<span class="ep-time">${e.id.slice(11)}:00</span><div class="ep-body"><b>${esc(e.headline)}</b><small>${esc(e.source)}</small></div><span class="ep-arr">→</span></a>`;
+  }
+  $("#list").innerHTML = html || '<p class="empty">No briefings found.</p>';
+}
+fetch(`episodes/${domain.id}/index.json`).then((r) => r.ok ? r.json() : []).then((d) => {
+  eps = d.sort((a, b) => b.id.localeCompare(a.id)); render();
+});
+$("#q").oninput = render;
+</script>
+</body>
+</html>

@@ -1,0 +1,35 @@
+name: hourly-episode
+on:
+  schedule:
+    - cron: "7 * * * *"
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: hourly-episode
+  cancel-in-progress: false
+jobs:
+  gen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install free neural TTS
+        run: pip install -q edge-tts
+      - name: Generate hourly briefings
+        run: node pipeline/generate.mjs all
+        env:
+          GEMINI_API_KEY: "${{ secrets.GEMINI_API_KEY }}"
+      - name: Commit and publish
+        run: |
+          git config user.name zephyr-bot
+          git config user.email bot@zephyr.ai
+          git add -A episodes
+          if ! git diff --cached --quiet; then
+            git commit -m "briefings $(date -u +%FT%H)Z"
+            git pull --rebase
+            git push
+          fi
