@@ -146,6 +146,7 @@ async function addImage(dir, ep, d) {
   } catch (e) { console.warn("  img failed:", e.message); }
 }
 
+const published = [];
 async function run(d) {
   const dir = `episodes/${d.id}`;
   await mkdir(dir, { recursive: true });
@@ -171,9 +172,34 @@ async function run(d) {
   idx = [{ id: ep.id, generatedAt: ep.generatedAt, headline: ep.headline, source: item.title, ...(ep.image ? { image: ep.image } : {}) }, ...idx.filter((e) => e.id !== ep.id)];
   await writeFile(`${dir}/index.json`, JSON.stringify(idx, null, 2));
   console.log(`[${d.id}] saved ${ep.id} (${usedModel}): ${ep.headline}`);
+  published.push({ domain: d, ep });
+}
+
+async function notifyPhone() {
+  const topic = process.env.NTFY_TOPIC?.trim();
+  if (!topic || !published.length) return;
+  const first = published[0];
+  const title = published.length === 1
+    ? `zephyrAI · ${first.domain.name}`
+    : `zephyrAI · ${published.length} new briefings`;
+  const body = published.slice(0, 6).map(({ domain: d, ep }) => `${d.name}: ${ep.headline}`).join("\n");
+  try {
+    await fetch(`https://ntfy.sh/${encodeURIComponent(topic)}`, {
+      method: "POST",
+      headers: {
+        Title: title,
+        Click: `https://zephyr-ai-lemon.vercel.app/?d=${first.domain.id}`,
+        Tags: "newspaper",
+      },
+      body,
+      signal: AbortSignal.timeout(15000),
+    });
+    console.log("pushed phone notification:", title);
+  } catch (e) { console.warn("notify failed:", e.message); }
 }
 
 for (const d of todo) {
   try { await run(d); } catch (e) { console.error(`[${d.id}] failed:`, e.message); } // one bad domain never blocks the rest
   await sleep(4000); // text model free-tier RPM
 }
+await notifyPhone();
