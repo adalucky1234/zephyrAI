@@ -11,7 +11,7 @@ const KEY = process.env.GEMINI_API_KEY;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const gen = (model, body) =>
   fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${KEY}`, {
-    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(60000),
   }).then((r) => r.json());
 
 const domains = JSON.parse(await readFile("domains.json", "utf8"));
@@ -27,7 +27,7 @@ const urlTag = (x, t) => decodeXml((x.match(new RegExp(`<${t}[^>]*>([\\s\\S]*?)<
 async function resolveArticleUrl(u) {
   if (!u) return u;
   try {
-    const r = await fetch(u, { redirect: "follow", headers: { "user-agent": "Mozilla/5.0" } });
+    const r = await fetch(u, { redirect: "follow", headers: { "user-agent": "Mozilla/5.0" }, signal: AbortSignal.timeout(15000) });
     if (r.url && !r.url.includes("consent.google")) return r.url;
   } catch {}
   return u;
@@ -86,7 +86,7 @@ async function addAudio(dir, ep, allowGeminiFallback) {
     const mp3 = `${dir}/audio/${ep.id}/${i}.mp3`;
     if (hasEdgeTts) {
       try {
-        execFileSync("python3", ["-m", "edge_tts", "--voice", "en-US-AndrewMultilingualNeural", "--rate=+2%", "--text", s.narration, "--write-media", mp3], { stdio: "ignore" });
+        execFileSync("python3", ["-m", "edge_tts", "--voice", "en-US-AndrewMultilingualNeural", "--rate=+2%", "--text", s.narration, "--write-media", mp3], { stdio: "ignore", timeout: 45000 });
         s.audio = mp3;
         continue;
       } catch (e) { console.warn("  edge-tts failed scene", i, e.message); }
