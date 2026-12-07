@@ -1,8 +1,21 @@
 // Shared: domain list + desktop pill bar + mobile quick-switcher & topic drawer.
-const DOMAINS = await (await fetch("domains.json")).json();
+export const DOMAINS = await (await fetch("domains.json")).json();
 const params = new URLSearchParams(location.search);
-export const domain = DOMAINS.find((d) => d.id === params.get("d")) || DOMAINS[0];
+export let domain = DOMAINS.find((d) => d.id === params.get("d")) || DOMAINS[0];
 document.documentElement.style.setProperty("--accent", domain.color);
+
+export function nextDomain(cur = domain) {
+  const i = DOMAINS.findIndex((d) => d.id === cur.id);
+  return DOMAINS[(i + 1) % DOMAINS.length];
+}
+
+export function setActiveDomain(next, page = "index.html") {
+  domain = next;
+  document.documentElement.style.setProperty("--accent", next.color);
+  const old = document.getElementById("tabs");
+  if (old) old.remove();
+  renderTabs(page);
+}
 
 export function renderTabs(page) {
   const curIdx = DOMAINS.findIndex((d) => d.id === domain.id);
