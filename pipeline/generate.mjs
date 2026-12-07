@@ -4,9 +4,9 @@
 import { writeFile, mkdir, readFile, readdir, rm } from "node:fs/promises";
 import { execFileSync } from "node:child_process";
 
-const TEXT_MODEL = "gemini-2.0-flash";
-const TTS_MODEL = "gemini-2.5-flash-preview-tts";
-const IMG_MODEL = "gemini-2.5-flash-image";
+const TEXT_MODEL = "gemini-3.8-flash";
+const TTS_MODEL = "gemini-3.8-flash-tts";
+const IMG_MODEL = "gemini-3.1-flash-image";
 const KEY = process.env.GEMINI_API_KEY;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const gen = (model, body) =>
@@ -135,7 +135,10 @@ async function run(d) {
   if (!item) return console.log(`[${d.id}] no new items, skipped`);
 
   const res = await gen(TEXT_MODEL, { contents: [{ parts: [{ text: PROMPT(d, item) }] }], generationConfig: { responseMimeType: "application/json" } });
-  const ep = JSON.parse(res.candidates[0].content.parts[0].text);
+  if (res.error) throw new Error(res.error.message || JSON.stringify(res.error));
+  const raw = res.candidates?.[0]?.content?.parts?.[0]?.text;
+  if (!raw) throw new Error("empty model response");
+  const ep = JSON.parse(raw);
   validate(ep);
   const now = new Date().toISOString();
   const directUrl = await resolveArticleUrl(item.url);
