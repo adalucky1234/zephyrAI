@@ -4,7 +4,7 @@ const KEY = "push-subs.json";
 
 async function readState() {
   try {
-    const res = await get(KEY, { access: "private" });
+    const res = await get(KEY, { access: "private", useCache: false });
     if (!res || res.statusCode !== 200 || !res.stream) return { subs: [], lastPush: null };
     const data = await new Response(res.stream).json();
     return Array.isArray(data) ? { subs: data, lastPush: null } : { subs: data.subs || [], lastPush: data.lastPush || null };
@@ -30,6 +30,7 @@ export default async function handler(req, res) {
     access: "private",
     addRandomSuffix: false,
     allowOverwrite: true,
+    cacheControlMaxAge: 0,
     contentType: "application/json",
   });
   return res.status(200).json({ ok: true, count: subs.length });
