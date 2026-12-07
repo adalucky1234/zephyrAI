@@ -1,9 +1,11 @@
 // zephyrAI scene player: renders an episode JSON as an interactive briefing.
-import { domain, renderTabs } from "./domains.js";
+import { domain, nextDomain, setActiveDomain, renderTabs } from "./domains.js";
+let curDomain = domain;
 renderTabs("index.html");
-document.querySelector("#arch").href = `archive.html?d=${domain.id}`;
+document.querySelector("#arch").href = `archive.html?d=${curDomain.id}`;
 const $ = (s) => document.querySelector(s);
 const stage = $("#stage");
+const isPhone = () => window.matchMedia("(max-width: 720px), (pointer: coarse)").matches;
 let ep, idx = 0, playing = false, timer, timers = [];
 
 const el = (h) => { const t = document.createElement("template"); t.innerHTML = h.trim(); return t.content.firstChild; };
@@ -153,8 +155,10 @@ function wireHld(s) {
   setTimeout(play, 700);
 }
 
-// Voice: 1) pre-generated neural audio (scene.audio), 2) best available browser voice.
-let audioEl = new Audio(), activeUtterance = null, speakTimer = null;
+// Voice: 1) pre-generated neural audio (scene.audio) on a single reused Audio element (keeps mobile autoplay unlocked), 2) browser voice.
+const audioEl = new Audio();
+audioEl.preload = "auto";
+let activeUtterance = null, speakTimer = null;
 function bestVoice() {
   const vs = speechSynthesis.getVoices().filter((v) => /^en/i.test(v.lang));
   const rank = (v) => (/natural|neural|online/i.test(v.name) ? 100 : 0) + (/premium|enhanced/i.test(v.name) ? 80 : 0) +
@@ -162,12 +166,15 @@ function bestVoice() {
   return vs.sort((a, b) => rank(b) - rank(a))[0];
 }
 speechSynthesis.onvoiceschanged = () => {};
-function stopVoice() { clearTimeout(speakTimer); speechSynthesis.cancel(); audioEl.pause(); activeUtterance = null; }
+function stopVoice() { clearTimeout(speakTimer); speechSynthesis.cancel(); audioEl.onended = null; audioEl.onerror = null; audioEl.pause(); activeUtterance = null; }
 function speak(text, done, audio) {
   stopVoice();
   if (!$("#voice").checked) return void (timer = setTimeout(done, Math.max(4000, text.length * 60)));
   if (audio) {
-    audioEl = new Audio(audio); audioEl.onended = done; audioEl.onerror = () => speak(text, done);
+    audioEl.src = audio;
+    audioEl.currentTime = 0;
+    audioEl.onended = done;
+    audioEl.onerror = () => speak(text, done);
     return void audioEl.play().catch(() => speak(text, done));
   }
   if (!("speechSynthesis" in window)) return void (timer = setTimeout(done, Math.max(4000, text.length * 60)));
@@ -312,7 +319,14 @@ function show(i) {
     if (!ok) stage.querySelector(`.opt[data-i="${s.quiz.answer}"]`).classList.add("ok");
     if (s.quiz.why) $("#why").textContent = (ok ? "Correct — " : "Not quite — ") + s.quiz.why;
   });
-  if (playing) speak(s.narration, () => playing && show(idx + 1), s.audio);
+  if (playing) {
+    speak(s.narration, () => {
+      if (!playing) return;
+      if (idx < ep.scenes.length - 1) show(idx + 1);
+      else if (isPhone()) advanceToNextDomain();
+      else show(0);
+    }, s.audio);
+  }
 }
 
 function setPlaying(p) {
@@ -320,12 +334,33 @@ function setPlaying(p) {
   if (p) show(idx); else { stopVoice(); clearTimeout(timer); }
 }
 
-(async () => {
-  const want = new URLSearchParams(location.search).get("ep");
-  const epUrl = `episodes/${domain.id}/${want ? encodeURIComponent(want) : "latest"}.json`;
+function updateMediaSession() {
+  if (!("mediaSession" in navigator) || !ep) return;
+  try {
+    navigator.mediaSession.metadata = new MediaMetadata({
+      title: ep.headline,
+      artist: `zephyrAI · ${curDomain.name}`,
+      ...(ep.image ? { artwork: [{ src: new URL(ep.image, location.href).href }] } : {}),
+    });
+  } catch {}
+}
+
+async function advanceToNextDomain() {
+  const next = nextDomain(curDomain);
+  curDomain = next;
+  setActiveDomain(next, "index.html");
+  $("#arch").href = `archive.html?d=${curDomain.id}`;
+  history.replaceState(null, "", `index.html?d=${curDomain.id}`);
+  await loadEpisode(null);
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
+
+async function loadEpisode(want) {
+  const epUrl = `episodes/${curDomain.id}/${want ? encodeURIComponent(want) : "latest"}.json`;
   const r = await fetch(epUrl, { cache: "no-store" });
   if (!r.ok) {
-    $("#headline").textContent = domain.name;
+    if (playing && isPhone()) return advanceToNextDomain();
+    $("#headline").textContent = curDomain.name;
     $("#meta").textContent = "Pending";
     stage.innerHTML = '<div class="scene"><p class="caption">No briefing has been published for this topic yet. Check back at the top of the hour.</p></div>';
     return;
@@ -333,27 +368,42 @@ function setPlaying(p) {
   ep = await r.json();
   $("#headline").textContent = ep.headline;
   const srcLink = ep.source?.url ? `<a href="${esc(ep.source.url)}" target="_blank" rel="noopener">${esc(ep.source.title)}</a>` : esc(ep.source?.title || "");
-  $("#meta").innerHTML = `${esc(domain.name)} · ${esc(ep.id)} · ${srcLink}`;
+  $("#meta").innerHTML = `${esc(curDomain.name)} · ${esc(ep.id)} · ${srcLink}`;
   const cover = $("#cover");
-  if (ep.image && cover) {
-    cover.hidden = false;
-    cover.innerHTML = `<img src="${esc(ep.image)}" alt="${esc(ep.headline)}" loading="eager">`;
-    $("#hero").classList.add("has-art");
+  if (cover) {
+    if (ep.image) {
+      cover.hidden = false;
+      cover.innerHTML = `<img src="${esc(ep.image)}" alt="${esc(ep.headline)}" loading="eager">`;
+      $("#hero").classList.add("has-art");
+    } else {
+      cover.hidden = true;
+      cover.innerHTML = "";
+      $("#hero").classList.remove("has-art");
+    }
   }
-  $("#dots").append(...ep.scenes.map((_, i) => { const d = el('<div class="dot"></div>'); d.onclick = () => show(i); return d; }));
+  const dots = $("#dots");
+  dots.innerHTML = "";
+  dots.append(...ep.scenes.map((_, i) => { const d = el('<div class="dot"></div>'); d.onclick = () => show(i); return d; }));
+  $("#ask-thread").innerHTML = "";
+  initAsk();
+  updateMediaSession();
+  show(0);
+}
+
+(async () => {
+  const want = new URLSearchParams(location.search).get("ep");
   $("#prev").onclick = () => show(idx - 1);
   $("#next").onclick = () => show(idx + 1);
   $("#play").onclick = () => setPlaying(!playing);
   const fl = $("#footer-lang");
   if (fl) { fl.innerHTML = langOptionsHtml(); fl.onchange = (ev) => setLang(ev.target.value); }
-  initAsk();
-  show(0);
+  await loadEpisode(want);
 
   // Poll for newer hourly briefings every 5 minutes when viewing latest
   if (!want) {
     setInterval(async () => {
       try {
-        const res = await fetch(`episodes/${domain.id}/latest.json`, { cache: "no-store" });
+        const res = await fetch(`episodes/${curDomain.id}/latest.json`, { cache: "no-store" });
         if (!res.ok) return;
         const fresh = await res.json();
         if (fresh?.id && fresh.id !== ep.id && !$("#fresh-bar")) {
@@ -398,7 +448,7 @@ function initAsk() {
 }
 
 function episodeContextText() {
-  const parts = [`Domain: ${domain.name}`, `Headline: ${ep.headline}`, `Source: ${ep.source?.title || ""} (${ep.source?.url || ""})`];
+  const parts = [`Domain: ${curDomain.name}`, `Headline: ${ep.headline}`, `Source: ${ep.source?.title || ""} (${ep.source?.url || ""})`];
   for (const s of ep.scenes) {
     parts.push(`[${s.title}] ${s.narration || ""}`);
     if (s.hook) parts.push(s.hook);
@@ -428,7 +478,7 @@ function localAnswer(q) {
 
 async function wikiLookup(q) {
   const clean = q.replace(/^tell me more about:\s*/i, "").replace(/—/g, " ").trim();
-  const query = `${clean} ${domain.name}`.slice(0, 120);
+  const query = `${clean} ${curDomain.name}`.slice(0, 120);
   const url = `https://en.wikipedia.org/w/api.php?origin=*&action=query&list=search&srsearch=${encodeURIComponent(query)}&srlimit=2&format=json`;
   const r = await fetch(url);
   if (!r.ok) return [];
