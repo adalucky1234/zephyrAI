@@ -61,7 +61,12 @@ export function renderTabs(page) {
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !drawer.hidden) setOpen(false); });
   document.addEventListener("click", (e) => { if (!drawer.hidden && !nav.contains(e.target)) setOpen(false); });
 
-  // Center the active tab in the horizontal strip on load
+  // Center the active tab horizontally without shifting vertical page scroll
+  const inner = nav.querySelector(".tabs-inner");
   const active = nav.querySelector(".tabs-inner a.on");
-  if (active) requestAnimationFrame(() => active.scrollIntoView({ inline: "center", block: "nearest", behavior: "instant" }));
+  if (inner && active) {
+    requestAnimationFrame(() => {
+      inner.scrollTo({ left: Math.max(0, active.offsetLeft - (inner.clientWidth - active.offsetWidth) / 2), behavior: "smooth" });
+    });
+  }
 }

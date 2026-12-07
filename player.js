@@ -1,5 +1,5 @@
 // zephyrAI scene player: renders an episode JSON as an interactive briefing.
-import { domain, nextDomain, setActiveDomain, renderTabs } from "./domains.js";
+import { DOMAINS, domain, nextDomain, setActiveDomain, renderTabs } from "./domains.js";
 let curDomain = domain;
 renderTabs("index.html");
 document.querySelector("#arch").href = `archive.html?d=${curDomain.id}`;
@@ -345,14 +345,27 @@ function updateMediaSession() {
   } catch {}
 }
 
-async function advanceToNextDomain() {
-  const next = nextDomain(curDomain);
+function showJumpToast(text) {
+  let toast = $("#jump-toast");
+  if (toast) toast.remove();
+  toast = el(`<div id="jump-toast" class="jump-toast" role="status">${esc(text)}</div>`);
+  document.body.append(toast);
+  setTimeout(() => toast.classList.add("out"), 2400);
+  setTimeout(() => toast.remove(), 2800);
+}
+
+async function switchDomain(next, { push = true, toast = false } = {}) {
   curDomain = next;
   setActiveDomain(next, "index.html");
   $("#arch").href = `archive.html?d=${curDomain.id}`;
-  history.replaceState(null, "", `index.html?d=${curDomain.id}`);
+  if (push) history.pushState({ d: curDomain.id }, "", `?d=${curDomain.id}`);
+  if (toast) showJumpToast(`Up next · ${curDomain.name}`);
   await loadEpisode(null);
   window.scrollTo({ top: 0, behavior: "smooth" });
+}
+
+async function advanceToNextDomain() {
+  await switchDomain(nextDomain(curDomain), { push: true, toast: true });
 }
 
 async function loadEpisode(want) {
@@ -366,6 +379,7 @@ async function loadEpisode(want) {
     return;
   }
   ep = await r.json();
+  document.title = `${curDomain.name} — ${ep.headline} · zephyrAI`;
   $("#headline").textContent = ep.headline;
   const srcLink = ep.source?.url ? `<a href="${esc(ep.source.url)}" target="_blank" rel="noopener">${esc(ep.source.title)}</a>` : esc(ep.source?.title || "");
   $("#meta").innerHTML = `${esc(curDomain.name)} · ${esc(ep.id)} · ${srcLink}`;
@@ -397,6 +411,14 @@ async function loadEpisode(want) {
   $("#play").onclick = () => setPlaying(!playing);
   const fl = $("#footer-lang");
   if (fl) { fl.innerHTML = langOptionsHtml(); fl.onchange = (ev) => setLang(ev.target.value); }
+  window.addEventListener("popstate", () => {
+    const id = new URLSearchParams(location.search).get("d");
+    const target = DOMAINS.find((d) => d.id === id) || DOMAINS[0];
+    if (target.id !== curDomain.id) switchDomain(target, { push: false });
+  });
+  if ("mediaSession" in navigator) {
+    try { navigator.mediaSession.setActionHandler("nexttrack", () => advanceToNextDomain()); } catch {}
+  }
   await loadEpisode(want);
 
   // Poll for newer hourly briefings every 5 minutes when viewing latest
