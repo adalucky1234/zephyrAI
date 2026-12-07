@@ -194,7 +194,7 @@ async function notifyPhone() {
         body: JSON.stringify({
           title,
           body: published.length === 1 ? first.ep.headline : lines,
-          url: `/?d=${first.domain.id}`,
+          url: `/index.html?d=${first.domain.id}`,
         }),
         signal: AbortSignal.timeout(15000),
       });
