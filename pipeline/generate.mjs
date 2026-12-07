@@ -176,27 +176,51 @@ async function run(d) {
 }
 
 async function notifyPhone() {
-  const topic = process.env.NTFY_TOPIC?.trim();
-  if (!topic || !published.length) return;
+  if (!published.length) return;
   const first = published[0];
   const title = published.length === 1
     ? `zephyrAI · ${first.domain.name}`
     : `zephyrAI · ${published.length} new briefings`;
-  const body = published.slice(0, 6).map(({ domain: d, ep }) => `${d.name}: ${ep.headline}`).join("\n");
-  try {
-    await fetch(`https://ntfy.sh/${encodeURIComponent(topic)}`, {
-      method: "POST",
-      headers: {
-        Title: title,
-        Priority: "high",
-        Click: `https://zephyr-ai-lemon.vercel.app/?d=${first.domain.id}`,
-        Tags: "newspaper",
-      },
-      body,
-      signal: AbortSignal.timeout(15000),
-    });
-    console.log("pushed phone notification:", title);
-  } catch (e) { console.warn("notify failed:", e.message); }
+  const lines = published.slice(0, 8).map(({ domain: d, ep }) => `${d.name}: ${ep.headline}`).join("\n");
+  const firstUrl = `https://zephyr-ai-lemon.vercel.app/?d=${first.domain.id}`;
+
+  // 1) Discord webhook (instant native iOS/Android push)
+  const discordUrl = process.env.DISCORD_WEBHOOK_URL?.trim();
+  if (discordUrl) {
+    try {
+      const desc = published.slice(0, 8).map(({ domain: d, ep }) =>
+        `• **${d.name}** — [${ep.headline}](https://zephyr-ai-lemon.vercel.app/?d=${d.id})`
+      ).join("\n");
+      const content = published.length === 1
+        ? `**${first.domain.name}:** ${first.ep.headline}`
+        : `**${published.length} new briefings** — ${first.domain.name}: ${first.ep.headline}`;
+      await fetch(discordUrl, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          username: "zephyrAI",
+          content,
+          embeds: [{ title, url: firstUrl, color: 0xc96442, description: desc }],
+        }),
+        signal: AbortSignal.timeout(15000),
+      });
+      console.log("pushed Discord notification:", title);
+    } catch (e) { console.warn("discord notify failed:", e.message); }
+  }
+
+  // 2) Optional ntfy.sh fallback
+  const topic = process.env.NTFY_TOPIC?.trim();
+  if (topic) {
+    try {
+      await fetch(`https://ntfy.sh/${encodeURIComponent(topic)}`, {
+        method: "POST",
+        headers: { Title: title, Priority: "high", Click: firstUrl, Tags: "newspaper" },
+        body: lines,
+        signal: AbortSignal.timeout(15000),
+      });
+      console.log("pushed ntfy notification:", title);
+    } catch (e) { console.warn("ntfy notify failed:", e.message); }
+  }
 }
 
 for (const d of todo) {
