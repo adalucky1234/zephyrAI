@@ -609,9 +609,10 @@ async function initPushAlerts() {
     } catch {}
   }
 
-  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") checkPendingNav(); });
-  window.addEventListener("focus", checkPendingNav);
-  checkPendingNav();
+  const scheduleNavCheck = () => { checkPendingNav(); setTimeout(checkPendingNav, 350); setTimeout(checkPendingNav, 1000); };
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") scheduleNavCheck(); });
+  window.addEventListener("focus", scheduleNavCheck);
+  scheduleNavCheck();
 
   try {
     const reg = await navigator.serviceWorker.register("/sw.js", { updateViaCache: "none" });
