@@ -420,6 +420,7 @@ async function loadEpisode(want) {
     try { navigator.mediaSession.setActionHandler("nexttrack", () => advanceToNextDomain()); } catch {}
   }
   await loadEpisode(want);
+  initPushAlerts();
 
   // Poll for newer hourly briefings every 5 minutes when viewing latest
   if (!want) {
@@ -565,4 +566,57 @@ async function askQuestion(q, scroll) {
   const wikiHtml = wiki.length ? `<div class="qa-wiki"><b>Background from Wikipedia</b>${wiki.map((w) => `<a href="${esc(w.url)}" target="_blank" rel="noopener"><span>${esc(w.title)}</span> — ${esc(w.snippet)}…</a>`).join("")}</div>` : "";
   const hint = !key ? `<p class="qa-hint">Tip: add your free Gemini API key above for live AI-synthesized answers with Google Search grounding (\$0 on Google AI Studio's free tier).</p>` : "";
   body.innerHTML = `<p>${esc(base)}</p>${wikiHtml}${quickLinks}${hint}`;
+}
+
+// ---- Native Web Push Alerts (tapping notification opens zephyrAI directly) ----
+function urlBase64ToUint8Array(b64) {
+  const pad = "=".repeat((4 - (b64.length % 4)) % 4);
+  const raw = atob((b64 + pad).replace(/-/g, "+").replace(/_/g, "/"));
+  return Uint8Array.from([...raw].map((c) => c.charCodeAt(0)));
+}
+
+async function initPushAlerts() {
+  const btn = $("#alerts-btn");
+  if (!btn) return;
+  if (!("serviceWorker" in navigator) || !("PushManager" in window)) {
+    const isIos = /iPhone|iPad|iPod/i.test(navigator.userAgent);
+    if (isIos && !window.matchMedia("(display-mode: standalone)").matches) {
+      btn.textContent = "Add to Home for alerts";
+      btn.onclick = () => showJumpToast("Tap Share → Add to Home Screen, then open zephyrAI to enable alerts");
+    } else {
+      btn.hidden = true;
+    }
+    return;
+  }
+  try {
+    const reg = await navigator.serviceWorker.register("/sw.js");
+    const existing = await reg.pushManager.getSubscription();
+    if (existing) {
+      btn.textContent = "Alerts on ✓";
+      btn.classList.add("active");
+    }
+    btn.onclick = async () => {
+      try {
+        const perm = await Notification.requestPermission();
+        if (perm !== "granted") return showJumpToast("Please allow notifications in phone Settings");
+        const { publicKey } = await (await fetch("/api/subscribe")).json();
+        if (!publicKey) return showJumpToast("Alerts not configured on this host");
+        const sub = await reg.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: urlBase64ToUint8Array(publicKey),
+        });
+        const r = await fetch("/api/subscribe", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(sub.toJSON()),
+        });
+        if (!r.ok) throw new Error("save failed");
+        btn.textContent = "Alerts on ✓";
+        btn.classList.add("active");
+        showJumpToast("Direct zephyrAI alerts enabled!");
+      } catch (e) {
+        showJumpToast("Could not enable alerts: " + e.message);
+      }
+    };
+  } catch {}
 }

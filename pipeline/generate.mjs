@@ -184,7 +184,25 @@ async function notifyPhone() {
   const lines = published.slice(0, 8).map(({ domain: d, ep }) => `${d.name}: ${ep.headline}`).join("\n");
   const firstUrl = `https://zephyr-ai-lemon.vercel.app/?d=${first.domain.id}`;
 
-  // 1) Discord webhook (instant native iOS/Android push)
+  // 1) Direct zephyrAI native Web Push (tapping opens zephyrAI app directly)
+  const pushSecret = process.env.PUSH_SECRET?.trim();
+  if (pushSecret) {
+    try {
+      const r = await fetch("https://zephyr-ai-lemon.vercel.app/api/notify", {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-push-secret": pushSecret },
+        body: JSON.stringify({
+          title,
+          body: published.length === 1 ? first.ep.headline : lines,
+          url: `/?d=${first.domain.id}`,
+        }),
+        signal: AbortSignal.timeout(15000),
+      });
+      console.log("pushed zephyrAI Web Push:", r.status);
+    } catch (e) { console.warn("web push failed:", e.message); }
+  }
+
+  // 2) Discord webhook (optional)
   const discordUrl = process.env.DISCORD_WEBHOOK_URL?.trim();
   if (discordUrl) {
     try {
