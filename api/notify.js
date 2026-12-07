@@ -3,13 +3,14 @@ import webpush from "web-push";
 
 const KEY = "push-subs.json";
 
-async function readSubs() {
+async function readState() {
   try {
     const res = await get(KEY, { access: "private" });
-    if (!res || res.statusCode !== 200 || !res.stream) return [];
-    return await new Response(res.stream).json();
+    if (!res || res.statusCode !== 200 || !res.stream) return { subs: [], lastPush: null };
+    const data = await new Response(res.stream).json();
+    return Array.isArray(data) ? { subs: data, lastPush: null } : { subs: data.subs || [], lastPush: data.lastPush || null };
   } catch {
-    return [];
+    return { subs: [], lastPush: null };
   }
 }
 
@@ -26,10 +27,11 @@ export default async function handler(req, res) {
   );
   const { title = "zephyrAI", body = "New hourly briefing available", url = "/" } = req.body || {};
   const payload = JSON.stringify({ title, body, url });
-  const subs = await readSubs();
+  const state = await readState();
+  const lastPush = { title, body, url, ts: Date.now() };
   const alive = [];
   let sent = 0;
-  for (const sub of subs) {
+  for (const sub of state.subs) {
     try {
       await webpush.sendNotification(sub, payload, { urgency: "high" });
       alive.push(sub);
@@ -39,13 +41,11 @@ export default async function handler(req, res) {
       if (err?.statusCode !== 404 && err?.statusCode !== 410) alive.push(sub);
     }
   }
-  if (alive.length !== subs.length) {
-    await put(KEY, JSON.stringify(alive), {
-      access: "private",
-      addRandomSuffix: false,
-      allowOverwrite: true,
-      contentType: "application/json",
-    });
-  }
+  await put(KEY, JSON.stringify({ subs: alive, lastPush }), {
+    access: "private",
+    addRandomSuffix: false,
+    allowOverwrite: true,
+    contentType: "application/json",
+  });
   return res.status(200).json({ ok: true, sent, subscribers: alive.length });
 }
