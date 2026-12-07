@@ -1,16 +1,15 @@
-import { list, put } from "@vercel/blob";
+import { get, put } from "@vercel/blob";
 
 const KEY = "push-subs.json";
 
 async function readSubs() {
-  const { blobs } = await list({ prefix: KEY });
-  const hit = blobs.find((b) => b.pathname === KEY);
-  if (!hit) return [];
-  const r = await fetch(hit.url, {
-    headers: { Authorization: `Bearer ${process.env.BLOB_READ_WRITE_TOKEN}` },
-  });
-  if (!r.ok) return [];
-  try { return await r.json(); } catch { return []; }
+  try {
+    const res = await get(KEY, { access: "private" });
+    if (!res || res.statusCode !== 200 || !res.stream) return [];
+    return await new Response(res.stream).json();
+  } catch {
+    return [];
+  }
 }
 
 export default async function handler(req, res) {
@@ -30,5 +29,6 @@ export default async function handler(req, res) {
     allowOverwrite: true,
     contentType: "application/json",
   });
+  console.log("push-subs saved, count:", next.length);
   return res.status(200).json({ ok: true, count: next.length });
 }
