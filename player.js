@@ -232,7 +232,7 @@ async function translateText(text, tl) {
   const key = localStorage.getItem("zephyr_gemini_key") || "";
   if (key) {
     try {
-      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${encodeURIComponent(key)}`, {
+      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent?key=${encodeURIComponent(key)}`, {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ contents: [{ parts: [{ text: `Translate the following podcast narration naturally into ${tl}. Output ONLY the translated text:\n\n${text}` }] }] }),
@@ -441,7 +441,7 @@ async function wikiLookup(q) {
 }
 
 async function geminiAnswer(q, key) {
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${encodeURIComponent(key)}`;
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent?key=${encodeURIComponent(key)}`;
   const prompt = `You are zephyrAI, a concise, accurate research analyst answering a follow-up question for a smart 20-year-old reader. Keep the answer to 1-2 short paragraphs, clear and direct. Distinguish between verified facts and context.\n\nBRIEFING CONTEXT:\n${episodeContextText()}\n\nUSER QUESTION: ${q}`;
   const call = (withSearch) => fetch(endpoint, {
     method: "POST",
