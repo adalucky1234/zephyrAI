@@ -598,14 +598,28 @@ async function initPushAlerts() {
   }
 
   async function checkPendingNav() {
-    if (!("caches" in window)) return;
+    // 1) Check Cache API handoff from sw.js
+    if ("caches" in window) {
+      try {
+        const c = await caches.open("zephyr-nav");
+        const hit = await c.match("/__pending_nav");
+        if (hit) {
+          const data = await hit.json();
+          await c.delete("/__pending_nav");
+          if (data?.url && Date.now() - (data.ts || 0) < 300_000) return openFromPushUrl(data.url);
+        }
+      } catch {}
+    }
+    // 2) Server-backed handoff (100% immune to iOS PWA Service Worker wake restrictions)
     try {
-      const c = await caches.open("zephyr-nav");
-      const hit = await c.match("/__pending_nav");
-      if (!hit) return;
-      await c.delete("/__pending_nav");
-      const data = await hit.json();
-      if (data?.url && Date.now() - (data.ts || 0) < 120_000) await openFromPushUrl(data.url);
+      const r = await fetch("/api/subscribe", { cache: "no-store" });
+      if (!r.ok) return;
+      const { lastPush } = await r.json();
+      const seenTs = Number(localStorage.getItem("zephyr_last_push_ts") || 0);
+      if (lastPush?.url && lastPush.ts > seenTs && Date.now() - lastPush.ts < 10 * 60_000) {
+        localStorage.setItem("zephyr_last_push_ts", String(lastPush.ts));
+        await openFromPushUrl(lastPush.url);
+      }
     } catch {}
   }
 
