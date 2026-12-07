@@ -590,6 +590,13 @@ async function initPushAlerts() {
   }
   try {
     const reg = await navigator.serviceWorker.register("/sw.js");
+    navigator.serviceWorker.addEventListener("message", (e) => {
+      if (e.data?.type !== "open-url" || !e.data.url) return;
+      const u = new URL(e.data.url, location.href);
+      const id = u.searchParams.get("d");
+      const target = DOMAINS.find((d) => d.id === id);
+      if (target) switchDomain(target, { push: true, toast: true });
+    });
     const existing = await reg.pushManager.getSubscription();
     if (existing) {
       btn.textContent = "Alerts on ✓";
