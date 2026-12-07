@@ -594,6 +594,11 @@ async function initPushAlerts() {
     if (existing) {
       btn.textContent = "Alerts on ✓";
       btn.classList.add("active");
+      fetch("/api/subscribe", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(existing.toJSON()),
+      }).catch(() => {});
     }
     btn.onclick = async () => {
       try {
