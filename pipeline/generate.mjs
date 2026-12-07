@@ -188,6 +188,7 @@ async function notifyPhone() {
       method: "POST",
       headers: {
         Title: title,
+        Priority: "high",
         Click: `https://zephyr-ai-lemon.vercel.app/?d=${first.domain.id}`,
         Tags: "newspaper",
       },
