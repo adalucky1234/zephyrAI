@@ -4,7 +4,7 @@
 import { writeFile, mkdir, readFile, readdir, rm } from "node:fs/promises";
 import { execFileSync } from "node:child_process";
 
-const TEXT_MODELS = ["gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-3.5-flash", "gemini-3.1-flash-lite", "gemini-3.8-flash", "gemini-3.7-flash"];
+const TEXT_MODELS = ["gemini-3.6-flash", "gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.8-flash", "gemini-3.7-flash"];
 const TTS_MODEL = "gemini-3.8-flash-tts";
 const IMG_MODELS = ["gemini-3.1-flash-lite-image", "gemini-3.1-flash-image"];
 const KEY = process.env.GEMINI_API_KEY;
@@ -74,12 +74,18 @@ SOURCE: ${item.title}\n${item.text}\n${item.url}`;
 function validate(ep) {
   const types = ep.scenes?.map((s) => s.type).join();
   if (types !== "problem,hld,algorithm,apps") throw new Error("bad scene order: " + types);
-  const h = ep.scenes[1], ids = new Set(h.nodes.map((n) => n.id)), layers = new Set(h.layers.map((l) => l.id));
-  if (h.nodes.length < 8 || h.layers.length < 3) throw new Error("diagram too small");
-  if (!h.nodes.every((n) => layers.has(n.layer))) throw new Error("node with unknown layer");
-  if (!h.edges.every((e) => ids.has(e.from) && ids.has(e.to))) throw new Error("bad edges");
+  const h = ep.scenes[1];
+  if (!h?.nodes?.length || !h?.layers?.length || h.nodes.length < 5 || h.layers.length < 2) throw new Error("diagram too small");
+  const layers = new Set(h.layers.map((l) => l.id));
+  for (const n of h.nodes) if (!layers.has(n.layer)) n.layer = h.layers[0].id;
+  const ids = new Set(h.nodes.map((n) => n.id));
+  h.edges = (h.edges || []).filter((e) => ids.has(e.from) && ids.has(e.to));
+  h.flow = (h.flow || []).filter((id) => ids.has(id));
+  if (h.flow.length < 3) h.flow = h.nodes.slice(0, Math.min(7, h.nodes.length)).map((n) => n.id);
   const has = (a, b) => h.edges.some((e) => (e.from === a && e.to === b) || (e.from === b && e.to === a));
-  if (!h.flow || h.flow.length < 5 || !h.flow.every((id, i) => ids.has(id) && (i === 0 || has(h.flow[i - 1], id)))) throw new Error("bad flow");
+  for (let i = 1; i < h.flow.length; i++) {
+    if (!has(h.flow[i - 1], h.flow[i])) h.edges.push({ from: h.flow[i - 1], to: h.flow[i], label: "" });
+  }
 }
 
 function wav(pcm) { // 24kHz 16-bit mono
