@@ -163,7 +163,7 @@ async function run(d) {
   validate(ep);
   const now = new Date().toISOString();
   const directUrl = await resolveArticleUrl(item.url);
-  ep.id = now.slice(0, 13); ep.generatedAt = now; ep.domain = d.id; ep.source = { title: item.title, url: directUrl };
+  ep.id = now.slice(0, 16).replace(":", "-"); ep.generatedAt = now; ep.domain = d.id; ep.source = { title: item.title, url: directUrl };
   if (hasEdgeTts || d.tts) await addAudio(dir, ep, Boolean(d.tts));
   await addImage(dir, ep, d);
   if (!ep.image && idx[0]?.image) ep.image = idx[0].image;
