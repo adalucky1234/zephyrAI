@@ -1,0 +1,265 @@
+{
+  "id": "2026-12-13T06-04",
+  "generatedAt": "2026-12-13T06:04:30.291Z",
+  "headline": "Cloudflare Open-Sources Infire: Rust LLM Inference Engine",
+  "source": {
+    "title": "Open-sourcing Infire: Lessons from building an inference engine in Rust — Cloudflare Blog",
+    "url": "https://blog.cloudflare.com/open-sourcing-infire/"
+  },
+  "scenes": [
+    {
+      "type": "problem",
+      "title": "The LLM Prefill Bottleneck",
+      "narration": "Grab your coffee! You know how AI models take a long pause before generating an answer? That initial setup phase is prefill—where the AI processes your prompt. When prompts get massive, GPUs stall while crunching tokens, bottlenecking response times. Cloudflare tackled this head-on with Infire, an inference engine built in Rust. By decoupling prompt processing from token generation, they unlocked faster serving. Wisdom teaches us that solving a big bottleneck requires restructuring the flow, not just buying bigger engines.",
+      "i18n": {
+        "zh-CN": "喝口咖啡！你知道 AI 模型在开始逐字生成回答前，为什么总要停顿一下吗？那个初始阶段叫做‘预填’（prefill），模型需要在这个阶段读取并处理你的整个提示词。当提示词极其庞大时，GPU 就会在计算 Token 时陷入卡顿。Cloudflare 推出用 Rust 构建的 Infire 推理引擎，直接攻克了这个瓶颈。通过将提示词处理与 Token 生成彻底解耦，他们实现了更快的响应。智慧告诉我们，解决重大瓶颈需要重构架构流程，而不是单纯堆砌算力。"
+      },
+      "hook": "Why do massive AI prompts choke traditional inference engines before the first output word even appears?",
+      "stats": [
+        {
+          "value": "44%",
+          "label": "Faster prefill performance vs SGLang"
+        },
+        {
+          "value": "K2.7",
+          "label": "Kimi Code benchmark model tested"
+        },
+        {
+          "value": "Rust",
+          "label": "Core language powering Infire engine"
+        }
+      ],
+      "bullets": [
+        "LLM prompts demand heavy compute during the initial prefill reading phase",
+        "Coupling prefill and token generation on identical GPUs wastes compute bandwidth",
+        "Infire uses disaggregated workers to isolate and accelerate prompt prefill"
+      ],
+      "audio": "episodes/computer/audio/2026-12-13T06-04/0.mp3"
+    },
+    {
+      "type": "hld",
+      "title": "Disaggregated Prefill Architecture",
+      "narration": "Let’s trace how Infire moves data across hardware. A request hits the Router, which routes prompt processing—the prefill phase—to dedicated prefill GPU nodes. Instead of forcing one GPU to do both heavy reading and step-by-step writing, prefill nodes calculate context key-value states and stream them directly over high-speed RDMA networks to generation nodes. This disaggregation prevents compute traffic jams. True efficiency comes when every actor in a system excels at one clear role without stepping on another's toes.",
+      "i18n": {
+        "zh-CN": "让我们看看 Infire 如何在硬件之间传输数据。请求首先到达路由网关，网关将提示词处理（即预填阶段）分配给专用预填 GPU 节点。预填节点计算出上下文键值（KV）状态后，通过高速 RDMA 网络直接将其传输给生成节点，而不是让同一块 GPU 既做繁重的读取又做逐字写入。这种解耦设计避免了计算交通堵塞。真正的效率来自于系统中每个角色精通各自擅长的工作，而不互相干扰。"
+      },
+      "layers": [
+        {
+          "id": "client_layer",
+          "label": "Client Access"
+        },
+        {
+          "id": "orchestration_layer",
+          "label": "Routing & Dispatch"
+        },
+        {
+          "id": "compute_layer",
+          "label": "Disaggregated GPU Compute"
+        },
+        {
+          "id": "storage_layer",
+          "label": "High-Speed Network Memory"
+        }
+      ],
+      "nodes": [
+        {
+          "id": "client",
+          "layer": "client_layer",
+          "label": "User Client",
+          "kind": "client",
+          "tip": "Sends large inference prompt requests to the cluster",
+          "tradeoff": "Subject to latency spikes under non-disaggregated architecture"
+        },
+        {
+          "id": "router",
+          "layer": "orchestration_layer",
+          "label": "Infire Gateway Router",
+          "kind": "service",
+          "tip": "Parses incoming requests and splits tasks between prefill and decode pools"
+        },
+        {
+          "id": "prefill_node",
+          "layer": "compute_layer",
+          "label": "Prefill GPU Worker",
+          "kind": "infra",
+          "tip": "Computes prompt attention states and builds initial KV caches in parallel"
+        },
+        {
+          "id": "kimi_model",
+          "layer": "compute_layer",
+          "label": "Kimi K2.7 Code Model",
+          "kind": "model",
+          "tip": "Executes target transformer layers for prompt analysis and generation"
+        },
+        {
+          "id": "kv_cache",
+          "layer": "storage_layer",
+          "label": "Disaggregated KV Cache",
+          "kind": "data",
+          "tip": "Holds intermediate attention matrices across prefill and decode stages"
+        },
+        {
+          "id": "rdma_fabric",
+          "layer": "storage_layer",
+          "label": "RDMA Network Fabric",
+          "kind": "infra",
+          "tip": "Transfers memory buffers directly between GPU VRAM over high-speed networks"
+        },
+        {
+          "id": "decode_node",
+          "layer": "compute_layer",
+          "label": "Decode GPU Worker",
+          "kind": "infra",
+          "tip": "Consumes preloaded KV state to stream auto-regressive tokens"
+        },
+        {
+          "id": "response_stream",
+          "layer": "orchestration_layer",
+          "label": "Streaming Output Handler",
+          "kind": "service",
+          "tip": "Streams generated token chunks back to the client in real time"
+        }
+      ],
+      "edges": [
+        {
+          "from": "client",
+          "to": "router",
+          "label": "HTTP prompt request"
+        },
+        {
+          "from": "router",
+          "to": "prefill_node",
+          "label": "Assigns prefill job"
+        },
+        {
+          "from": "prefill_node",
+          "to": "kimi_model",
+          "label": "Loads model weights"
+        },
+        {
+          "from": "prefill_node",
+          "to": "kv_cache",
+          "label": "Writes prompt KV state"
+        },
+        {
+          "from": "kv_cache",
+          "to": "rdma_fabric",
+          "label": "Reads KV cache"
+        },
+        {
+          "from": "rdma_fabric",
+          "to": "decode_node",
+          "label": "Streams KV context"
+        },
+        {
+          "from": "decode_node",
+          "to": "response_stream",
+          "label": "Generates token stream"
+        },
+        {
+          "from": "response_stream",
+          "to": "client",
+          "label": "Streams response chunk"
+        }
+      ],
+      "flow": [
+        "client",
+        "router",
+        "prefill_node",
+        "kv_cache",
+        "rdma_fabric",
+        "decode_node",
+        "response_stream",
+        "client"
+      ],
+      "audio": "episodes/computer/audio/2026-12-13T06-04/1.mp3"
+    },
+    {
+      "type": "algorithm",
+      "title": "RDMA KV Transfer Mechanism",
+      "narration": "Under the hood, Infire uses disaggregated prefill over Remote Direct Memory Access, or RDMA. Imagine cooking a massive Thanksgiving dinner: instead of one chef prepping vegetables while the main dish sits idle, you hire a fast prep cook who hands chopped ingredients directly to the main chef without walking across the kitchen. RDMA bypasses CPU overhead by letting GPU memory talk to GPU memory over the network. In tech, as in life, removing unnecessary middlemen is the key to effortless speed.",
+      "i18n": {
+        "zh-CN": "在底层，Infire 采用了基于远程直接内存访问（RDMA）的解耦预填技术。想象一下大餐厨房：不再是一个厨师一边切菜一边等主菜，而是由专门的备料厨师切好食材后，通过传送带直接传给主厨，无需在厨房里来回走动。RDMA 允许 GPU 显存之间跨网络直接通信，绕过了 CPU 开销。无论在技术还是生活中，消除不必要的中间环节都是实现极速的关键。"
+      },
+      "analogy": "A specialized kitchen assembly line where a dedicated prep cook cuts ingredients and feeds them directly to the master chef via conveyor belt, skipping intermediate counter stops.",
+      "steps": [
+        {
+          "t": "Prompt Parsing",
+          "d": "The router splits incoming token requests and sends context prefill jobs to prefill GPU nodes."
+        },
+        {
+          "t": "KV Cache Calculation",
+          "d": "Prefill nodes execute matrix multiplication across prompt tokens to generate key-value memory tensors."
+        },
+        {
+          "t": "Zero-Copy RDMA Bypass",
+          "d": "KV cache memory buffers bypass CPU host RAM and move directly across host NICs over RDMA."
+        },
+        {
+          "t": "Auto-regressive Decode",
+          "d": "Decode GPUs receive streamed KV tensors into local VRAM and immediately start streaming output tokens."
+        }
+      ],
+      "code": "async fn disaggregated_prefill(prompt: Prompt) -> Result<KvCache> {\n    let kv = prefill_gpu.compute_kv(prompt).await?;\n    rdma_transfer(&kv, decode_gpu).await?;\n    Ok(kv)\n}",
+      "formula": "Latency_{prefill} = T_{compute} + T_{RDMA_transfer}",
+      "gotcha": "Standard TCP network stacks introduce host CPU memory copies that stall GPU compute pipelines, making RDMA hardware hardware integration essential.",
+      "quiz": {
+        "q": "What primary architectural mechanism allows Infire to achieve faster prefill speeds?",
+        "options": [
+          "Running prompt prefill and token decoding on a single unified thread",
+          "Disaggregating prefill compute and streaming KV caches directly via RDMA",
+          "Compressing all prompt text into zip files before sending to GPU memory"
+        ],
+        "answer": 1,
+        "why": "Infire isolates heavy prefill workload to dedicated GPUs and streams calculated KV caches over RDMA directly to decode GPUs, bypassing host CPU bottlenecks."
+      },
+      "audio": "episodes/computer/audio/2026-12-13T06-04/2.mp3"
+    },
+    {
+      "type": "apps",
+      "title": "Impact on AI Systems",
+      "narration": "Why does Cloudflare open-sourcing Infire matter for you? Because fast LLM inference powers real-time coding assistants, instant document analysis, and responsive AI agents. Built in Rust for memory safety and raw performance, Infire sets a open blueprint for high-efficiency AI infrastructure. Open sharing accelerates everyone’s growth—when someone shares a better roadmap, the whole community moves forward together.",
+      "i18n": {
+        "zh-CN": "为什么 Cloudflare 开源 Infire 对你很重要？因为极速的 LLM 推理驱动着实时代码助手、即时文档分析和快速响应的 AI 智能体。Infire 采用 Rust 语言编写，具备极高内存安全性与极致性能，为高效 AI 基础设施树立了开源标杆。无私分享能加速每个人的成长——当有人分享了更出色的路线图，整个社区就能携手同行。"
+      },
+      "cards": [
+        {
+          "emoji": "⚡",
+          "title": "Real-time Code Assistants",
+          "text": "Processes massive multi-file coding prompts instantly without stalling interactive completion engines.",
+          "stack": "Rust + RDMA + CUDA"
+        },
+        {
+          "emoji": "🤖",
+          "title": "Multi-Agent Workflows",
+          "text": "Allows fleets of autonomous agents to share precomputed prompt KV states seamlessly across GPUs.",
+          "stack": "Infire Engine + SGLang Benchmarks"
+        },
+        {
+          "emoji": "🌐",
+          "title": "Edge AI Inference",
+          "text": "Provides a high-throughput, low-footprint Rust reference implementation for distributed edge networks.",
+          "stack": "Cloudflare Workers + Rust"
+        }
+      ],
+      "tldr": "Infire proves that separating prefill compute from token generation using Rust and RDMA unlocks massive gains in LLM serving performance.",
+      "audio": "episodes/computer/audio/2026-12-13T06-04/3.mp3"
+    }
+  ],
+  "faq": [
+    {
+      "q": "Why is the prefill phase so compute-heavy compared to decoding?",
+      "a": "Prefill processes all prompt tokens in parallel, demanding high memory bandwidth and heavy matrix multiplication. Decoding generates tokens one by one sequentially, which has different hardware bottleneck characteristics."
+    },
+    {
+      "q": "Why did Cloudflare choose Rust to implement Infire?",
+      "a": "Rust offers memory safety without a garbage collector and gives precise low-level control over hardware resources. This allows fine-grained management of RDMA memory transfers and GPU concurrency without unpredictable latency spikes."
+    },
+    {
+      "q": "How much speedup did Infire achieve in benchmarks?",
+      "a": "Infire achieved up to 44% faster prefill performance compared to SGLang when benchmarked on the Kimi K2.7 Code model, demonstrating the power of disaggregated prefill over RDMA."
+    }
+  ],
+  "domain": "computer",
+  "image": "episodes/computer/img/2026-12-06T16.jpg"
+}
