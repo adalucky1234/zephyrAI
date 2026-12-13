@@ -48,18 +48,65 @@ async function resolveArticleUrl(u) {
   return u;
 }
 
-async function fetchItems(d) {
-  const url = `https://news.google.com/rss/search?q=${encodeURIComponent(d.query + " when:1d")}&hl=en-US&gl=US&ceid=US:en`;
-  const xml = await (await fetch(url)).text();
-  return [...xml.matchAll(/<item>[\s\S]*?<\/item>/g)].slice(0, 10).map((m) => ({
-    title: tag(m[0], "title"), text: tag(m[0], "description"), url: urlTag(m[0], "link"),
-  }));
+function parseFeed(xml, sourceName) {
+  const entries = [...xml.matchAll(/<item\b[\s\S]*?<\/item>|<entry\b[\s\S]*?<\/entry>/gi)].slice(0, 8);
+  return entries.map((m) => {
+    const chunk = m[0];
+    const title = tag(chunk, "title");
+    const text = (tag(chunk, "description") || tag(chunk, "summary") || tag(chunk, "content")).slice(0, 420);
+    const atomLink = (chunk.match(/<link[^>]+href=["']([^"']+)["'][^>]*>/i) || [, ""])[1];
+    const url = decodeXml(atomLink || urlTag(chunk, "link")).trim();
+    return { sourceName, title, text, url };
+  }).filter((x) => x.title && x.url && /^https?:\/\//.test(x.url));
 }
 
-const PROMPT = (d, item) => `You are Zephy, a warm, witty, wise host explaining ${d.name} news to a curious 20-year-old over coffee.
+async function fetchOneFeed(name, url) {
+  const r = await fetch(url, { headers: { "user-agent": "zephyrAI/1.0 (+https://zephyr-ai-lemon.vercel.app)" }, signal: AbortSignal.timeout(12000) });
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  return parseFeed(await r.text(), name);
+}
+
+async function fetchCandidates(d, seen) {
+  const feeds = [...(d.feeds || [])];
+  const results = await Promise.allSettled(feeds.map((f) => fetchOneFeed(f.name, f.url)));
+  const buckets = results.filter((r) => r.status === "fulfilled" && r.value.length).map((r) => r.value);
+
+  // Scoped Google News fallback if curated feeds returned few items
+  if (buckets.reduce((n, b) => n + b.length, 0) < 6 && d.query) {
+    try {
+      const gUrl = `https://news.google.com/rss/search?q=${encodeURIComponent(d.query + " when:2d")}&hl=en-US&gl=US&ceid=US:en`;
+      const gItems = await fetchOneFeed("Curated News", gUrl);
+      if (gItems.length) buckets.push(gItems);
+    } catch {}
+  }
+
+  // Round-robin interleave across sources so every lab/journal/magazine gets representation
+  const out = [], usedTitles = new Set();
+  for (let round = 0; round < 6 && out.length < 12; round++) {
+    for (const b of buckets) {
+      const it = b[round];
+      if (!it) continue;
+      const key = it.title.toLowerCase();
+      if (seen.has(it.title) || seen.has(it.url) || usedTitles.has(key)) continue;
+      usedTitles.add(key);
+      out.push(it);
+      if (out.length >= 12) break;
+    }
+  }
+  return out;
+}
+
+const PROMPT = (d, candidates) => `You are Zephy, a warm, witty, wise host explaining ${d.name} news to a curious 20-year-old over coffee.
 Tone: humorous (dry wit, clever everyday metaphors), full of quiet wisdom, genuinely approachable and easy to follow. Never stiff, never textbook-y, never talking down. Define real technical terms naturally in a few plain words, and weave one memorable takeaway of wisdom into each scene. Write narration to be spoken aloud with natural rhythm and conversational pauses.
-Turn this news item into ONE JSON episode. Output JSON only. State as fact only what the source supports. Background explanation of how the underlying tech generally works is allowed, but do not invent specifics about this announcement; say "typical design" in narration where needed.
-Schema: {id,generatedAt,headline(<=60 chars, punchy),source:{title,url},scenes:[
+
+STEP 1 — PICK THE BEST STORY:
+Review the ${candidates.length} candidate articles below from frontier company lab blogs, newest research papers, and top periodicals/magazines.
+Select the SINGLE most groundbreaking, technically substantive, and valuable story (prioritize real breakthroughs, landmark papers, frontier releases, major clinical/scientific results, or consequential rulings; skip routine PR, fluff, local human-interest stories, or vague opinion pieces).
+Set "sourceIndex" to the 1-based integer index of your chosen article.
+
+STEP 2 — WRITE THE EPISODE:
+Turn ONLY that chosen article into ONE JSON episode. Output JSON only. State as fact only what the chosen source supports. Background explanation of how the underlying tech generally works is allowed, but do not invent specifics about this announcement; say "typical design" in narration where needed.
+Schema: {sourceIndex(1..${candidates.length}),id,generatedAt,headline(<=60 chars, punchy),source:{title,url},scenes:[
  {type:"problem",title,narration(60-90 words),i18n:{"zh-CN":(natural Simplified Chinese translation of narration)},hook(1 sentence),stats:[3 x {value,label}] (only numbers present in the source),bullets[3]},
  {type:"hld",title,narration(60-90 words walking the flow),i18n:{"zh-CN":(natural Simplified Chinese translation of narration)},
    layers:[3-5 x {id,label}] (left-to-right swimlanes, e.g. Client/Gateway/Services/Data or domain equivalents),
@@ -69,7 +116,9 @@ Schema: {id,generatedAt,headline(<=60 chars, punchy),source:{title,url},scenes:[
  {type:"algorithm",title,narration(60-90 words),i18n:{"zh-CN":(natural Simplified Chinese translation of narration)},analogy(relatable to a 20-year-old),steps:[4-5 x {t,d}],code(optional 2-5 line pseudocode),formula(optional),gotcha,quiz:{q,options[3],answer(index),why}},
  {type:"apps",title,narration(40-70 words),i18n:{"zh-CN":(natural Simplified Chinese translation of narration)},cards:[3 x {emoji,title,text,stack(tech stack hint)}],tldr(1 sentence)}],
  faq:[3 x {q,a(2-3 concise sentences answering a likely follow-up on the key stats or implications, grounded in the source)}]}
-SOURCE: ${item.title}\n${item.text}\n${item.url}`;
+
+CANDIDATES:
+${candidates.map((c, i) => `[${i + 1}] (${c.sourceName}) ${c.title}\n    ${c.text}\n    URL: ${c.url}`).join("\n\n")}`;
 
 function validate(ep) {
   const types = ep.scenes?.map((s) => s.type).join();
@@ -152,26 +201,30 @@ async function run(d) {
   await mkdir(dir, { recursive: true });
   let idx = [];
   try { idx = JSON.parse(await readFile(`${dir}/index.json`, "utf8")); } catch {}
-  const seen = new Set(idx.map((e) => e.source));
-  const item = (await fetchItems(d)).find((i) => i.title && !seen.has(i.title));
-  if (!item) return console.log(`[${d.id}] no new items, skipped`);
+  const seen = new Set(idx.flatMap((e) => [e.source, e.url].filter(Boolean)));
+  const candidates = await fetchCandidates(d, seen);
+  if (!candidates.length) return console.log(`[${d.id}] no new items, skipped`);
 
-  const { model: usedModel, res } = await genWithFallback(TEXT_MODELS, { contents: [{ parts: [{ text: PROMPT(d, item) }] }], generationConfig: { responseMimeType: "application/json" } });
+  const { model: usedModel, res } = await genWithFallback(TEXT_MODELS, { contents: [{ parts: [{ text: PROMPT(d, candidates) }] }], generationConfig: { responseMimeType: "application/json" } });
   const raw = res.candidates?.[0]?.content?.parts?.[0]?.text;
   if (!raw) throw new Error("empty model response");
   const ep = JSON.parse(raw);
   validate(ep);
+  const pickIdx = Number.isInteger(ep.sourceIndex) && ep.sourceIndex >= 1 && ep.sourceIndex <= candidates.length ? ep.sourceIndex - 1 : 0;
+  const item = candidates[pickIdx];
+  delete ep.sourceIndex;
   const now = new Date().toISOString();
   const directUrl = await resolveArticleUrl(item.url);
-  ep.id = now.slice(0, 16).replace(":", "-"); ep.generatedAt = now; ep.domain = d.id; ep.source = { title: item.title, url: directUrl };
+  const srcTitle = item.sourceName ? `${item.title} — ${item.sourceName}` : item.title;
+  ep.id = now.slice(0, 16).replace(":", "-"); ep.generatedAt = now; ep.domain = d.id; ep.source = { title: srcTitle, url: directUrl };
   if (hasEdgeTts || d.tts) await addAudio(dir, ep, Boolean(d.tts));
   await addImage(dir, ep, d);
   if (!ep.image && idx[0]?.image) ep.image = idx[0].image;
   await writeFile(`${dir}/latest.json`, JSON.stringify(ep, null, 2));
   await writeFile(`${dir}/${ep.id}.json`, JSON.stringify(ep, null, 2));
-  idx = [{ id: ep.id, generatedAt: ep.generatedAt, headline: ep.headline, source: item.title, ...(ep.image ? { image: ep.image } : {}) }, ...idx.filter((e) => e.id !== ep.id)];
+  idx = [{ id: ep.id, generatedAt: ep.generatedAt, headline: ep.headline, source: srcTitle, url: directUrl, ...(ep.image ? { image: ep.image } : {}) }, ...idx.filter((e) => e.id !== ep.id)];
   await writeFile(`${dir}/index.json`, JSON.stringify(idx, null, 2));
-  console.log(`[${d.id}] saved ${ep.id} (${usedModel}): ${ep.headline}`);
+  console.log(`[${d.id}] saved ${ep.id} (${usedModel}, picked #${pickIdx + 1}/${candidates.length} from ${item.sourceName}): ${ep.headline}`);
   published.push({ domain: d, ep });
 }
 
