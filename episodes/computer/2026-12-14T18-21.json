@@ -1,0 +1,213 @@
+{
+  "id": "2026-12-14T18-21",
+  "generatedAt": "2026-12-14T18:21:09.818Z",
+  "headline": "Code Your Way Through Network Flood",
+  "source": {
+    "title": "Programmable Flow Protection is now generally available — Cloudflare Blog",
+    "url": "https://blog.cloudflare.com/programmable-flow-protection-ga/"
+  },
+  "scenes": [
+    {
+      "type": "problem",
+      "title": "The UDP Deluge",
+      "narration": "Picture trying to check tickets at a crowded concert, but instead of orderly fans, a flash flood of random people keeps throwing unformatted notes at your face. That is custom UDP traffic for you—essential for fast gaming and live streaming, yet wildly vulnerable to floods. Traditionally, filtering this digital noise meant dealing with rigid, pre-packaged rules that couldn't adapt to weird, custom protocols. Developers were left helpless, watching their servers choke on malicious packets while standard firewalls shrugged.",
+      "i18n": {
+        "zh-CN": "想象一下，在拥挤的音乐会检票，但迎面扑来的不是有序的歌迷，而是一股脑儿向你脸上砸来未格式化纸条的人潮。这就是自定义UDP流量的真实写照——对快节奏游戏和直播虽必不可少，却极易遭到洪水般的攻击。"
+      },
+      "hook": "When custom UDP traffic turns into a firehose of chaos, standard firewalls simply fold.",
+      "stats": [
+        {
+          "value": "1",
+          "label": "Goal: Custom UDP traffic filtering"
+        },
+        {
+          "value": "2",
+          "label": "Core tools: Local testing and PCAP replay"
+        },
+        {
+          "value": "3",
+          "label": "Key protocols: Gaming, media, and VPNs"
+        }
+      ],
+      "bullets": [
+        "Custom UDP protocols power modern gaming and real-time media streams.",
+        "Traditional edge defenses struggle to parse non-standard packet structures safely.",
+        "Engineers lacked a sandboxed, low-level way to write custom mitigation logic."
+      ]
+    },
+    {
+      "type": "hld",
+      "title": "Programmable Flow Pipeline",
+      "narration": "Let us trace how custom traffic gets safely tamed. First, a developer writes custom filtering logic locally and passes it through a strict verification tool. Next, packets hit Cloudflare's Magic Transit edge network, where the verified program inspects incoming UDP streams. Safe traffic flows smoothly to your application servers, while malicious floods get instantly dropped before ever touching your infrastructure.",
+      "i18n": {
+        "zh-CN": "让我们追踪自定义流量是如何被安全驯服的。首先，开发者在本地编写自定义过滤逻辑，并将其通过严格的验证工具进行检查。接着，数据包到达边缘网络，在这里经过验证的程序会检查传入的UDP流。"
+      },
+      "layers": [
+        {
+          "id": "dev",
+          "label": "Development"
+        },
+        {
+          "id": "edge",
+          "label": "Edge Network"
+        },
+        {
+          "id": "origin",
+          "label": "Origin Server"
+        }
+      ],
+      "nodes": [
+        {
+          "id": "local_dev",
+          "layer": "dev",
+          "label": "Local Environment",
+          "kind": "client",
+          "tip": "Where developers write and test filtering logic using local PCAPs."
+        },
+        {
+          "id": "verifier",
+          "layer": "dev",
+          "label": "pfp-verifier",
+          "kind": "service",
+          "tip": "Safely verifies custom C programs before deployment."
+        },
+        {
+          "id": "magic_transit",
+          "layer": "edge",
+          "label": "Magic Transit",
+          "kind": "infra",
+          "tip": "Cloudflare's network edge routing global traffic."
+        },
+        {
+          "id": "flow_filter",
+          "layer": "edge",
+          "label": "Flow Filter Engine",
+          "kind": "service",
+          "tip": "Executes the compiled C logic against live UDP traffic streams."
+        },
+        {
+          "id": "app_server",
+          "layer": "origin",
+          "label": "Application Server",
+          "kind": "service",
+          "tip": "Receives clean, filtered traffic without flooding risk."
+        }
+      ],
+      "edges": [
+        {
+          "from": "local_dev",
+          "to": "verifier",
+          "label": "Submit code"
+        },
+        {
+          "from": "verifier",
+          "to": "magic_transit",
+          "label": "Deploy rule"
+        },
+        {
+          "from": "magic_transit",
+          "to": "flow_filter",
+          "label": "Raw UDP stream"
+        },
+        {
+          "from": "flow_filter",
+          "to": "app_server",
+          "label": "Clean traffic"
+        }
+      ],
+      "flow": [
+        "local_dev",
+        "verifier",
+        "magic_transit",
+        "flow_filter",
+        "app_server"
+      ],
+      "audio": "episodes/computer/audio/2026-12-14T18-21/1.mp3"
+    },
+    {
+      "type": "algorithm",
+      "title": "Verifying the Guardrails",
+      "narration": "Writing low-level code that runs on a global network router is a bit like doing brain surgery while riding a unicycle—one tiny mistake crashes the whole system. To prevent disaster, the system uses a verifier tool to mathematically guarantee your custom C program won't loop infinitely or crash the packet processor. You test locally, replay packet captures, and rest easy knowing bad code never leaves your laptop.",
+      "i18n": {
+        "zh-CN": "编写在全局网络路由器上运行的底层代码，就像在骑独轮车时做脑部手术一样——一个小小的失误就会让整个系统崩溃。为了防止灾难，系统使用验证程序从数学上保证你的自定义C程序不会死循环。"
+      },
+      "analogy": "It is like having a brutally honest driving instructor who checks every blind spot before you are ever allowed onto the highway.",
+      "steps": [
+        {
+          "t": "Write C Code",
+          "d": "Draft custom packet filtering logic tailored to your unique protocol."
+        },
+        {
+          "t": "Local Replay",
+          "d": "Test your logic against recorded PCAP traffic files on your machine."
+        },
+        {
+          "t": "Verification",
+          "d": "Run the code through pfp-verifier to ensure memory safety and loop bounds."
+        },
+        {
+          "t": "Safe Rollout",
+          "d": "Push the verified bytecode to the network edge with zero downtime risk."
+        }
+      ],
+      "gotcha": "Even if your C code compiles, the verifier will aggressively reject it if it cannot prove bounded execution loops.",
+      "quiz": {
+        "q": "What is the primary role of the pfp-verifier tool?",
+        "options": [
+          "To speed up raw packet transmission speeds",
+          "To mathematically verify custom code safety before edge deployment",
+          "To automatically convert PCAPs into C code"
+        ],
+        "answer": 1,
+        "why": "The verifier ensures your custom C programs are safe and bounded before they run on production infrastructure."
+      },
+      "audio": "episodes/computer/audio/2026-12-14T18-21/2.mp3"
+    },
+    {
+      "type": "apps",
+      "title": "Real-World Armor",
+      "narration": "With Programmable Flow Protection generally available, industries relying heavily on custom UDP protocols get a massive upgrade. Online gaming companies can stop complex matchmaking DDoS attacks, media streamers can safeguard live feeds, and enterprise VPNs can filter out anomalous connection spikes effortlessly.",
+      "i18n": {
+        "zh-CN": "随着可编程流保护（PFP）的全面上市，严重依赖自定义UDP协议的行业迎来了巨大升级。在线游戏公司可以阻止复杂的DDoS攻击，流媒体平台可以保护直播源。"
+      },
+      "cards": [
+        {
+          "emoji": "🎮",
+          "title": "Online Gaming",
+          "text": "Filter malicious custom packet floods targeting game servers without dropping legitimate player inputs.",
+          "stack": "C, UDP, Magic Transit"
+        },
+        {
+          "emoji": "📺",
+          "title": "Live Media Streaming",
+          "text": "Protect real-time video broadcast infrastructure from protocol-specific denial-of-service attempts.",
+          "stack": "QUIC, PCAP, Edge Compute"
+        },
+        {
+          "emoji": "🔒",
+          "title": "Enterprise VPNs",
+          "text": "Ensure remote access tunnels remain uncompromised during sophisticated volumetric network attacks.",
+          "stack": "UDP, pfp-verifier, Firewalls"
+        }
+      ],
+      "tldr": "Programmable Flow Protection lets developers safely write and deploy custom C-based UDP filters on Cloudflare's edge.",
+      "audio": "episodes/computer/audio/2026-12-14T18-21/3.mp3"
+    }
+  ],
+  "faq": [
+    {
+      "q": "What network product is Programmable Flow Protection built into?",
+      "a": "It is generally available for Magic Transit, allowing organizations to filter custom UDP traffic at scale."
+    },
+    {
+      "q": "What language do developers use to write these custom rules?",
+      "a": "Developers write the filtering logic in C, which is then checked via the pfp-verifier tool."
+    },
+    {
+      "q": "Can developers test these rules locally before deployment?",
+      "a": "Yes, developers can test their logic locally and replay PCAP packet capture files to ensure proper behavior."
+    }
+  ],
+  "domain": "computer",
+  "image": "episodes/computer/img/2026-12-06T16.jpg"
+}
