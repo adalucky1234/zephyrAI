@@ -1,0 +1,214 @@
+{
+  "id": "2026-12-14T20-26",
+  "generatedAt": "2026-12-14T20:26:12.463Z",
+  "headline": "OpenAI's Privacy Filter: Why Redaction Isn't Anonymization",
+  "source": {
+    "title": "What OpenAI Privacy Filter Leaves Behind: Removes identifiers yet leaks identities — arXiv cs.CR+AR",
+    "url": "https://arxiv.org/abs/2612.17485"
+  },
+  "scenes": [
+    {
+      "type": "problem",
+      "title": "The Illusion of Redaction",
+      "narration": "Grab your coffee—we’re talking about the 'Privacy Filter' folks use to scrub personal data before feeding it into AI. It sounds like a digital eraser, right? But new research shows it’s more like a sieve. Researchers found that while these filters catch obvious things like names, they miss a staggering amount of context. If you think you're anonymous just because the model says it 'redacted' your info, think again. Sometimes, the ghosts of our data stay behind in the code.",
+      "i18n": {
+        "zh-CN": "喝口咖啡，我们来聊聊大家用来在输入AI前清理个人隐私的“隐私过滤器”。听起来像是数字橡皮擦，对吧？但最新研究显示，它更像个筛子。研究人员发现，虽然这些过滤器能处理掉名字之类明显的标识，但它们忽略了大量上下文信息。如果你觉得只要模型显示“已脱敏”你就安全了，那你得再想想。有时，数据的幽灵依然留在代码里。"
+      },
+      "hook": "Privacy tools are often a security theater that protects the brand, not the user.",
+      "stats": [
+        {
+          "value": "51",
+          "label": "Percent of direct identifiers missed"
+        },
+        {
+          "value": "73",
+          "label": "Percent of quasi-identifiers leaked"
+        },
+        {
+          "value": "254",
+          "label": "Court judgments analyzed in study"
+        }
+      ],
+      "bullets": [
+        "Filters struggle with non-standard personal identifiers.",
+        "Redaction is treated as data minimization, not true anonymity.",
+        "Contextual leakage allows re-identification of private records."
+      ]
+    },
+    {
+      "type": "hld",
+      "title": "The Privacy Pipeline",
+      "narration": "Imagine your document as a messy draft. The filter looks for specific 'patterns' to blackout. If it finds a match, it replaces text with a placeholder. The issue is that it treats every line like a flat string, failing to understand that a location plus an age plus a rare profession is a fingerprint, even without a name. It’s a typical design flaw where the system sees the pixels but misses the entire picture of who you are.",
+      "i18n": {
+        "zh-CN": "想象你的文档是一份杂乱的草稿。过滤器会寻找特定的“模式”来涂黑。如果找到匹配项，它就用占位符替换。问题在于它把每行文字看作平淡的字符串，却忽略了‘位置+年龄+稀有职业’组合在一起就是一张指纹，即便没有名字。这是一种典型的设计缺陷：系统看清了像素，却没看懂你整个人。"
+      },
+      "layers": [
+        {
+          "id": "input",
+          "label": "User Input"
+        },
+        {
+          "id": "op-filter",
+          "label": "Privacy Filter"
+        },
+        {
+          "id": "output",
+          "label": "LLM Model"
+        },
+        {
+          "id": "leak",
+          "label": "Discovery"
+        }
+      ],
+      "nodes": [
+        {
+          "id": "user",
+          "layer": "input",
+          "label": "Document",
+          "kind": "data",
+          "tip": "Raw text containing names, dates, and locations."
+        },
+        {
+          "id": "regex-scan",
+          "layer": "op-filter",
+          "label": "Pattern Matcher",
+          "kind": "service",
+          "tip": "Scans text for predefined entities like email or phone."
+        },
+        {
+          "id": "redactor",
+          "layer": "op-filter",
+          "label": "Redaction Engine",
+          "kind": "service",
+          "tip": "Swaps identified sensitive tokens for placeholders."
+        },
+        {
+          "id": "llm",
+          "layer": "output",
+          "label": "LLM Processor",
+          "kind": "model",
+          "tip": "The AI that processes the remaining context."
+        },
+        {
+          "id": "leak-vec",
+          "layer": "leak",
+          "label": "Re-ID Engine",
+          "kind": "external",
+          "tip": "Uses remaining context to match profiles."
+        }
+      ],
+      "edges": [
+        {
+          "from": "user",
+          "to": "regex-scan",
+          "label": "raw data"
+        },
+        {
+          "from": "regex-scan",
+          "to": "redactor",
+          "label": "found identifiers"
+        },
+        {
+          "from": "redactor",
+          "to": "llm",
+          "label": "scrubbed text"
+        },
+        {
+          "from": "llm",
+          "to": "leak-vec",
+          "label": "processed output"
+        }
+      ],
+      "flow": [
+        "user",
+        "regex-scan",
+        "redactor",
+        "llm",
+        "leak-vec"
+      ]
+    },
+    {
+      "type": "algorithm",
+      "title": "The Re-identification Trap",
+      "narration": "This is essentially a game of 'Where's Waldo' for data. Even if you remove the man in the stripes, the background context—a specific bench, a weird building—tells us exactly where Waldo was standing. In data terms, this is 'quasi-identifier leakage.' When you concatenate enough semi-private data, the probability of uniqueness skyrockets. It’s a sobering reminder: privacy isn't just about deleting names; it's about making sure your 'shape' is no longer unique.",
+      "i18n": {
+        "zh-CN": "这本质上是一场数据版的“沃尔多在哪里”。即便你移走了穿条纹的人，背景里的特定长椅、奇怪的建筑依然能精准定位。在数据领域，这叫‘准标识符泄露’。当你把足够多的半隐私数据拼凑在一起，独特性概率就会飙升。这是个警示：隐私不仅是删掉名字，更是要确保你的‘形状’不再独特。"
+      },
+      "analogy": "Removing names to keep privacy is like trying to hide a giraffe by covering its spots with stickers—the long neck and silhouette still give it away.",
+      "steps": [
+        {
+          "t": "Extraction",
+          "d": "Identify names and high-confidence tokens."
+        },
+        {
+          "t": "Redaction",
+          "d": "Mask the identifiers using labels like [NAME]."
+        },
+        {
+          "t": "Context Preservation",
+          "d": "Keep surrounding structural and career details."
+        },
+        {
+          "t": "Correlation",
+          "d": "Compare remaining details against public datasets."
+        }
+      ],
+      "gotcha": "The model thinks it performed a 'good job' if the masked word is gone, regardless of whether the person is still identifiable by context.",
+      "quiz": {
+        "q": "Why does redaction often fail to protect identity?",
+        "options": [
+          "Because the model deletes the wrong words.",
+          "Because context leakage makes individuals re-identifiable.",
+          "Because the storage server is insecure."
+        ],
+        "answer": 1,
+        "why": "Even with name removal, combinations of job, location, and dates create a unique fingerprint that can be cross-referenced."
+      }
+    },
+    {
+      "type": "apps",
+      "title": "Where Data Lives On",
+      "narration": "So, what’s the takeaway for you? Don't blindly trust an 'anonymized' label on any tool. If you wouldn't tell a stranger your life story at a party, don't tell the AI, even if you think you've hidden your name. Be the architect of your own privacy, because automation is only as smart as its last update.",
+      "i18n": {
+        "zh-CN": "那么，对你来说重点是什么？不要盲目相信任何工具上的“脱敏”标签。如果你不会在聚会上向陌生人透露你的生活故事，那也别告诉AI，即便你觉得已经隐去了名字。做自己隐私的建筑师，因为自动化工具的智商也仅限于它最后一次更新而已。"
+      },
+      "cards": [
+        {
+          "emoji": "📄",
+          "title": "Court Docs",
+          "text": "Highly structured but dense with identifying context.",
+          "stack": "NLP Transformers"
+        },
+        {
+          "emoji": "🔍",
+          "title": "Privacy Filters",
+          "text": "Pattern-matching tools that struggle with semantics.",
+          "stack": "Regex/NER"
+        },
+        {
+          "emoji": "👤",
+          "title": "User Profiles",
+          "text": "The end goal of re-identification attacks.",
+          "stack": "Data Aggregation"
+        }
+      ],
+      "tldr": "Privacy redaction tools are currently insufficient to stop re-identification because they ignore context, not just labels."
+    }
+  ],
+  "faq": [
+    {
+      "q": "Why is 73% of quasi-identifiers being leaked so bad?",
+      "a": "It means the filter is leaving behind the 'puzzle pieces' required for anyone with a public record database to reconstruct who the person is, rendering the redaction mostly decorative."
+    },
+    {
+      "q": "Is the OpenAI Privacy Filter useless then?",
+      "a": "It's effective at 'data minimization'—reducing the amount of direct identifiers—but the study proves it is categorically not an 'anonymization' tool."
+    },
+    {
+      "q": "What should developers do differently?",
+      "a": "Move beyond simple pattern matching to 'k-anonymity' techniques, which mathematically ensure that an individual cannot be distinguished from at least k-1 other individuals."
+    }
+  ],
+  "domain": "computer",
+  "image": "episodes/computer/img/2026-12-06T16.jpg"
+}
