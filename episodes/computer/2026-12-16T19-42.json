@@ -1,0 +1,235 @@
+{
+  "id": "2026-12-16T19-42",
+  "generatedAt": "2026-12-16T19:42:26.189Z",
+  "headline": "Why One in Three Web Crawler Requests Are Pure Waste",
+  "source": {
+    "title": "So much crawling goes to waste. We looked at how to make it smarter. — Cloudflare Blog",
+    "url": "https://blog.cloudflare.com/crawler-waste-freshness/"
+  },
+  "scenes": [
+    {
+      "type": "problem",
+      "title": "The Great Digital Trash Heap",
+      "narration": "Grab your coffee and look at this, kid. Picture a massive library where folks keep rushing in to check books that haven't changed since last Tuesday. That's the state of the modern web today. Cloudflare took a hard look at web crawlers—those automated bots indexing the internet for search engines and AI—and found something staggering. About one in three crawler requests fetches content the crawler already has. It's digital recycling gone wrong, burning energy and hammering servers for absolutely zero fresh knowledge.",
+      "i18n": {
+        "zh-CN": "端起咖啡来看看这个，孩子。想象一下，有个巨大的图书馆，大家总是一股脑儿地跑进去查看自上周二以来就根本没变过的书。这就是当今互联网的现状。Cloudflare 深入研究了网络爬虫——那些为搜索引擎和人工智能索引互联网的自动化机器人——并发现了一个惊人的事实：大约三分之一的爬虫请求获取的内容是爬虫已经拥有的。这简直就是数字世界的无效循环，在白白消耗能源、疯狂攻击服务器的同时，却带不来半点新鲜知识。"
+      },
+      "hook": "Roughly one in three crawler requests fetches something the crawler already possesses.",
+      "stats": [
+        {
+          "value": "33%",
+          "label": "Requests fetching duplicate content"
+        },
+        {
+          "value": "1",
+          "label": "In every three crawler requests wasted"
+        },
+        {
+          "value": "100%",
+          "label": "Avoidable traffic if crawlers checked freshness first"
+        }
+      ],
+      "bullets": [
+        "Crawlers repeatedly fetch identical web pages without checking modification headers.",
+        "Server resources and bandwidth are heavily strained by redundant automated traffic.",
+        "Smart caching and conditional requests can eliminate this massive digital waste."
+      ]
+    },
+    {
+      "type": "hld",
+      "title": "Mapping the Redundant Request Flow",
+      "narration": "Let's trace how this clumsy digital dance unfolds under the hood. A web crawler fires off an HTTP GET request hoping for the latest scoop. It hits the Edge Gateway, which evaluates whether the page has actually changed. Without smart freshness checks, the request plunges all the way down to the Origin Server and Database, dragging back heavy HTML payloads that haven't shifted an inch. We need a system where edge layers politely tap the bot on the shoulder and say: hey, save your shoe leather.",
+      "i18n": {
+        "zh-CN": "让我们来追踪一下这种笨拙的数字舞蹈在底层是如何展开的。网络爬虫发出 HTTP GET 请求，渴望获取最新资讯。请求到达边缘网关，网关会评估页面是否真的发生了变化。如果没有进行聪明的时效性检查，请求就会一路下沉到源服务器和数据库，拉回那些根本没有动过分毫的沉重 HTML 负载。我们需要这样一个系统：边缘层可以礼貌地拍拍机器人的肩膀说：嘿，省省力气吧。"
+      },
+      "layers": [
+        {
+          "id": "client",
+          "label": "Bot / Crawler"
+        },
+        {
+          "id": "gateway",
+          "label": "Edge Network"
+        },
+        {
+          "id": "service",
+          "label": "Origin Server"
+        },
+        {
+          "id": "data",
+          "label": "Data Store"
+        }
+      ],
+      "nodes": [
+        {
+          "id": "crawler",
+          "layer": "client",
+          "label": "Web Crawler",
+          "kind": "client",
+          "tip": "Automated bot fetching web pages for search or AI training."
+        },
+        {
+          "id": "edge",
+          "layer": "gateway",
+          "label": "Cloudflare Edge",
+          "kind": "service",
+          "tip": "Intercepts traffic and evaluates caching and freshness policies."
+        },
+        {
+          "id": "cache",
+          "layer": "gateway",
+          "label": "Edge Cache",
+          "kind": "data",
+          "tip": "Stores previously fetched responses to serve fast when valid."
+        },
+        {
+          "id": "origin",
+          "layer": "service",
+          "label": "Origin Web Server",
+          "kind": "service",
+          "tip": "Hosts the primary application and source code."
+        },
+        {
+          "id": "db",
+          "layer": "data",
+          "label": "Database",
+          "kind": "data",
+          "tip": "Stores persistent content records."
+        }
+      ],
+      "edges": [
+        {
+          "from": "crawler",
+          "to": "edge",
+          "label": "HTTP Request"
+        },
+        {
+          "from": "edge",
+          "to": "cache",
+          "label": "Check freshness"
+        },
+        {
+          "from": "edge",
+          "to": "origin",
+          "label": "Fetch unmodified page"
+        },
+        {
+          "from": "origin",
+          "to": "db",
+          "label": "Query records"
+        },
+        {
+          "from": "db",
+          "to": "origin",
+          "label": "Return data"
+        },
+        {
+          "from": "origin",
+          "to": "edge",
+          "label": "Full HTML payload"
+        },
+        {
+          "from": "edge",
+          "to": "crawler",
+          "label": "Deliver duplicate"
+        }
+      ],
+      "flow": [
+        "crawler",
+        "edge",
+        "cache",
+        "edge",
+        "origin",
+        "db",
+        "origin",
+        "edge",
+        "crawler"
+      ]
+    },
+    {
+      "type": "algorithm",
+      "title": "The Conditional Request Logic",
+      "narration": "Think of it like texting your friend to ask if they changed their outfit before walking over to check. Instead of downloading an entire webpage blindly, a smart crawler sends conditional headers like If-Modified-Since. The server checks the timestamp and simply replies with a tiny '304 Not Modified' status if nothing changed. No heavy data transfer, no wasted server cycles. Wisdom whispers that true efficiency isn't about doing more faster; it's about having the discipline not to do useless work in the first place.",
+      "i18n": {
+        "zh-CN": "这就好比你给朋友发短信，问他出门前有没有换衣服，而不是直接跑过去看。聪明的爬虫不会盲目下载整个网页，而是发送诸如 If-Modified-Since 之类的条件标头。服务器检查时间戳，如果没有任何变化，就会简单地回复一个微小的“304 Not Modified”状态码。没有沉重的数据传输，也没有浪费服务器周期。智慧告诉我们，真正的 efficiency（效率）不在于更快地做更多事情，而在于拥有不做无用功的自律。"
+      },
+      "analogy": "Texting 'Are you still wearing that green shirt?' instead of walking across town just to look.",
+      "steps": [
+        {
+          "t": "Step 1",
+          "d": "Crawler records the last modification timestamp or entity tag of a resource."
+        },
+        {
+          "t": "Step 2",
+          "d": "On the next visit, the crawler includes conditional headers in the request."
+        },
+        {
+          "t": "Step 3",
+          "d": "Edge or origin server compares the timestamp against current file state."
+        },
+        {
+          "t": "Step 4",
+          "d": "If unchanged, the server returns a lightweight 304 response, saving full bandwidth."
+        }
+      ],
+      "code": "if (request.headers.get('If-Modified-Since') === file.lastModified) {\n  return new Response(null, { status: 304 });\n}",
+      "formula": "Waste = Total Fetches - Unique Content Updates",
+      "gotcha": "Forgetting that many bots ignore conditional headers entirely, brute-forcing fresh downloads anyway.",
+      "quiz": {
+        "q": "What HTTP status code indicates a resource has not been modified since the last request?",
+        "options": [
+          "200 OK",
+          "304 Not Modified",
+          "404 Not Found"
+        ],
+        "answer": 1,
+        "why": "304 Not Modified tells the client that the cached version is still fresh, avoiding redundant data transfer."
+      }
+    },
+    {
+      "type": "apps",
+      "title": "Real-World Impact and Solutions",
+      "narration": "Curing this digital waste benefits everyone from small website owners to global cloud providers. By encouraging smarter crawling practices and adopting intelligent edge caching, we reduce carbon footprints, lower infrastructure costs, and keep servers responsive for actual human visitors. Here is where this tech makes a tangible splash.",
+      "i18n": {
+        "zh-CN": "治愈这种数字浪费让所有人受益，从小网站站长到全球云服务商。通过鼓励更聪明的爬虫实践和采用智能边缘缓存，我们减少了碳足迹、降低了基础设施成本，并保证服务器对真实的人类访问者保持响应。这就是这项技术产生实际影响的地方。"
+      },
+      "cards": [
+        {
+          "emoji": "🌱",
+          "title": "Green Web Hosting",
+          "text": "Cutting redundant network traffic directly reduces the energy consumed by data center routers and servers.",
+          "stack": "Cloudflare Edge, HTTP/3, CDN Caching"
+        },
+        {
+          "emoji": "⚡",
+          "title": "Origin Protection",
+          "text": "Shields smaller origin servers from getting knocked offline by aggressive, unoptimized AI and search crawlers.",
+          "stack": "Rate Limiting, WAF, Conditional GETs"
+        },
+        {
+          "emoji": "🔍",
+          "title": "Smarter Indexing",
+          "text": "Helps search engines and AI labs focus their crawling budgets on newly updated content rather than duplicates.",
+          "stack": "Sitemaps, Last-Modified Headers, Crawl-delay"
+        }
+      ],
+      "tldr": "One in three crawler requests fetches duplicate data, but adopting conditional requests and smart caching can eliminate this widespread digital waste."
+    }
+  ],
+  "faq": [
+    {
+      "q": "Why do crawlers fetch the same pages repeatedly?",
+      "a": "Many bots lack sophisticated freshness tracking or default to aggressive polling schedules to ensure they never miss a second-by-second update, resulting in massive redundancy."
+    },
+    {
+      "q": "How do conditional requests solve this issue?",
+      "a": "Conditional requests use headers like If-Modified-Since, allowing servers to respond with a tiny 304 status code if the content hasn't changed, avoiding full payload downloads."
+    },
+    {
+      "q": "Who bears the cost of this crawler waste?",
+      "a": "Website owners bear the brunt through increased bandwidth bills, server CPU strain, and degraded performance for human visitors."
+    }
+  ],
+  "domain": "computer",
+  "image": "episodes/computer/img/2026-12-06T16.jpg"
+}
