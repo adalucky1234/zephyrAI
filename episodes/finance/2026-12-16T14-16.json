@@ -1,0 +1,257 @@
+{
+  "id": "2026-12-16T14-16",
+  "generatedAt": "2026-12-16T14:16:07.031Z",
+  "headline": "Fixing Financial AI's Hallucinations",
+  "source": {
+    "title": "Same Market, Different Pixels: Can Invariance Training Repair Financial Vision Models? — arXiv q-fin",
+    "url": "https://arxiv.org/abs/2612.22999"
+  },
+  "scenes": [
+    {
+      "type": "problem",
+      "title": "The Eyes of the Algorithm",
+      "narration": "So, imagine you're teaching a computer to predict the stock market, but instead of raw numbers, you show it 'candlestick' charts—those little red and green bars. The problem? AI is notoriously literal. If you change the font size or the color shade of the chart, the AI thinks it's a completely different market. It’s like trying to recognize your friend, but only if they’re wearing the exact same hoodie every day. We need machines that see the *pattern*, not just the pixels.",
+      "i18n": {
+        "zh-CN": "想象一下，你正在教计算机预测股市，但你给它看的是K线图。问题在于，AI非常死板。如果你改变了图表的字体大小或颜色深浅，AI会认为这是完全不同的市场。这就像是试图识别你的朋友，但前提是他必须每天都穿着同一件连帽衫。我们需要的是能够看到图表背后模式，而不仅仅是像素的AI。"
+      },
+      "hook": "Financial AI often gets distracted by the 'style' of a chart rather than the 'substance' of the data.",
+      "stats": [
+        {
+          "value": "64 x 64",
+          "label": "Input pixel dimensions used for testing"
+        },
+        {
+          "value": "20",
+          "label": "Day window duration per chart sample"
+        },
+        {
+          "value": "1",
+          "label": "Primary goal: next-week realized volatility"
+        }
+      ],
+      "bullets": [
+        "Models struggle when rendering styles change.",
+        "Invariance training forces models to ignore aesthetic noise.",
+        "Financial forecasting requires consistent logic regardless of UI."
+      ]
+    },
+    {
+      "type": "hld",
+      "title": "Architecture for Robust Vision",
+      "narration": "To fix this, we build a pipeline that treats the 'style' as a nuisance variable. We feed the model two versions of the exact same data, rendered differently. The system then uses a contrastive objective—essentially, a way of telling the model, 'If the market data is identical, your internal representation should be identical, too.' It’s about building a layer of skepticism into the model’s front-end that strips away the artistic choices of the chart designer.",
+      "i18n": {
+        "zh-CN": "为了解决这个问题，我们构建了一个将“风格”视为干扰变量的流程。我们将完全相同的数据渲染成两个版本交给模型。系统随后使用对比目标——本质上就是告诉模型：“如果市场数据相同，你的内部表征也必须相同。” 这是在模型的视觉前端构建一层质疑，过滤掉图表设计师的艺术选择。"
+      },
+      "layers": [
+        {
+          "id": "data",
+          "label": "Raw Market Data"
+        },
+        {
+          "id": "render",
+          "label": "Renderer Layer"
+        },
+        {
+          "id": "feature",
+          "label": "Latent Representation"
+        },
+        {
+          "id": "predict",
+          "label": "Forecast Output"
+        }
+      ],
+      "nodes": [
+        {
+          "id": "n1",
+          "layer": "data",
+          "label": "Market Log",
+          "kind": "data",
+          "tip": "Historical price movements of an asset."
+        },
+        {
+          "id": "n2",
+          "layer": "render",
+          "label": "Engine A",
+          "kind": "infra",
+          "tip": "Renders chart with Style A."
+        },
+        {
+          "id": "n3",
+          "layer": "render",
+          "label": "Engine B",
+          "kind": "infra",
+          "tip": "Renders chart with Style B."
+        },
+        {
+          "id": "n4",
+          "layer": "feature",
+          "label": "Encoder",
+          "kind": "model",
+          "tip": "Compresses images into numbers."
+        },
+        {
+          "id": "n5",
+          "layer": "feature",
+          "label": "Invariance Loss",
+          "kind": "service",
+          "tip": "Penalizes divergence in embeddings."
+        },
+        {
+          "id": "n6",
+          "layer": "predict",
+          "label": "Volatility Head",
+          "kind": "model",
+          "tip": "Estimates future price swings."
+        },
+        {
+          "id": "n7",
+          "layer": "predict",
+          "label": "Result",
+          "kind": "data",
+          "tip": "The final forecast."
+        }
+      ],
+      "edges": [
+        {
+          "from": "n1",
+          "to": "n2",
+          "label": "Data Input"
+        },
+        {
+          "from": "n1",
+          "to": "n3",
+          "label": "Data Input"
+        },
+        {
+          "from": "n2",
+          "to": "n4",
+          "label": "Pixels A"
+        },
+        {
+          "from": "n3",
+          "to": "n4",
+          "label": "Pixels B"
+        },
+        {
+          "from": "n4",
+          "to": "n5",
+          "label": "Compare Embeddings"
+        },
+        {
+          "from": "n4",
+          "to": "n6",
+          "label": "Features"
+        },
+        {
+          "from": "n6",
+          "to": "n7",
+          "label": "Prediction"
+        },
+        {
+          "from": "n2",
+          "to": "n3",
+          "label": ""
+        },
+        {
+          "from": "n5",
+          "to": "n6",
+          "label": ""
+        }
+      ],
+      "flow": [
+        "n1",
+        "n2",
+        "n3",
+        "n4",
+        "n5",
+        "n6",
+        "n7"
+      ]
+    },
+    {
+      "type": "algorithm",
+      "title": "The Invariance Objective",
+      "narration": "The core trick is 'Invariance Training.' We want the model's 'fingerprint' of an image to be independent of its aesthetic layout. Think of it like reading a book: whether the text is in 12-point Arial or 14-point Times New Roman, the story remains the same. If the model can map both images to the same numerical point in 'feature space,' it has successfully learned the market movement instead of the chart art.",
+      "i18n": {
+        "zh-CN": "核心技巧是“不变性训练”。我们希望模型对图像的“指纹”与美学布局无关。就像读书一样：无论文字是12号的Arial字体还是14号的Times New Roman字体，故事内容都是一样的。如果模型能将两张图片映射到特征空间中的同一个点，它就成功地学会了市场走势，而不是图表美术。"
+      },
+      "analogy": "It's like teaching a child that a 'dog' is still a 'dog' whether you see a photo of it in high-definition or a grainy crayon drawing.",
+      "steps": [
+        {
+          "t": "Sample",
+          "d": "Select a 20-day price window."
+        },
+        {
+          "t": "Render",
+          "d": "Generate two versions with different pixel styles."
+        },
+        {
+          "t": "Encode",
+          "d": "Pass both through a shared vision model."
+        },
+        {
+          "t": "Align",
+          "d": "Minimize the distance between the two output vectors."
+        }
+      ],
+      "formula": "Loss = || f(img_A) - f(img_B) ||²",
+      "gotcha": "Don't over-constrain the model; if the rendering difference actually implies a data difference (like scale), the model might lose predictive accuracy.",
+      "quiz": {
+        "q": "Why is 'Invariance Training' important here?",
+        "options": [
+          "To make the model faster",
+          "To prevent overfitting to aesthetic noise",
+          "To replace market data with images"
+        ],
+        "answer": 1,
+        "why": "By forcing the model to ignore pixel variations that don't represent price movement, we ensure it makes decisions based on market reality, not chart design."
+      },
+      "audio": "episodes/finance/audio/2026-12-16T14-16/2.mp3"
+    },
+    {
+      "type": "apps",
+      "title": "Real-World Impact",
+      "narration": "This isn't just academic—it changes how firms build trading dashboards and automated analysts. If your AI can be 'style-agnostic,' you can swap between different data providers or chart themes without needing to retrain your entire system. This is the bedrock of building long-term, stable financial intelligence systems that survive the whims of UI updates.",
+      "i18n": {
+        "zh-CN": "这不仅仅是学术研究，它改变了企业构建交易仪表板和自动化分析师的方式。如果你的AI能够“无视风格”，你就可以在不同的数据提供商或图表主题之间切换，而无需重新训练整个系统。这是构建能够经受住界面更新考验的、长期稳定的金融智能系统的基石。"
+      },
+      "cards": [
+        {
+          "emoji": "📈",
+          "title": "Automated Trading",
+          "text": "Models that remain stable even when chart software updates.",
+          "stack": "PyTorch, OpenCV"
+        },
+        {
+          "emoji": "📊",
+          "title": "Portfolio Risk",
+          "text": "Standardizing risk analysis across disparate visual report styles.",
+          "stack": "TensorFlow, Pandas"
+        },
+        {
+          "emoji": "🤖",
+          "title": "Data Pipeline",
+          "text": "Robust ingestion of multi-source visual financial indicators.",
+          "stack": "Docker, Kubernetes"
+        }
+      ],
+      "tldr": "Invariance training turns 'visual' financial models into robust, consistent decision-makers by stripping away the noise of artistic rendering."
+    }
+  ],
+  "faq": [
+    {
+      "q": "Why use images for financial data at all?",
+      "a": "Images capture complex temporal patterns and non-linear relationships that traditional numerical models might overlook. They allow the AI to 'see' the shape of a market trend as a holistic structure."
+    },
+    {
+      "q": "What happens if we don't fix this?",
+      "a": "The model becomes brittle. Every time your data provider changes their UI or font, the AI's performance would drop, potentially leading to poor trades."
+    },
+    {
+      "q": "Is this only for stocks?",
+      "a": "The logic is universal. It works for any time-series data visualized as a graph, whether it's crypto prices, commodity indices, or even interest rate volatility."
+    }
+  ],
+  "domain": "finance",
+  "image": "episodes/finance/img/2026-12-06T16.jpg"
+}
