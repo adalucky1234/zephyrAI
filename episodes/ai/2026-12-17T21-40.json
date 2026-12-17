@@ -1,0 +1,231 @@
+{
+  "id": "2026-12-17T21-40",
+  "generatedAt": "2026-12-17T21:40:09.193Z",
+  "headline": "Molmo 3 & vLLM: Pointing AI's Finger",
+  "source": {
+    "title": "Adding segmentation and text-free pointing to vLLM for Molmo 3 — Hugging Face Blog",
+    "url": "https://huggingface.co/blog/allenai/molmo3-vllm"
+  },
+  "scenes": [
+    {
+      "type": "problem",
+      "title": "The Clumsy Pointer",
+      "narration": "Hey there. Pour yourself a cup and let's talk about how multimodal models look at the world. Up until recently, when an AI wanted to show you something in an image, it tossed out rough text coordinates or clunky bounding boxes. It’s like a friend pointing at a crowded concert by waving their entire arm instead of a single finger. We needed a way for vision models to point with surgical precision, pixel by pixel, without slowing down inference speed to a snail's crawl.",
+      "i18n": {
+        "zh-CN": "嗨，过来喝杯咖啡，聊聊多模态模型是如何观察世界的。直到最近，当人工智能想要向你展示图像中的某个东西时，它只会抛出粗略的文本坐标或笨拙的边界框。这就像一个朋友在拥挤的音乐会上手舞足蹈地指方向，而不是用一根手指准确指出来。我们需要一种方法，让视觉模型能够以像素级的精准度进行指点，而不会把推理速度拖慢得像蜗牛爬行一样。"
+      },
+      "hook": "Multimodal models needed a way to point at images with pixel-perfect precision without sacrificing inference speed.",
+      "stats": [
+        {
+          "value": "3",
+          "label": "Molmo Version"
+        },
+        {
+          "value": "0",
+          "label": "Text-Free Pointing"
+        },
+        {
+          "value": "1",
+          "label": "Unified Engine"
+        }
+      ],
+      "bullets": [
+        "Traditional models rely on rough bounding boxes.",
+        "Molmo 3 introduces text-free pointing capabilities.",
+        "Integration into vLLM brings high-throughput serving."
+      ],
+      "audio": "episodes/ai/audio/2026-12-17T21-40/0.wav"
+    },
+    {
+      "type": "hld",
+      "title": "The Serving Pipeline",
+      "narration": "Here is how the machinery clicks together under the hood. A user sends an image and a prompt into the API gateway. The request hits vLLM, which acts as our high-speed engine room managing memory and batching. Inside, the Molmo 3 vision-language model processes the visual tokens, while specialized layers handle the new segmentation and text-free pointing outputs. Finally, the structured visual coordinates stream back to the client seamlessly.",
+      "i18n": {
+        "zh-CN": "这就是底层机械是如何协同运作的。用户将图像和提示词发送到 API 网关。请求到达 vLLM，它就像我们的高速发动机舱，负责管理内存和批处理。在内部，Molmo 3 视觉语言模型处理视觉标记，而专用层则处理全新的分割和无文本指向输出。最后，结构化的视觉坐标无缝流回客户端。"
+      },
+      "layers": [
+        {
+          "id": "client",
+          "label": "Client"
+        },
+        {
+          "id": "gateway",
+          "label": "Gateway"
+        },
+        {
+          "id": "engine",
+          "label": "Engine"
+        },
+        {
+          "id": "model",
+          "label": "Model"
+        }
+      ],
+      "nodes": [
+        {
+          "id": "user_client",
+          "layer": "client",
+          "label": "User App",
+          "kind": "client",
+          "tip": "Sends images and prompts."
+        },
+        {
+          "id": "api_gateway",
+          "layer": "gateway",
+          "label": "API Router",
+          "kind": "service",
+          "tip": "Directs incoming traffic."
+        },
+        {
+          "id": "vllm_engine",
+          "layer": "engine",
+          "label": "vLLM Runtime",
+          "kind": "service",
+          "tip": "Manages fast token generation and batching."
+        },
+        {
+          "id": "molmo_core",
+          "layer": "model",
+          "label": "Molmo 3 Core",
+          "kind": "model",
+          "tip": "Processes vision and language tokens."
+        },
+        {
+          "id": "segment_layer",
+          "layer": "model",
+          "label": "Segmentation Head",
+          "kind": "model",
+          "tip": "Generates pixel masks and pointing points."
+        }
+      ],
+      "edges": [
+        {
+          "from": "user_client",
+          "to": "api_gateway",
+          "label": "HTTP Request"
+        },
+        {
+          "from": "api_gateway",
+          "to": "vllm_engine",
+          "label": "Forward Prompt"
+        },
+        {
+          "from": "vllm_engine",
+          "to": "molmo_core",
+          "label": "Tokenize & Process"
+        },
+        {
+          "from": "molmo_core",
+          "to": "segment_layer",
+          "label": "Feature Maps"
+        },
+        {
+          "from": "segment_layer",
+          "to": "vllm_engine",
+          "label": "Return Coordinates"
+        },
+        {
+          "from": "vllm_engine",
+          "to": "user_client",
+          "label": "JSON Response"
+        }
+      ],
+      "flow": [
+        "user_client",
+        "api_gateway",
+        "vllm_engine",
+        "molmo_core",
+        "segment_layer",
+        "vllm_engine",
+        "user_client"
+      ],
+      "audio": "episodes/ai/audio/2026-12-17T21-40/1.mp3"
+    },
+    {
+      "type": "algorithm",
+      "title": "The Pointing Mechanic",
+      "narration": "Think of text-free pointing like a laser pointer in a dark room. Instead of describing where the cat is sitting using a clumsy sentence, the AI simply shines a laser dot right on its nose. In technical terms, the model maps spatial tokens directly to pixel space without needing intermediate text translations. It's cleaner, faster, and cuts out the translation lag entirely.",
+      "i18n": {
+        "zh-CN": "把无文本指向想象成黑暗房间里的激光笔。人工智能不再用笨拙的句子描述猫坐在哪里，而是直接把激光点照在它的鼻子上。用专业术语来说，模型将空间标记直接映射到像素空间，而不需要中间的文本翻译。这更干净、更快，并完全消除了翻译延迟。"
+      },
+      "analogy": "Shining a laser pointer directly at an object instead of describing its coordinates on a map.",
+      "steps": [
+        {
+          "t": "Visual Encoding",
+          "d": "Extract patches from the input image using a vision backbone."
+        },
+        {
+          "t": "Spatial Mapping",
+          "d": "Align transformer tokens directly with image pixel coordinates."
+        },
+        {
+          "t": "Token Generation",
+          "d": "Generate specialized output tokens representing precise spatial points or masks."
+        },
+        {
+          "t": "Serving Output",
+          "d": "Stream coordinates instantly via vLLM's optimized pipeline."
+        }
+      ],
+      "code": "outputs = model.generate(\n    image=input_image,\n    text=\"Point to the coffee cup\"\n)",
+      "gotcha": "Forgetting to configure vLLM with the correct vision backbone extensions can lead to shape mismatch errors.",
+      "quiz": {
+        "q": "What does text-free pointing eliminate in Molmo 3?",
+        "options": [
+          "The need for image inputs",
+          "Intermediate text translations for coordinates",
+          "The vLLM serving engine"
+        ],
+        "answer": 1,
+        "why": "Text-free pointing maps spatial features directly to pixels without requiring clunky text coordinate descriptions."
+      },
+      "audio": "episodes/ai/audio/2026-12-17T21-40/2.mp3"
+    },
+    {
+      "type": "apps",
+      "title": "Real-World Impact",
+      "narration": "Bringing this into vLLM means developers can now deploy Molmo 3 at production scale with blazing-fast speeds. Whether you're building automated UI agents that click exact buttons on a screen or medical tools that highlight anomalies in scans, high-throughput pointing changes the game. Remember: tools that show their work precisely are tools you can actually trust.",
+      "i18n": {
+        "zh-CN": "将这一点引入 vLLM 意味着开发人员现在可以以极快的速度大规模部署 Molmo 3。无论你是构建在屏幕上点击精确按钮的自动化 UI 代理，还是突出显示扫描中异常情况的医疗工具，高吞吐量指向都改变了游戏规则。记住：能够精确展示其成果的工具才是你真正可以信任的工具。"
+      },
+      "cards": [
+        {
+          "emoji": "🖥️",
+          "title": "UI Automation",
+          "text": "Agents can point and click exact interface elements without parsing messy bounding box text.",
+          "stack": "vLLM + Molmo 3 + Playwright"
+        },
+        {
+          "emoji": "🔬",
+          "title": "Scientific Imaging",
+          "text": "Researchers can segment cellular structures or anomalies with pixel-level precision.",
+          "stack": "vLLM + PyTorch + FastAPI"
+        },
+        {
+          "emoji": "🤖",
+          "title": "Robotics Vision",
+          "text": "Robots can identify and point to physical objects in real-time camera feeds.",
+          "stack": "vLLM + ROS + Molmo"
+        }
+      ],
+      "tldr": "Integrating Molmo 3 into vLLM unlocks high-throughput, pixel-precise segmentation and text-free pointing for production applications.",
+      "audio": "episodes/ai/audio/2026-12-17T21-40/3.wav"
+    }
+  ],
+  "faq": [
+    {
+      "q": "What is the main benefit of adding Molmo 3 to vLLM?",
+      "a": "It allows developers to serve advanced vision-language models with high throughput, low latency, and production-grade optimization."
+    },
+    {
+      "q": "How does text-free pointing work?",
+      "a": "It maps model outputs directly to pixel coordinates or masks, bypassing cumbersome text-based spatial descriptions."
+    },
+    {
+      "q": "Who developed Molmo 3?",
+      "a": "Molmo 3 was developed by the Allen Institute for AI (AllenAI), bringing advanced vision-language capabilities to the open-source community."
+    }
+  ],
+  "domain": "ai",
+  "image": "episodes/ai/img/2026-12-06T16.jpg"
+}
