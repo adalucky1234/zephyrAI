@@ -1,0 +1,231 @@
+{
+  "id": "2026-12-17T08-03",
+  "generatedAt": "2026-12-17T08:03:43.509Z",
+  "headline": "Shrinking LLMs: Ternary Weights for CPUs",
+  "source": {
+    "title": "Exploring Hardware Support for Ternary LLMs in CPUs — arXiv cs.CR+AR",
+    "url": "https://arxiv.org/abs/2612.25365"
+  },
+  "scenes": [
+    {
+      "type": "problem",
+      "title": "The Bloated Giant Problem",
+      "narration": "You know how LLMs are basically the 'greatest hits' of the internet, but they’re massive, right? They gulp down memory like a college student at a midnight pizza party. If we want them to run on our laptops or phones instead of gargantuan server racks, we have to shrink them. Ternary quantization is like taking a high-res photo and converting it to a basic sketch. It saves space, but standard processors aren't exactly built to read 'sketch' shorthand natively.",
+      "i18n": {
+        "zh-CN": "你知道大型语言模型就像是互联网的“精选集”，但它们太庞大了，对内存的消耗简直像是在深夜披萨派对上的大学生。如果我们想让它们在笔记本或手机上运行，而不是在巨大的服务器集群里，就必须压缩它们。三元量化就像是把高清照片压缩成草图，虽然节省了空间，但现有的处理器还不擅长直接读取这种简写。"
+      },
+      "hook": "We are trying to fit an elephant into a backpack by teaching CPUs to read a new kind of shorthand.",
+      "stats": [
+        {
+          "value": "3",
+          "label": "Possible weight states (-1, 0, 1)"
+        },
+        {
+          "value": "2612",
+          "label": "arXiv year-month identifier"
+        },
+        {
+          "value": "1",
+          "label": "Bit-density efficiency target"
+        }
+      ],
+      "bullets": [
+        "LLMs currently require massive memory bandwidth.",
+        "Weight quantization reduces parameter footprint.",
+        "Ternary models use -1, 0, and 1 as weights."
+      ],
+      "audio": "episodes/computer/audio/2026-12-17T08-03/0.mp3"
+    },
+    {
+      "type": "hld",
+      "title": "The Ternary Processing Pipeline",
+      "narration": "So, instead of feeding a beefy CPU floating-point numbers—which are high-precision, decimal-heavy numbers—we introduce a specialized decoding layer. The CPU fetches compressed ternary data, a translation unit expands those values into a format the execution engine can stomach, and then the results flow to the output buffers. It’s essentially a specialized translator sitting right at the front door of the processor, making sure the math stays fast even if the weights are tiny.",
+      "i18n": {
+        "zh-CN": "与其给强大的CPU提供浮点数——那些高精度、带小数的数字——我们引入了一个专门的解码层。CPU获取压缩后的三元数据，由翻译单元将其扩展为执行引擎可以处理的格式，然后结果流向输出缓冲区。这本质上就是一个坐落在处理器前门的专业翻译，确保即使权重很小，数学运算依然飞快。"
+      },
+      "layers": [
+        {
+          "id": "mem",
+          "label": "Memory (RAM)"
+        },
+        {
+          "id": "dec",
+          "label": "Ternary Decoder"
+        },
+        {
+          "id": "cpu",
+          "label": "Execution Engine"
+        },
+        {
+          "id": "out",
+          "label": "Results"
+        }
+      ],
+      "nodes": [
+        {
+          "id": "data",
+          "layer": "mem",
+          "label": "Ternary Weights",
+          "kind": "data",
+          "tip": "Weights stored as -1, 0, 1 triplets."
+        },
+        {
+          "id": "fetch",
+          "layer": "dec",
+          "label": "Load Unit",
+          "kind": "infra",
+          "tip": "Pulls compressed data from RAM."
+        },
+        {
+          "id": "trans",
+          "layer": "dec",
+          "label": "Ternary Decoder",
+          "kind": "infra",
+          "tip": "Maps ternary values to arithmetic format.",
+          "tradeoff": "Adds minor hardware logic overhead."
+        },
+        {
+          "id": "alu",
+          "layer": "cpu",
+          "label": "Vector Unit",
+          "kind": "infra",
+          "tip": "Performs high-speed parallel math."
+        },
+        {
+          "id": "reg",
+          "layer": "cpu",
+          "label": "Registers",
+          "kind": "infra",
+          "tip": "Temporary workspace for calculation."
+        },
+        {
+          "id": "outbuf",
+          "layer": "out",
+          "label": "Output Buffer",
+          "kind": "data",
+          "tip": "Holds final activation results."
+        }
+      ],
+      "edges": [
+        {
+          "from": "data",
+          "to": "fetch",
+          "label": "Stream bits"
+        },
+        {
+          "from": "fetch",
+          "to": "trans",
+          "label": "Raw ternary"
+        },
+        {
+          "from": "trans",
+          "to": "alu",
+          "label": "Expanded values"
+        },
+        {
+          "from": "alu",
+          "to": "reg",
+          "label": "Partial sums"
+        },
+        {
+          "from": "reg",
+          "to": "outbuf",
+          "label": "Store results"
+        }
+      ],
+      "flow": [
+        "data",
+        "fetch",
+        "trans",
+        "alu",
+        "reg",
+        "outbuf"
+      ],
+      "audio": "episodes/computer/audio/2026-12-17T08-03/1.mp3"
+    },
+    {
+      "type": "algorithm",
+      "title": "Ternary Decoding logic",
+      "narration": "Think of it like a game of 'Three-Color Coding.' If we have bits representing -1, 0, and 1, the processor needs to understand what these mean without doing heavy multiplication. Instead, the algorithm uses addition and subtraction based on the weight's state. It’s like being a chef who only needs to know 'add salt,' 'remove salt,' or 'do nothing.' It makes the recipe much faster to cook, provided you have the right utensils.",
+      "i18n": {
+        "zh-CN": "想象一下这就像是一个“三色编码”游戏。如果我们有代表 -1、0 和 1 的位，处理器需要不进行繁重的乘法就能理解它们的含义。相反，算法根据权重的状态使用加法和减法。这就像一个厨师只需要知道“加盐”、“减盐”或“什么都不做”。只要你有合适的餐具，这会让烹饪配方的速度快得多。"
+      },
+      "analogy": "It's the difference between doing long multiplication on paper versus just adding or subtracting based on simple toggle switches.",
+      "steps": [
+        {
+          "t": "Input",
+          "d": "Read 2-bit ternary code for each weight."
+        },
+        {
+          "t": "Map",
+          "d": "Translate code to value (-1, 0, or 1)."
+        },
+        {
+          "t": "Compute",
+          "d": "Apply the value via accumulation."
+        },
+        {
+          "t": "Accumulate",
+          "d": "Store results in high-precision registers."
+        }
+      ],
+      "gotcha": "If you don't have a hardware-level decoder, the software overhead of doing this 'translation' will eat up all your performance gains.",
+      "quiz": {
+        "q": "Why is ternary quantization better for memory?",
+        "options": [
+          "It uses fewer bits per parameter",
+          "It makes CPUs run cooler",
+          "It eliminates the need for RAM"
+        ],
+        "answer": 0,
+        "why": "By mapping weights to only three states, we significantly reduce the bits required to represent each weight compared to full-precision floats."
+      }
+    },
+    {
+      "type": "apps",
+      "title": "Real-World Impact",
+      "narration": "So, where do you actually see this? It's the secret sauce for running powerful AI agents on your local hardware without needing an internet connection. By squeezing these models down, we keep your personal data on your device instead of sending it to the cloud. It’s the next logical step in the ‘Personal AI’ revolution—efficient, private, and fast enough to be useful on your actual commute.",
+      "i18n": {
+        "zh-CN": "那么，你在哪里能实际看到它呢？这是在本地硬件上运行强大AI代理且无需互联网连接的秘诀。通过压缩这些模型，我们将你的个人数据保留在设备上，而不是发送到云端。这是“个人AI”革命的下一个逻辑步骤——高效、私密，并且快到足以在你的实际通勤中发挥作用。"
+      },
+      "cards": [
+        {
+          "emoji": "📱",
+          "title": "On-Device Chat",
+          "text": "Run LLMs directly on smartphones.",
+          "stack": "C++/Neon/AVX"
+        },
+        {
+          "emoji": "🔒",
+          "title": "Private Agents",
+          "text": "Process data without cloud leakage.",
+          "stack": "Rust/Ternary-kernels"
+        },
+        {
+          "emoji": "🔋",
+          "title": "Power Efficient AI",
+          "text": "Longer battery life for AI tasks.",
+          "stack": "LLVM/Custom-ISA"
+        }
+      ],
+      "tldr": "Hardware-level ternary support is the key to bringing high-performance AI onto low-power, edge devices.",
+      "audio": "episodes/computer/audio/2026-12-17T08-03/3.mp3"
+    }
+  ],
+  "faq": [
+    {
+      "q": "Does ternary quantization ruin the AI's accuracy?",
+      "a": "It can cause a slight drop, but advanced training techniques often compensate for the precision loss. The trade-off is usually a massive gain in speed and storage efficiency."
+    },
+    {
+      "q": "Can my current laptop do this?",
+      "a": "Without specific hardware instructions or a custom kernel to decode these weights, you’d likely see a performance hit. This research points toward what future CPU designs might include natively."
+    },
+    {
+      "q": "Why -1, 0, 1? Why not just 0 and 1?",
+      "a": "Adding a zero-state allows the model to 'ignore' certain less-important weights entirely, which makes the model more sparse and easier to compress effectively."
+    }
+  ],
+  "domain": "computer",
+  "image": "episodes/computer/img/2026-12-06T16.jpg"
+}
