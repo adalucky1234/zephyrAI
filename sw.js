@@ -19,10 +19,10 @@ self.addEventListener("push", (e) => {
     await savePendingNav(target);
     await self.registration.showNotification(data.title || "zephyrAI", {
       body: data.body || "",
-      icon: "/icon.svg",
+      icon: "/logo.jpg",
       badge: "/icon.svg",
       tag: "zephyrai-briefing",
-      renotify: true,
+      silent: true,
       data: { url: target },
     });
   })());
