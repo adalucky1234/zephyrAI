@@ -1,0 +1,227 @@
+{
+  "id": "2026-12-18T09-57",
+  "generatedAt": "2026-12-18T09:57:01.180Z",
+  "headline": "Keeping Your AI Cool While It Multitasks",
+  "source": {
+    "title": "Harvest Early, Cool Late: Thermal-Aware LLM Co-Serving for Tool-Calling Agents on Fanless Devices — arXiv cs.PL+OS",
+    "url": "https://arxiv.org/abs/2612.28004"
+  },
+  "scenes": [
+    {
+      "type": "problem",
+      "title": "The Heat Is On",
+      "narration": "Picture this: you're running a fancy AI agent on your fanless laptop. You ask it to summarize a PDF—that’s your 'foreground' task. Simultaneously, the system tries to run background indexing. On a device without a fan, the chip gets hot, triggering a performance throttle. Suddenly, your summary takes 41.5% longer to appear. We’re asking our devices to do two things at once, but they’re cooking themselves in the process. It’s a classic case of biting off more than our hardware can chew.",
+      "i18n": {
+        "zh-CN": "想象一下：你在无风扇笔记本电脑上运行一个精巧的 AI 代理。你让它总结一份 PDF——这是你的“前台”任务。同时，系统试图进行后台索引。在没有风扇的设备上，芯片发热，触发了性能降频。突然间，你的总结响应时间延长了 41.5%。我们要求设备同时处理多项任务，但它们却在这一过程中让自己过热。这正是典型的贪多嚼不烂。"
+      },
+      "hook": "When your AI agent multitasks on a fanless device, the heat spike turns your snappy assistant into a slug.",
+      "stats": [
+        {
+          "value": "41.5%",
+          "label": "Foreground latency increase"
+        },
+        {
+          "value": "1",
+          "label": "Shared LLM engine"
+        },
+        {
+          "value": "0",
+          "label": "Active cooling fans"
+        }
+      ],
+      "bullets": [
+        "Thermal throttling cripples performance.",
+        "Foreground tasks suffer from background bloat.",
+        "Fanless hardware lacks heat dissipation headroom."
+      ]
+    },
+    {
+      "type": "hld",
+      "title": "The Thermal-Aware Orchestrator",
+      "narration": "Instead of running everything at once, we use the gaps. When your agent is 'thinking' or waiting for a tool call to return, the LLM engine is effectively idle. The strategy here is to 'Harvest Early'—grabbing those idle cycles—and 'Cool Late'—deferring heavier background tasks until the thermal budget recovers. We’re treating time like a game of Tetris: packing in the background work only when the foreground gives us a breathing window, keeping the chip cool and the responses fast.",
+      "i18n": {
+        "zh-CN": "我们不再一股脑地执行所有任务，而是利用间隙。当你的代理在“思考”或等待工具调用返回时，LLM 引擎实际上处于空闲状态。策略是“尽早获取”——利用这些空闲周期——并在“稍后冷却”——将较重的后台任务推迟到热预算恢复之后。我们将时间视为俄罗斯方块：只在前台给我们喘息空间时填入后台工作，保持芯片凉爽并响应迅速。"
+      },
+      "layers": [
+        {
+          "id": "user",
+          "label": "User Space"
+        },
+        {
+          "id": "agent",
+          "label": "AI Logic"
+        },
+        {
+          "id": "compute",
+          "label": "LLM Engine"
+        },
+        {
+          "id": "thermal",
+          "label": "Hardware Monitor"
+        }
+      ],
+      "nodes": [
+        {
+          "id": "ui",
+          "layer": "user",
+          "label": "Interface",
+          "kind": "client",
+          "tip": "Receives user requests and displays results."
+        },
+        {
+          "id": "agent_logic",
+          "layer": "agent",
+          "label": "Agent Orchestrator",
+          "kind": "service",
+          "tip": "Manages tool calls and determines task priority."
+        },
+        {
+          "id": "llm",
+          "layer": "compute",
+          "label": "Local LLM",
+          "kind": "model",
+          "tip": "The heavy-lifter executing tokens."
+        },
+        {
+          "id": "monitor",
+          "layer": "thermal",
+          "label": "Thermal Sensor",
+          "kind": "infra",
+          "tip": "Tracks current chip temperature and power."
+        },
+        {
+          "id": "task_queue",
+          "layer": "agent",
+          "label": "Task Buffer",
+          "kind": "data",
+          "tip": "Holds pending background jobs."
+        }
+      ],
+      "edges": [
+        {
+          "from": "ui",
+          "to": "agent_logic",
+          "label": "User Query"
+        },
+        {
+          "from": "agent_logic",
+          "to": "llm",
+          "label": "Inference Request"
+        },
+        {
+          "from": "llm",
+          "to": "monitor",
+          "label": "Updates Temp"
+        },
+        {
+          "from": "monitor",
+          "to": "agent_logic",
+          "label": "Thermal State"
+        },
+        {
+          "from": "agent_logic",
+          "to": "task_queue",
+          "label": "Queue Jobs"
+        },
+        {
+          "from": "task_queue",
+          "to": "llm",
+          "label": "Backfill Request"
+        }
+      ],
+      "flow": [
+        "ui",
+        "agent_logic",
+        "llm",
+        "monitor",
+        "agent_logic",
+        "task_queue",
+        "llm"
+      ]
+    },
+    {
+      "type": "algorithm",
+      "title": "Thermal-Aware Scheduling",
+      "narration": "The math here is about 'thermal debt.' Think of your chip like a marathon runner. If they sprint (heavy LLM compute) for too long, they overheat. You have to force them to walk during the hydration breaks (tool waits). We calculate the 'Thermal Slack'—the difference between the current temperature and the throttle limit—and only authorize background backfilling if the slack is high enough. If the chip gets too hot, we pause the background work immediately to protect the foreground.",
+      "i18n": {
+        "zh-CN": "这里的数学本质是关于“热债务”。把你的芯片想象成马拉松运动员。如果他们跑得太久（繁重的 LLM 计算），他们就会过热。你必须强迫他们在补水休息（工具等待）期间走动。我们计算“热松弛量”——即当前温度与降频阈值之间的差额——只有在松弛量足够大时才授权后台填充。如果芯片太热，我们会立即暂停后台工作以保护前台。"
+      },
+      "analogy": "It’s like running a dishwasher only when your housemate is out of the kitchen, so you don't trip the electrical circuit breaker.",
+      "steps": [
+        {
+          "t": "Observe",
+          "d": "Detect foreground idle periods during tool waits."
+        },
+        {
+          "t": "Assess",
+          "d": "Read current chip temp from hardware sensors."
+        },
+        {
+          "t": "Compare",
+          "d": "Check if temp is below the critical threshold."
+        },
+        {
+          "t": "Execute",
+          "d": "Dispatch background task slices if slack is available."
+        }
+      ],
+      "gotcha": "Overestimating the 'idle' duration can cause a latency spike if the user suddenly issues a new request.",
+      "quiz": {
+        "q": "Why is background task backfilling tricky on fanless laptops?",
+        "options": [
+          "CPU architecture isn't optimized for LLMs",
+          "Limited heat dissipation causes immediate throttling",
+          "Background tasks use more energy than foreground ones"
+        ],
+        "answer": 1,
+        "why": "Without a fan to blow the heat away, your laptop hits its temperature limit quickly, forcing the system to slow down, which hurts your main AI interaction."
+      }
+    },
+    {
+      "type": "apps",
+      "title": "Real-World Efficiency",
+      "narration": "This isn't just about theory. By applying this scheduling logic, we can keep local AI running smoothly on everyday hardware without needing a giant cooling tower strapped to your back. It’s about being polite to your hardware so it stays fast when you need it most.",
+      "i18n": {
+        "zh-CN": "这不仅仅是理论。通过应用这种调度逻辑，我们可以在日常硬件上保持本地 AI 的平稳运行，而无需在背后背着一个巨大的冷却塔。这是为了善待你的硬件，让它在你最需要的时候依然快速。"
+      },
+      "cards": [
+        {
+          "emoji": "💻",
+          "title": "Fanless Laptops",
+          "text": "Ultra-thin devices that benefit from thermal-aware task batching.",
+          "stack": "C++/Rust"
+        },
+        {
+          "emoji": "🧠",
+          "title": "Local LLM Engines",
+          "text": "On-device models handling private data.",
+          "stack": "llama.cpp / Candle"
+        },
+        {
+          "emoji": "⚡",
+          "title": "Tool Agents",
+          "text": "Agents that browse the web or edit files.",
+          "stack": "Python/LangGraph"
+        }
+      ],
+      "tldr": "By interleaving background tasks during LLM idle time, we prevent thermal throttling and keep AI responsive.",
+      "audio": "episodes/computer/audio/2026-12-18T09-57/3.mp3"
+    }
+  ],
+  "faq": [
+    {
+      "q": "Why does the foreground task get delayed by 41.5%?",
+      "a": "Because the chip hits a thermal limit and slows its clock speed to avoid damage, essentially 'choking' the execution of the main task."
+    },
+    {
+      "q": "Is this software updateable?",
+      "a": "Yes, this logic can be implemented in the LLM runtime or agent orchestrator without needing new hardware."
+    },
+    {
+      "q": "Does this make the background tasks slower?",
+      "a": "Yes, they might take longer to finish, but that's a small price to pay to ensure your primary AI assistant stays snappy."
+    }
+  ],
+  "domain": "computer",
+  "image": "episodes/computer/img/2026-12-06T16.jpg"
+}
