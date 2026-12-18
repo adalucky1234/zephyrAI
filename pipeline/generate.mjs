@@ -31,7 +31,8 @@ async function genWithFallback(models, body) {
 
 const domains = JSON.parse(await readFile("domains.json", "utf8"));
 const arg = process.argv[2] || "all";
-const todo = arg === "all" ? domains : domains.filter((d) => d.id === arg);
+const wantSet = arg === "all" ? null : new Set(arg.split(",").map((s) => s.trim()).filter(Boolean));
+const todo = wantSet ? domains.filter((d) => wantSet.has(d.id)) : domains;
 if (!todo.length) throw new Error("unknown domain " + arg);
 
 const decodeXml = (s) => s.replace(/<!\[CDATA\[|\]\]>/g, "").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'");
