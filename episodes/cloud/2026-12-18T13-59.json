@@ -1,0 +1,219 @@
+{
+  "id": "2026-12-18T13-59",
+  "generatedAt": "2026-12-18T13:59:33.837Z",
+  "headline": "Squeezing Giant Models into Tiny Spaces with STeP",
+  "source": {
+    "title": "In STeP: Speculative Tensor Parallelism for Concurrent Heterogeneous Inference of LLMs — arXiv cs.DC",
+    "url": "https://arxiv.org/abs/2612.27245"
+  },
+  "scenes": [
+    {
+      "type": "problem",
+      "title": "The VRAM Wall",
+      "narration": "Picture this: you've got a brilliant 24-billion parameter AI model, but your local GPU is like a backpack that's just too small for your camping gear. When a model exceeds your VRAM, it's forced to lean on 'offloading'—a slow, clunky dance of moving data back and forth to your system RAM. It’s the difference between grabbing a book off your desk and having to drive to a warehouse to get it. You lose speed, you lose flow, and you lose interest.",
+      "i18n": {
+        "zh-CN": "想象一下：你有一个拥有240亿参数的强大AI模型，但你的本地GPU就像一个装不下太多装备的背包。当模型超过显存容量，它被迫依赖“卸载”——一种在系统内存之间反复搬运数据的缓慢舞步。这就像是从书桌拿书和开车去仓库取书的区别。你失去了速度，失去了节奏，也失去了耐心。"
+      },
+      "hook": "When your AI's brain is bigger than your computer's short-term memory, everything grinds to a halt.",
+      "stats": [
+        {
+          "value": "24B",
+          "label": "Parameter threshold"
+        },
+        {
+          "value": "1",
+          "label": "GPU setup count"
+        },
+        {
+          "value": "100",
+          "label": "Percent latency impact"
+        }
+      ],
+      "bullets": [
+        "VRAM bottlenecks on single-GPU setups",
+        "Inefficient data swapping penalties",
+        "Privacy constraints forcing local execution"
+      ],
+      "audio": "episodes/cloud/audio/2026-12-18T13-59/0.mp3"
+    },
+    {
+      "type": "hld",
+      "title": "The STeP Architecture",
+      "narration": "STeP, or Speculative Tensor Parallelism, changes the game by cleverly splitting the workload so the GPU handles the heavy lifting while the system memory manages the 'speculative' part. It’s like having a chef who prepares the main course while an assistant pre-chops the vegetables. By predicting what the GPU will need next and moving it in parallel, the bottleneck vanishes. You get the power of a cluster, all squeezed inside your workstation.",
+      "i18n": {
+        "zh-CN": "STeP（推测张量并行）通过巧妙地拆分工作负载，让GPU专注于核心重活，同时让系统内存管理“推测”部分，从而改变了游戏规则。这就像一位大厨在准备主菜时，助手预先切好蔬菜。通过预测GPU下一步需求并并行移动数据，瓶颈消失了。你在工作站内即可获得集群般的算力。"
+      },
+      "layers": [
+        {
+          "id": "app",
+          "label": "Inference App"
+        },
+        {
+          "id": "engine",
+          "label": "STeP Engine"
+        },
+        {
+          "id": "hardware",
+          "label": "Compute Units"
+        }
+      ],
+      "nodes": [
+        {
+          "id": "ui",
+          "layer": "app",
+          "label": "Chat Interface",
+          "kind": "client",
+          "tip": "Receives user prompts and displays tokens."
+        },
+        {
+          "id": "sched",
+          "layer": "engine",
+          "label": "Parallel Scheduler",
+          "kind": "service",
+          "tip": "Coordinates data flow between RAM and GPU."
+        },
+        {
+          "id": "spec",
+          "layer": "engine",
+          "label": "Speculation Engine",
+          "kind": "model",
+          "tip": "Predicts future tensor needs."
+        },
+        {
+          "id": "gpu_vram",
+          "layer": "hardware",
+          "label": "GPU VRAM",
+          "kind": "infra",
+          "tip": "High-speed tensor processing unit.",
+          "tradeoff": "Limited capacity"
+        },
+        {
+          "id": "sys_ram",
+          "layer": "hardware",
+          "label": "System RAM",
+          "kind": "infra",
+          "tip": "Large capacity buffer store."
+        }
+      ],
+      "edges": [
+        {
+          "from": "ui",
+          "to": "sched",
+          "label": "Prompt Input"
+        },
+        {
+          "from": "sched",
+          "to": "spec",
+          "label": "Predict sequence"
+        },
+        {
+          "from": "spec",
+          "to": "sys_ram",
+          "label": "Prefetch data"
+        },
+        {
+          "from": "sys_ram",
+          "to": "gpu_vram",
+          "label": "Async Transfer"
+        },
+        {
+          "from": "gpu_vram",
+          "to": "sched",
+          "label": "Compute Result"
+        }
+      ],
+      "flow": [
+        "ui",
+        "sched",
+        "spec",
+        "sys_ram",
+        "gpu_vram",
+        "sched"
+      ],
+      "audio": "episodes/cloud/audio/2026-12-18T13-59/1.mp3"
+    },
+    {
+      "type": "algorithm",
+      "title": "Speculative Execution",
+      "narration": "The magic is in the guessing. Instead of waiting for the GPU to ask for data, STeP makes an educated guess about the next tensor chunk. It’s like a smart waiter who refills your water just before you realize you’re thirsty. If the guess is right, the GPU never waits. If it's wrong, the cost is just a slight correction. It turns a reactive, stagnant system into a proactive, fluid one.",
+      "i18n": {
+        "zh-CN": "魔法在于猜测。STeP不会坐等GPU请求数据，而是对下一个张量分块进行预测。这就像一位聪明的服务员，在你意识到口渴之前就为你续杯。如果猜对了，GPU无需等待；如果猜错了，代价仅是一次轻微修正。它将一个被动、停滞的系统变成了一个主动、流畅的系统。"
+      },
+      "analogy": "A smart waiter who refills your water just as you reach the bottom of the glass, before you even ask.",
+      "steps": [
+        {
+          "t": "Identify",
+          "d": "Predict the most likely path the model will take."
+        },
+        {
+          "t": "Fetch",
+          "d": "Load chunks from RAM to cache."
+        },
+        {
+          "t": "Compute",
+          "d": "GPU processes the prefetched tensor."
+        },
+        {
+          "t": "Verify",
+          "d": "Check if the prediction matched actual request."
+        }
+      ],
+      "gotcha": "High-branching models make accurate speculation harder, but still faster than serialized loading.",
+      "quiz": {
+        "q": "Why does STeP perform better on single-GPU workstations?",
+        "options": [
+          "It ignores system RAM entirely",
+          "It overlaps data transfer with compute",
+          "It shrinks the model parameter count"
+        ],
+        "answer": 1,
+        "why": "By overlapping the move and the compute, the 'waiting' time is effectively hidden."
+      }
+    },
+    {
+      "type": "apps",
+      "title": "Real-World Impact",
+      "narration": "Imagine coding at a coffee shop on a laptop that actually runs a powerful local reasoning model without needing an internet connection. No privacy-leaking clouds, no subscription fees, just pure, responsive compute. This tech brings workstation-class AI to the everyday developer's desk.",
+      "i18n": {
+        "zh-CN": "想象一下，在咖啡店里，你的笔记本电脑无需联网就能运行强大的本地推理模型。没有隐私泄露的云端，没有订阅费，只有纯粹、灵敏的计算能力。这项技术将工作站级的AI带到了普通开发者的桌面。"
+      },
+      "cards": [
+        {
+          "emoji": "💻",
+          "title": "Local IDEs",
+          "text": "Run larger, smarter coding assistants locally.",
+          "stack": "Python, CUDA, PyTorch"
+        },
+        {
+          "emoji": "🛡️",
+          "title": "Privacy Tools",
+          "text": "Keep sensitive logs and docs on-device.",
+          "stack": "Rust, ONNX Runtime"
+        },
+        {
+          "emoji": "🚀",
+          "title": "Edge R&D",
+          "text": "High-performance inference in remote field research.",
+          "stack": "C++, TensorRT"
+        }
+      ],
+      "tldr": "STeP allows running large LLMs on limited VRAM by masking data-transfer latency through clever speculation.",
+      "audio": "episodes/cloud/audio/2026-12-18T13-59/3.mp3"
+    }
+  ],
+  "faq": [
+    {
+      "q": "Does this require special hardware?",
+      "a": "Not at all. It works on existing workstations with standard GPUs by better utilizing the system RAM that’s already sitting there."
+    },
+    {
+      "q": "What happens if the speculation is wrong?",
+      "a": "The system simply rolls back and fetches the correct data, incurring a minor latency penalty that is still generally faster than non-speculative methods."
+    },
+    {
+      "q": "Can this run models of any size?",
+      "a": "It helps bridge the gap, but you're still constrained by total system RAM. However, it effectively unlocks models that were previously just 'too big' for comfort."
+    }
+  ],
+  "domain": "cloud"
+}
