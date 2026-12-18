@@ -1,0 +1,216 @@
+{
+  "id": "2026-12-18T08-56",
+  "generatedAt": "2026-12-18T08:56:58.894Z",
+  "headline": "Chigusa: Making Local AI Play Nice Together",
+  "source": {
+    "title": "Chigusa: Efficient Multiprogramming for Local Generative AI Applications with Cooperative Runtimes — arXiv cs.PL+OS",
+    "url": "https://arxiv.org/abs/2612.27712"
+  },
+  "scenes": [
+    {
+      "type": "problem",
+      "title": "The GPU Traffic Jam",
+      "narration": "So, imagine your laptop is like a gourmet kitchen. You’ve got a fancy sous-chef—that’s your GPU—who’s incredibly fast but only has one cutting board. When you try to run multiple generative AI apps, they all start shoving their ingredients onto that same tiny space. They fight for memory and compute power, causing a massive bottleneck. It’s a classic resource clash where individual apps assume they own the whole house, leading to system crashes or stuttering performance.",
+      "i18n": {
+        "zh-CN": "想象一下，你的笔记本电脑就像一个精致的厨房。你的GPU就像一位超级快但只有一个案板的厨师。当你试图同时运行多个生成式AI应用时，它们都在争抢这块小地方。这种对内存和计算能力的争夺导致了严重的瓶颈，因为每个应用都以为自己独占整个系统，最终导致卡顿甚至崩溃。"
+      },
+      "hook": "When your personal AI tools start brawling over hardware, efficiency goes out the window.",
+      "stats": [
+        {
+          "value": "1",
+          "label": "GPU compute resource"
+        },
+        {
+          "value": "2",
+          "label": "Conflicting app extremes"
+        },
+        {
+          "value": "0",
+          "label": "Native cooperative support"
+        }
+      ],
+      "bullets": [
+        "Local GenAI requires high GPU memory.",
+        "Apps currently compete aggressively for resources.",
+        "Existing runtimes lack cooperative scheduling."
+      ]
+    },
+    {
+      "type": "hld",
+      "title": "The Cooperative Flow",
+      "narration": "Chigusa changes the workflow from a chaotic brawl to a polite, organized queue. Instead of apps blindly demanding resources, the Cooperative Runtime acts as a master conductor. It monitors the actual memory and compute needs in real-time. When one app hits a lull, Chigusa quickly reallocates those precious GPU cycles to another task, keeping everything smooth. It’s about teaching these models to yield and share so the system doesn't choke.",
+      "i18n": {
+        "zh-CN": "Chigusa将原本混乱的资源争夺转变为井然有序的协作。它不再让应用盲目抢占资源，而是引入一个‘协作运行时’作为总指挥。它实时监控内存和计算需求，当某个应用处于空闲时，立即将GPU周期分配给其他任务，从而确保整体系统的流畅运行。"
+      },
+      "layers": [
+        {
+          "id": "apps",
+          "label": "AI Applications"
+        },
+        {
+          "id": "runtime",
+          "label": "Chigusa Runtime"
+        },
+        {
+          "id": "hardware",
+          "label": "GPU Hardware"
+        }
+      ],
+      "nodes": [
+        {
+          "id": "a1",
+          "layer": "apps",
+          "label": "Chatbot",
+          "kind": "service",
+          "tip": "Processes text input."
+        },
+        {
+          "id": "a2",
+          "layer": "apps",
+          "label": "Image Gen",
+          "kind": "service",
+          "tip": "Generates high-res art."
+        },
+        {
+          "id": "crt",
+          "layer": "runtime",
+          "label": "Coordinator",
+          "kind": "infra",
+          "tip": "Manages GPU multiplexing."
+        },
+        {
+          "id": "mem",
+          "layer": "runtime",
+          "label": "Mem Manager",
+          "kind": "data",
+          "tip": "Optimizes vram usage."
+        },
+        {
+          "id": "gpu",
+          "layer": "hardware",
+          "label": "GPU Core",
+          "kind": "infra",
+          "tip": "Executes inference."
+        }
+      ],
+      "edges": [
+        {
+          "from": "a1",
+          "to": "crt",
+          "label": "Request"
+        },
+        {
+          "from": "a2",
+          "to": "crt",
+          "label": "Request"
+        },
+        {
+          "from": "crt",
+          "to": "mem",
+          "label": "Optimize"
+        },
+        {
+          "from": "crt",
+          "to": "gpu",
+          "label": "Dispatch"
+        },
+        {
+          "from": "mem",
+          "to": "gpu",
+          "label": ""
+        }
+      ],
+      "flow": [
+        "a1",
+        "crt",
+        "mem",
+        "gpu"
+      ]
+    },
+    {
+      "type": "algorithm",
+      "title": "Resource Multiplexing",
+      "narration": "The heart of Chigusa is its ability to perform context switching—not just for CPU tasks, but for heavy AI inference states. It uses a technique where it can 'pause' the GPU state of one model and swap in another without losing the progress. It’s like hitting 'pause' on a video game, saving your spot, and letting your sibling start their game, knowing exactly where you left off when you return.",
+      "i18n": {
+        "zh-CN": "Chigusa的核心在于其资源复用能力。它不仅仅是对CPU任务进行上下文切换，而是针对沉重的AI推理状态。它可以在不丢失进度的情况下‘暂停’一个模型的GPU状态，并切换到另一个模型，就像在电子游戏中保存进度然后换人玩一样。"
+      },
+      "analogy": "It's like a professional kitchen where chefs time their oven usage perfectly so they never bump into each other.",
+      "steps": [
+        {
+          "t": "Observe",
+          "d": "Monitor current GPU load per app."
+        },
+        {
+          "t": "Predict",
+          "d": "Estimate memory usage for upcoming requests."
+        },
+        {
+          "t": "Swap",
+          "d": "Fast-context switch between model states."
+        },
+        {
+          "t": "Execute",
+          "d": "Run inference with allocated slots."
+        }
+      ],
+      "gotcha": "Frequent switching can introduce latency, so the runtime must balance efficiency against overhead.",
+      "quiz": {
+        "q": "What is the primary goal of the Chigusa runtime?",
+        "options": [
+          "Increase raw GPU speed",
+          "Enable multiprogramming on limited hardware",
+          "Reduce total model size"
+        ],
+        "answer": 1,
+        "why": "Chigusa focuses on efficient multiprogramming, allowing multiple AI apps to coexist smoothly on personal devices."
+      },
+      "audio": "episodes/computer/audio/2026-12-18T08-56/2.mp3"
+    },
+    {
+      "type": "apps",
+      "title": "Use Cases",
+      "narration": "This is a game-changer for anyone running local AI tools. Whether you are coding with a local copilot while running a background image generator, or running multiple RAG-based document analysts, Chigusa keeps your laptop from melting. It turns your private machine into a legitimate multi-tenant AI workstation.",
+      "i18n": {
+        "zh-CN": "对于在本地运行AI工具的人来说，这是一个重大突破。无论你是边用本地编程助手写代码边运行后台图像生成器，还是运行多个文档分析工具，Chigusa都能防止你的笔记本电脑过载。它将你的个人电脑变成了真正的多任务AI工作站。"
+      },
+      "cards": [
+        {
+          "emoji": "🛠️",
+          "title": "Dev Workflow",
+          "text": "Run local LLMs alongside coding assistants.",
+          "stack": "C++/CUDA"
+        },
+        {
+          "emoji": "🎨",
+          "title": "Creative Suite",
+          "text": "Simultaneous image and text generation.",
+          "stack": "Python/PyTorch"
+        },
+        {
+          "emoji": "📊",
+          "title": "Data Analysis",
+          "text": "Analyze datasets while chatting with AI.",
+          "stack": "Rust/Triton"
+        }
+      ],
+      "tldr": "Chigusa lets your local device run multiple AI models efficiently without resource contention.",
+      "audio": "episodes/computer/audio/2026-12-18T08-56/3.mp3"
+    }
+  ],
+  "faq": [
+    {
+      "q": "Why can't I just use standard operating system scheduling?",
+      "a": "General OS schedulers don't understand the high-memory, heavy-compute requirements of AI inference states, often leading to slow context swaps that break AI model consistency."
+    },
+    {
+      "q": "Does this require new hardware?",
+      "a": "No, Chigusa is a software-based cooperative runtime designed to run on existing local GPU hardware found in current consumer laptops and desktops."
+    },
+    {
+      "q": "Is there a trade-off for this flexibility?",
+      "a": "Yes, introducing a runtime layer adds minimal management overhead, but it significantly prevents the much larger performance penalties caused by system thrashing and crashes."
+    }
+  ],
+  "domain": "computer",
+  "image": "episodes/computer/img/2026-12-06T16.jpg"
+}
