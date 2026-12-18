@@ -1,0 +1,236 @@
+{
+  "id": "2026-12-18T12-56",
+  "generatedAt": "2026-12-18T12:56:22.806Z",
+  "headline": "Gx: Smarter Floating Point for AI",
+  "source": {
+    "title": "Gx: Prefix-Coded Floating-Point Words with a Fitted Per-Tensor Precision Allocation — arXiv cs.AR",
+    "url": "https://arxiv.org/abs/2612.27294"
+  },
+  "scenes": [
+    {
+      "type": "problem",
+      "title": "The Precision Tax",
+      "narration": "Listen, imagine you’re trying to pack a suitcase for a trip, but your clothes are all weirdly shaped. Traditional floating-point math—how computers store numbers with decimals—is like that. It wastes space on numbers that don't need high precision while starving the ones that do. In AI, this 'precision tax' slows down training and hogs memory. Gx is a clever new way to redistribute those bits based on what the data actually looks like, finally making our digital luggage fit perfectly.",
+      "i18n": {
+        "zh-CN": "想象一下你正在打包行李，但衣服形状各异。计算机处理小数的传统浮点数就像这样，在不需要高精度的地方浪费空间，在需要的地方又不够用。在人工智能领域，这种“精度税”会拖慢训练并占用大量内存。Gx 是一种巧妙的新方法，它根据数据的实际情况重新分配这些位，让我们的数字行李终于能完美契合。"
+      },
+      "hook": "We’re finally teaching computers to be stingy with bits without losing the big picture.",
+      "stats": [
+        {
+          "value": "W",
+          "label": "Total bit-width of the Gx word"
+        },
+        {
+          "value": "L_e",
+          "label": "Mantissa bits allocated per binade"
+        },
+        {
+          "value": "2^{W-1}",
+          "label": "Constraint limit of the Kraft inequality"
+        }
+      ],
+      "bullets": [
+        "Replaces rigid formats with adaptive prefix coding.",
+        "Allocates bits dynamically based on value binades.",
+        "Optimizes memory usage for heavy tensor operations."
+      ],
+      "audio": "episodes/chips/audio/2026-12-18T12-56/0.mp3"
+    },
+    {
+      "type": "hld",
+      "title": "The Gx Formatting Pipeline",
+      "narration": "Think of this as a smart logistics hub for your data. Instead of every number being forced into the same rigid box, Gx inspects the 'binade'—essentially the scale of the number—and assigns a specific number of bits to capture its essence. It’s a custom-fit suit for every tensor in your neural network. By using prefix codes to describe these bit-allocations, the system stays lean, fast, and remarkably accurate without the usual hardware bloat.",
+      "i18n": {
+        "zh-CN": "把这想象成一个智能物流中心。Gx 不会强迫所有数字塞进同一个死板的盒子里，而是检查“区间”（binade），即数字的量级，并分配特定的位数来捕捉其精髓。这就像为神经网络中的每个张量定制了一套西装。"
+      },
+      "layers": [
+        {
+          "id": "tensor",
+          "label": "Tensor Input"
+        },
+        {
+          "id": "analysis",
+          "label": "Binade Mapping"
+        },
+        {
+          "id": "encoding",
+          "label": "Prefix Encoder"
+        },
+        {
+          "id": "storage",
+          "label": "Compact Memory"
+        }
+      ],
+      "nodes": [
+        {
+          "id": "raw_data",
+          "layer": "tensor",
+          "label": "Raw Float Tensors",
+          "kind": "data",
+          "tip": "High-precision input values requiring compression."
+        },
+        {
+          "id": "bin_finder",
+          "layer": "analysis",
+          "label": "Binade Analyzer",
+          "kind": "model",
+          "tip": "Determines which scale bucket each number belongs to."
+        },
+        {
+          "id": "kraft_calc",
+          "layer": "analysis",
+          "label": "Kraft Solver",
+          "kind": "service",
+          "tip": "Ensures the bit allocation fits within the total W limit.",
+          "tradeoff": "Adds minor computational latency during pre-processing."
+        },
+        {
+          "id": "prefixer",
+          "layer": "encoding",
+          "label": "Prefix Code Gen",
+          "kind": "service",
+          "tip": "Assigns unique bit-patterns to map binades efficiently."
+        },
+        {
+          "id": "formatter",
+          "layer": "encoding",
+          "label": "Bit Assembler",
+          "kind": "service",
+          "tip": "Constructs the final fixed-width Gx word."
+        },
+        {
+          "id": "mem_write",
+          "layer": "storage",
+          "label": "Storage Buffer",
+          "kind": "infra",
+          "tip": "Writes the optimized tensor to memory."
+        }
+      ],
+      "edges": [
+        {
+          "from": "raw_data",
+          "to": "bin_finder",
+          "label": "Analyzes ranges"
+        },
+        {
+          "from": "bin_finder",
+          "to": "kraft_calc",
+          "label": "Validates allocation"
+        },
+        {
+          "from": "kraft_calc",
+          "to": "prefixer",
+          "label": "Sends constraints"
+        },
+        {
+          "from": "prefixer",
+          "to": "formatter",
+          "label": "Provides code maps"
+        },
+        {
+          "from": "raw_data",
+          "to": "formatter",
+          "label": "Pipes raw values"
+        },
+        {
+          "from": "formatter",
+          "to": "mem_write",
+          "label": "Outputs Gx data"
+        }
+      ],
+      "flow": [
+        "raw_data",
+        "bin_finder",
+        "kraft_calc",
+        "prefixer",
+        "formatter",
+        "mem_write"
+      ],
+      "audio": "episodes/chips/audio/2026-12-18T12-56/1.mp3"
+    },
+    {
+      "type": "algorithm",
+      "title": "The Craft of Prefixing",
+      "narration": "At the core, Gx uses the Kraft inequality, which is just a mathematical way to ensure our prefix codes are prefix-free (no code is the start of another) and fit within our bit-budget. By allocating more mantissa bits—the precision part—where they matter most, Gx ensures that small gradients aren't lost in the noise, which is vital for deep learning stability. It’s like turning up the resolution only where the detail actually exists.",
+      "i18n": {
+        "zh-CN": "核心在于 Gx 使用了克拉夫特不等式（Kraft inequality），这只是一种数学方式，确保我们的前缀码互不重叠且符合位宽限制。通过在最重要的地方分配更多尾数位，Gx 确保了小梯度不会在噪声中丢失，这对于深度学习的稳定性至关重要。"
+      },
+      "analogy": "Like a digital camera that only focuses on the subject, letting the background be blurry to save file size.",
+      "steps": [
+        {
+          "t": "1. Scan",
+          "d": "Identify the dynamic range of the tensor."
+        },
+        {
+          "t": "2. Bin",
+          "d": "Categorize numbers into log-scale binades."
+        },
+        {
+          "t": "3. Budget",
+          "d": "Solve Kraft inequality to set mantissa bit counts."
+        },
+        {
+          "t": "4. Encode",
+          "d": "Generate prefix codes and pack into W bits."
+        }
+      ],
+      "gotcha": "The overhead of maintaining the prefix map can be tricky in hardware if not cached properly.",
+      "quiz": {
+        "q": "Why use variable mantissa allocation?",
+        "options": [
+          "To increase total word size",
+          "To fit precision where it's needed",
+          "To make the math simpler"
+        ],
+        "answer": 1,
+        "why": "It keeps the bit-width fixed while dynamically improving the representation quality."
+      },
+      "audio": "episodes/chips/audio/2026-12-18T12-56/2.mp3"
+    },
+    {
+      "type": "apps",
+      "title": "Where Gx Wins",
+      "narration": "This isn't just theory; it’s for the heavy lifting. Anywhere you have massive data models—think LLMs or vision transformers—that need to run on edge devices or restricted memory, Gx offers a path to higher accuracy without the energy cost. You get more 'intelligence' out of the same chip footprint, which is the holy grail for modern AI engineers.",
+      "i18n": {
+        "zh-CN": "这不仅仅是理论，而是为了重活设计的。在任何拥有海量数据模型的场景下，比如大语言模型或视觉 Transformer，Gx 都能在不增加能耗的前提下提供更高的精度。你从同样的芯片面积里压榨出了更多的智能。"
+      },
+      "cards": [
+        {
+          "emoji": "🤖",
+          "title": "LLM Inference",
+          "text": "Smaller memory footprint for massive models.",
+          "stack": "Pytorch/CUDA"
+        },
+        {
+          "emoji": "👁️",
+          "title": "Vision Transformers",
+          "text": "Higher fidelity for image classification.",
+          "stack": "TensorRT"
+        },
+        {
+          "emoji": "🔋",
+          "title": "Edge AI",
+          "text": "Extending battery life for local training.",
+          "stack": "Onnx/OpenCL"
+        }
+      ],
+      "tldr": "Gx allows AI models to carry more information in the same amount of space, making them faster and smarter.",
+      "audio": "episodes/chips/audio/2026-12-18T12-56/3.mp3"
+    }
+  ],
+  "faq": [
+    {
+      "q": "Is Gx a fixed-width format?",
+      "a": "Yes, Gx maintains a fixed-width W for each number, which makes it compatible with hardware registers that expect standard bit-depths."
+    },
+    {
+      "q": "How does Gx differ from standard FP16 or BF16?",
+      "a": "Standard formats use a fixed split between exponent and mantissa across all values; Gx adapts this split per-tensor to optimize precision distribution."
+    },
+    {
+      "q": "Does this require special hardware?",
+      "a": "While it can be simulated in software, the true potential is realized through custom bit-shifters and decoders in hardware accelerators designed to read these specific prefix codes."
+    }
+  ],
+  "domain": "chips"
+}
