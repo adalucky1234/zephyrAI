@@ -1,0 +1,216 @@
+{
+  "id": "2026-12-18T08-10",
+  "generatedAt": "2026-12-18T08:10:20.847Z",
+  "headline": "Secrets Without the Secret: OIDC Worker Bindings",
+  "source": {
+    "title": "You can't leak an OIDC token your Worker never sees: OIDC bindings for Workers — Cloudflare Blog",
+    "url": "https://blog.cloudflare.com/oidc-workers-bindings/"
+  },
+  "scenes": [
+    {
+      "type": "problem",
+      "title": "The Secret Leak Trap",
+      "narration": "Think of your application like a house. To get into the 'AWS' or 'OpenAI' room, you usually need a physical key—a secret token. The problem? If you keep that key in your code, or even in your logs, someone might peek at it. It’s like leaving your front door key under the mat, but the mat is made of glass. We’ve spent years trying to hide these secrets, but wouldn't it be easier if we never actually held the key ourselves?",
+      "i18n": {
+        "zh-CN": "把你的应用想象成一栋房子。要进入“AWS”或“OpenAI”房间，你通常需要一把物理钥匙——也就是密钥。问题在于，如果你把这把钥匙写在代码里，甚至留在日志中，别人可能会偷窥到它。这就像把钥匙放在门垫下，但这门垫是透明的。多年来我们一直试图隐藏这些秘密，但如果我们根本不需要持有这把钥匙，岂不是更简单？"
+      },
+      "hook": "We are finally moving from 'secret management' to 'secret elimination.'",
+      "stats": [
+        {
+          "value": "0",
+          "label": "static keys required"
+        },
+        {
+          "value": "1",
+          "label": "cloud identity provider"
+        },
+        {
+          "value": "2026",
+          "label": "deployment era"
+        }
+      ],
+      "bullets": [
+        "Eliminates hardcoded API credentials",
+        "Prevents token leakage in logs or third-party deps",
+        "Leverages short-lived identity assertions"
+      ]
+    },
+    {
+      "type": "hld",
+      "title": "The Broker Architecture",
+      "narration": "Instead of handing your Worker a master key, we use the Cloudflare infrastructure as an OIDC broker. Your Worker simply requests a temporary ticket from the cloud provider, and the platform handles the handshake. The Worker code never sees the actual sensitive credentials; it just receives the permission to act. It’s like having a concierge who takes your ID card, gets you a one-time pass, and hands it back without you ever touching the master vault key.",
+      "i18n": {
+        "zh-CN": "与其交给你的 Worker 一把万能钥匙，不如让 Cloudflare 基础设施充当 OIDC 中介。你的 Worker 只需要从云供应商那里请求一张临时票据，平台会自动处理握手。Worker 代码从未见过真正的敏感凭据；它只是获得了操作权限。就像有一位礼宾员拿着你的身份证，为你换取一次性通行证，而你根本不需要触碰金库的主钥匙。"
+      },
+      "layers": [
+        {
+          "id": "worker",
+          "label": "Compute"
+        },
+        {
+          "id": "bridge",
+          "label": "OIDC Provider"
+        },
+        {
+          "id": "cloud",
+          "label": "Downstream API"
+        }
+      ],
+      "nodes": [
+        {
+          "id": "code",
+          "layer": "worker",
+          "label": "Worker Script",
+          "kind": "service",
+          "tip": "The application code running your business logic."
+        },
+        {
+          "id": "binding",
+          "layer": "worker",
+          "label": "OIDC Binding",
+          "kind": "infra",
+          "tip": "The invisible tunnel that requests identity proofs."
+        },
+        {
+          "id": "oidc_broker",
+          "layer": "bridge",
+          "label": "Cloudflare Broker",
+          "kind": "infra",
+          "tip": "Acts as a trusted identity middleman."
+        },
+        {
+          "id": "idp",
+          "layer": "bridge",
+          "label": "Identity Provider",
+          "kind": "external",
+          "tip": "Issues the signed JWT assertion."
+        },
+        {
+          "id": "api",
+          "layer": "cloud",
+          "label": "Target Cloud API",
+          "kind": "external",
+          "tip": "Validates the identity and grants access."
+        }
+      ],
+      "edges": [
+        {
+          "from": "code",
+          "to": "binding",
+          "label": "Invoke request"
+        },
+        {
+          "from": "binding",
+          "to": "oidc_broker",
+          "label": "Sign assertion"
+        },
+        {
+          "from": "oidc_broker",
+          "to": "idp",
+          "label": "Fetch identity"
+        },
+        {
+          "from": "idp",
+          "to": "binding",
+          "label": "Return JWT"
+        },
+        {
+          "from": "binding",
+          "to": "api",
+          "label": "Auth-header traffic"
+        }
+      ],
+      "flow": [
+        "code",
+        "binding",
+        "oidc_broker",
+        "idp",
+        "binding",
+        "api"
+      ],
+      "audio": "episodes/cloud/audio/2026-12-18T08-10/1.mp3"
+    },
+    {
+      "type": "algorithm",
+      "title": "The OIDC Handshake",
+      "narration": "The magic is in the JWT (JSON Web Token). Your code asks for a token; the provider signs it saying, 'Yes, this specific Worker is who they say they are.' The target service checks that signature against a public list. Because the token is signed, it's impossible to forge, and it expires faster than a carton of milk in a heatwave. You don't store passwords; you prove identity.",
+      "i18n": {
+        "zh-CN": "魔法就在 JWT（JSON Web Token）中。你的代码请求一个令牌；服务商对其进行签名，证明“是的，这个特定的 Worker 就是它所声称的”。目标服务通过公开列表校验该签名。因为令牌经过签名，无法伪造，而且过期时间极短。你不需要存储密码；你只需要证明身份。"
+      },
+      "analogy": "It’s like using a hotel key card. You don't own the master key to the whole building, and the card expires when you check out. It lets you into your room, but the hotel doesn't care who you are as long as the card works.",
+      "steps": [
+        {
+          "t": "Request",
+          "d": "Worker requests an identity token from the binding."
+        },
+        {
+          "t": "Sign",
+          "d": "Infrastructure wraps the request with a cryptographic signature."
+        },
+        {
+          "t": "Verify",
+          "d": "Cloud provider validates the signature against the public key."
+        },
+        {
+          "t": "Access",
+          "d": "Target service grants access based on validated identity."
+        }
+      ],
+      "gotcha": "The token is short-lived; if your logic takes too long, you might need to refresh it mid-process.",
+      "quiz": {
+        "q": "Why is this safer than storing an API key?",
+        "options": [
+          "The secret never leaves the provider infrastructure.",
+          "It uses a longer, harder-to-guess password.",
+          "It requires a physical security key."
+        ],
+        "answer": 0,
+        "why": "By removing the need to hold a long-lived secret, you remove the chance of it leaking through logs or code exposure."
+      }
+    },
+    {
+      "type": "apps",
+      "title": "Built-in Security Ecosystem",
+      "narration": "This isn't just theory—this is how we secure real production traffic now. From talking to an S3 bucket to letting your Worker talk to OpenAI, the pattern is universal. It’s the kind of quiet, foundational security upgrade that lets you sleep better without changing your fundamental logic.",
+      "i18n": {
+        "zh-CN": "这不仅仅是理论——这就是我们现在保护真实生产流量的方式。从访问 S3 存储桶到让你的 Worker 与 OpenAI 通信，这种模式是通用的。这是一种安静的、基础性的安全升级，让你无需更改核心逻辑也能睡个好觉。"
+      },
+      "cards": [
+        {
+          "emoji": "☁️",
+          "title": "AWS S3 Access",
+          "text": "Authenticate to S3 without IAM long-lived user secrets.",
+          "stack": "AWS SDK + Workers"
+        },
+        {
+          "emoji": "🧠",
+          "title": "OpenAI/Anthropic",
+          "text": "Call LLMs securely using service identity.",
+          "stack": "OpenAI API + OIDC"
+        },
+        {
+          "emoji": "🔍",
+          "title": "Google Cloud",
+          "text": "Direct access to GCP resources from Workers.",
+          "stack": "GCP IAM + OIDC"
+        }
+      ],
+      "tldr": "Stop hardcoding secrets—let the identity provider sign your requests and keep your keys invisible."
+    }
+  ],
+  "faq": [
+    {
+      "q": "Do I need to manage OIDC keys myself?",
+      "a": "No. That is the beauty of this system. Cloudflare's platform manages the trust relationship so your application code can focus purely on its function."
+    },
+    {
+      "q": "What happens if a worker is compromised?",
+      "a": "Because the tokens are extremely short-lived, the damage window is restricted to minutes or even seconds, rather than an indefinitely valid static key."
+    },
+    {
+      "q": "Can I use this for my local dev environment?",
+      "a": "OIDC bindings are designed for production deployment environments within the Cloudflare infrastructure where identity can be cryptographically asserted."
+    }
+  ],
+  "domain": "cloud"
+}
