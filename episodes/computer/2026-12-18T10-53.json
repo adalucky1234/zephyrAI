@@ -1,0 +1,247 @@
+{
+  "id": "2026-12-18T10-53",
+  "generatedAt": "2026-12-18T10:53:16.950Z",
+  "headline": "Solving the LLM Search Dilemma: Quality vs. Speed",
+  "source": {
+    "title": "Weir: Elastic Serving of Test-Time Search under Quality-Aware SLOs — arXiv cs.PL+OS",
+    "url": "https://arxiv.org/abs/2612.28028"
+  },
+  "scenes": [
+    {
+      "type": "problem",
+      "title": "The Quality-Speed Trade-off",
+      "narration": "Think of LLMs like a student taking an exam. You can give them ten seconds to spit out an answer, or you can let them 'think'—doing a deep search of various pathways—for five minutes. Usually, deeper search means higher quality, but it also takes longer. If you have a deadline for a response, how do you balance the two? Current systems struggle because they treat every request the same, often wasting precious compute time or missing the accuracy mark entirely.",
+      "i18n": {
+        "zh-CN": "想象一下LLM就像正在考试的学生。你可以给他们十秒钟匆忙回答，或者让他们深入搜索各种可能性思考五分钟。通常，搜索越深质量越高，但等待时间也越长。如果你的回复有严格截止时间，该如何权衡？目前的系统无法应对这种差异，导致资源浪费或准确率下降。"
+      },
+      "hook": "When speed and intelligence collide, most systems simply drop the ball.",
+      "stats": [
+        {
+          "value": "2612.28028",
+          "label": "arXiv ID"
+        },
+        {
+          "value": "1",
+          "label": "Quality-aware SLO objective"
+        },
+        {
+          "value": "0",
+          "label": "Fixed-budget efficiency"
+        }
+      ],
+      "bullets": [
+        "LLMs use test-time search to improve reasoning accuracy.",
+        "Larger search budgets yield better answers but consume more time.",
+        "Static budgets fail under fluctuating system load or deadlines."
+      ],
+      "audio": "episodes/computer/audio/2026-12-18T10-53/0.mp3"
+    },
+    {
+      "type": "hld",
+      "title": "The Weir Architecture",
+      "narration": "Weir introduces a dynamic approach to this chaos. Instead of a fixed search depth, it uses an elastic mechanism. It keeps an eye on the clock—your Service Level Objective, or SLO—and dynamically scales the search effort per request. It’s like a smart chef who knows exactly when to rush an appetizer to get it to the table on time versus when to slow-cook the main course for peak flavor.",
+      "i18n": {
+        "zh-CN": "Weir引入了一种动态机制来应对混乱。它不再采用固定的搜索深度，而是根据截止时间（SLO）动态调整搜索力度。这就好比一位聪明的厨师，他知道什么时候该为了赶进度快速上菜，什么时候该慢火细炖以保证味道。"
+      },
+      "layers": [
+        {
+          "id": "ingress",
+          "label": "Gateway"
+        },
+        {
+          "id": "orchestrator",
+          "label": "Controller"
+        },
+        {
+          "id": "compute",
+          "label": "Search Nodes"
+        },
+        {
+          "id": "storage",
+          "label": "Cache"
+        }
+      ],
+      "nodes": [
+        {
+          "id": "client",
+          "layer": "ingress",
+          "label": "Client Request",
+          "kind": "client",
+          "tip": "Sends prompt with a specific latency deadline."
+        },
+        {
+          "id": "router",
+          "layer": "orchestrator",
+          "label": "Weir Controller",
+          "kind": "service",
+          "tip": "Allocates search budget dynamically based on remaining time."
+        },
+        {
+          "id": "worker1",
+          "layer": "compute",
+          "label": "Worker A",
+          "kind": "model",
+          "tip": "Performs fast, shallow search branches."
+        },
+        {
+          "id": "worker2",
+          "layer": "compute",
+          "label": "Worker B",
+          "kind": "model",
+          "tip": "Performs deep, compute-heavy reasoning."
+        },
+        {
+          "id": "aggregator",
+          "layer": "orchestrator",
+          "label": "Result Aggregator",
+          "kind": "service",
+          "tip": "Combines candidate solutions into a final answer."
+        },
+        {
+          "id": "db",
+          "layer": "storage",
+          "label": "State Store",
+          "kind": "data",
+          "tip": "Maintains intermediate search progress states."
+        }
+      ],
+      "edges": [
+        {
+          "from": "client",
+          "to": "router",
+          "label": "Query & SLO"
+        },
+        {
+          "from": "router",
+          "to": "worker1",
+          "label": "Assigns budget"
+        },
+        {
+          "from": "router",
+          "to": "worker2",
+          "label": "Assigns budget"
+        },
+        {
+          "from": "worker1",
+          "to": "db",
+          "label": "Save state"
+        },
+        {
+          "from": "worker2",
+          "to": "db",
+          "label": "Save state"
+        },
+        {
+          "from": "db",
+          "to": "aggregator",
+          "label": "Final candidates"
+        },
+        {
+          "from": "aggregator",
+          "to": "client",
+          "label": "Optimized output"
+        },
+        {
+          "from": "worker1",
+          "to": "worker2",
+          "label": ""
+        }
+      ],
+      "flow": [
+        "client",
+        "router",
+        "worker1",
+        "worker2",
+        "db",
+        "aggregator",
+        "client"
+      ],
+      "audio": "episodes/computer/audio/2026-12-18T10-53/1.mp3"
+    },
+    {
+      "type": "algorithm",
+      "title": "Dynamic Budget Allocation",
+      "narration": "The heart of Weir is an algorithm that treats the remaining time as a diminishing resource. It constantly evaluates the probability of finding a 'correct' solution versus the time left on the clock. If a branch looks promising but expensive, it evaluates if it can be finished before the deadline. If not, it pivots to faster, shallower alternatives, ensuring you never return a null result just because the 'perfect' search took too long.",
+      "i18n": {
+        "zh-CN": "Weir的核心算法将剩余时间视为一种稀缺资源。它不断权衡找到“正确”结果的可能性与剩余时间。如果某个分支看起来很有前途但成本太高，它会评估能否赶在截止日期前完成。如果不能，它就会切换到更快、更浅的备选路径，确保永远不会因为追求完美而超时无法输出。"
+      },
+      "analogy": "It’s like packing for a trip: you have a fixed suitcase size (the deadline). You want to pack the most important clothes first, discarding heavy or low-utility items as you realize you're running out of space.",
+      "steps": [
+        {
+          "t": "Analyze SLO",
+          "d": "Calculate time remaining relative to the complexity of the request."
+        },
+        {
+          "t": "Predict Utility",
+          "d": "Use historical data to estimate which search branches yield higher accuracy."
+        },
+        {
+          "t": "Allocate Budget",
+          "d": "Distribute compute cycles to maximize total expected quality before deadline."
+        },
+        {
+          "t": "Prune Branches",
+          "d": "Cut off exploration paths that cannot complete within the time window."
+        }
+      ],
+      "gotcha": "Over-optimizing for the deadline can sometimes lead to 'premature truncation,' where the model stops searching just before finding the breakthrough path.",
+      "quiz": {
+        "q": "Why does Weir not just give every request maximum compute power?",
+        "options": [
+          "It makes the LLM too smart.",
+          "It violates the deadline constraints and wastes resources.",
+          "The hardware cannot handle high power."
+        ],
+        "answer": 1,
+        "why": "The system must respect SLOs (Service Level Objectives) while optimizing resource use; infinite compute per request leads to missed deadlines for the entire pipeline."
+      },
+      "audio": "episodes/computer/audio/2026-12-18T10-53/2.mp3"
+    },
+    {
+      "type": "apps",
+      "title": "Use Cases for Elastic Serving",
+      "narration": "This kind of optimization is a game-changer for any real-time application. Think of coding assistants where latency is annoying, or medical diagnostic tools where you need accuracy but the patient is waiting. Anywhere an LLM is part of a production loop, elastic serving ensures that 'good enough' is reached on time, and 'excellent' is reached whenever the budget permits.",
+      "i18n": {
+        "zh-CN": "这种优化对实时应用是颠覆性的。比如编码助手，延迟会让人沮丧；再比如医疗诊断工具，你需要准确性但患者正在等待。只要LLM处于生产循环中，弹性服务就能确保在预算允许时达到最优，超时前达到合格。"
+      },
+      "cards": [
+        {
+          "emoji": "💻",
+          "title": "AI Coding Assistants",
+          "text": "Instant autocomplete vs. deep logic checking based on IDE feedback loops.",
+          "stack": "LLM Inference API + Weir Proxy"
+        },
+        {
+          "emoji": "🩺",
+          "title": "Clinical Diagnostics",
+          "text": "Providing preliminary analysis quickly while refining complex reports in parallel.",
+          "stack": "Distributed Inference Workers"
+        },
+        {
+          "emoji": "💬",
+          "title": "Customer Support",
+          "text": "Ensuring fast chat response times while querying complex internal documentation.",
+          "stack": "RAG + Elastic Search Planning"
+        }
+      ],
+      "tldr": "Weir makes LLM responses smarter by dynamically adjusting search depth to hit quality targets without blowing past user-mandated deadlines.",
+      "audio": "episodes/computer/audio/2026-12-18T10-53/3.mp3"
+    }
+  ],
+  "faq": [
+    {
+      "q": "Does this require new LLM models?",
+      "a": "No, it works as an orchestration layer on top of existing models. It manages how these models explore their own reasoning pathways."
+    },
+    {
+      "q": "What is a 'Quality-Aware SLO'?",
+      "a": "It's a performance guarantee that specifies not just how fast the response must be, but also defines a minimum expected quality or correctness threshold."
+    },
+    {
+      "q": "How does it handle hardware constraints?",
+      "a": "By pruning search branches that won't fit within the compute budget or time window, it prevents the system from being overwhelmed by expensive, low-probability reasoning."
+    }
+  ],
+  "domain": "computer",
+  "image": "episodes/computer/img/2026-12-06T16.jpg"
+}
