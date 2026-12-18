@@ -61,7 +61,7 @@ function parseFeed(xml, sourceName) {
 }
 
 async function fetchOneFeed(name, url) {
-  const r = await fetch(url, { headers: { "user-agent": "zephyrAI/1.0 (+https://zephyr-ai-lemon.vercel.app)" }, signal: AbortSignal.timeout(12000) });
+  const r = await fetch(url, { headers: { "user-agent": "zephyrAI/1.0 (+https://zephyrbrief.com)" }, signal: AbortSignal.timeout(12000) });
   if (!r.ok) throw new Error(`HTTP ${r.status}`);
   return parseFeed(await r.text(), name);
 }
@@ -235,13 +235,13 @@ async function notifyPhone() {
     ? `zephyrAI · ${first.domain.name}`
     : `zephyrAI · ${published.length} new briefings`;
   const lines = published.slice(0, 8).map(({ domain: d, ep }) => `${d.name}: ${ep.headline}`).join("\n");
-  const firstUrl = `https://zephyr-ai-lemon.vercel.app/?d=${first.domain.id}`;
+  const firstUrl = `https://zephyrbrief.com/?d=${first.domain.id}`;
 
   // 1) Direct zephyrAI native Web Push (tapping opens zephyrAI app directly)
   const pushSecret = process.env.PUSH_SECRET?.trim();
   if (pushSecret) {
     try {
-      const r = await fetch("https://zephyr-ai-lemon.vercel.app/api/notify", {
+      const r = await fetch("https://zephyrbrief.com/api/notify", {
         method: "POST",
         headers: { "content-type": "application/json", "x-push-secret": pushSecret },
         body: JSON.stringify({
@@ -260,7 +260,7 @@ async function notifyPhone() {
   if (discordUrl) {
     try {
       const desc = published.slice(0, 8).map(({ domain: d, ep }) =>
-        `• **${d.name}** — [${ep.headline}](https://zephyr-ai-lemon.vercel.app/?d=${d.id})`
+        `• **${d.name}** — [${ep.headline}](https://zephyrbrief.com/?d=${d.id})`
       ).join("\n");
       const content = published.length === 1
         ? `**${first.domain.name}:** ${first.ep.headline}`
