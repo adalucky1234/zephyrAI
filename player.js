@@ -1,5 +1,6 @@
 // zephyrAI scene player: renders an episode JSON as an interactive briefing.
 import { DOMAINS, domain, nextDomain, setActiveDomain, renderTabs } from "./domains.js";
+import { renderSponsorSlot } from "./ads.js";
 let curDomain = domain;
 renderTabs("index.html");
 document.querySelector("#arch").href = `archive.html?d=${curDomain.id}`;
@@ -421,6 +422,7 @@ async function loadEpisode(want) {
   }
   await loadEpisode(want);
   initPushAlerts();
+  renderSponsorSlot();
 
   // Poll for newer hourly briefings every 5 minutes when viewing latest
   if (!want) {
