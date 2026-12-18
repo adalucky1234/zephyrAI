@@ -1,0 +1,209 @@
+{
+  "id": "2026-12-18T15-42",
+  "generatedAt": "2026-12-18T15:42:58.297Z",
+  "headline": "Programmable Flow Protection Goes GA",
+  "source": {
+    "title": "Programmable Flow Protection is now generally available — Cloudflare Blog",
+    "url": "https://blog.cloudflare.com/programmable-flow-protection-ga/"
+  },
+  "scenes": [
+    {
+      "type": "problem",
+      "title": "The UDP Traffic Jungle",
+      "narration": "Ever noticed how apps like gaming or VPNs feel snappy? They rely on UDP, a fast protocol that doesn't wait for handshakes. But here’s the rub: because it's 'fire and forget,' it’s a favorite playground for malicious actors looking to flood your services. Standard firewalls get overwhelmed trying to inspect every random packet, leading to outages. We need a way to filter these high-speed streams without breaking the bank or sacrificing latency. It’s like trying to sift gold from a river moving at hurricane speeds.",
+      "i18n": {
+        "zh-CN": "你有没有注意到像游戏或VPN这样的应用为什么感觉那么快？它们依赖UDP协议。但问题在于，因为它是一种“发完即忘”的协议，极易被恶意攻击者利用进行流量攻击。标准防火墙在处理这种高频流量时往往显得力不从心。我们需要一种方法，在不增加成本或延迟的情况下过滤这些高速数据流。这就像试图从一场龙卷风里筛出黄金一样困难。"
+      },
+      "hook": "Sophisticated traffic needs surgical precision, not a blunt hammer.",
+      "stats": [
+        {
+          "value": "1",
+          "label": "ms latency impact"
+        },
+        {
+          "value": "0",
+          "label": "code change for app"
+        },
+        {
+          "value": "24",
+          "label": "hours of global deployment"
+        }
+      ],
+      "bullets": [
+        "UDP lacks the structure of TCP, making it vulnerable to spoofing.",
+        "Traditional firewalls struggle with custom application protocols.",
+        "Programmable filtering shifts the burden to verified C logic."
+      ]
+    },
+    {
+      "type": "hld",
+      "title": "The Programmable Data Path",
+      "narration": "Here is how the magic happens. We inject a verifiable C program directly into the packet-processing pipeline. The magic layer is the verifier; it ensures your custom C code won't crash the host. Once the code is vetted, it runs at wire speed, deciding to drop or forward packets before they ever touch your application. It’s essentially teaching the network edge how to speak your specific app’s language, rather than just guessing based on generic rules.",
+      "i18n": {
+        "zh-CN": "这就是魔法发生的原理。我们将可验证的C程序直接植入数据包处理流水线。核心在于验证器，它确保你的自定义C代码不会让服务器崩溃。一旦通过验证，代码就能以线速运行，在数据包触达你的应用前做出决策。这本质上是在教会边缘节点如何理解你专属的应用逻辑，而不是仅仅依赖通用的防火墙规则。"
+      },
+      "layers": [
+        {
+          "id": "ingress",
+          "label": "Edge Ingress"
+        },
+        {
+          "id": "pfp",
+          "label": "PFP Engine"
+        },
+        {
+          "id": "app",
+          "label": "Backend App"
+        }
+      ],
+      "nodes": [
+        {
+          "id": "packet",
+          "layer": "ingress",
+          "label": "Incoming UDP",
+          "kind": "infra",
+          "tip": "Raw packets hitting the global edge."
+        },
+        {
+          "id": "verifier",
+          "layer": "pfp",
+          "label": "PFP Verifier",
+          "kind": "infra",
+          "tip": "Statically analyzes C code to ensure safety and termination."
+        },
+        {
+          "id": "runtime",
+          "layer": "pfp",
+          "label": "PFP Runtime",
+          "kind": "service",
+          "tip": "Executes the verified logic against traffic at wire speed."
+        },
+        {
+          "id": "rules",
+          "layer": "pfp",
+          "label": "C Logic Rules",
+          "kind": "data",
+          "tip": "Developer-provided filter logic for specific packet types."
+        },
+        {
+          "id": "server",
+          "layer": "app",
+          "label": "Origin Server",
+          "kind": "service",
+          "tip": "The actual destination for legitimate traffic."
+        }
+      ],
+      "edges": [
+        {
+          "from": "packet",
+          "to": "runtime",
+          "label": "Raw Traffic"
+        },
+        {
+          "from": "rules",
+          "to": "verifier",
+          "label": "Source Code"
+        },
+        {
+          "from": "verifier",
+          "to": "runtime",
+          "label": "Verified Bytecode"
+        },
+        {
+          "from": "runtime",
+          "to": "server",
+          "label": "Filtered Traffic"
+        }
+      ],
+      "flow": [
+        "packet",
+        "runtime",
+        "server"
+      ],
+      "audio": "episodes/cloud/audio/2026-12-18T15-42/1.mp3"
+    },
+    {
+      "type": "algorithm",
+      "title": "Static Verification",
+      "narration": "The secret sauce is static analysis. Before a single packet is touched, your C code is compiled and scanned to ensure it never gets stuck in an infinite loop or touches illegal memory. It’s like a bouncer checking your ID against a massive database before letting you into the club—if your ID doesn't pass the rigorous checks, you simply don't get in. Once inside, you have full freedom to inspect every bit of the packet header for custom filtering logic.",
+      "i18n": {
+        "zh-CN": "秘诀在于静态分析。在处理任何数据包之前，你的C代码会被编译并扫描，以确保它永远不会陷入死循环或访问非法内存。这就像是保镖在让你进入夜店前仔细核对你的证件，如果不符合严格要求，你根本进不去。一旦进入，你就有完全的自由去检查数据包头部的每一位，从而实现自定义的过滤逻辑。"
+      },
+      "analogy": "It is like a safety inspector giving your house wiring a 'green light' before the power is turned on, guaranteeing no sparks can ever fly.",
+      "steps": [
+        {
+          "t": "Upload",
+          "d": "User submits C source code to the platform."
+        },
+        {
+          "t": "Analyze",
+          "d": "The verifier performs static analysis for safety."
+        },
+        {
+          "t": "Verify",
+          "d": "The code is checked for loop bounds and memory safety."
+        },
+        {
+          "t": "Deploy",
+          "d": "Validated bytecode is pushed to global network edges."
+        }
+      ],
+      "gotcha": "The verifier is strict; recursive functions are strictly forbidden to ensure termination.",
+      "quiz": {
+        "q": "Why does PFP use a verifier before execution?",
+        "options": [
+          "To optimize the C code performance",
+          "To guarantee memory safety and program termination",
+          "To convert C into Assembly"
+        ],
+        "answer": 1,
+        "why": "Without strict verification, arbitrary C code could cause global outages by crashing the edge nodes."
+      }
+    },
+    {
+      "type": "apps",
+      "title": "Use Cases",
+      "narration": "Who actually uses this? Think of industries where every microsecond matters and the traffic is non-standard. Gaming companies use it to drop invalid packets before they hit game servers. Media streaming companies use it to protect proprietary protocols. Even VPN providers use it to perform deep packet inspection at the edge. By moving the logic to the edge, you save bandwidth, CPU cycles, and your own sanity.",
+      "i18n": {
+        "zh-CN": "谁会真正用到这个？想想那些每一微秒都很关键且流量格式非标的行业。游戏公司用它在恶意数据包到达服务器前将其丢弃。媒体流公司用它保护专有协议。甚至VPN提供商也用它在边缘进行深度包检测。通过将逻辑移至边缘，你节省了带宽、CPU周期，以及自己的理智。"
+      },
+      "cards": [
+        {
+          "emoji": "🎮",
+          "title": "Gaming",
+          "text": "Filter out malformed game client packets instantly.",
+          "stack": "C / UDP / Magic Transit"
+        },
+        {
+          "emoji": "📺",
+          "title": "Media",
+          "text": "Validate custom streaming protocol headers at wire speed.",
+          "stack": "C / QUIC / PFP"
+        },
+        {
+          "emoji": "🛡️",
+          "title": "Security",
+          "text": "Custom rate-limiting for non-standard VPN protocols.",
+          "stack": "C / WireGuard / Edge"
+        }
+      ],
+      "tldr": "Programmable Flow Protection allows you to safely run custom C logic at the network edge to filter and manage high-speed UDP traffic.",
+      "audio": "episodes/cloud/audio/2026-12-18T15-42/3.mp3"
+    }
+  ],
+  "faq": [
+    {
+      "q": "Is this just like eBPF?",
+      "a": "It shares a philosophy with eBPF, focusing on safety and high performance, but PFP is specifically tuned for Cloudflare’s global packet processing pipeline and integrated into the Magic Transit workflow."
+    },
+    {
+      "q": "Can I use any C library?",
+      "a": "No, you must stick to the allowed helper functions and keep code within the bounds verified by the PFP-verifier to ensure it remains safe for production environments."
+    },
+    {
+      "q": "Does this add latency to my traffic?",
+      "a": "The impact is designed to be minimal—in the order of milliseconds or less—because the logic runs at the packet ingress point, effectively preventing the overhead of passing junk traffic to your origin."
+    }
+  ],
+  "domain": "cloud"
+}
