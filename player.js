@@ -89,7 +89,7 @@ function normalizeEpisode(raw) {
 const CHAPTER_LABELS = {
   system: "System Map",
   hld: "System Map",
-  crux: "Reality Check",
+  crux: "Hype Check",
   legacy_crux: "Mechanism & Caveat",
   algorithm: "Mechanism",
   advantage: "Unfair Advantage",
@@ -160,47 +160,97 @@ function renderSystem(s) {
   );
 }
 
-function renderCrux(s) {
+const HC_LEVELS = {
+  solid: { icon: "🟢", label: "Solid" },
+  promising: { icon: "🟡", label: "Promising" },
+  early: { icon: "🟠", label: "Early signal" },
+  shaky: { icon: "🔴", label: "Shaky" },
+};
+const HC_STAGES = [
+  { icon: "💡", label: "Idea", sub: "Theory or concept" },
+  { icon: "🧪", label: "Lab-tested", sub: "Works in controlled tests" },
+  { icon: "🚀", label: "Real-world use", sub: "Running outside the lab" },
+  { icon: "🏆", label: "Proven at scale", sub: "Confirmed independently" },
+];
+const HC_FALLBACK_HEAD = ["Still just an idea.", "Works in the lab — not proven outside it yet.", "Being used for real — evidence still building.", "Proven at scale."];
+
+// Builds the plain-English Hype Check model; legacy episodes are derived from their old maturity/caveat fields.
+function deriveHypeCheck(s) {
   const m = s.maturity || {};
-  const rungs = Array.isArray(m.rungs) && m.rungs.length ? m.rungs : [];
-  const activeRung = Math.min(Math.max(Number(m.activeRung) || 1, 1), Math.max(rungs.length, 1));
-  const maturityHtml = rungs.length
-    ? `<div class="maturity-card">` +
-        `<div class="maturity-top"><span class="sec-kicker">Evidence & maturity stage</span>` +
-        (m.evidenceNote ? `<span class="maturity-note">${esc(m.evidenceNote)}</span>` : "") +
-        `</div>` +
-        `<div class="maturity-track" role="list">${rungs.map((r, i) => {
-          const st = i + 1 < activeRung ? "done" : i + 1 === activeRung ? "now" : "todo";
-          return `<div class="m-rung ${st}" role="listitem"><span class="m-dot"></span><span class="m-lbl">${esc(r)}</span></div>`;
-        }).join("")}</div>` +
-      `</div>`
-    : "";
+  const rung = Math.min(Math.max(Number(m.activeRung) || 2, 1), 5);
+  const v = s.verdict || {};
+  const stageRaw = Number.isInteger(Number(v.stage)) && v.stage !== undefined && v.stage !== null ? Number(v.stage) : [0, 1, 2, 2, 3][rung - 1];
+  const stage = Math.min(3, Math.max(0, stageRaw));
+  const level = HC_LEVELS[v.level] ? v.level : rung >= 5 ? "solid" : rung >= 3 ? "promising" : "early";
+  const cc = s.claimCheck || {};
+  const first = ep?.scenes?.[0];
+  return {
+    level,
+    stage,
+    headline: v.headline || HC_FALLBACK_HEAD[stage],
+    why: v.why || "",
+    claim: cc.claim || first?.hook || ep?.headline || "",
+    shown: cc.shown || m.evidenceNote || "",
+    missing: cc.missing || "",
+    up: s.watch?.up || "",
+    down: s.watch?.down || "",
+    note: m.evidenceNote || "",
+  };
+}
 
-  const gov = s.governingSpec?.expr
-    ? `<div class="gov-spec"><span class="gov-lbl">${esc(s.governingSpec.label || "Governing relation")}</span><code>${esc(s.governingSpec.expr)}</code></div>`
-    : "";
+function renderCrux(s) {
+  const h = deriveHypeCheck(s);
+  const lv = HC_LEVELS[h.level];
+  const ladder = HC_STAGES.map((st, i) => {
+    const cls = i < h.stage ? "done" : i === h.stage ? "now" : "todo";
+    return `<div class="hc-step ${cls}" role="listitem">` +
+      `<span class="hc-step-ic">${st.icon}</span>` +
+      `<span class="hc-step-lbl">${esc(st.label)}</span>` +
+      `<span class="hc-step-sub">${esc(st.sub)}</span>` +
+      (cls === "now" ? `<span class="hc-here">You are here</span>` : "") +
+    `</div>`;
+  }).join("");
 
-  const regimes = Array.isArray(s.regimes) ? s.regimes : [];
-  const defaultIdx = regimes.length >= 2 ? 1 : 0;
-  const regimeHtml = regimes.length
-    ? `<div class="regime-lab" data-active="${defaultIdx}">` +
-        `<div class="regime-head">` +
-          `<span class="sec-kicker">Operating axis · <b>${esc(s.controlAxis || "System regime")}</b></span>` +
-          `<div class="regime-tabs" role="tablist">${regimes.map((rg, i) =>
-            `<button type="button" role="tab" class="regime-tab${i === defaultIdx ? " on" : ""}" data-r="${i}" aria-selected="${i === defaultIdx}">${esc(rg.label)}</button>`
-          ).join("")}</div>` +
-        `</div>` +
-        `<div id="regime-body"></div>` +
-      `</div>`
+  const card = (cls, kicker, text) => text
+    ? `<div class="hc-card ${cls} hc-seq"><span class="hc-k">${kicker}</span><p>${esc(text)}</p></div>`
+    : "";
+  const watchCard = (cls, kicker, text) => text
+    ? `<div class="hc-watch ${cls} hc-seq"><span class="hc-k">${kicker}</span><p>${esc(text)}</p></div>`
     : "";
 
   const caveatText = s.caveat || s.gotcha || "";
   const caveatHtml = caveatText
-    ? `<div class="caveat-box"><div class="caveat-body"><b>Sharpest caveat —</b> ${esc(caveatText)}</div>` +
+    ? `<div class="caveat-box hc-seq"><div class="caveat-body"><b>Biggest catch —</b> ${esc(caveatText)}</div>` +
       `<button type="button" class="ghost-btn caveat-ask" data-ask="${esc(`What could invalidate this or go wrong: ${caveatText}`)}">Challenge this →</button></div>`
     : "";
 
-  return maturityHtml + gov + regimeHtml + caveatHtml;
+  return (
+    `<div class="hc">` +
+      `<div class="hc-verdict lvl-${h.level} hc-seq">` +
+        `<span class="hc-chip"><span class="hc-chip-ic" aria-hidden="true">${lv.icon}</span><span>Verdict: ${lv.label}</span></span>` +
+        `<h3 class="hc-vh">${esc(h.headline)}</h3>` +
+        (h.why ? `<p class="hc-why">${esc(h.why)}</p>` : "") +
+        `<button type="button" class="ghost-btn hc-ask" data-ask="${esc(`Why is this rated "${lv.label}"? What evidence would change that rating?`)}">Why this rating? →</button>` +
+      `</div>` +
+      `<div class="hc-ladder-wrap hc-seq">` +
+        `<span class="hc-k">Where it stands</span>` +
+        `<div class="hc-ladder" role="list">${ladder}</div>` +
+        (h.note ? `<p class="hc-based"><b>Based on:</b> ${esc(h.note)}</p>` : "") +
+      `</div>` +
+      `<div class="hc-grid">` +
+        card("hc-claim", "📣 The claim", h.claim) +
+        card("hc-shown", "🔬 What's actually shown", h.shown) +
+        card("hc-missing", "❓ Still unproven", h.missing) +
+      `</div>` +
+      (h.up || h.down
+        ? `<div class="hc-watch-row"><span class="hc-k hc-k-block">What to watch next</span><div class="hc-watch-grid">` +
+            watchCard("hc-up", "👍 Gets stronger if…", h.up) +
+            watchCard("hc-down", "👎 Falls apart if…", h.down) +
+          `</div></div>`
+        : "") +
+      caveatHtml +
+    `</div>`
+  );
 }
 
 function renderLegacyCrux(s) {
@@ -660,59 +710,19 @@ function wireSystem(s) {
   setTimeout(() => { if (!playing) play(); }, 450);
 }
 
-// ---- Scene 2: Interactive 3-Regime Stress-Tester + Discrete 4-Tick Gauges ----
+// ---- Scene 2: Plain-English Hype Check (verdict, stage ladder, claim vs reality, what to watch) ----
 function wireCrux(s) {
-  const lab = stage.querySelector(".regime-lab");
-  stage.querySelectorAll(".caveat-ask").forEach((b) => {
+  stage.querySelectorAll(".caveat-ask, .hc-ask").forEach((b) => {
     b.onclick = () => askQuestion(b.dataset.ask, true);
   });
-  if (!lab || !Array.isArray(s.regimes) || !s.regimes.length) return;
-
-  let userPinned = false;
-  let curRegime = Number(lab.dataset.active) || 0;
-
-  function selectRegime(rIdx, manual = false) {
-    if (manual) userPinned = true;
-    curRegime = Math.min(Math.max(rIdx, 0), s.regimes.length - 1);
-    const rg = s.regimes[curRegime];
-    lab.dataset.tone = rg.tone || (curRegime === 1 ? "sweet" : curRegime === 2 ? "break" : "baseline");
-    lab.querySelectorAll(".regime-tab").forEach((btn, i) => {
-      const on = i === curRegime;
-      btn.classList.toggle("on", on);
-      btn.setAttribute("aria-selected", String(on));
-    });
-    const tr = rg.trace || {};
-    const gauges = Array.isArray(rg.gauges) ? rg.gauges : [];
-    const body = lab.querySelector("#regime-body");
-    body.innerHTML =
-      `<div class="triad tone-${esc(lab.dataset.tone)}">` +
-        `<div class="triad-card"><span class="t-step">01 · Condition</span><p>${esc(tr.input || "")}</p></div>` +
-        `<div class="triad-arrow" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18"><path d="M4 12h15M14 7l5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></div>` +
-        `<div class="triad-card triad-crux"><span class="t-step">02 · Mechanism state</span><p>${esc(tr.cruxState || "")}</p></div>` +
-        `<div class="triad-arrow" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18"><path d="M4 12h15M14 7l5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></div>` +
-        `<div class="triad-card triad-out"><span class="t-step">03 · System outcome</span><p>${esc(tr.outcome || "")}</p></div>` +
-      `</div>` +
-      (gauges.length
-        ? `<div class="gauge-grid">${gauges.map((g) => {
-            const lvl = Math.min(Math.max(Number(g.level) || 2, 1), 4);
-            const pol = g.polarity === "warn" ? "warn" : "good";
-            const ticks = [1, 2, 3, 4].map((t) => `<span class="g-tick${t <= lvl ? " on" : ""} pol-${pol}"></span>`).join("");
-            return `<div class="gauge-item"><div class="g-top"><span class="g-axis">${esc(g.axis)}</span><span class="g-ticks" aria-label="${lvl} of 4">${ticks}</span></div><div class="g-read">${esc(g.readout || "")}</div></div>`;
-          }).join("")}</div>`
-        : "");
-    const cav = stage.querySelector(".caveat-box");
-    if (cav) cav.classList.toggle("pulse-warn", lab.dataset.tone === "break");
-  }
-
-  lab.querySelectorAll(".regime-tab").forEach((btn) => {
-    btn.onclick = () => selectRegime(Number(btn.dataset.r), true);
-  });
-  selectRegime(curRegime, false);
-
+  const seq = [...stage.querySelectorAll(".hc-seq")];
+  if (!seq.length) return;
+  let last = -1;
   audioChoreo = (frac) => {
-    if (userPinned) return;
-    const target = Math.min(s.regimes.length - 1, Math.floor(frac * s.regimes.length));
-    if (target !== curRegime) selectRegime(target, false);
+    const k = Math.min(seq.length - 1, Math.floor(frac * seq.length));
+    if (k === last) return;
+    last = k;
+    seq.forEach((el, i) => el.classList.toggle("hc-lit", i === k));
   };
 }
 
@@ -1525,6 +1535,18 @@ function initAsk() {
 
 function localAnswer(q) {
   const ql = q.toLowerCase().trim();
+  if (/^why is this rated/i.test(q)) {
+    const cx = ep.scenes.find((x) => x.type === "crux");
+    if (cx) {
+      const h = deriveHypeCheck(cx);
+      const parts = [`${HC_LEVELS[h.level].label}: ${h.headline} ${h.why}`.trim()];
+      if (h.shown) parts.push(`What's shown: ${h.shown}`);
+      if (h.missing) parts.push(`Still unproven: ${h.missing}`);
+      if (h.up) parts.push(`It gets stronger if: ${h.up}`);
+      if (h.down) parts.push(`It falls apart if: ${h.down}`);
+      return parts.join("\n\n");
+    }
+  }
   // Exact or near-exact FAQ match first
   if (ep.faq?.length) {
     const exact = ep.faq.find((f) => f.q && (f.q.toLowerCase() === ql || ql.includes(f.q.toLowerCase().slice(0, 28))));
@@ -1589,7 +1611,7 @@ async function wikiLookup(q) {
   const d = await r.json();
   return (d.query?.search || []).map((x) => ({
     title: x.title,
-    snippet: x.snippet.replace(/<[^>]+>/g, ""),
+    snippet: x.snippet.replace(/<[^>]+>/g, "").replace(/&quot;/g, '"').replace(/&#0?39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&"),
     url: `https://en.wikipedia.org/wiki/${encodeURIComponent(x.title.replace(/ /g, "_"))}`,
   }));
 }
@@ -1611,7 +1633,7 @@ async function askQuestion(q, scroll) {
   const body = item.querySelector(".qa-a");
   const base = localAnswer(q);
   let wiki = [];
-  try { wiki = await wikiLookup(q); } catch {}
+  if (!/^why is this rated/i.test(q)) { try { wiki = await wikiLookup(q); } catch {} }
   const wikiHtml = wiki.length ? `<div class="qa-wiki"><b>Related reference context</b>${wiki.map((w) => `<a href="${esc(w.url)}" target="_blank" rel="noopener"><span>${esc(w.title)}</span> — ${esc(w.snippet)}…</a>`).join("")}</div>` : "";
   body.innerHTML = base.split(/\n\n+/).map((p) => `<p>${esc(p)}</p>`).join("") + wikiHtml + quickLinks;
 }

@@ -284,8 +284,7 @@ Ground every factual claim strictly in the chosen source. Well-established domai
 DOMAIN LENS FOR ${d.name.toUpperCase()} (${d.id}):
 - Flowchart Swimlanes (MUST emit 3 or 4 lanes left-to-right): ${lens.lanes}
 - Authentic Node Badges (<=14 chars uppercase): ${lens.badges}
-- 5-Rung Epistemic Maturity Track (use these EXACT 5 labels in scenes[1].maturity.rungs): ${JSON.stringify(lens.rungs)}
-- 3 Reality-Check Gauge Axes (use in scenes[1].regimes[].gauges): ${JSON.stringify(lens.gauges)}
+- 5-Rung Epistemic Maturity Track (use these EXACT 5 labels in scenes[1].maturity.rungs; activeRung must agree with verdict.stage): ${JSON.stringify(lens.rungs)}
 - 3 Unfair-Advantage Stakeholder Personas (use in scenes[2].directions[].persona): ${JSON.stringify(lens.personas)}
 
 EXACT JSON SCHEMA (scenes[0].nodes MUST contain 6 to 8 distinct nodes across 3 to 4 layers!):
@@ -331,52 +330,30 @@ EXACT JSON SCHEMA (scenes[0].nodes MUST contain 6 to 8 distinct nodes across 3 t
     },
     {
       "type": "crux",
-      "title": "<=46 chars reality-check & boundary title",
-      "narration": "70-95 words formatted as 3 lively turns ('Ava: ...\\nBrian: ...\\nAva: ...')—unpacking how strong the evidence really is, where the sweet spot vs. breakdown edge sits, and the sharpest catch.",
+      "title": "<=46 chars PLAIN-ENGLISH question a curious friend would ask, e.g. 'Is this the real deal?' or 'Will it survive the factory?' (NO jargon, NO the word 'equilibrium')",
+      "narration": "70-95 words formatted as 3 lively turns ('Ava: ...\\nBrian: ...\\nAva: ...')—a friendly hype check: what the headline claims, what is actually proven so far, and what would change the verdict.",
       "i18n": { "zh-CN": "Complete 3-turn 'Ava: ...\\nBrian: ...\\nAva: ...' spoken Simplified Chinese dialogue matching the full English narration" },
+      "verdict": {
+        "level": "solid | promising | early | shaky  (solid = independently confirmed or official record; promising = good evidence but self-reported/small/early-phase; early = preprint, animal, theory, or launch-day claim; shaky = contradicted, cherry-picked, or marketing-only)",
+        "stage": "integer 0-3: 0 = just an idea/theory, 1 = works in the lab, 2 = being used in the real world, 3 = proven at scale",
+        "headline": "<=80 chars verdict a 15-year-old understands, with a contrast (e.g. 'Real and live — but the numbers are self-reported.')",
+        "why": "1-2 plain sentences: why that rating, no jargon"
+      },
       "maturity": {
         "rungs": ${JSON.stringify(lens.rungs)},
         "activeRung": 3,
-        "evidenceNote": "<=85 chars factual evidence anchor (species/cohort N, trial phase, TRL, σ, or filing type)"
+        "evidenceNote": "<=85 chars factual evidence anchor (species/cohort N, trial phase, TRL, σ, or filing type) written in plain words"
       },
-      "governingSpec": {
-        "label": "OPTIONAL e.g. 'Governing scaling law' | 'Formal invariant' | 'Materiality math' (omit or empty expr if none)",
-        "expr": "OPTIONAL concise typographic equation, reaction, invariant, or financial ratio (NEVER fake Python)"
+      "claimCheck": {
+        "claim": "<=140 chars the headline claim in plain words",
+        "shown": "<=160 chars what was ACTUALLY demonstrated, by whom, and how (study size, product in production, official filing)",
+        "missing": "<=140 chars what is still unproven or unknown"
       },
-      "controlAxis": "<=40 chars operating stress parameter (e.g. 'Therapeutic Dose Window', 'Load & Tail Latency')",
-      "regimes": [
-        {
-          "label": "01 · Baseline limit",
-          "tone": "baseline",
-          "trace": { "input": "<=68 chars baseline condition", "cruxState": "<=85 chars how old bottleneck behaves", "outcome": "<=75 chars resulting ceiling/drag" },
-          "gauges": [
-            { "axis": "${lens.gauges[0]}", "level": 2, "polarity": "good", "readout": "<=42 chars honest status" },
-            { "axis": "${lens.gauges[1]}", "level": 2, "polarity": "good", "readout": "<=42 chars honest status" },
-            { "axis": "${lens.gauges[2]}", "level": 3, "polarity": "warn", "readout": "<=42 chars honest status" }
-          ]
-        },
-        {
-          "label": "02 · Breakthrough window ★",
-          "tone": "sweet",
-          "trace": { "input": "<=68 chars operating sweet spot", "cruxState": "<=85 chars what the breakthrough unlocks", "outcome": "<=75 chars verified system gain" },
-          "gauges": [
-            { "axis": "${lens.gauges[0]}", "level": 4, "polarity": "good", "readout": "<=42 chars" },
-            { "axis": "${lens.gauges[1]}", "level": 3, "polarity": "good", "readout": "<=42 chars" },
-            { "axis": "${lens.gauges[2]}", "level": 1, "polarity": "warn", "readout": "<=42 chars" }
-          ]
-        },
-        {
-          "label": "03 · Breakdown edge ⚠",
-          "tone": "break",
-          "trace": { "input": "<=68 chars extreme stress / out-of-distribution push", "cruxState": "<=85 chars where mechanism saturates or fails", "outcome": "<=75 chars failure mode" },
-          "gauges": [
-            { "axis": "${lens.gauges[0]}", "level": 1, "polarity": "good", "readout": "<=42 chars" },
-            { "axis": "${lens.gauges[1]}", "level": 1, "polarity": "good", "readout": "<=42 chars" },
-            { "axis": "${lens.gauges[2]}", "level": 4, "polarity": "warn", "readout": "<=42 chars" }
-          ]
-        }
-      ],
-      "caveat": "1-2 sharp sentences: strongest counter-thesis, confounder (e.g. mouse-to-human gap, look-ahead bias, cryo overhead), or invalidation condition."
+      "watch": {
+        "up": "<=110 chars concrete, checkable future event that would make this much more convincing",
+        "down": "<=110 chars concrete, checkable future event that would sink or weaken the claim"
+      },
+      "caveat": "1-2 sharp plain sentences: strongest counter-argument or confounder (e.g. mouse-to-human gap, one-company data, lab-vs-factory scale)."
     },
     {
       "type": "advantage",
@@ -418,7 +395,7 @@ EXACT JSON SCHEMA (scenes[0].nodes MUST contain 6 to 8 distinct nodes across 3 t
 }
 RULES:
 - scenes[0] MUST have 3-4 layers, 6-9 nodes (mark exactly 1 node crux:true), and 6-12 edges (use effect:"inhibit" for gating/blockade/rejection, "fault" for leaks/exploits/decoherence, "flow" for normal drive). If source has NO real numbers, emit "signals": [].
-- scenes[1].regimes MUST have exactly 3 regimes, each with 3 gauges (levels 1..4).
+- scenes[1] is a plain-English HYPE CHECK: write verdict, claimCheck and watch for a smart non-specialist. Banned jargon: 'equilibrium', 'invariant', 'regime', 'operating axis', Greek letters, equations. Never invent numbers.
 - scenes[2].directions MUST have exactly 3 items using the 3 domain personas ${JSON.stringify(lens.personas)}, each with 3 oldWay.steps and 3 newWay.steps.
 
 CANDIDATES:
@@ -494,7 +471,13 @@ function validate(ep, d) {
   crx.maturity = crx.maturity || {};
   crx.maturity.rungs = lens.rungs;
   crx.maturity.activeRung = Math.min(Math.max(Number(crx.maturity.activeRung) || 2, 1), 5);
-  if (!Array.isArray(crx.regimes) || crx.regimes.length < 2) throw new Error("missing crux regimes");
+  const LEVELS = ["solid", "promising", "early", "shaky"];
+  const v = crx.verdict || {};
+  if (!v.headline || !crx.claimCheck?.claim || !crx.claimCheck?.shown) throw new Error("missing hype-check verdict/claimCheck");
+  v.level = LEVELS.includes(v.level) ? v.level : (crx.maturity.activeRung >= 4 ? "promising" : "early");
+  v.stage = Math.min(3, Math.max(0, Number.isInteger(Number(v.stage)) ? Number(v.stage) : [0, 1, 2, 2, 3][crx.maturity.activeRung - 1]));
+  crx.verdict = v;
+  crx.watch = crx.watch || {};
 
   // Scene 3: unfair advantage validation & epistemic maturity safety gate
   const adv = ep.scenes[2];
