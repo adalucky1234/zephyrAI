@@ -52,7 +52,9 @@
           "mechanism": "Captures raw spatial data and joint state feedback from the hardware.",
           "constraint": "Occlusions in complex factory setups degrade feed fidelity.",
           "plainName": "Eyes and balance",
-          "plain": "Cameras and motion sensors show the robot what is around it and how its body is positioned. Blocked views blur that picture."
+          "plain": "Cameras and motion sensors show the robot what is around it and how its body is positioned. Blocked views blur that picture.",
+          "intuition": "A waiter has to see the room and feel their own balance before taking a step. If a tray or a person blocks the view, every later decision is built on a bad picture, so this step comes first.",
+          "deep": "This layer combines camera imagery with inertial measurements and joint-state feedback such as encoder readings. Its value depends on calibration, time synchronization and latency, because the downstream estimator fuses these streams. Occlusion by fixtures, bins and people is the typical failure mode in a cluttered plant, and it often shows up as dropped detections or drifting pose estimates rather than a clean fault. An expert would measure detection dropout under occlusion, end-to-end sensing latency, and how gracefully the state estimator degrades when a camera view is lost."
         },
         {
           "id": "n2",
@@ -64,7 +66,9 @@
           "mechanism": "Maps parts layout and workstation geometry for assembly planning.",
           "constraint": "Computationally heavy state updates lag dynamic floor changes.",
           "plainName": "Map of the floor",
-          "plain": "The robot builds a map of where parts and workstations sit. Heavy computing makes updates trail behind changes on the floor."
+          "plain": "The robot builds a map of where parts and workstations sit. Heavy computing makes updates trail behind changes on the floor.",
+          "intuition": "The waiter keeps a mental map of where tables, plates and people are. If the room changes faster than the map updates, they are walking by an out-of-date picture.",
+          "deep": "The estimator turns raw sensing into a structured world model: part poses, workstation geometry and free space the planner can use. Heavy updates mean the model has a refresh latency, so in a dynamic cell the planner may act on stale poses. Common mitigations include prediction between updates and confidence-weighted fusion, though these trade accuracy against compute. An expert would check update rate against how fast the floor actually changes, pose error at the moment of grasp, and whether staleness silently pushes the planner toward more conservative behavior downstream."
         },
         {
           "id": "n3",
@@ -76,7 +80,9 @@
           "mechanism": "Orchestrates component order, achieving 98% completion in trials.",
           "constraint": "Overly conservative motion planning halves operational speed.",
           "plainName": "The order planner",
-          "plain": "This step picks which part to handle next, finishing 98% of sequences in trials. Its cautious movement plans halve the robot's speed."
+          "plain": "This step picks which part to handle next, finishing 98% of sequences in trials. Its cautious movement plans halve the robot's speed.",
+          "intuition": "This is the waiter deciding which plate goes first, and it is the step that matters most here. The waiter picks the right order almost every time but moves so carefully that the whole round takes twice as long.",
+          "deep": "The planner chooses the order of component handling and the motions needed to carry it out, which is where the reported 98% sequence completion comes from. The slowdown is tied to conservative motion planning: wide clearances and low velocity margins are cheap insurance against estimator lag and tracking error, but they stretch cycle time. Tightening them would typically mean trusting the state estimate more and the safety layer less, and the data show an inhibitory link from this node to the safety loop. An expert would separate completion rate from cycle time, ask what failures remain in the other 2%, and test whether speed gains erode reliability."
         },
         {
           "id": "n4",
@@ -88,7 +94,9 @@
           "mechanism": "Translates high-level assembly goals into dexterous manipulator paths.",
           "constraint": "Struggles with high-speed trajectory tracking without tuning.",
           "plainName": "Hand and arm skill",
-          "plain": "Learned skills turn the plan into careful hand and arm movements. Without extra tuning, they struggle to follow fast motions."
+          "plain": "Learned skills turn the plan into careful hand and arm movements. Without extra tuning, they struggle to follow fast motions.",
+          "intuition": "Once the order is set, the waiter's hands have to actually pick up and carry each plate. Skills that work well at a gentle pace can wobble when asked to move faster.",
+          "deep": "Learned visuomotor policies map perception and a goal into manipulator trajectories, which gives flexibility for varied parts but little built-in guarantee of tracking at high speed. Policies trained or tuned at slower cadences often show larger tracking error and distribution shift when speed rises, so extra tuning or retraining is usually needed. They sit between the planner and the safety loop, so any deviation they produce is what the limit checks catch. An expert would measure trajectory error versus commanded speed, grasp success under speed scaling, and how often the policy output is clipped or vetoed by the next layer."
         },
         {
           "id": "n5",
@@ -100,7 +108,9 @@
           "mechanism": "Enforces torque limits and collision stops at 1kHz frequency.",
           "constraint": "Safety margins trigger frequent halts when motion accelerates.",
           "plainName": "The safety watchdog",
-          "plain": "This safety check runs a thousand times per second, capping force and stopping collisions. It halts the robot often when motion speeds up."
+          "plain": "This safety check runs a thousand times per second, capping force and stopping collisions. It halts the robot often when motion speeds up.",
+          "intuition": "This is the waiter's nervous inner voice that shouts stop whenever something feels risky. It checks many times a second, so the faster things move, the more often it halts the whole job.",
+          "deep": "This loop runs at the stated 1kHz, enforcing torque limits and collision stops between policy commands and the physical joints. Safety margins are usually set against worst-case stopping behavior, so when motion accelerates, thresholds are crossed more often and the robot halts or slows. The data frame this as a throttle on throughput rather than a fault, which makes false-trip rate a key measure. An expert would examine halt frequency as a function of speed, how much margin is really needed versus assumed, and whether better upstream tracking could reduce halts without weakening the protective guarantees."
         },
         {
           "id": "n6",
@@ -112,7 +122,9 @@
           "mechanism": "Executes physical manipulation of automotive components.",
           "constraint": "Thermal limits restrict continuous high-torque operations.",
           "plainName": "Moving joints",
-          "plain": "Powered joints, moved by fluid pressure or electric motors, physically handle the car parts. Heat limits how long they can push hard."
+          "plain": "Powered joints, moved by fluid pressure or electric motors, physically handle the car parts. Heat limits how long they can push hard.",
+          "intuition": "These are the waiter's arms and legs doing the actual carrying. Muscles tire when pushed hard for too long, so there is a limit to how long strong effort can be sustained.",
+          "deep": "The joints, whether hydraulic or electric, convert commands into the torque and motion that move automotive parts. Continuous high torque produces heat, and thermal limits typically force derating or rest periods, which caps sustained throughput even if planning and safety layers improve. This is the physical floor under any speed target. An expert would look at duty cycle, temperature rise under the real task profile, and torque headroom, and would be skeptical of speed claims shown only for short bursts rather than a full shift."
         }
       ],
       "edges": [

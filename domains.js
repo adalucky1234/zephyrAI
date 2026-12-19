@@ -1,8 +1,9 @@
+import { applyAccent } from "./theme.js";
 // Shared: domain list + desktop pill bar + mobile quick-switcher & topic drawer.
 export const DOMAINS = await (await fetch("domains.json")).json();
 const params = new URLSearchParams(location.search);
 export let domain = DOMAINS.find((d) => d.id === params.get("d")) || DOMAINS[0];
-document.documentElement.style.setProperty("--accent", domain.color);
+applyAccent(domain.color);
 
 export function nextDomain(cur = domain) {
   const i = DOMAINS.findIndex((d) => d.id === cur.id);
@@ -11,7 +12,7 @@ export function nextDomain(cur = domain) {
 
 export function setActiveDomain(next, page = "read.html") {
   domain = next;
-  document.documentElement.style.setProperty("--accent", next.color);
+  applyAccent(next.color);
   const old = document.getElementById("tabs");
   if (old) old.remove();
   renderTabs(page);

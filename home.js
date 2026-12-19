@@ -1,5 +1,7 @@
 // zephyrbrief Home: latest article from every domain + reading streak + continue reading.
 import { DOMAINS, renderTabs } from "./domains.js";
+import { applyAccent } from "./theme.js";
+import "./auth.js";
 import { renderSponsorSlot } from "./ads.js";
 import {
   isPinned, togglePin, getProgress, renderProgressBadgeHtml,
@@ -10,7 +12,7 @@ const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[m]));
 
 renderTabs("read.html", { home: true });
-document.documentElement.style.setProperty("--accent", "#c96442");
+applyAccent("#c96442");
 mountStreakChip();
 renderStreakCard($("#streak"));
 mountSavedDrawer();

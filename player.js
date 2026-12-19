@@ -2,6 +2,7 @@
 // (1. System & Mechanism Map -> 2. Hype Check -> 3. What It Means).
 import { DOMAINS, domain, nextDomain, setActiveDomain, renderTabs } from "./domains.js";
 import { renderSponsorSlot } from "./ads.js";
+import "./auth.js";
 import {
   isPinned,
   togglePin,
@@ -421,22 +422,43 @@ function wireSystem(s) {
     if (!n) return;
     const tech = n.mechanism || n.detail || n.tip || "";
     const plain = smPlain(n);
+    const intuition = n.intuition && n.intuition !== plain ? n.intuition : "";
     const cons = n.constraint || n.tradeoff || "";
-    const showTech = n.plain && tech && tech !== plain;
     const sameName = !n.plainName || n.plainName.toLowerCase() === String(n.label).toLowerCase();
+    const deep = n.deep || "";
+    const wantDeep = (() => { try { return localStorage.getItem("zephyr_depth") === "expert"; } catch { return false; } })();
     pop.innerHTML =
       `<div class="np-top">` +
         `<div class="np-title">${stepOrder[n.id] ? `<span class="np-step">${stepOrder[n.id]}</span>` : ""}<b>${esc(smName(n))}</b>${n.crux ? `<span class="chip chip-crux">★ Key step</span>` : ""}</div>` +
         `<button type="button" class="np-x" aria-label="Close">✕</button>` +
       `</div>` +
-      (sameName ? "" : `<div class="np-tech-name">${esc(n.label)}</div>`) +
-      `<div class="np-cols"><div class="np-sec"><span class="d-kicker">What it does</span><p>${esc(plain)}</p></div>` +
-      (cons ? `<div class="np-sec np-cons"><span class="d-kicker">The catch</span><p>${esc(cons)}</p></div>` : "") + `</div>` +
-      (showTech ? `<p class="d-tech"><b>Technical detail:</b> ${esc(tech)}</p>` : "") +
-      `<button type="button" class="ghost-btn detail-ask" data-ask="${esc(`Explain "${n.label}" in simple terms: what does it do here, and what could go wrong?`)}">Explain more →</button>`;
+      `<div class="np-cols">` +
+        `<div class="np-sec"><span class="d-kicker">In plain English</span><p class="np-lead">${esc(plain)}</p>${intuition ? `<p>${esc(intuition)}</p>` : ""}</div>` +
+        (cons ? `<div class="np-sec np-cons"><span class="d-kicker">The catch</span><p>${esc(cons)}</p></div>` : "") +
+      `</div>` +
+      `<button type="button" class="np-more" aria-expanded="${wantDeep}" aria-controls="np-deep">` +
+        `<span class="np-more-ic">🔬</span><span class="np-more-t">${wantDeep ? "Hide expert view" : "Go deeper — expert view"}</span><span class="np-more-car">${wantDeep ? "▴" : "▾"}</span>` +
+      `</button>` +
+      `<div id="np-deep" class="np-deep"${wantDeep ? "" : " hidden"}>` +
+        `<span class="d-kicker">Expert view${sameName ? "" : ` · ${esc(n.label)}`}</span>` +
+        (deep ? `<p>${esc(deep)}</p>` : "") +
+        (tech && (!deep || !deep.includes(tech.slice(0, 30))) ? `<p class="np-src"><b>From the source:</b> ${esc(tech)}</p>` : "") +
+        `<p class="np-ai-note">Explanations are written by AI from the source article and general domain knowledge — check the primary source before relying on them.</p>` +
+      `</div>` +
+      `<div class="np-actions"><button type="button" class="ghost-btn detail-ask" data-ask="${esc(`Explain "${n.label}" in simple terms: what does it do here, and what could go wrong?`)}">Ask a follow-up →</button></div>`;
     pop.hidden = false;
     pop.querySelector(".np-x").onclick = (e) => { e.stopPropagation(); closePop(); };
     pop.querySelector(".detail-ask").onclick = (ev) => askQuestion(ev.currentTarget.dataset.ask, true);
+    const more = pop.querySelector(".np-more"), deepEl = pop.querySelector(".np-deep");
+    more.onclick = () => {
+      const open = deepEl.hidden;
+      deepEl.hidden = !open;
+      more.setAttribute("aria-expanded", String(open));
+      more.querySelector(".np-more-t").textContent = open ? "Hide expert view" : "Go deeper — expert view";
+      more.querySelector(".np-more-car").textContent = open ? "▴" : "▾";
+      try { localStorage.setItem("zephyr_depth", open ? "expert" : "simple"); } catch {}
+      if (open) pop.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    };
     placePop(nodeEl);
   }
   pop.onclick = (e) => e.stopPropagation();
