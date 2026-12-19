@@ -1,6 +1,6 @@
 // zephyrbrief Home: latest article from every domain + reading streak + continue reading.
-import { DOMAINS, renderTabs } from "./domains.js";
-import { applyAccent } from "./theme.js";
+import { DOMAINS, renderTabs } from "./domains.js?v=30";
+import { applyAccent } from "./theme.js?v=30";
 import "./auth.js?v=27";
 import { renderSponsorSlot } from "./ads.js";
 import {
