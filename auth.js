@@ -553,22 +553,28 @@ function renderModal() {
     try {
       if (isSignup) {
         const res = await sbAuthFetch(`/auth/v1/signup?redirect_to=${encodeURIComponent(redirectTarget())}`, {
-          body: { email, password, data: displayName ? { display_name: displayName } : {} },
+          body: { email, password, data: { zb_signup: true, ...(displayName ? { display_name: displayName } : {}) } },
         });
-        const sess = normalizeSession({ ...res, displayName });
+        let sess = normalizeSession({ ...res, displayName });
+        const userObj = res.user || res;
+        if (!sess && Array.isArray(userObj?.identities) && userObj.identities.length === 0) {
+          setMsg("An account with this email already exists — switch to the Log in tab above.");
+          btn.disabled = false;
+          btn.textContent = "Create account & sync streak";
+          return;
+        }
+        if (!sess) {
+          try {
+            const loginRes = await sbAuthFetch("/auth/v1/token?grant_type=password", { body: { email, password } });
+            sess = normalizeSession({ ...loginRes, displayName });
+          } catch {}
+        }
         if (sess) {
           curSession = sess;
           writeSession(curSession);
           publishAuthState();
           closeAuthModal();
           await syncWithCloud({ announce: true });
-          return;
-        }
-        const userObj = res.user || res;
-        if (Array.isArray(userObj?.identities) && userObj.identities.length === 0) {
-          setMsg("An account with this email already exists — switch to the Log in tab above.");
-          btn.disabled = false;
-          btn.textContent = "Create account & sync streak";
           return;
         }
         pendingOtpType = "signup";

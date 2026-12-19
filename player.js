@@ -2,7 +2,7 @@
 // (1. System & Mechanism Map -> 2. Hype Check -> 3. What It Means).
 import { DOMAINS, domain, nextDomain, setActiveDomain, renderTabs } from "./domains.js";
 import { renderSponsorSlot } from "./ads.js";
-import "./auth.js";
+import "./auth.js?v=27";
 import {
   isPinned,
   togglePin,
