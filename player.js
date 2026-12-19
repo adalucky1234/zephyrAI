@@ -426,7 +426,18 @@ function wireSystem(s) {
     const cons = n.constraint || n.tradeoff || "";
     const sameName = !n.plainName || n.plainName.toLowerCase() === String(n.label).toLowerCase();
     const deep = n.deep || "";
+    const srcUrl = ep?.source?.url || ep?.url || "";
+    const srcTitle = ep?.source?.title || "Primary source";
     const wantDeep = (() => { try { return localStorage.getItem("zephyr_depth") === "expert"; } catch { return false; } })();
+    const fromSourceLabel = srcUrl
+      ? `<b>From the <a class="np-src-link" href="${esc(srcUrl)}" target="_blank" rel="noopener">source ↗</a>:</b>`
+      : `<b>From the source:</b>`;
+    const sourceRow = srcUrl
+      ? `<div class="np-source-row"><span class="np-source-k">📄 Primary source:</span> <a class="np-src-link" href="${esc(srcUrl)}" target="_blank" rel="noopener">${esc(srcTitle)} ↗</a></div>`
+      : "";
+    const aiNote = srcUrl
+      ? `<p class="np-ai-note">Explanations are written by AI from the source article and general domain knowledge — <a class="np-src-link" href="${esc(srcUrl)}" target="_blank" rel="noopener">check the primary source ↗</a> before relying on them.</p>`
+      : `<p class="np-ai-note">Explanations are written by AI from the source article and general domain knowledge — check the primary source before relying on them.</p>`;
     pop.innerHTML =
       `<div class="np-top">` +
         `<div class="np-title">${stepOrder[n.id] ? `<span class="np-step">${stepOrder[n.id]}</span>` : ""}<b>${esc(smName(n))}</b>${n.crux ? `<span class="chip chip-crux">★ Key step</span>` : ""}</div>` +
@@ -442,10 +453,14 @@ function wireSystem(s) {
       `<div id="np-deep" class="np-deep"${wantDeep ? "" : " hidden"}>` +
         `<span class="d-kicker">Expert view${sameName ? "" : ` · ${esc(n.label)}`}</span>` +
         (deep ? `<p>${esc(deep)}</p>` : "") +
-        (tech && (!deep || !deep.includes(tech.slice(0, 30))) ? `<p class="np-src"><b>From the source:</b> ${esc(tech)}</p>` : "") +
-        `<p class="np-ai-note">Explanations are written by AI from the source article and general domain knowledge — check the primary source before relying on them.</p>` +
+        (tech && (!deep || !deep.includes(tech.slice(0, 30))) ? `<p class="np-src">${fromSourceLabel} ${esc(tech)}</p>` : "") +
+        sourceRow +
+        aiNote +
       `</div>` +
-      `<div class="np-actions"><button type="button" class="ghost-btn detail-ask" data-ask="${esc(`Explain "${n.label}" in simple terms: what does it do here, and what could go wrong?`)}">Ask a follow-up →</button></div>`;
+      `<div class="np-actions">` +
+        `<button type="button" class="ghost-btn detail-ask" data-ask="${esc(`Explain "${n.label}" in simple terms: what does it do here, and what could go wrong?`)}">Ask a follow-up →</button>` +
+        (srcUrl ? `<a class="ghost-btn np-src-btn" href="${esc(srcUrl)}" target="_blank" rel="noopener">Original source ↗</a>` : "") +
+      `</div>`;
     pop.hidden = false;
     pop.querySelector(".np-x").onclick = (e) => { e.stopPropagation(); closePop(); };
     pop.querySelector(".detail-ask").onclick = (ev) => askQuestion(ev.currentTarget.dataset.ask, true);

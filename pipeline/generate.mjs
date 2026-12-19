@@ -398,7 +398,7 @@ EXACT JSON SCHEMA (scenes[0].nodes MUST contain 6 to 8 distinct nodes across 3 t
   ]
 }
 RULES:
-- Every scenes[0] node MUST include plainName, plain and intuition written for the general public, plus a domain-expert 'deep' explanation; scenes[0].explain is required. Keep technical terms only in label/mechanism.
+- Every scenes[0] node MUST include plainName, plain and intuition written for the general public, plus a domain-expert 'deep' explanation (NEVER refer to nodes by raw id like 'n2' or say 'the provided data' / 'as the constraint states'); scenes[0].explain is required. Keep technical terms only in label/mechanism/deep.
 - scenes[0] MUST have 3-4 layers, 6-9 nodes (mark exactly 1 node crux:true), and 6-12 edges (use effect:"inhibit" for gating/blockade/rejection, "fault" for leaks/exploits/decoherence, "flow" for normal drive). If source has NO real numbers, emit "signals": [].
 - scenes[1] is a plain-English HYPE CHECK: write verdict, claimCheck and watch for a smart non-specialist. Banned jargon: 'equilibrium', 'invariant', 'regime', 'operating axis', Greek letters, equations. Never invent numbers.
 - scenes[2].directions MUST have exactly 3 items using the 3 domain personas ${JSON.stringify(lens.personas)}, each with 3 oldWay.steps and 3 newWay.steps.
