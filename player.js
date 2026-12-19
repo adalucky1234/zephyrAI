@@ -105,13 +105,12 @@ const ACTION_BADGES = {
   watchlist: { cls: "act-watch", text: "Too early — just watch" },
 };
 
-function nodeHtml(n, i) {
+function nodeHtml(n, i, stepNo) {
   const tone = n.tone || LEGACY_TONE[n.kind] || "core";
-  const badge = n.badge || n.kind || "node";
-  return `<div class="node t-${esc(tone)}${n.crux ? " is-crux" : ""}" data-id="${esc(n.id)}" style="animation-delay:${i * 0.06}s">` +
-    `<span class="kind">${esc(badge)}</span>` +
-    (n.crux ? `<span class="crux-pip" title="Core pivot / bottleneck">★</span>` : "") +
-    `<span class="node-lbl">${esc(n.label)}</span>` +
+  return `<div class="node t-${esc(tone)}${n.crux ? " is-crux" : ""}" data-id="${esc(n.id)}" style="animation-delay:${i * 0.06}s" title="${esc(n.label)}" tabindex="0">` +
+    (stepNo ? `<span class="step-no" aria-label="Step ${stepNo}">${stepNo}</span>` : "") +
+    (n.crux ? `<span class="crux-pip" title="Key step">★</span>` : "") +
+    `<span class="node-lbl">${esc(n.plainName || n.label)}</span>` +
     `</div>`;
 }
 
@@ -136,11 +135,12 @@ function buildFallbackDiffExplainer(d) {
 const SM_LEGEND =
   `<div class="sm-legend" aria-label="How to read the map">` +
     `<span class="sm-legend-k">How to read it</span>` +
-    `<span class="sm-lg"><b>→</b> follow the arrows from left to right</span>` +
+    `<span class="sm-lg"><b>→</b> follow the arrows from left to right</span>`+
+    `<span class="sm-lg"><b>①</b> numbers show the order of the steps</span>` +
     `<span class="sm-lg"><b class="sm-star">★</b> the most important step</span>` +
     `<span class="sm-lg"><b>⊣</b> slows down or blocks</span>` +
     `<span class="sm-lg"><b class="sm-warn">⚡</b> where things can go wrong</span>` +
-    `<span class="sm-lg"><b>👆</b> tap any box to learn what it does</span>` +
+    `<span class="sm-lg"><b>👆</b> tap any box to see what it does</span>` +
   `</div>`;
 
 function smFlowIds(s) {
@@ -182,6 +182,7 @@ function smStepsHtml(s) {
 }
 
 function renderSystem(s) {
+  const order = Object.fromEntries(smFlowIds(s).map((id, i) => [id, i + 1]));
   const sigs = (s.signals || s.stats || []).filter(isGenuineSignal).slice(0, 3);
   const sigHtml = sigs.length
     ? `<div class="signals-strip">${sigs.map((x) =>
@@ -189,23 +190,20 @@ function renderSystem(s) {
         `<b>${esc(x.value)}</b><span>${esc(x.label)}</span></button>`
       ).join("")}</div>`
     : "";
-  const stressBtn = s.stress?.label
-    ? `<button type="button" id="stress-btn" class="stress-toggle" aria-pressed="false">⚡ Stress-test: ${esc(s.stress.label)}</button>`
-    : "";
   return (
     smIntroHtml(s) +
     sigHtml +
-    `<div class="hld-wrap"><div class="hld" style="--cols:${s.layers.length}"><svg class="wires"></svg>` +
+    `<div class="sm-chart"><div class="hld-wrap"><div class="hld" style="--cols:${s.layers.length}"><svg class="wires"></svg>` +
     s.layers.map((l) =>
       `<div class="lane${l.boundary ? " is-boundary" : ""}">` +
       `<div class="lane-h">${esc(l.label)}${l.boundary ? `<span class="lane-tag">boundary</span>` : ""}</div>` +
-      `<div class="lane-nodes">${s.nodes.filter((n) => n.layer === l.id).map(nodeHtml).join("")}</div></div>`
+      `<div class="lane-nodes">${s.nodes.filter((n) => n.layer === l.id).map((n, i) => nodeHtml(n, i, order[n.id])).join("")}</div></div>`
     ).join("") +
     `<svg class="wire-labels"></svg></div></div>` +
     `<div class="hld-hint" hidden>↔ Scroll the map sideways to see every stage</div>` +
-    `<div id="flowbar"><div class="flow-btns"><button type="button" id="replay">↻ Replay flow</button>${stressBtn}</div><span id="flowtxt"></span></div>` +
+    `<div class="sm-dock" hidden></div></div>` +
+    `<div id="flowbar"><div class="flow-btns"><button type="button" id="replay">↻ Replay flow</button></div><span id="flowtxt"></span></div>` +
     SM_LEGEND +
-    `<div id="detail"><span class="placeholder">👆 Tap any box in the map to see what it does, in plain English.</span></div>` +
     smStepsHtml(s)
   );
 }
@@ -395,24 +393,54 @@ function wireSystem(s) {
     return dir >= 0 ? dir : s.edges.findIndex((e) => e.from === b && e.to === a);
   };
 
-  function showNodeDetail(n) {
+  const stepOrder = Object.fromEntries(smFlowIds(s).map((id, i) => [id, i + 1]));
+  const pop = stage.querySelector(".sm-dock");
+  const wrapElD = hld.closest(".hld-wrap");
+  let popFor = null, skipDockScroll = false;
+  function closePop() {
+    pop.hidden = true;
+    popFor = null;
+    hld.querySelectorAll(".node.sel").forEach((n) => n.classList.remove("sel"));
+    stage.querySelectorAll(".sm-step.sel").forEach((li) => li.classList.remove("sel"));
+  }
+  window.__closePop = closePop;
+
+  // Keep the clicked box in view, then point the dock's caret at it.
+  function placePop(nodeEl) {
+    let wr = wrapElD.getBoundingClientRect(), nr = nodeEl.getBoundingClientRect();
+    if (nr.left < wr.left + 8) wrapElD.scrollBy({ left: nr.left - wr.left - 24 });
+    else if (nr.right > wr.right - 8) wrapElD.scrollBy({ left: nr.right - wr.right + 24 });
+    wr = wrapElD.getBoundingClientRect(); nr = nodeEl.getBoundingClientRect();
+    const dr = pop.getBoundingClientRect();
+    const cx = Math.min(Math.max(nr.left + nr.width / 2, wr.left + 18), wr.right - 18);
+    pop.style.setProperty("--caret", `${cx - dr.left}px`);
+    if (!skipDockScroll) pop.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }
+
+  function showNodeDetail(n, nodeEl) {
     if (!n) return;
     const tech = n.mechanism || n.detail || n.tip || "";
     const plain = smPlain(n);
     const cons = n.constraint || n.tradeoff || "";
     const showTech = n.plain && tech && tech !== plain;
-    $("#detail").innerHTML =
-      `<div class="detail-top">` +
-        `<div><b>${esc(smName(n))}</b>${n.crux ? `<span class="chip chip-crux">★ Key step</span>` : ""}${n.plainName && n.plainName.toLowerCase() !== String(n.label).toLowerCase() ? `<span class="chip">${esc(n.label)}</span>` : ""}</div>` +
-        `<button type="button" class="ghost-btn detail-ask" data-ask="${esc(`Explain "${n.label}" in simple terms: what does it do here, and what could go wrong?`)}">Explain more →</button>` +
+    const sameName = !n.plainName || n.plainName.toLowerCase() === String(n.label).toLowerCase();
+    pop.innerHTML =
+      `<div class="np-top">` +
+        `<div class="np-title">${stepOrder[n.id] ? `<span class="np-step">${stepOrder[n.id]}</span>` : ""}<b>${esc(smName(n))}</b>${n.crux ? `<span class="chip chip-crux">★ Key step</span>` : ""}</div>` +
+        `<button type="button" class="np-x" aria-label="Close">✕</button>` +
       `</div>` +
-      `<div class="detail-cols">` +
-        `<div class="d-col"><span class="d-kicker">What it does</span><p>${esc(plain)}</p></div>` +
-        (cons ? `<div class="d-col d-cons"><span class="d-kicker">The catch</span><p>${esc(cons)}</p></div>` : "") +
-      `</div>` +
-      (showTech ? `<p class="d-tech"><b>Technical detail:</b> ${esc(tech)}</p>` : "");
-    $("#detail .detail-ask").onclick = (ev) => askQuestion(ev.currentTarget.dataset.ask, true);
+      (sameName ? "" : `<div class="np-tech-name">${esc(n.label)}</div>`) +
+      `<div class="np-cols"><div class="np-sec"><span class="d-kicker">What it does</span><p>${esc(plain)}</p></div>` +
+      (cons ? `<div class="np-sec np-cons"><span class="d-kicker">The catch</span><p>${esc(cons)}</p></div>` : "") + `</div>` +
+      (showTech ? `<p class="d-tech"><b>Technical detail:</b> ${esc(tech)}</p>` : "") +
+      `<button type="button" class="ghost-btn detail-ask" data-ask="${esc(`Explain "${n.label}" in simple terms: what does it do here, and what could go wrong?`)}">Explain more →</button>`;
+    pop.hidden = false;
+    pop.querySelector(".np-x").onclick = (e) => { e.stopPropagation(); closePop(); };
+    pop.querySelector(".detail-ask").onclick = (ev) => askQuestion(ev.currentTarget.dataset.ask, true);
+    placePop(nodeEl);
   }
+  pop.onclick = (e) => e.stopPropagation();
+  hld.addEventListener("click", (e) => { if (!e.target.closest(".node")) closePop(); });
 
   function wrapEdgeLabel(str, maxChars = 15) {
     const clean = String(str || "").trim();
@@ -714,7 +742,6 @@ function wireSystem(s) {
       li.classList.toggle("now", li.dataset.id === f[k]);
       if (li.dataset.id === f[k]) li.classList.add("lit");
     });
-    if (!userPinned) showNodeDetail(byId[f[k]]);
     if (k > 0) {
       const i = findEdgeIdx(f[k - 1], f[k]), e = s.edges[i];
       paths.forEach((p) => { if (p?.classList.contains("flow")) p.classList.replace("flow", "done"); });
@@ -726,73 +753,29 @@ function wireSystem(s) {
   }
 
   function play() {
-    stressActive = false;
-    const sb = $("#stress-btn");
-    if (sb) { sb.classList.remove("on"); sb.setAttribute("aria-pressed", "false"); }
     clearBoard();
     const f = s.flow || [];
     $("#flowtxt").textContent = "";
     f.forEach((_, k) => { timers.push(setTimeout(() => stepFlowTo(k), k * 1300)); });
   }
 
-  function runStressTest() {
-    if (!s.stress) return;
-    stressActive = !stressActive;
-    const sb = $("#stress-btn");
-    if (sb) { sb.classList.toggle("on", stressActive); sb.setAttribute("aria-pressed", String(stressActive)); }
-    if (!stressActive) return play();
-
-    clearBoard();
-    hld.classList.add("stress-mode");
-    const sp = (s.stress.path || []).filter((id) => els[id]);
-    const contained = s.stress.outcome === "contained";
-    const activeSet = new Set([s.stress.targetNode, ...sp].filter(Boolean));
-
-    Object.entries(els).forEach(([id, nodeEl]) => {
-      if (!activeSet.has(id)) nodeEl.classList.add("dim");
-    });
-    paths.forEach((p) => p?.classList.add("dim"));
-
-    if (els[s.stress.targetNode]) els[s.stress.targetNode].classList.add("stress-hit");
-    sp.forEach((id, k) => {
-      timers.push(setTimeout(() => {
-        els[id]?.classList.add(contained ? "stress-safe" : "stress-hit");
-        if (k > 0) {
-          const ei = findEdgeIdx(sp[k - 1], id);
-          if (paths[ei]) {
-            paths[ei].classList.remove("dim");
-            paths[ei].classList.add(contained ? "stress-ok" : "stress-wire");
-            packet(paths[ei], contained ? "packet pkt-ok" : "packet pkt-warn");
-          }
-        }
-      }, k * 650));
-    });
-
-    const tag = contained ? "Safeguard holds · Contained" : "Failure cascade · Exposed";
-    $("#flowtxt").textContent = `Stress-test · ${tag}`;
-    $("#detail").innerHTML =
-      `<div class="detail-top">` +
-        `<div><b>⚡ ${esc(s.stress.label)}</b><span class="chip ${contained ? "chip-ok" : "chip-warn"}">${esc(tag)}</span></div>` +
-        `<button type="button" class="ghost-btn detail-ask" data-ask="${esc(`${s.stress.label} — ${s.stress.detail}`)}">Explore scenario →</button>` +
-      `</div>` +
-      `<p class="stress-detail">${esc(s.stress.detail || "")}</p>`;
-    $("#detail .detail-ask").onclick = (ev) => askQuestion(ev.currentTarget.dataset.ask, true);
-  }
-
-  $("#replay").onclick = () => { userPinned = false; play(); };
-  if ($("#stress-btn")) $("#stress-btn").onclick = runStressTest;
+  $("#replay").onclick = () => { userPinned = false; closePop(); play(); };
 
   Object.entries(els).forEach(([id, nodeEl]) => {
-    nodeEl.onclick = () => {
+    const open = () => {
+      if (popFor === id && !pop.hidden) { closePop(); return; }
       userPinned = true;
       hld.querySelectorAll(".node").forEach((o) => o.classList.remove("sel"));
       nodeEl.classList.add("sel");
       stage.querySelectorAll(".sm-step").forEach((li) => li.classList.toggle("sel", li.dataset.id === id));
-      showNodeDetail(byId[id]);
+      popFor = id;
+      showNodeDetail(byId[id], nodeEl);
     };
+    nodeEl.onclick = open;
+    nodeEl.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } };
   });
   stage.querySelectorAll(".sm-step").forEach((li) => {
-    const go = () => els[li.dataset.id]?.click();
+    const go = () => { skipDockScroll = true; els[li.dataset.id]?.click(); skipDockScroll = false; stage.querySelector(".sm-chart")?.scrollIntoView({ behavior: "smooth", block: "center" }); };
     li.onclick = go;
     li.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(); } };
   });
@@ -800,7 +783,7 @@ function wireSystem(s) {
   // Sync diagram steps to neural audio narration while playing
   let lastAudioStep = -1;
   audioChoreo = (frac) => {
-    if (stressActive || !s.flow?.length) return;
+    if (!s.flow?.length) return;
     const step = Math.min(s.flow.length - 1, Math.floor(frac * s.flow.length));
     if (step !== lastAudioStep) {
       if (step === 0) clearBoard();
@@ -949,7 +932,7 @@ function wireAdvantage(s) {
   };
 }
 
-addEventListener("resize", () => { if (typeof window.__relayout === "function") window.__relayout(); });
+addEventListener("resize", () => { window.__closePop?.(); if (typeof window.__relayout === "function") window.__relayout(); });
 
 // Keyboard shortcuts: Left/Right for chapters, 1/2/3 for active visualizer tabs
 document.addEventListener("keydown", (e) => {
@@ -1241,6 +1224,7 @@ function show(i) {
   const s = ep.scenes[idx];
   audioChoreo = null;
   window.__relayout = null;
+  window.__closePop = null;
   timers.forEach(clearTimeout); timers = [];
 
   const chapterBar =
