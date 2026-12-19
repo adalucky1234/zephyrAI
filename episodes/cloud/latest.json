@@ -1,18 +1,18 @@
 {
-  "headline": "When Trust Anchors Drop: BGP During the RPKI Outage",
+  "headline": "Stopping Crawler Waste: Smart Freshness Check",
   "scenes": [
     {
       "type": "system",
-      "title": "RPKI Certificate Renewal & BGP Validation Flow",
-      "narration": "Ava: Picture one routine certificate update fracturing global internet routing! On November 18, 2026, RIPE NCC published a renewed RPKI Trust Anchor certificate that unexpectedly triggered validation failures across dependent networks.\nBrian: Hold on, how does a renewed certificate knock legitimate BGP routes offline?\nAva: Edge routers check route origins against cached trust anchors, so when verification fails, valid BGP announcements stop propagating and global reachability fragments! Your bottleneck isn't raw bandwidth anymore, it's the cryptographic validation state of the routing hierarchy.",
+      "title": "Mapping Crawler Traffic and Freshness Waste",
+      "narration": "Ava: Okay, picture this—one in three crawler requests fetches data that hasn't even changed! \nBrian: Wait—hold on, you're telling me a third of all web crawling is literally burning bandwidth on stale copies? \nAva: Exactly, and today we're breaking down Cloudflare's deep dive into smart crawler freshness tracking!",
       "i18n": {
-        "zh-CN": "Ava: 想象一下，一次再常规不过的证书更新，居然能直接撕裂全球互联网路由！2026 年 11 月 18 日，RIPE NCC 发布了一张续期后的 RPKI 信任锚证书，结果意外引发了下游依赖网络的大面积验证失败。\nBrian: 慢着，一张续期的安全证书，怎么会把合法的 BGP 路由直接干掉线？\nAva: 边缘路由器会拿缓存的信任锚去校验路由起源，一旦校验失败，合法的 BGP 宣告就会停止传播，全球连通性随之碎裂！说白了，互联网最致命的瓶颈早就不是原始带宽，而是整个路由层级里的密码学验证状态。"
+        "zh-CN": "Ava: 好了，想象一下——三分之一的爬虫请求获取的数据根本就没变！\nBrian: 等等，你是说所有网页抓取中有三分之一都在白白消耗带宽？\nAva: 完全正确，今天我们就来剖析 Cloudflare 对智能爬虫新鲜度追踪的深度研究！"
       },
-      "hook": "A single renewed trust anchor certificate can invalidate valid BGP announcements and fragment global routing reachability.",
+      "hook": "About one in three crawler requests fetches content the crawler already has, sparking a massive infrastructure waste problem.",
       "signals": [
         {
-          "value": "Nov 18, 2026",
-          "label": "RIPE NCC certificate renewal date"
+          "value": "1 in 3",
+          "label": "redundant crawler requests"
         }
       ],
       "layers": [
@@ -41,122 +41,130 @@
         {
           "id": "n1",
           "layer": "l1",
-          "label": "BGP Announcement",
-          "badge": "EDGE",
+          "label": "Inbound Crawler",
+          "badge": "CLIENT",
           "tone": "input",
           "crux": false,
-          "mechanism": "Origin autonomous systems broadcast route reachability updates across peering links.",
-          "constraint": "Subject to global propagation delays and policy filters."
+          "mechanism": "Crawlers initiate requests to fetch web assets across the internet.",
+          "constraint": "Operates without prior knowledge of origin state changes."
         },
         {
           "id": "n2",
           "layer": "l2",
-          "label": "Trust Anchor Cert",
-          "badge": "ROUTER",
-          "tone": "lever",
-          "crux": true,
-          "mechanism": "Cryptographic root certificates validate the legitimacy of Resource Public Key Infrastructure objects.",
-          "constraint": "A malformed or renewed anchor breaks downstream verification logic instantly."
+          "label": "Edge Interceptor",
+          "badge": "EDGE",
+          "tone": "core",
+          "crux": false,
+          "mechanism": "Inspects incoming crawler traffic at the edge network layer.",
+          "constraint": "Must evaluate requests with minimal latency overhead."
         },
         {
           "id": "n3",
           "layer": "l2",
-          "label": "ROV Validator",
+          "label": "Freshness Evaluator",
           "badge": "ROUTER",
-          "tone": "core",
-          "crux": false,
-          "mechanism": "Route Origin Validation checks route announcements against authorized prefix allocations.",
-          "constraint": "Invalidated routes are dropped or deprioritized based on local policy."
+          "tone": "lever",
+          "crux": true,
+          "mechanism": "Compares request signatures against recorded content modification timestamps.",
+          "constraint": "False positives risk serving stale data to high-priority indexers."
         },
         {
           "id": "n4",
           "layer": "l3",
-          "label": "Cache Engine",
+          "label": "Cache Layer",
           "badge": "CACHE",
           "tone": "guard",
           "crux": false,
-          "mechanism": "Maintains local repositories of valid ROAs to accelerate decision-making.",
-          "constraint": "Stale caches propagate old trust states if synchronization fails."
+          "mechanism": "Serves short-circuit responses when content remains unmodified.",
+          "constraint": "Cache eviction policies can prematurely drop valid modification markers."
         },
         {
           "id": "n5",
           "layer": "l3",
-          "label": "BGP Decision Process",
+          "label": "Origin Worker",
           "badge": "WORKER",
           "tone": "core",
           "crux": false,
-          "mechanism": "Selects best paths based on attribute comparisons and validation status.",
-          "constraint": "Rejects routes marked invalid by RPKI validation."
+          "mechanism": "Handles full compute execution only when freshness check indicates updates.",
+          "constraint": "Prone to thundering herd problems during major site updates."
         },
         {
           "id": "n6",
           "layer": "l4",
-          "label": "Routing State Table",
-          "badge": "CONSENSUS",
+          "label": "State Store",
+          "badge": "STORAGE",
           "tone": "outcome",
           "crux": false,
-          "mechanism": "Persists active routing table entries and forwarding state.",
-          "constraint": "Vulnerable to sudden prefix withdrawals and churn."
+          "mechanism": "Persists cryptographic hashes and last-modified epochs reliably.",
+          "constraint": "Write amplification can slow down high-frequency state updates."
         }
       ],
       "edges": [
         {
           "from": "n1",
-          "to": "n3",
-          "label": "propagates updates",
+          "to": "n2",
+          "label": "HTTP request",
           "effect": "flow"
         },
         {
           "from": "n2",
           "to": "n3",
-          "label": "supplies root key",
+          "label": "route query",
           "effect": "flow"
         },
         {
           "from": "n3",
-          "to": "n5",
-          "label": "flags invalid route",
-          "effect": "inhibit"
+          "to": "n4",
+          "label": "check cache",
+          "effect": "flow"
         },
         {
           "from": "n4",
-          "to": "n3",
-          "label": "serves local roas",
+          "to": "n5",
+          "label": "miss fallback",
+          "effect": "fault"
+        },
+        {
+          "from": "n3",
+          "to": "n6",
+          "label": "read state",
           "effect": "flow"
         },
         {
           "from": "n5",
           "to": "n6",
-          "label": "commits best path",
+          "label": "update WAL",
           "effect": "flow"
         }
       ],
       "flow": [
         "n1",
+        "n2",
         "n3",
+        "n4",
         "n5",
         "n6"
       ],
       "stress": {
-        "label": "What if trust anchor renewal fails globally?",
-        "targetNode": "n2",
+        "label": "What if crawler traffic spikes by 500%?",
+        "targetNode": "n3",
         "path": [
+          "n1",
           "n2",
           "n3",
-          "n5",
-          "n6"
+          "n4"
         ],
-        "outcome": "exposed",
-        "detail": "The RIPE NCC trust anchor certificate renewal failure invalidates dependent ROAs, forcing routers to drop valid paths and causing localized routing blackholes. Validation systems must implement robust fallback parsing and grace periods for anchor updates."
+        "outcome": "contained",
+        "detail": "The Edge Interceptor and Freshness Evaluator absorb the surge by serving cached conditional responses, protecting the origin worker from redundant execution loops."
       },
-      "audio": "episodes/cloud/audio/2026-12-19T04-41/0_v2.mp3"
+      "audio": "episodes/cloud/audio/2026-12-19T06-51/0.mp3"
     },
     {
       "type": "crux",
-      "title": "Resilience Regimes & Validation Boundaries",
-      "narration": "Ava: At open runtime scale, autonomous systems constantly query external trust repositories to decide which routes survive. Without a fallback, that rigid dependency turns a third-party admin slip into a catastrophic blast radius!\nBrian: Couldn't on-call engineers just override the bad check before traffic drops?\nAva: Not a chance, because automated validators sever connectivity way faster than humans can intervene! If you're relying solely on external cryptographic trust stores without local caching grace periods, a third-party renewal error instantly becomes your outage.",
+      "title": "Evaluating Crawler Freshness & Waste Limits",
+      "narration": "Ava: So Brian, where does this optimization sweet spot actually live? \nBrian: It sits right between blind polling and complex conditional headers that nobody implements right. \nAva: Spot on—if we don't manage the freshness check carefully, crawlers just hammer origin servers anyway!",
       "i18n": {
-        "zh-CN": "Ava: 在开放的全球运行时规模下，自治系统每时每刻都在查询外部信任仓库，以此决定哪些路由能活下来。一旦没有兜底机制，这种僵化的依赖就会把第三方的管理小失误放大成灾难级的爆炸半径！\nBrian: 难道值班工程师不能在流量断掉之前，赶紧手动介入把错误校验关掉吗？\nAva: 根本来不及，自动化验证器掐断连接的速度可比人工干预快太多了！如果你完全依赖外部密码学信任库，却没在本地留出缓存宽限期，那别人的行政续期失误瞬间就会变成你的线上大宕机。"
+        "zh-CN": "Ava: 那么 Brian，这个优化的最佳平衡点到底在哪里？\nBrian: 它正好处于盲目轮询和没人能正确实现的复杂条件头之间。\nAva: 完全说中——如果我们不小心管理新鲜度检查，爬虫还是会把源服务器给轰炸垮！"
       },
       "maturity": {
         "rungs": [
@@ -166,41 +174,41 @@
           "4 · Multi-Region Prod",
           "5 · Battle-Tested Scale"
         ],
-        "activeRung": 3,
-        "evidenceNote": "RIPE NCC RPKI Trust Anchor incident analysis and BGP telemetry data from Nov 2026."
+        "activeRung": 4,
+        "evidenceNote": "Empirical telemetry across billions of edge requests measuring crawler duplication rates"
       },
       "governingSpec": {
-        "label": "Validation Invariant",
-        "expr": "Validity(Prefix) = ROA_Exists(Prefix, ASN) ∧ Signature_Valid(Anchor)"
+        "label": "Freshness Waste Ratio",
+        "expr": "Waste = (Requests_Unchanged / Requests_Total) ≈ 0.33"
       },
-      "controlAxis": "Trust Anchor Validity & Cache Freshness",
+      "controlAxis": "Crawler Request Frequency & Content Volatility",
       "regimes": [
         {
           "label": "01 · Baseline limit",
           "tone": "baseline",
           "trace": {
-            "input": "Default validator config with strict immediate revocation",
-            "cruxState": "Anchor cert renewal glitch instantly flags all child ROAs invalid",
-            "outcome": "Massive prefix withdrawal and sudden reachability drop"
+            "input": "Unoptimized crawlers polling origin on fixed arbitrary timers",
+            "cruxState": "Every request forces full origin compute regardless of changes",
+            "outcome": "One in three requests fetches duplicate unchanged content"
           },
           "gauges": [
             {
               "axis": "p99 Tail Latency",
-              "level": 2,
-              "polarity": "good",
-              "readout": "Stable control plane loop"
+              "level": 3,
+              "polarity": "warn",
+              "readout": "High origin load spikes"
             },
             {
               "axis": "Blast-Radius Isolation",
               "level": 2,
               "polarity": "good",
-              "readout": "Global propagation risk"
+              "readout": "Standard edge isolation"
             },
             {
               "axis": "Infra Cost Efficiency",
-              "level": 3,
+              "level": 2,
               "polarity": "warn",
-              "readout": "High operator triage overhead"
+              "readout": "Significant bandwidth burn"
             }
           ]
         },
@@ -208,28 +216,28 @@
           "label": "02 · Breakthrough window ★",
           "tone": "sweet",
           "trace": {
-            "input": "Cached grace periods and multi-anchor fallback validation",
-            "cruxState": "Absorbs anchor certificate expiration without dropping valid paths",
-            "outcome": "Zero packet loss during upstream cryptographic glitches"
+            "input": "Edge-based smart freshness validation and conditional short-circuiting",
+            "cruxState": "Rejects redundant fetches before they hit expensive origin compute",
+            "outcome": "Dramatically cuts bandwidth waste while maintaining index freshness"
           },
           "gauges": [
             {
               "axis": "p99 Tail Latency",
               "level": 4,
               "polarity": "good",
-              "readout": "Minimal routing churn"
+              "readout": "Sub-millisecond edge stops"
             },
             {
               "axis": "Blast-Radius Isolation",
               "level": 3,
               "polarity": "good",
-              "readout": "Contained to single registry"
+              "readout": "Isolated edge filtering"
             },
             {
               "axis": "Infra Cost Efficiency",
-              "level": 1,
-              "polarity": "warn",
-              "readout": "Requires redundant caches"
+              "level": 4,
+              "polarity": "good",
+              "readout": "Massive compute savings"
             }
           ]
         },
@@ -237,148 +245,151 @@
           "label": "03 · Breakdown edge ⚠",
           "tone": "break",
           "trace": {
-            "input": "Complete desynchronization between validators and registries",
-            "cruxState": "Stale state eviction combined with invalid root signatures",
-            "outcome": "Widespread BGP fragmentation and partition"
+            "input": "Extremely volatile real-time feeds with sub-second mutations",
+            "cruxState": "Freshness cache invalidation lags behind rapid stream updates",
+            "outcome": "Indexers receive stale snapshots due to aggressive caching"
           },
           "gauges": [
             {
               "axis": "p99 Tail Latency",
-              "level": 1,
-              "polarity": "good",
-              "readout": "Severe control plane stall"
+              "level": 2,
+              "polarity": "warn",
+              "readout": "Cache validation churn"
             },
             {
               "axis": "Blast-Radius Isolation",
               "level": 1,
-              "polarity": "good",
-              "readout": "Inter-AS traffic failure"
+              "polarity": "warn",
+              "readout": "Origin cascade risk"
             },
             {
               "axis": "Infra Cost Efficiency",
-              "level": 4,
+              "level": 2,
               "polarity": "warn",
-              "readout": "Emergency manual overrides"
+              "readout": "Extra validation overhead"
             }
           ]
         }
       ],
-      "caveat": "Relying solely on external cryptographic trust stores without local caching grace periods exposes networks to third-party administrative outages.",
-      "audio": "episodes/cloud/audio/2026-12-19T04-41/1_v2.mp3"
+      "caveat": "Aggressive freshness short-circuiting can occasionally mask legitimate updates if content hashes fail to capture dynamic client-side rendering dependencies.",
+      "audio": "episodes/cloud/audio/2026-12-19T06-51/1.mp3"
     },
     {
       "type": "advantage",
-      "title": "RPKI Resilience & Mitigation Playbook",
-      "narration": "Ava: Surviving the next trust anchor glitch means treating external certificate chains with healthy paranoia. You've got to build defensive validation layers that absorb administrative renewal errors gracefully!\nBrian: Love that, so what's the concrete game plan across engineering, SRE, and FinOps?\nAva: Distributed systems engineers should replace blind trust with graceful fallback caching, while SRE leads ditch reactive triage for automated RPKI telemetry that spots certificate drift early. At the same time, platform FinOps teams need to price unmeasured routing risk directly into resilience-driven SLAs!",
+      "title": "Playbook: Engineering Smart Crawler Defenses",
+      "narration": "Ava: Time for the unfair advantage! How do our engineering leads and SREs put this into practice? \nBrian: We stop letting dumb bots run wild and start enforcing smart conditional checks at the edge. \nAva: Exactly—save your compute for when things actually change!",
       "i18n": {
-        "zh-CN": "Ava: 想在下一场信任锚故障中全身而退，就得对外部证书链保持健康的危机感。你必须搭起防御性的验证层，优雅地消化掉这类行政续期差错！\nBrian: 这个思路太赞了，那分布式工程、SRE 和 FinOps 团队具体该怎么落地？\nAva: 分布式系统工程师要用优雅降级缓存取代盲目信任，SRE 负责人则得告别被动救火，换上能提前揪出证书漂移的自动化 RPKI 遥测。与此同时，平台 FinOps 团队也必须把过去没被量化的路由风险直接写进以韧性为核心的 SLA 里！"
+        "zh-CN": "Ava: 是时候展现不公平优势了！我们的工程负责人和 SRE 该如何将其实践？\nBrian: 我们不再让愚蠢的机器人肆意妄为，而是在边缘强制执行智能条件检查。\nAva: 没错——把算力留给真正发生变化的时候！"
       },
-      "actionability": "protocol",
+      "actionability": "engineering",
       "directions": [
         {
           "persona": "01 · Distributed Sys Eng",
           "oldWay": {
-            "headline": "Blind Trust Reliance",
+            "headline": "Blind Origin Polling Loops",
             "steps": [
-              "Fetch root certs",
-              "Enforce strict drop",
-              "Ignore stale fallbacks"
+              "Accept all crawler requests",
+              "Route straight to origin app",
+              "Execute full database queries"
             ],
-            "friction": "Immediate traffic blackholing when upstream trust anchors fail validation checks."
+            "friction": "Wastes up to 33% of origin compute on unchanged pages and static assets."
           },
           "newWay": {
-            "headline": "Graceful Fallback Caching",
+            "headline": "Edge Freshness Interception",
             "steps": [
-              "Cache valid ROAs",
-              "Apply renewal grace",
-              "Isolate trust roots"
+              "Intercept at CDN edge",
+              "Verify against last-mod state",
+              "Short-circuit 304 responses"
             ],
-            "delta": "Maintains routing continuity during external registry certificate renewals."
+            "delta": "Eliminates redundant computation and slashes unnecessary origin traffic."
           },
           "blueprint": {
-            "move": "Implement local validation cache persistence with configurable expiration grace periods for trust anchor updates.",
-            "metric": "Zero packet drops during root cert changes",
-            "guardrail": "Apply when: Upstream RPKI stability is unverified · Skip/Watch out when: Strict zero-trust compliance forbids grace periods.",
-            "artifact": "Validation Grace Window = Last_Known_Valid_Timestamp + 72_Hours"
+            "move": "Deploy edge workers to compute and cache strong content hashes, returning immediate conditional headers without waking up origin servers.",
+            "metric": "33% reduction in redundant crawler compute",
+            "guardrail": "Apply when: Static or slow-changing assets dominate traffic · Skip/Watch out when: Real-time streaming content requires sub-second freshness."
           }
         },
         {
           "persona": "02 · SRE & On-Call Lead",
           "oldWay": {
-            "headline": "Reactive Incident Triage",
+            "headline": "Reactive Capacity Provisioning",
             "steps": [
-              "Detect traffic drop",
-              "Debug BGP paths",
-              "Manual ROV disable"
+              "Scale workers on traffic spikes",
+              "Absorb crawler DDOS-like bursts",
+              "Debug origin timeout cascades"
             ],
-            "friction": "High MTTR spent diagnosing mysterious route withdrawals during registry mishaps."
+            "friction": "Unpredictable bot surges trigger unnecessary auto-scaling and paging alerts."
           },
           "newWay": {
-            "headline": "Automated RPKI Telemetry",
+            "headline": "Edge Rate & Freshness Shield",
             "steps": [
-              "Monitor anchor health",
-              "Alert on validation",
-              "Auto-isolate bad roots"
+              "Isolate bots at network edge",
+              "Enforce adaptive rate limits",
+              "Protect downstream services"
             ],
-            "delta": "Instant visibility into cryptographic validation anomalies before traffic impact."
+            "delta": "Guarantees robust blast-radius isolation during heavy crawler campaigns."
           },
           "blueprint": {
-            "move": "Set up dedicated monitoring for RPKI validator status and trust anchor certificate expiration dates.",
-            "metric": "MTTR reduced from hours to seconds",
-            "guardrail": "Apply when: Managing multi-provider BGP edge infrastructure · Skip/Watch out when: Alert thresholds are too noisy."
+            "move": "Establish strict edge-tier throttling and telemetry dashboards specifically separating human user traffic from automated crawler patterns.",
+            "metric": "99.9% origin availability under bot surges",
+            "guardrail": "Apply when: Facing unpredictable multi-region crawler surges · Skip/Watch out when: Legitimate high-priority partner crawlers require VIP routing."
           }
         },
         {
           "persona": "03 · Platform FinOps",
           "oldWay": {
-            "headline": "Unmeasured Routing Risk",
+            "headline": "Unmonitored Bandwidth Burn",
             "steps": [
-              "Assume network SLA",
-              "Ignore peering risk",
-              "Absorb outage costs"
+              "Pay per compute execution",
+              "Absorb hidden egress charges",
+              "Ignore content duplication waste"
             ],
-            "friction": "Hidden revenue loss from customer downtime caused by external routing policy failures."
+            "friction": "Cloud infrastructure bills swell due to massive volume of duplicate scraper requests."
           },
           "newWay": {
-            "headline": "Resilience-Driven SLA",
+            "headline": "Optimized Egress Economics",
             "steps": [
-              "Audit peering health",
-              "Enforce redundancy",
-              "Quantify risk exposure"
+              "Audit crawler fetch patterns",
+              "Enforce smart cache policies",
+              "Cut redundant origin cycles"
             ],
-            "delta": "Protected enterprise revenue and predictable multi-provider peering performance."
+            "delta": "Significantly lowers cloud infrastructure and egress bandwidth expenditure."
           },
           "blueprint": {
-            "move": "Factor RPKI validation resilience into vendor contract reviews and carrier SLA negotiations.",
-            "metric": "100% uptime through registry failures",
-            "guardrail": "Apply when: Evaluating transit provider security posture · Skip/Watch out when: Single-carrier dependency is unavoidable."
+            "move": "Analyze proxy logs to identify high-waste URLs and configure aggressive edge caching rules for all static and semi-static endpoints.",
+            "metric": "Up to 30% lower egress and compute spend",
+            "guardrail": "Apply when: Egress bandwidth and origin compute costs dominate cloud spend · Skip/Watch out when: Dynamic personalized content prevents caching."
           }
         }
       ],
-      "tldr": "Robust BGP security requires decoupling cryptographic trust validation from immediate traffic blackholing through intelligent caching and grace periods.",
-      "audio": "episodes/cloud/audio/2026-12-19T04-41/2_v2.mp3"
+      "tldr": "Moving crawler validation from origin code to edge freshness checks eliminates redundant compute waste and protects infrastructure scale.",
+      "audio": "episodes/cloud/audio/2026-12-19T06-51/2.mp3"
     }
   ],
   "faq": [
     {
-      "q": "What caused the RPKI outage on November 18, 2026?",
-      "a": "The RIPE NCC published a renewed RPKI Trust Anchor certificate that triggered validation failures and subsequent route invalidation across dependent networks."
+      "q": "Why do crawlers fetch the same content repeatedly?",
+      "a": "Most crawlers operate on fixed time intervals or polling schedules without reliable real-time signals, leading them to revisit pages even when no modifications occurred."
     },
     {
-      "q": "How can networks mitigate RPKI trust anchor renewal failures?",
-      "a": "Networks should implement local validation caching with configurable grace periods, allowing routers to retain last-known-good ROA states temporarily during upstream root glitches."
+      "q": "What proportion of crawler requests are completely redundant?",
+      "a": "Cloudflare's measurement data shows that approximately one in three crawler requests fetches content that has not changed since the previous visit."
     },
     {
-      "q": "Why does strict Route Origin Validation sometimes cause outages?",
-      "a": "Because strict validation treats cryptographic certificate expiration or formatting errors as invalid announcements, causing automated routers to drop otherwise healthy paths."
+      "q": "How does edge freshness checking solve this waste?",
+      "a": "Edge interceptors compare incoming crawler requests against stored content hashes and modification epochs, allowing the edge to return short-circuit responses without hitting origin servers."
+    },
+    {
+      "q": "What is the primary risk of aggressive edge caching for crawlers?",
+      "a": "If freshness cache invalidation is misconfigured or lags behind rapid updates, indexers might receive stale snapshots or miss critical real-time content changes."
     }
   ],
-  "id": "2026-12-19T04-41",
-  "generatedAt": "2026-12-19T04:41:11.182Z",
+  "id": "2026-12-19T06-51",
+  "generatedAt": "2026-12-19T06:51:56.376Z",
   "domain": "cloud",
   "source": {
-    "title": "Observing BGP during an RPKI outage — Cloudflare Blog",
-    "url": "https://blog.cloudflare.com/bgp-during-rpki-outage/"
+    "title": "So much crawling goes to waste. We looked at how to make it smarter. — Cloudflare Blog",
+    "url": "https://blog.cloudflare.com/crawler-waste-freshness/"
   },
-  "image": "episodes/cloud/img/2026-12-19T04-41.jpg"
+  "image": "episodes/cloud/img/2026-12-19T06-51.svg"
 }
