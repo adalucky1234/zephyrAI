@@ -1,18 +1,18 @@
 {
-  "headline": "Generative Recommendation at Netflix with Semantic IDs",
+  "headline": "Inside Netflix's GenAI Request Pipeline Architecture",
   "scenes": [
     {
       "type": "system",
-      "title": "Semantic ID Generative Rec Pipeline",
-      "narration": "Ava: Okay, picture this—instead of old-school collaborative filtering, Netflix is completely flipping recommendation systems by treating it like language generation!\nBrian: Wait, so items become words in a vocabulary? How does that even scale across millions of titles?\nAva: By quantizing item embeddings into hierarchical Semantic IDs, turning catalog items into discrete token sequences that generative models can predict natively!",
+      "title": "GenAI Observability Request Flow & Tracing",
+      "narration": "Ava: Okay, picture this—millions of users streaming, and suddenly massive waves of GenAI requests hit the edge. How do you actually see inside those black-box LLM prompts without melting your infrastructure?\nBrian: Wait—hold on, you're telling me standard APM tools aren't cutting it anymore because LLM payloads have completely different telemetry needs?\nAva: Exactly! That's why Netflix built a specialized request tracing pipeline. It intercepts traffic at the edge, routes it through semantic proxies, monitors execution telemetry, and feeds the state back into centralized analytics without missing a beat.",
       "i18n": {
-        "zh-CN": "Ava: 想象一下——Netflix不再使用传统的协同过滤，而是通过将推荐系统视为语言生成来彻底颠覆传统！\nBrian: 等等，所以影视作品变成了词汇表里的单词？这在数百万作品中怎么扩展？\nAva: 通过将物品嵌入量化为分层的语义ID，把作品变成生成模型能够原生预测的离散标记序列！"
+        "zh-CN": "Ava: 想象一下，数百万用户在观看流媒体，海量的生成式AI请求突然涌向边缘节点。你如何在不压垮基础设施的情况下，看清那些黑盒大模型的提示词？\nBrian: 等等——你是说传统的APM监控工具已经不够用了，因为LLM的负载需要完全不同的遥测机制？\nAva: 完全正确！这就是为什么Netflix构建了专门的请求追踪管道。它在边缘拦截流量，通过语义代理进行路由，监控执行遥测，并将状态反馈回集中式分析系统，整个过程行云流水。"
       },
-      "hook": "Replacing traditional retrieval architectures with autoregressive generative models powered by hierarchical Semantic IDs.",
+      "hook": "Netflix engineering deploys deep request observability to peer inside opaque GenAI workloads.",
       "signals": [
         {
-          "value": "100M+",
-          "label": "catalog items indexed"
+          "value": "100%",
+          "label": "GenAI Payload Visibility"
         }
       ],
       "layers": [
@@ -23,7 +23,7 @@
         },
         {
           "id": "l2",
-          "label": "Control & Routing Plane",
+          "label": "Control & Routing",
           "boundary": true
         },
         {
@@ -41,104 +41,98 @@
         {
           "id": "n1",
           "layer": "l1",
-          "label": "User Interaction Edge",
+          "label": "Client Request",
           "badge": "CLIENT",
           "tone": "input",
           "crux": false,
-          "mechanism": "Captures raw watch history and clickstream events from client apps.",
-          "constraint": "Subject to high network jitter and variable client bandwidth."
+          "mechanism": "Originates prompt payloads from user interfaces and backend systems.",
+          "constraint": "Subject to variable network jitter and payload size limits."
         },
         {
           "id": "n2",
-          "layer": "l2",
-          "label": "Request Router",
-          "badge": "ROUTER",
+          "layer": "l1",
+          "label": "Edge Gateway",
+          "badge": "EDGE",
           "tone": "core",
           "crux": false,
-          "mechanism": "Dispatches user state payloads to inference workers and caching tiers.",
-          "constraint": "Must maintain p99 routing overhead under strict latency budgets."
+          "mechanism": "Terminates TLS connections and performs initial rate limiting.",
+          "constraint": "Must handle high concurrent connection spikes."
         },
         {
           "id": "n3",
-          "layer": "l3",
-          "label": "Semantic ID Quantizer",
-          "badge": "WORKER",
+          "layer": "l2",
+          "label": "Semantic Proxy",
+          "badge": "ROUTER",
           "tone": "lever",
           "crux": true,
-          "mechanism": "Maps continuous item embeddings into hierarchical discrete token IDs using residual quantization.",
-          "constraint": "Quantization error bounds limit maximum token fidelity."
+          "mechanism": "Inspects token structures and dynamically routes to optimal model endpoints.",
+          "constraint": "Adds minimal latency overhead to token serialization."
         },
         {
           "id": "n4",
-          "layer": "l3",
-          "label": "Autoregressive Model",
-          "badge": "WORKER",
-          "tone": "core",
+          "layer": "l2",
+          "label": "Auth & Guardrail",
+          "badge": "ROUTER",
+          "tone": "guard",
           "crux": false,
-          "mechanism": "Predicts the next Semantic ID token sequence given the user history prefix.",
-          "constraint": "Autoregressive decoding steps scale linearly with token length."
+          "mechanism": "Validates API tokens and screens payloads for compliance policies.",
+          "constraint": "Requires synchronized rule caches across regional zones."
         },
         {
           "id": "n5",
-          "layer": "l4",
-          "label": "Catalog Vector Store",
-          "badge": "STORAGE",
+          "layer": "l3",
+          "label": "LLM Worker Pool",
+          "badge": "WORKER",
           "tone": "core",
           "crux": false,
-          "mechanism": "Persists item token embeddings and metadata indices for lookup.",
-          "constraint": "Requires frequent synchronization during catalog updates."
+          "mechanism": "Executes transformer inference and streams generated tokens back.",
+          "constraint": "Bound by GPU memory bandwidth and context window lengths."
         },
         {
           "id": "n6",
           "layer": "l4",
-          "label": "State Persistence WAL",
+          "label": "Telemetry Store",
           "badge": "STORAGE",
           "tone": "outcome",
           "crux": false,
-          "mechanism": "Logs training checkpoints and quantization codebooks durability.",
-          "constraint": "Disk IOPS bottlenecks can stall state recovery."
+          "mechanism": "Persists request traces, latency metrics, and token usage logs.",
+          "constraint": "High write amplification under heavy query volume."
         }
       ],
       "edges": [
         {
           "from": "n1",
           "to": "n2",
-          "label": "stream events",
+          "label": "Ingress",
           "effect": "flow"
         },
         {
           "from": "n2",
           "to": "n3",
-          "label": "route payload",
+          "label": "Route",
           "effect": "flow"
         },
         {
           "from": "n3",
           "to": "n4",
-          "label": "feed tokens",
+          "label": "Inspect",
           "effect": "flow"
         },
         {
           "from": "n4",
           "to": "n5",
-          "label": "lookup index",
+          "label": "Dispatch",
           "effect": "flow"
         },
         {
           "from": "n5",
           "to": "n6",
-          "label": "write state",
+          "label": "Telemetry",
           "effect": "flow"
         },
         {
           "from": "n3",
-          "to": "n6",
-          "label": "codebook sync",
-          "effect": "flow"
-        },
-        {
-          "from": "n4",
-          "to": "n2",
+          "to": "n5",
           "label": "cascades",
           "effect": "inhibit"
         }
@@ -151,26 +145,26 @@
         "n5",
         "n6"
       ],
-      "mapExplainer": "This system map traces user watch histories from the client edge through routing, vector quantization, and autoregressive generation. The star node is the Semantic ID Quantizer, which compresses complex continuous item spaces into discrete tokens, letting generative transformers recommend titles like a language model writes sentences.",
+      "mapExplainer": "Read this system map left-to-right as requests travel from client devices through the edge gateway. The ★ Semantic Proxy is the main character making smart routing choices, while the telemetry store at the end captures everything without crashing.",
       "stress": {
-        "label": "What if sudden traffic spikes saturate quantizer workers?",
-        "targetNode": "n3",
+        "label": "What if a massive traffic burst hits worker pools?",
+        "targetNode": "n5",
         "path": [
+          "n2",
           "n3",
-          "n4",
-          "n2"
+          "n5"
         ],
         "outcome": "contained",
-        "detail": "Upstream rate limiters drop excess inference requests while fallback caching layers serve cached recommendation tokens to preserve user experience."
+        "detail": "The semantic proxy absorbs the surge, shedding low-priority telemetry while keeping core inference paths stable."
       },
-      "audio": "episodes/cloud/audio/2026-12-19T12-47/0.mp3"
+      "audio": "episodes/cloud/audio/2026-12-19T13-42/0.mp3"
     },
     {
       "type": "crux",
-      "title": "Quantization Fidelity & Latency Trade-offs",
-      "narration": "Ava: The big catch here is balancing codebook depth with autoregressive inference latency.\nBrian: If you add too many hierarchical levels for better accuracy, doesn't generation time explode?\nAva: Exactly! That's why the sweet spot requires aggressive beam search pruning and optimized quantization codebooks.",
+      "title": "Observability Overhead & Scaling Boundaries",
+      "narration": "Ava: But let's look at the actual trade-offs. Inspecting every single token stream isn't free—you're balancing deep visibility against CPU overhead and latency budgets.\nBrian: Right, because if your proxy takes too long inspecting payloads, you're defeating the whole point of lightning-fast inference!\nAva: Exactly. The sweet spot lives right where intelligent sampling meets lightweight proxy interception, keeping tail latencies flat while catching anomalies.",
       "i18n": {
-        "zh-CN": "Ava: 这里的核心难点在于平衡码本深度与自回归推理延迟。\nBrian: 如果增加太多分层来提高准确率，生成时间不会暴增吗？\nAva: 完全正确！这就是为什么最佳平衡点需要积极的束搜索剪枝和优化的量化码本。"
+        "zh-CN": "Ava: 但让我们来看看实际的权衡。检查每一个Token流都不是免费的——你必须在深度可见性与CPU开销及延迟预算之间寻找平衡。\nBrian: 对的，因为如果你的代理在检查负载时花太多时间，那就彻底违背了闪电般快速推理的初衷！\nAva: 没错。最佳平衡点就位于智能采样与轻量级代理拦截的交汇处，在保持尾部延迟平稳的同时捕获异常。"
       },
       "maturity": {
         "rungs": [
@@ -180,41 +174,41 @@
           "4 · Multi-Region Prod",
           "5 · Battle-Tested Scale"
         ],
-        "activeRung": 3,
-        "evidenceNote": "Validated on production-scale neural ranking and generative architectures."
+        "activeRung": 4,
+        "evidenceNote": "Validated across Netflix production environments handling live GenAI traffic."
       },
       "governingSpec": {
-        "label": "Hierarchical Codebook Quantization",
-        "expr": "z_q = \\sum_{l=1}^{L} e_{l, k_l}"
+        "label": "Tracing Overhead Equation",
+        "expr": "Latency_Total = Latency_Inference + Overhead_Proxy(Tokens)"
       },
-      "controlAxis": "Token Depth & Beam Width",
+      "controlAxis": "Token Volume & Inspection Depth",
       "regimes": [
         {
           "label": "01 · Baseline limit",
           "tone": "baseline",
           "trace": {
-            "input": "Shallow codebooks with single-layer categorical lookups",
-            "cruxState": "Fails to capture fine-grained semantic nuance across genres",
-            "outcome": "Lower recommendation relevance and repetitive output"
+            "input": "Standard black-box logging without deep payload inspection",
+            "cruxState": "Low visibility into token distribution and semantic errors",
+            "outcome": "High debugging friction during production incidents"
           },
           "gauges": [
             {
               "axis": "p99 Tail Latency",
-              "level": 2,
+              "level": 1,
               "polarity": "good",
-              "readout": "Fast lookups but low relevance"
+              "readout": "Low overhead"
             },
             {
               "axis": "Blast-Radius Isolation",
               "level": 2,
-              "polarity": "good",
-              "readout": "Standard stateless worker isolation"
+              "polarity": "warn",
+              "readout": "Opaque failures"
             },
             {
               "axis": "Infra Cost Efficiency",
               "level": 3,
-              "polarity": "warn",
-              "readout": "Moderate GPU memory overhead"
+              "polarity": "good",
+              "readout": "Minimal compute"
             }
           ]
         },
@@ -222,28 +216,28 @@
           "label": "02 · Breakthrough window ★",
           "tone": "sweet",
           "trace": {
-            "input": "Multi-level residual quantization with cached token prefixes",
-            "cruxState": "Unlocks high-accuracy generative recommendations with low overhead",
-            "outcome": "Higher catalog coverage and superior personalization"
+            "input": "Semantic proxy inspection with adaptive token sampling",
+            "cruxState": "Full visibility into prompt patterns with negligible latency penalty",
+            "outcome": "Instant anomaly detection and optimal routing"
           },
           "gauges": [
             {
               "axis": "p99 Tail Latency",
-              "level": 4,
+              "level": 3,
               "polarity": "good",
-              "readout": "Optimized within latency SLA"
+              "readout": "Optimized paths"
             },
             {
               "axis": "Blast-Radius Isolation",
-              "level": 3,
+              "level": 4,
               "polarity": "good",
-              "readout": "Bounded inference worker pools"
+              "readout": "Precise isolation"
             },
             {
               "axis": "Infra Cost Efficiency",
-              "level": 1,
+              "level": 2,
               "polarity": "warn",
-              "readout": "Requires specialized GPU clusters"
+              "readout": "Moderate overhead"
             }
           ]
         },
@@ -251,154 +245,154 @@
           "label": "03 · Breakdown edge ⚠",
           "tone": "break",
           "trace": {
-            "input": "Excessive codebook depth with wide beam search decoding",
-            "cruxState": "Autoregressive generation latency violates real-time UI budgets",
-            "outcome": "Request timeouts and fallback heuristic degradation"
+            "input": "Unfiltered deep inspection of 100% of massive token payloads",
+            "cruxState": "Proxy CPU saturation and queuing delays",
+            "outcome": "Spiking tail latencies and dropped requests"
           },
           "gauges": [
             {
               "axis": "p99 Tail Latency",
-              "level": 1,
-              "polarity": "good",
-              "readout": "Severe tail latency spikes"
+              "level": 4,
+              "polarity": "warn",
+              "readout": "Severe queue lag"
             },
             {
               "axis": "Blast-Radius Isolation",
               "level": 1,
               "polarity": "good",
-              "readout": "Cascading worker thread starvation"
+              "readout": "Cascade risks"
             },
             {
               "axis": "Infra Cost Efficiency",
-              "level": 4,
+              "level": 1,
               "polarity": "warn",
-              "readout": "Prohibitive compute cost per query"
+              "readout": "Resource exhaustion"
             }
           ]
         }
       ],
-      "caveat": "Generative models can hallucinate invalid token sequences requiring strict constrained decoding filters tied to the valid catalog.",
-      "audio": "episodes/cloud/audio/2026-12-19T12-47/1.mp3"
+      "caveat": "Heavy payload inspection can introduce serialization bottlenecks if proxy scaling fails to track inference throughput.",
+      "audio": "episodes/cloud/audio/2026-12-19T13-42/1.mp3"
     },
     {
       "type": "advantage",
-      "title": "Unfair Advantage Playbook for Generative Recs",
-      "narration": "Ava: Let's look at how platform teams move away from legacy retrieval indexes to generative paradigms.\nBrian: Old school pipelines rely on heavy two-stage candidate generation and scoring. What's the new playbook?\nAva: Unifying everything into a single autoregressive generative pass using Semantic IDs!",
+      "title": "Unfair Advantage Playbook for GenAI Systems",
+      "narration": "Ava: So how do we actually win here? Stop treating LLM requests like ordinary REST APIs and start instrumenting them natively at the proxy layer.\nBrian: Love it. Move from blind faith in your foundation model provider to absolute cryptographic and telemetry control.\nAva: Exactly our playbook. Let's break down how engineering, SRE, and FinOps claim that unfair edge.",
       "i18n": {
-        "zh-CN": "Ava: 让我们看看平台团队如何摆脱传统的检索索引，转向生成式范式。\nBrian: 老派流水线依赖繁重的两阶段候选生成与打分。新的玩法是什么？\nAva: 使用语义ID将所有内容统一到一个自回归生成通道中！"
+        "zh-CN": "Ava: 那么我们究竟如何取胜？停止将LLM请求当作普通的REST API对待，开始在代理层对其进行原生埋点。\nBrian: 太棒了。从对基础模型提供商盲目信任，转向绝对的加密与遥测控制。\nAva: 这正是我们的制胜宝典。让我们来看看工程、SRE和财务运维如何夺取这一不公平的优势。"
       },
-      "actionability": "protocol",
+      "actionability": "engineering",
       "directions": [
         {
           "persona": "01 · Distributed Sys Eng",
           "oldWay": {
-            "headline": "Legacy Two-Stage Retrieval",
+            "headline": "Black-Box API Wrapping",
             "steps": [
-              "Extract ANN embeddings",
-              "Score millions of items",
-              "Rank via heavy ML models"
+              "Send raw prompt",
+              "Wait blindly",
+              "Log status code only"
             ],
-            "friction": "High network overhead moving heavy feature vectors across worker boundaries."
+            "friction": "Zero insight into token generation bottlenecks or internal prompt failures."
           },
           "newWay": {
-            "headline": "Generative Token Prediction",
+            "headline": "Semantic Proxy Tracing",
             "steps": [
-              "Quantize items to IDs",
-              "Autoregressive decoding",
-              "Direct catalog lookup"
+              "Intercept at edge",
+              "Inspect token stream",
+              "Route intelligently"
             ],
-            "delta": "Replaces complex retrieval pipelines with unified sequence generation."
+            "delta": "Complete visibility into request semantics and execution paths."
           },
-          "diffExplainer": "The old multi-stage retrieval architecture bottlenecks on massive vector similarity searches, whereas the generative Semantic ID approach predicts item tokens directly like a language model.",
+          "diffExplainer": "The old way leaves you guessing why a prompt failed, while the new way gives you deep structural visibility into every single token generation step.",
           "blueprint": {
-            "move": "Migrate candidate generation workloads to hierarchical codebook quantization models.",
-            "metric": "End-to-end recommendation latency reduction",
-            "guardrail": "Apply when: Catalog size exceeds millions of items · Skip/Watch out when: Cold-start item turnover is extremely rapid."
+            "move": "Deploy semantic proxy layers ahead of LLM worker pools to intercept and tag all incoming prompt payloads.",
+            "metric": "100% telemetry coverage",
+            "guardrail": "Apply when: scaling LLM workloads · Skip/Watch out when: running trivial single-tenant scripts."
           }
         },
         {
           "persona": "02 · SRE & On-Call Lead",
           "oldWay": {
-            "headline": "Monolithic Index Failures",
+            "headline": "Reactive Incident Debugging",
             "steps": [
-              "Index corruption risk",
-              "Slow cluster restarts",
-              "Cascading timeout alerts"
+              "Alert triggers",
+              "Scramble logs",
+              "Guess error cause"
             ],
-            "friction": "Memory exhaustion during large index reloads causes widespread recommendation outages."
+            "friction": "Hours lost trying to reconstruct multi-stage LLM failure chains from generic error codes."
           },
           "newWay": {
-            "headline": "Partitioned Token Workers",
+            "headline": "Proactive Guardrail Isolation",
             "steps": [
-              "Shard codebook states",
-              "Isolate GPU inference",
-              "Graceful fallback caches"
+              "Detect anomaly",
+              "Shed bad traffic",
+              "Isolate blast radius"
             ],
-            "delta": "Localized failure domains and predictable inference fallback mechanisms."
+            "delta": "Instant containment of runaway prompts and downstream latency spikes."
           },
-          "diffExplainer": "Monolithic index reloads put entire recommendation services at risk, while partitioned token workers isolate blast radii and ensure graceful degradation.",
+          "diffExplainer": "SREs move from frantic log diving to automated traffic shedding, preventing rogue prompts from taking down the cluster.",
           "blueprint": {
-            "move": "Implement token-level caching and circuit breakers on generative inference endpoints.",
-            "metric": "p99 inference stability under peak load",
-            "guardrail": "Apply when: Managing high-throughput recommendation traffic · Skip/Watch out when: Worker memory limits are underprovisioned."
+            "move": "Establish automated circuit breakers triggered by proxy telemetry anomalies.",
+            "metric": "Sub-second incident isolation",
+            "guardrail": "Apply when: managing multi-tenant AI services · Skip/Watch out when: local offline testing."
           }
         },
         {
           "persona": "03 · Platform FinOps",
           "oldWay": {
-            "headline": "Over-Provisioned ANN Clusters",
+            "headline": "Unmonitored Token Sprawl",
             "steps": [
-              "Scale RAM for vectors",
-              "High idle compute cost",
-              "Inefficient GPU utilization"
+              "Blanket billing",
+              "Vague cost centers",
+              "Surprise invoices"
             ],
-            "friction": "Massive memory footprints required to hold raw item embeddings in RAM."
+            "friction": "Wasted capital on inefficient prompts and unoptimized token consumption."
           },
           "newWay": {
-            "headline": "Compressed Token Compute",
+            "headline": "Granular Cost Attribution",
             "steps": [
-              "Quantized memory footprint",
-              "Dense batch inference",
-              "Optimized GPU utilization"
+              "Track token usage",
+              "Optimize routing",
+              "Enforce budgets"
             ],
-            "delta": "Significantly reduced memory footprint and higher throughput per GPU."
+            "delta": "Precise per-request cost accounting and automated efficiency gains."
           },
-          "diffExplainer": "Raw vector stores waste massive memory, whereas Semantic ID compression fits entire catalog representations into dense, high-efficiency GPU memory spaces.",
+          "diffExplainer": "FinOps stops guessing where cloud dollars vanish and starts tying compute spend directly to specific semantic workflows.",
           "blueprint": {
-            "move": "Consolidate vector memory infrastructure using quantized codebook representations.",
-            "metric": "Infrastructure cost per million recommendations",
-            "guardrail": "Apply when: Optimizing large-scale GPU cluster budgets · Skip/Watch out when: Quantization loss degrades offline NDCG."
+            "move": "Tag every proxied request with tenant IDs and token counts to automate attribution.",
+            "metric": "Real-time cost per token",
+            "guardrail": "Apply when: scaling enterprise AI budgets · Skip/Watch out when: fixed-rate internal sandbox use."
           }
         }
       ],
-      "tldr": "Semantic IDs transform recommender systems into generative language tasks, unifying retrieval and ranking into high-performance autoregressive token prediction.",
-      "audio": "episodes/cloud/audio/2026-12-19T12-47/2.mp3"
+      "tldr": "Deep proxy-level observability transforms opaque GenAI requests into fully transparent, manageable production workloads.",
+      "audio": "episodes/cloud/audio/2026-12-19T13-42/2.mp3"
     }
   ],
   "faq": [
     {
-      "q": "What are Semantic IDs in Netflix's generative recommendation architecture?",
-      "a": "Semantic IDs are discrete, hierarchical token sequences generated by quantizing continuous item embeddings, allowing catalog items to be predicted natively by autoregressive models."
+      "q": "What specific problem does Netflix's GenAI request tracking solve?",
+      "a": "It provides deep visibility into opaque LLM prompt payloads and token generation pipelines, replacing blind API calls with actionable telemetry."
     },
     {
-      "q": "Why did Netflix move away from traditional collaborative filtering and ANN retrieval?",
-      "a": "Traditional two-stage retrieval architectures struggle with complex multi-modal feature integration and high memory overheads when scaling to massive content catalogs."
+      "q": "Why do traditional APM monitoring tools fail for GenAI workloads?",
+      "a": "Standard APM tools are built for deterministic REST APIs and cannot handle the dynamic, token-streaming nature and semantic complexity of LLM requests."
     },
     {
-      "q": "What is the primary technical challenge when implementing Semantic ID generation?",
-      "a": "Balancing codebook quantization fidelity with autoregressive inference latency to ensure recommendations meet strict real-time UI SLAs."
+      "q": "What is the main risk of implementing deep payload inspection?",
+      "a": "Unfiltered inspection of 100% of massive token streams can cause proxy CPU saturation, queuing delays, and spiked tail latencies."
     },
     {
-      "q": "How do generative recommendations handle cold-start items?",
-      "a": "New items are assigned Semantic IDs based on their content features and initial interactions, allowing the generative model to incorporate them into token sequences."
+      "q": "How does the semantic proxy improve system reliability?",
+      "a": "It intercepts traffic at the edge to inspect token structures, route efficiently, and isolate anomalies before they impact downstream worker pools."
     }
   ],
-  "id": "2026-12-19T12-47",
-  "generatedAt": "2026-12-19T12:47:29.379Z",
+  "id": "2026-12-19T13-42",
+  "generatedAt": "2026-12-19T13:42:27.010Z",
   "domain": "cloud",
   "source": {
-    "title": "Generative Recommendation at Netflix with Semantic IDs — Netflix TechBlog",
-    "url": "https://netflixtechblog.com/generative-recommendation-at-netflix-with-semantic-ids-8626c8d802f4?source=rss----2615bd06b42e---4"
+    "title": "How Netflix Sees Inside GenAI Requests — Netflix TechBlog",
+    "url": "https://netflixtechblog.com/how-netflix-sees-inside-genai-requests-09a835d6335a?source=rss----2615bd06b42e---4"
   },
-  "image": "episodes/cloud/img/2026-12-19T12-47.svg"
+  "image": "episodes/cloud/img/2026-12-19T13-42.svg"
 }
