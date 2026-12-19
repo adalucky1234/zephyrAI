@@ -324,7 +324,7 @@ EXACT JSON SCHEMA (scenes[0].nodes MUST contain 6 to 8 distinct nodes across 3 t
         "analogy": "'Think of it like ...' an everyday analogy (kitchen, post office, traffic, sports, school...) that maps the diagram's actual flow step by step (<=45 words)",
         "flowSummary": "2-3 clear sentences (35-55 words) summarizing the entire end-to-end flow from initial trigger to final outcome and where the central turning point sits",
         "flowPhases": [
-          { "title": "Vivid 4-8 word phase title (no leading numbers)", "nodeIds": ["n1", "n2"], "detail": "3-4 rich sentences (50-80 words) explaining how this phase unfolds, how its arrows/blocks interact, what trade-off happens here, and how it hands off to the next phase (NEVER use raw ids like n1)" },
+          { "title": "Vivid 4-7 word phase title (no leading numbers; shown on the top diagram timeline)", "nodeIds": ["n1", "n2"], "detail": "3-4 rich sentences (50-80 words) explaining how this phase unfolds, how its arrows/blocks interact, what trade-off happens here, and how it hands off to the next phase (NEVER use raw ids like n1)" },
           { "title": "Phase 2 title", "nodeIds": ["n3", "n4"], "detail": "3-4 rich sentences (50-80 words) on the core turning point / bottleneck and guardrails" },
           { "title": "Phase 3 title", "nodeIds": ["n5", "n6"], "detail": "3-4 rich sentences (50-80 words) on downstream execution and final outcome" }
         ],
@@ -404,7 +404,7 @@ EXACT JSON SCHEMA (scenes[0].nodes MUST contain 6 to 8 distinct nodes across 3 t
   ]
 }
 RULES:
-- Every scenes[0] node MUST include plainName, plain and intuition written for the general public, plus a domain-expert 'deep' explanation (NEVER refer to nodes by raw id like 'n2' or say 'the provided data' / 'as the constraint states'); scenes[0].explain is required. Keep technical terms only in label/mechanism/deep.
+- Every scenes[0] node MUST include plainName, plain and intuition written for the general public, plus a domain-expert 'deep' explanation (NEVER refer to nodes by raw id like 'n2' or say 'the provided data' / 'as the constraint states'); scenes[0].explain is required, and scenes[0].explain.flowPhases (3-4 phases) MUST partition every node id in scenes[0].nodes in causal left-to-right order with zero omissions or duplicates because the diagram columns and top phase timeline group directly by flowPhases. Keep technical terms only in label/mechanism/deep.
 - scenes[0] MUST have 3-4 layers, 6-9 nodes (mark exactly 1 node crux:true), and 6-12 edges (use effect:"inhibit" for gating/blockade/rejection, "fault" for leaks/exploits/decoherence, "flow" for normal drive). If source has NO real numbers, emit "signals": [].
 - scenes[1] is a plain-English HYPE CHECK: write verdict, claimCheck and watch for a smart non-specialist. Banned jargon: 'equilibrium', 'invariant', 'regime', 'operating axis', Greek letters, equations. Never invent numbers.
 - scenes[2].directions MUST have exactly 3 items using the 3 domain personas ${JSON.stringify(lens.personas)}, each with 3 oldWay.steps and 3 newWay.steps.
@@ -453,6 +453,36 @@ function validate(ep, d) {
   }
 
   const nodeIds = new Set(sys.nodes.map((n) => n.id));
+  const layerOrder = Object.fromEntries(sys.layers.map((l, idx) => [l.id, idx]));
+  if (!Array.isArray(sys.explain.flowPhases) || sys.explain.flowPhases.length < 2) {
+    sys.explain.flowPhases = sys.layers
+      .map((l) => {
+        const lNodes = sys.nodes.filter((n) => n.layer === l.id);
+        if (!lNodes.length) return null;
+        return {
+          title: l.label,
+          nodeIds: lNodes.map((n) => n.id),
+          detail: lNodes.map((n) => `${n.plainName}: ${n.plain.replace(/\.*$/, ".")} ${n.constraint.replace(/\.*$/, ".")}`).join(" "),
+        };
+      })
+      .filter(Boolean);
+  }
+  const seenPhaseNodes = new Set();
+  sys.explain.flowPhases = sys.explain.flowPhases
+    .map((p) => ({
+      title: String(p?.title || "Flow stage").replace(/^(phase\s*\d+\s*[:·\-–—]\s*|\d+[\.\)]\s*)/i, "").trim() || "Flow stage",
+      nodeIds: (p?.nodeIds || []).filter((id) => nodeIds.has(id) && !seenPhaseNodes.has(id) && (seenPhaseNodes.add(id), true)),
+      detail: String(p?.detail || "").trim(),
+    }))
+    .filter((p) => p.detail);
+  for (const n of sys.nodes) {
+    if (seenPhaseNodes.has(n.id) || !sys.explain.flowPhases.length) continue;
+    const lIdx = layerOrder[n.layer] ?? 0;
+    const pIdx = Math.min(sys.explain.flowPhases.length - 1, Math.max(0, Math.floor((lIdx / Math.max(1, sys.layers.length)) * sys.explain.flowPhases.length)));
+    sys.explain.flowPhases[pIdx].nodeIds.push(n.id);
+    seenPhaseNodes.add(n.id);
+  }
+  sys.explain.flowPhases = sys.explain.flowPhases.filter((p) => p.nodeIds.length > 0);
   const validEffects = new Set(["flow", "inhibit", "fault"]);
   sys.edges = (sys.edges || []).filter((e) => nodeIds.has(e.from) && nodeIds.has(e.to) && e.from !== e.to).map((e) => ({
     from: e.from,

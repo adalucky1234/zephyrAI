@@ -166,7 +166,7 @@ function smIntroHtml(s) {
   );
 }
 
-function deriveFlowOverview(s, order) {
+function deriveFlowOverview(s) {
   const x = s.explain || {};
   const byId = Object.fromEntries((s.nodes || []).map((n) => [n.id, n]));
   const flowIds = smFlowIds(s);
@@ -228,10 +228,63 @@ function formatPhaseStepTag(nodeIds, order, byId) {
   return contiguous ? `Boxes ${nums[0]}–${nums[nums.length - 1]}${star}` : `Boxes ${nums.join(", ")}${star}`;
 }
 
-function smFlowOverviewHtml(s, order) {
+function buildDiagramPhases(s) {
+  const { summary, phases: rawPhases } = deriveFlowOverview(s);
+  const nodes = s.nodes || [];
+  const layers = s.layers || [];
+  const byId = Object.fromEntries(nodes.map((n) => [n.id, n]));
+  const layerIndex = Object.fromEntries(layers.map((l, idx) => [l.id, idx]));
+  const boundaryLayers = new Set(layers.filter((l) => l.boundary).map((l) => l.id));
+  const flowPos = Object.fromEntries(smFlowIds(s).map((id, idx) => [id, idx]));
+  const nodePos = Object.fromEntries(nodes.map((n, idx) => [n.id, idx]));
+
+  const seen = new Set();
+  const buckets = (rawPhases.length ? rawPhases : [{ title: "Overall flow", nodeIds: [], detail: "" }]).map((p) => ({
+    title: p.title || "Flow stage",
+    detail: p.detail || "",
+    nodeIds: (p.nodeIds || []).filter((id) => byId[id] && !seen.has(id) && (seen.add(id), true)),
+  }));
+
+  for (const n of nodes) {
+    if (seen.has(n.id)) continue;
+    const lIdx = layerIndex[n.layer] ?? 0;
+    const pIdx = Math.min(buckets.length - 1, Math.max(0, Math.floor((lIdx / Math.max(1, layers.length)) * buckets.length)));
+    buckets[pIdx].nodeIds.push(n.id);
+    seen.add(n.id);
+  }
+
+  const nonEmpty = buckets.filter((p) => p.nodeIds.length > 0);
+  const order = {};
+  const colOfNode = {};
+  let boxNum = 1;
+  nonEmpty.forEach((p, colIdx) => {
+    p.nodeIds.sort((a, b) => (flowPos[a] ?? 999) - (flowPos[b] ?? 999) || (nodePos[a] ?? 999) - (nodePos[b] ?? 999));
+    p.nodeIds.forEach((id) => {
+      order[id] = boxNum++;
+      colOfNode[id] = colIdx;
+    });
+  });
+
+  const phases = nonEmpty.map((p, idx) => {
+    const hasCrux = p.nodeIds.some((id) => byId[id]?.crux);
+    const isBoundary = hasCrux || p.nodeIds.some((id) => boundaryLayers.has(byId[id]?.layer));
+    return {
+      idx,
+      title: p.title,
+      detail: p.detail,
+      nodeIds: p.nodeIds,
+      hasCrux,
+      isBoundary,
+      stepTag: formatPhaseStepTag(p.nodeIds, order, byId),
+    };
+  });
+
+  return { summary, phases, order, colOfNode };
+}
+
+function smFlowOverviewHtml(s, plan) {
   const x = s.explain || {};
-  const byId = Object.fromEntries((s.nodes || []).map((n) => [n.id, n]));
-  const { summary, phases } = deriveFlowOverview(s, order);
+  const { summary, phases } = plan || buildDiagramPhases(s);
   return (
     `<div class="sm-flow-wrap">` +
       `<div class="sm-flow-head">` +
@@ -239,26 +292,22 @@ function smFlowOverviewHtml(s, order) {
         (summary ? `<p class="sm-flow-lead">${esc(summary)}</p>` : "") +
       `</div>` +
       `<div class="sm-phases" role="list">` +
-        phases.map((ph, i) => {
-          const tag = formatPhaseStepTag(ph.nodeIds, order, byId);
-          const hasCrux = ph.nodeIds.some((id) => byId[id]?.crux);
-          return (
-            `<article class="sm-phase${hasCrux ? " has-crux" : ""}" role="listitem" tabindex="0" data-phase="${i}" data-nodes="${esc(ph.nodeIds.join(","))}">` +
-              `<div class="sm-ph-rail" aria-hidden="true">` +
-                `<span class="sm-ph-num">0${i + 1}</span>` +
-                (i < phases.length - 1 ? `<span class="sm-ph-line"></span>` : "") +
+        phases.map((ph, i) => (
+          `<article class="sm-phase${ph.hasCrux ? " has-crux" : ""}" role="listitem" tabindex="0" data-phase="${i}" data-nodes="${esc(ph.nodeIds.join(","))}">` +
+            `<div class="sm-ph-rail" aria-hidden="true">` +
+              `<span class="sm-ph-num">0${i + 1}</span>` +
+              (i < phases.length - 1 ? `<span class="sm-ph-line"></span>` : "") +
+            `</div>` +
+            `<div class="sm-ph-card">` +
+              `<div class="sm-ph-top">` +
+                `<span class="sm-ph-pill">Phase ${i + 1}</span>` +
+                `<h3 class="sm-ph-title">${esc(ph.title)}</h3>` +
+                (ph.stepTag ? `<span class="sm-ph-steps">${esc(ph.stepTag)}</span>` : "") +
               `</div>` +
-              `<div class="sm-ph-card">` +
-                `<div class="sm-ph-top">` +
-                  `<span class="sm-ph-pill">Phase ${i + 1}</span>` +
-                  `<h3 class="sm-ph-title">${esc(ph.title)}</h3>` +
-                  (tag ? `<span class="sm-ph-steps">${esc(tag)}</span>` : "") +
-                `</div>` +
-                `<p class="sm-ph-detail">${esc(ph.detail)}</p>` +
-              `</div>` +
-            `</article>`
-          );
-        }).join("") +
+              `<p class="sm-ph-detail">${esc(ph.detail)}</p>` +
+            `</div>` +
+          `</article>`
+        )).join("") +
       `</div>` +
     `</div>` +
     (x.whyCare ? `<div class="sm-why"><span class="sm-k">Why you might care</span><p>${esc(x.whyCare)}</p></div>` : "")
@@ -266,7 +315,9 @@ function smFlowOverviewHtml(s, order) {
 }
 
 function renderSystem(s) {
-  const order = Object.fromEntries(smAllBoxIds(s).map((id, i) => [id, i + 1]));
+  const plan = buildDiagramPhases(s);
+  const { phases, order } = plan;
+  const byId = Object.fromEntries((s.nodes || []).map((n) => [n.id, n]));
   const sigs = (s.signals || s.stats || []).filter(isGenuineSignal).slice(0, 3);
   const sigHtml = sigs.length
     ? `<div class="signals-strip">${sigs.map((x) =>
@@ -277,18 +328,35 @@ function renderSystem(s) {
   return (
     smIntroHtml(s) +
     sigHtml +
-    `<div class="sm-chart"><div class="hld-wrap"><div class="hld" style="--cols:${s.layers.length}"><svg class="wires"></svg>` +
-    s.layers.map((l) =>
-      `<div class="lane${l.boundary ? " is-boundary" : ""}">` +
-      `<div class="lane-h">${esc(l.label)}${l.boundary ? `<span class="lane-tag">boundary</span>` : ""}</div>` +
-      `<div class="lane-nodes">${s.nodes.filter((n) => n.layer === l.id).map((n, i) => nodeHtml(n, i, order[n.id])).join("")}</div></div>`
-    ).join("") +
-    `<svg class="wire-labels"></svg></div></div>` +
-    `<div class="hld-hint" hidden>↔ Scroll the map sideways to see every stage</div>` +
+    `<div class="sm-chart"><div class="hld-wrap">` +
+      `<div class="phase-tl" style="--cols:${phases.length}" role="list" aria-label="Diagram phase timeline">` +
+        phases.map((ph, i) =>
+          `<button type="button" class="tl-stop${ph.hasCrux ? " has-crux" : ""}" role="listitem" data-phase="${i}" data-nodes="${esc(ph.nodeIds.join(","))}">` +
+            `<span class="tl-track" aria-hidden="true">` +
+              `<span class="tl-seg tl-seg-l"></span>` +
+              `<span class="tl-dot">0${i + 1}</span>` +
+              `<span class="tl-seg tl-seg-r"></span>` +
+            `</span>` +
+            `<span class="tl-kicker">Phase ${i + 1}${ph.hasCrux ? " · ★ Key pivot" : ""}</span>` +
+            `<span class="tl-title">${esc(ph.title)}</span>` +
+            `<span class="tl-stem" aria-hidden="true"></span>` +
+          `</button>`
+        ).join("") +
+      `</div>` +
+      `<div class="hld" style="--cols:${phases.length}"><svg class="wires"></svg>` +
+        phases.map((ph, i) =>
+          `<div class="lane${ph.isBoundary ? " is-boundary" : ""}" data-phase="${i}" data-nodes="${esc(ph.nodeIds.join(","))}">` +
+            `<div class="lane-h"><span class="lane-ph-lbl">Phase ${i + 1}</span><span class="lane-ph-boxes">${esc(ph.stepTag || "")}</span></div>` +
+            `<div class="lane-nodes">${ph.nodeIds.map((id, k) => nodeHtml(byId[id], k, order[id])).join("")}</div>` +
+          `</div>`
+        ).join("") +
+      `<svg class="wire-labels"></svg></div>` +
+    `</div>` +
+    `<div class="hld-hint" hidden>↔ Scroll the map sideways to see every phase</div>` +
     `<div class="sm-dock" hidden></div></div>` +
     `<div id="flowbar"><div class="flow-btns"><button type="button" id="replay">↻ Replay flow</button></div><span id="flowtxt"></span></div>` +
     SM_LEGEND +
-    smFlowOverviewHtml(s, order)
+    smFlowOverviewHtml(s, plan)
   );
 }
 
@@ -477,7 +545,8 @@ function wireSystem(s) {
     return dir >= 0 ? dir : s.edges.findIndex((e) => e.from === b && e.to === a);
   };
 
-  const stepOrder = Object.fromEntries(smAllBoxIds(s).map((id, i) => [id, i + 1]));
+  const { phases: diagPhases, order: stepOrder, colOfNode } = buildDiagramPhases(s);
+  const numCols = Math.max(1, diagPhases.length);
   const pop = stage.querySelector(".sm-dock");
   const wrapElD = hld.closest(".hld-wrap");
   let popFor = null, skipDockScroll = false;
@@ -485,7 +554,7 @@ function wireSystem(s) {
     pop.hidden = true;
     popFor = null;
     hld.querySelectorAll(".node.sel").forEach((n) => n.classList.remove("sel"));
-    stage.querySelectorAll(".sm-phase.is-sel").forEach((el) => el.classList.remove("is-sel"));
+    stage.querySelectorAll(".sm-phase.is-sel, .tl-stop.is-sel, .lane.is-sel").forEach((el) => el.classList.remove("is-sel"));
   }
   window.__closePop = closePop;
 
@@ -584,8 +653,8 @@ function wireSystem(s) {
   }
 
   function layout() {
-    const colOf = Object.fromEntries(s.layers.map((l, idx) => [l.id, idx]));
-    const isSkip = (e) => byId[e.from] && byId[e.to] && Math.abs(colOf[byId[e.to].layer] - colOf[byId[e.from].layer]) > 1;
+    const colOf = colOfNode;
+    const isSkip = (e) => byId[e.from] && byId[e.to] && Math.abs(colOf[e.to] - colOf[e.from]) > 1;
     const skipTotal = s.edges.filter(isSkip).length;
     const baseBottomPad = skipTotal ? 34 + skipTotal * 38 : 16;
     hld.style.paddingBottom = `${baseBottomPad}px`;
@@ -622,7 +691,7 @@ function wireSystem(s) {
     s.edges.forEach((e, i) => {
       const A = boxes[e.from], B = boxes[e.to];
       if (!A || !B) return;
-      const colA = colOf[byId[e.from].layer], colB = colOf[byId[e.to].layer];
+      const colA = colOf[e.from], colB = colOf[e.to];
       if (colB - colA === 1) {
         (rightOutGroups[e.from] ||= []).push({ i, oppY: B.cy });
         (leftInGroups[e.to] ||= []).push({ i, oppY: A.cy });
@@ -648,7 +717,7 @@ function wireSystem(s) {
       const A = boxes[e.from], B = boxes[e.to];
       if (!A || !B) return;
       const hasReverse = s.edges.some((o, j) => j !== i && o.from === e.to && o.to === e.from);
-      const colA = colOf[byId[e.from].layer], colB = colOf[byId[e.to].layer];
+      const colA = colOf[e.from], colB = colOf[e.to];
       let d, kind = "adj", corridorMidX = (A.cx + B.cx) / 2, busY = 0;
 
       if (Math.abs(colB - colA) > 1) {
@@ -675,13 +744,17 @@ function wireSystem(s) {
         const hasParallelDup = s.edges.some((o, j) => j < i && o.from === e.from && o.to === e.to);
         kind = "same";
         const down = B.cy > A.cy, minY = Math.min(A.b, B.b), maxY = Math.max(A.t, B.t);
-        const blocked = Object.entries(boxes).some(([id, o]) => id !== e.from && id !== e.to && colOf[byId[id].layer] === colA && o.cy > minY && o.cy < maxY);
+        const blocked = Object.entries(boxes).some(([id, o]) => id !== e.from && id !== e.to && colOf[id] === colA && o.cy > minY && o.cy < maxY);
         if (blocked || hasReverse || hasParallelDup) {
           kind = "arc";
-          const goRight = colA < s.layers.length - 1 ? (hasParallelDup ? true : down) : (hasParallelDup ? false : !down);
+          const goRight = colA === 0 ? true : colA >= numCols - 1 ? false : (hasParallelDup ? true : down);
+          const sameSidePrior = (colA === 0 || colA >= numCols - 1)
+            ? s.edges.slice(0, i).filter((o) => (o.from === e.from && o.to === e.to) || (o.from === e.to && o.to === e.from)).length
+            : 0;
+          const arcOut = 34 + sameSidePrior * 16;
           const adjCol = goRight ? colA + 1 : colA - 1;
-          const adjNodes = Object.entries(boxes).filter(([id]) => colOf[byId[id].layer] === adjCol).map(([, b]) => b);
-          const xArc = goRight ? Math.max(A.r, B.r) + 34 : Math.min(A.l, B.l) - 34;
+          const adjNodes = Object.entries(boxes).filter(([id]) => colOf[id] === adjCol).map(([, b]) => b);
+          const xArc = goRight ? Math.max(A.r, B.r) + arcOut : Math.min(A.l, B.l) - arcOut;
           const xStart = goRight ? A.r : A.l, xEnd = goRight ? B.r : B.l;
           if (adjNodes.length) {
             corridorMidX = goRight
@@ -737,8 +810,8 @@ function wireSystem(s) {
           }
         } else if (kind === "same") {
           const midPt = p.getPointAtLength(L * 0.5);
-          for (const dy of [0, -10, 10]) {
-            for (const dx of [0, 22, -22, 48, -48, 88, -88, 128, -128]) cands.push({ cx: midPt.x + dx, cy: midPt.y + dy, ax: midPt.x, ay: midPt.y });
+          for (const dy of [0, -10, 10, -22, 22]) {
+            for (const dx of [0, 22, -22, 48, -48, 88, -88, 128, -128, 158, -158, 186, -186]) cands.push({ cx: midPt.x + dx, cy: midPt.y + dy, ax: midPt.x, ay: midPt.y });
           }
         } else {
           const midPt = p.getPointAtLength(L * 0.5);
@@ -843,21 +916,21 @@ function wireSystem(s) {
     timers.forEach(clearTimeout); timers = [];
     hld.classList.remove("stress-mode");
     hld.querySelectorAll(".node").forEach((n) => n.classList.remove("lit", "now", "dim", "stress-hit", "stress-safe"));
-    stage.querySelectorAll(".sm-phase").forEach((ph) => ph.classList.remove("is-done", "is-now"));
+    stage.querySelectorAll(".sm-phase, .tl-stop, .lane").forEach((ph) => ph.classList.remove("is-done", "is-now"));
     svg.querySelectorAll(".wire").forEach((p) => p.classList.remove("flow", "done", "dim", "stress-wire", "stress-ok"));
   }
 
   function syncPhaseForNode(nodeId) {
-    let activeIdx = -1;
-    const phaseEls = [...stage.querySelectorAll(".sm-phase")];
-    phaseEls.forEach((ph, i) => {
-      const ids = (ph.dataset.nodes || "").split(",").filter(Boolean);
-      if (ids.includes(nodeId)) activeIdx = i;
-    });
-    phaseEls.forEach((ph, i) => {
-      ph.classList.toggle("is-now", i === activeIdx);
-      if (activeIdx >= 0 && i < activeIdx) ph.classList.add("is-done");
-    });
+    const activeIdx = colOfNode[nodeId] ?? -1;
+    const syncGroup = (selector) => {
+      stage.querySelectorAll(selector).forEach((el, i) => {
+        el.classList.toggle("is-now", i === activeIdx);
+        if (activeIdx >= 0 && i < activeIdx) el.classList.add("is-done");
+      });
+    };
+    syncGroup(".sm-phase");
+    syncGroup(".tl-stop");
+    syncGroup(".lane");
   }
 
   function stepFlowTo(k) {
@@ -897,9 +970,9 @@ function wireSystem(s) {
       userPinned = true;
       hld.querySelectorAll(".node").forEach((o) => o.classList.remove("sel"));
       nodeEl.classList.add("sel");
-      stage.querySelectorAll(".sm-phase").forEach((ph) => {
-        const ids = (ph.dataset.nodes || "").split(",").filter(Boolean);
-        ph.classList.toggle("is-sel", ids.includes(id));
+      const selCol = colOfNode[id] ?? -1;
+      stage.querySelectorAll(".sm-phase, .tl-stop, .lane").forEach((ph) => {
+        ph.classList.toggle("is-sel", Number(ph.dataset.phase) === selCol);
       });
       popFor = id;
       showNodeDetail(byId[id], nodeEl);
@@ -907,16 +980,20 @@ function wireSystem(s) {
     nodeEl.onclick = open;
     nodeEl.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } };
   });
+  function focusPhaseTrigger(el, scrollChart) {
+    const ids = (el.dataset.nodes || "").split(",").filter((id) => els[id]);
+    if (!ids.length) return;
+    const targetId = ids.find((id) => byId[id]?.crux) || ids[0];
+    skipDockScroll = Boolean(scrollChart);
+    if (popFor !== targetId || pop.hidden) els[targetId]?.click();
+    skipDockScroll = false;
+    if (scrollChart) stage.querySelector(".sm-chart")?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }
+  stage.querySelectorAll(".tl-stop").forEach((tl) => {
+    tl.onclick = () => focusPhaseTrigger(tl, false);
+  });
   stage.querySelectorAll(".sm-phase").forEach((ph) => {
-    const go = () => {
-      const ids = (ph.dataset.nodes || "").split(",").filter((id) => els[id]);
-      if (!ids.length) return;
-      const targetId = ids.find((id) => byId[id]?.crux) || ids[0];
-      skipDockScroll = true;
-      if (popFor !== targetId || pop.hidden) els[targetId]?.click();
-      skipDockScroll = false;
-      stage.querySelector(".sm-chart")?.scrollIntoView({ behavior: "smooth", block: "center" });
-    };
+    const go = () => focusPhaseTrigger(ph, true);
     ph.onclick = go;
     ph.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(); } };
   });

@@ -140,6 +140,11 @@ ${P} .node.now {
   border-left-color: var(--accent);
   color: var(--bg);
 }
+${P} .tl-stop.is-now .tl-dot,
+${P} .sm-phase.is-now .sm-ph-num,
+${P} .hc-here {
+  color: #fff;
+}
 `;
 fs.writeFileSync("dark.css", header + emit(parseBlocks(src)));
 console.log("dark.css written:", fs.statSync("dark.css").size, "bytes");
