@@ -1,18 +1,18 @@
 {
-  "headline": "AI Attack Platforms Accelerate Exploitation of Tech Debt",
+  "headline": "Linux Kernel TCP Concurrency: RSS Meets IP Fragmentation",
   "scenes": [
     {
       "type": "system",
-      "title": "Autonomous AI Penetration Testing Mechanics",
-      "narration": "Ava: Okay, picture this—autonomous AI agents weaponizing natural language to hunt down your team's deepest infosec skeletons. \nBrian: Wait—hold on, are we talking about zero-days or just automated reconnaissance? \nAva: Plot twist! It's not fancy zero-days at all; these AI tools rapidly chain together mundane misconfigurations and leaked credentials before anyone even notices!",
+      "title": "Linux TCP Stack Concurrency & RSS Routing",
+      "narration": "Ava: Okay, picture this—you've got incoming network packets flying at your Linux server, and modern NICs are splitting them across CPU cores using RSS to keep things lightning fast. But wait—what happens when those packets get chopped up by IP fragmentation before they hit the socket?\nBrian: Right! Normally, the network card hashes the packet headers to keep a single TCP connection glued to one core. But if IP fragments arrive out of order or split across queues, that tidy guarantee completely shatters!\nAva: Plot twist! That exact breakdown triggers CVE-2026-98432, letting concurrent packets hammer the same TCP connection and kick off a nasty race condition right inside the kernel stack.",
       "i18n": {
-        "zh-CN": "Ava: 好吧，想象一下——自主AI代理利用自然语言来搜寻你团队最深处的安全死角。 \nBrian: 等等——等等，我们说的是零日漏洞还是只是自动化侦察？ \nAva: 情节反转！根本不是什么华丽的零日漏洞；这些AI工具在任何人注意到之前，就迅速串联起普通的配置错误和泄露的凭证！"
+        "zh-CN": "Ava: 想象一下——海量入站数据包正涌向你的 Linux 服务器，现代网卡通过 RSS 将它们分流到多个 CPU 内核以保持极速。但等一下——如果这些数据包在到达套接字之前被 IP 分片切碎了会怎样？\nBrian: 对啊！通常网卡会对包头进行哈希，确保单个 TCP 连接锁定在同一个内核上。但如果 IP 分片乱序到达或跨队列分散，这种整洁的保证就会彻底粉碎！\nAva: 剧情大反转！正是这种崩溃触发了 CVE-2026-98432，使得并发数据包能够同时攻击同一个 TCP 连接，并在内核栈内部引发恶劣的竞态条件。"
       },
-      "hook": "Autonomous attack platforms streamline intrusions by chaining low-level misconfigurations rather than relying on novel zero-day vulnerabilities.",
+      "hook": "IP fragmentation and Receive-Side Scaling interact to bypass single-core ordering guarantees in the Linux TCP stack.",
       "signals": [
         {
-          "value": "33,500",
-          "label": "Upstream commits checked for breakage"
+          "value": "CVE-2026-98432",
+          "label": "Kernel TCP race condition identifier"
         }
       ],
       "layers": [
@@ -41,149 +41,124 @@
         {
           "id": "n1",
           "layer": "l1",
-          "label": "LLM Attack Prompt",
-          "badge": "ADVERSARY",
+          "label": "Incoming Packets",
+          "badge": "SURFACE",
           "tone": "input",
           "crux": false,
-          "mechanism": "Attackers feed natural language instructions into flexible LLM providers with minimal guardrails.",
-          "constraint": "Dependent on external API access and provider content policies."
+          "mechanism": "External traffic streams hit the network interface controller with mixed headers and fragments.",
+          "constraint": "Raw traffic volume is unbounded."
         },
         {
           "id": "n2",
           "layer": "l1",
-          "label": "Public Code Commits",
+          "label": "IP Fragmentation",
           "badge": "SURFACE",
           "tone": "core",
           "crux": false,
-          "mechanism": "Autonomous agents scan open-source code repositories for accidentally committed API keys and secrets.",
-          "constraint": "Relies entirely on developer oversight and hygiene."
+          "mechanism": "Packets are split into smaller fragments, obscuring upper-layer TCP header attributes.",
+          "constraint": "Fragments may arrive out of order across physical boundaries."
         },
         {
           "id": "n3",
           "layer": "l2",
-          "label": "Exposed Credential Gate",
+          "label": "RSS Hash Engine",
           "badge": "TRUST GATE",
           "tone": "lever",
           "crux": true,
-          "mechanism": "Agents probe perimeter authentication portals using brute-force password spraying to breach accounts.",
-          "constraint": "Bounded by rate-limiting and account lockout thresholds."
+          "mechanism": "The NIC hashes packet fields to distribute flows across hardware queues and CPU cores.",
+          "constraint": "Fragmented packets lack full TCP ports, altering standard hash distribution."
         },
         {
           "id": "n4",
           "layer": "l2",
-          "label": "Unpatched System Probe",
-          "badge": "DETECTOR",
+          "label": "Queue Routing",
+          "badge": "TRUST GATE",
           "tone": "guard",
           "crux": false,
-          "mechanism": "Rapidly maps known software vulnerabilities across corporate perimeter systems and third-party vendors.",
-          "constraint": "Requires existing signature matches or detectable version fingerprints."
+          "mechanism": "Assigns incoming queues to specific CPU interrupts for parallel processing.",
+          "constraint": "Misrouted fragments land on separate CPU cores simultaneously."
         },
         {
           "id": "n5",
           "layer": "l3",
-          "label": "Autonomous Agent Chain",
+          "label": "TCP Stack State",
           "badge": "SANDBOX",
           "tone": "core",
           "crux": false,
-          "mechanism": "Spins up multi-agent workflows to coordinate concurrent lateral movement and credential abuse.",
-          "constraint": "Generates noisy network telemetry during aggressive probing."
+          "mechanism": "Reassembles segments and processes connection state machines.",
+          "constraint": "Assumes serialized packet arrival for single connection locks."
         },
         {
           "id": "n6",
           "layer": "l4",
-          "label": "Admin Control Asset",
+          "label": "Userspace Server",
           "badge": "ASSET",
           "tone": "outcome",
           "crux": false,
-          "mechanism": "Yields administrative access over corporate networks, cloud resources, and sensitive data stores.",
-          "constraint": "Trigger point for organizational incident response activation."
+          "mechanism": "Handles application logic backed by the kernel socket layer.",
+          "constraint": "Vulnerable to kernel race conditions and memory corruption."
         }
       ],
       "edges": [
         {
           "from": "n1",
-          "to": "n5",
-          "label": "drives agent",
+          "to": "n2",
+          "label": "packet split",
           "effect": "flow"
         },
         {
           "from": "n2",
           "to": "n3",
-          "label": "reveals keys",
-          "effect": "fault"
-        },
-        {
-          "from": "n3",
-          "to": "n5",
-          "label": "grants access",
-          "effect": "flow"
-        },
-        {
-          "from": "n4",
-          "to": "n5",
-          "label": "exploits flaw",
-          "effect": "fault"
-        },
-        {
-          "from": "n5",
-          "to": "n6",
-          "label": "seizes control",
-          "effect": "flow"
-        },
-        {
-          "from": "n5",
-          "to": "n2",
-          "label": "drives",
+          "label": "fragment stream",
           "effect": "flow"
         },
         {
           "from": "n3",
           "to": "n4",
-          "label": "drives",
+          "label": "queue dispatch",
           "effect": "flow"
         },
         {
           "from": "n4",
-          "to": "n6",
-          "label": "drives",
-          "effect": "flow"
+          "to": "n5",
+          "label": "parallel delivery",
+          "effect": "fault"
         },
         {
-          "from": "n1",
-          "to": "n3",
-          "label": "cascades",
-          "effect": "fault"
+          "from": "n5",
+          "to": "n6",
+          "label": "socket handoff",
+          "effect": "flow"
         }
       ],
       "flow": [
         "n1",
-        "n5",
         "n2",
         "n3",
         "n4",
+        "n5",
         "n6"
       ],
-      "mapExplainer": "This system map traces how automated AI attack tools ingest natural language prompts, scour public repositories, and ruthlessly chain low-level misconfigurations together. The main-character node ★ is the Exposed Credential Gate, where automated agents brute-force their way past weak perimeters. The catch is that while the activity is noisy, sheer speed overwhelms sluggish defenders.",
+      "mapExplainer": "Follow this data flow from left to right as incoming packets get sliced by IP fragmentation and sprayed across CPU cores by the RSS Hash Engine. The star of the show is the RSS Hash Engine node, where fragmented headers fail to hash correctly, bypassing core isolation and causing a race condition in the TCP stack.",
       "stress": {
-        "label": "What if autonomous agents flood perimeter accounts with high-speed password spraying?",
+        "label": "What if fragmented packets bypass RSS core affinity?",
         "targetNode": "n3",
         "path": [
-          "n1",
           "n3",
-          "n5",
-          "n6"
+          "n4",
+          "n5"
         ],
         "outcome": "exposed",
-        "detail": "If rate limits fail, the agent successfully cracks valid credentials and establishes an initial foothold. The blast radius rapidly expands to administrative control unless multi-factor authentication intercepts the session."
+        "detail": "Fragmented packets land on multiple CPU cores at once, stripping away connection locks and opening the door for kernel race conditions."
       },
-      "audio": "episodes/cybersecurity/audio/2026-12-19T07-48/0.mp3"
+      "audio": "episodes/cybersecurity/audio/2026-12-19T08-45/0.mp3"
     },
     {
       "type": "crux",
-      "title": "The Tech Debt Margin Call Reality Check",
-      "narration": "Ava: Let's talk about the hard evidence—attackers aren't breaking crypto; they're just cashing in on accumulated tech debt. \nBrian: So the threat isn't some futuristic AI mastermind, it's just automated script kiddies on steroids? \nAva: Exactly! The sweet spot for these tools is weaponizing ordinary configuration drift before defenders can patch it.",
+      "title": "Kernel Concurrency Mechanics & Evidence",
+      "narration": "Ava: Let's talk proof—how solid is this vulnerability mechanism really? We aren't guessing here; Project Zero mapped out the exact hardware and OS interaction.\nBrian: Right, but what's the catch? Exploiting it in the wild depends heavily on environmental factors and the specific process model of the target userspace server.\nAva: Exactly! It's a gorgeous theoretical breakdown of network stack design, but weaponization requires lining up your timing stars just right.",
       "i18n": {
-        "zh-CN": "Ava: 我们来谈谈确凿的证据——攻击者并没有破解密码学；他们只是在兑现累积的技术债。 \nBrian: 所以威胁不是什么未来的AI主脑，而只是打了激素的自动化脚本小子？ \nAva: 完全正确！这些工具的甜蜜点在于在防御者打补丁之前，将普通的配置漂移武器化。"
+        "zh-CN": "Ava: 我们来聊聊证据——这个漏洞机制到底有多瓷实？我们可不是在瞎猜；Project Zero 已经绘制出了精准的硬件与操作系统交互图。\nBrian: 没错，但问题在哪？要在野外利用它，很大程度上取决于环境变量以及目标用户态服务器的具体进程模型。\nAva: 没错！这是一个关于网络栈设计的绝妙理论剖析，但要将其武器化，你需要把时机把握得天衣无缝。"
       },
       "maturity": {
         "rungs": [
@@ -194,40 +169,40 @@
           "5 · Patched / Standard"
         ],
         "activeRung": 3,
-        "evidenceNote": "FBI and cybersecurity firm incident reports tracking active deployment of tools like ARTEX in enterprise breaches."
+        "evidenceNote": "Project Zero technical analysis detailing Linux kernel TCP race condition CVE-2026-98432 mechanism."
       },
       "governingSpec": {
-        "label": "Exploitation Velocity Equation",
-        "expr": "Velocity = (LLM Automation Speed) / (Patch Cycle Time)"
+        "label": "Kernel Packet Hashing Invariant",
+        "expr": "Hash(IP_src, IP_dst, Port_src, Port_dst) -> Queue_ID"
       },
-      "controlAxis": "Asset Visibility & Configuration Hygiene",
+      "controlAxis": "Packet Fragmentation & Queue Concurrency",
       "regimes": [
         {
           "label": "01 · Baseline limit",
           "tone": "baseline",
           "trace": {
-            "input": "Manual reconnaissance and slow asset inventory tracking",
-            "cruxState": "Defenders rely on periodic vulnerability scans and static checklists",
-            "outcome": "High dwell time for unknown exposed endpoints"
+            "input": "Unfragmented standard TCP traffic streams",
+            "cruxState": "RSS hashing correctly routes all packets of a connection to a single core",
+            "outcome": "Strict packet ordering with zero lock contention"
           },
           "gauges": [
             {
               "axis": "Exploitability",
-              "level": 2,
+              "level": 1,
               "polarity": "good",
-              "readout": "Low automated scale"
+              "readout": "Low risk under normal traffic"
             },
             {
               "axis": "Attacker Effort",
-              "level": 2,
+              "level": 4,
               "polarity": "good",
-              "readout": "Requires human tuning"
+              "readout": "High precondition barrier"
             },
             {
               "axis": "Patch Urgency",
-              "level": 3,
+              "level": 2,
               "polarity": "warn",
-              "readout": "Backlog accumulation"
+              "readout": "Standard maintenance"
             }
           ]
         },
@@ -235,28 +210,28 @@
           "label": "02 · Breakthrough window ★",
           "tone": "sweet",
           "trace": {
-            "input": "Autonomous multi-agent LLM orchestration deployed by attackers",
-            "cruxState": "Instantly chains low-level misconfigurations and leaked secrets",
-            "outcome": "Rapid perimeter compromise without zero-days"
+            "input": "Crafted IP fragmentation targeting RSS queues",
+            "cruxState": "Fragments bypass standard hash grouping and hit multiple CPU cores",
+            "outcome": "Concurrent packet processing triggers kernel TCP race condition"
           },
           "gauges": [
             {
               "axis": "Exploitability",
               "level": 4,
               "polarity": "good",
-              "readout": "Fully automated chain"
+              "readout": "Mechanism fully exposed"
             },
             {
               "axis": "Attacker Effort",
               "level": 3,
               "polarity": "good",
-              "readout": "Natural language prompt"
+              "readout": "Requires precise tuning"
             },
             {
               "axis": "Patch Urgency",
-              "level": 1,
+              "level": 4,
               "polarity": "warn",
-              "readout": "Immediate action required"
+              "readout": "Immediate remediation required"
             }
           ]
         },
@@ -264,153 +239,154 @@
           "label": "03 · Breakdown edge ⚠",
           "tone": "break",
           "trace": {
-            "input": "Ubiquitous open-source agent forks operating across enterprise supply chains",
-            "cruxState": "Saturates corporate networks with high-frequency probing",
-            "outcome": "Widespread data breaches and operational outages"
+            "input": "Extreme fragment floods across all interface queues",
+            "cruxState": "Kernel stack locks saturate under heavy interrupt pressure",
+            "outcome": "Denial of service or unstable kernel state"
           },
           "gauges": [
             {
               "axis": "Exploitability",
-              "level": 1,
+              "level": 2,
               "polarity": "good",
-              "readout": "Noise triggers defense"
+              "readout": "Noise drowns precision"
             },
             {
               "axis": "Attacker Effort",
-              "level": 1,
+              "level": 2,
               "polarity": "good",
-              "readout": "Commoditized tooling"
+              "readout": "Easily rate-limited"
             },
             {
               "axis": "Patch Urgency",
-              "level": 4,
+              "level": 5,
               "polarity": "warn",
-              "readout": "Systemic margin call"
+              "readout": "Critical infrastructure risk"
             }
           ]
         }
       ],
-      "caveat": "While AI tools streamline intrusion mechanics, they still depend on underlying security hygiene gaps; well-segmented networks and robust credential hygiene blunt their effectiveness.",
-      "audio": "episodes/cybersecurity/audio/2026-12-19T07-48/1.mp3"
+      "caveat": "Exploitation feasibility relies heavily on environmental factors, NIC driver implementations, and the specific threading model of the userspace application.",
+      "audio": "episodes/cybersecurity/audio/2026-12-19T08-45/1.mp3"
     },
     {
       "type": "advantage",
-      "title": "Unfair Advantage Playbook Against AI Attackers",
-      "narration": "Ava: Here is how you flip the script on automated attackers before they cash in your tech debt. \nBrian: No more waiting around for quarterly vulnerability scans? \nAva: Never! We're shifting straight to proactive threat modeling and automated remediation playbooks.",
+      "title": "Kernel Defense & Concurrency Playbook",
+      "narration": "Ava: Time to flip the script and secure your infrastructure against sneaky packet-level concurrency tricks.\nBrian: Most teams just rely on standard firewall rules and hope their kernel doesn't glitch under weird traffic patterns.\nAva: That gets cooked instantly! Our unfair advantage playbook locks down network queue handling before race conditions turn into remote exploits.",
       "i18n": {
-        "zh-CN": "Ava: 这就是如何在自动化攻击者兑现你的技术债之前反转局面的方法。 \nBrian: 不用再苦等每季度的漏洞扫描了？ \nAva: 绝不！我们要直接转向主动威胁建模和自动化修复手册。"
+        "zh-CN": "Ava: 是时候扭转乾坤，保护你的基础架构免受狡猾的数据包级并发攻击了。\nBrian: 大多数团队只是依赖标准的防火墙规则，祈祷他们的内核在奇怪的流量模式下不会出故障。\nAva: 那样会瞬间完蛋！我们的不公平优势 playbook 在竞态条件变成远程利用之前，就能锁死网络队列处理机制。"
       },
       "actionability": "protocol",
       "directions": [
         {
           "persona": "01 · CISO & Threat Lead",
           "oldWay": {
-            "headline": "Periodic Vulnerability Audits",
+            "headline": "Relying on perimeter firewall state",
             "steps": [
-              "Run quarterly scans",
-              "Prioritize by CVSS score",
-              "Manual ticket triage"
+              "Deploy edge filters",
+              "Ignore fragment anomalies",
+              "Assume kernel safety"
             ],
-            "friction": "Wastes critical time on theoretical vulnerabilities while active AI agents exploit low-level misconfigurations."
+            "friction": "Perimeter firewalls lack visibility into how host kernels process fragmented RSS queues and packet races."
           },
           "newWay": {
-            "headline": "Continuous Attack Surface Mapping",
+            "headline": "Kernel stack audit & hardening",
             "steps": [
-              "Deploy agent defense",
-              "Hunt config drift",
-              "Automate patching"
+              "Audit RSS configurations",
+              "Monitor fragment ratios",
+              "Apply kernel patches"
             ],
-            "delta": "Eliminates the attack window by matching adversary automation speed with proactive defense tooling."
+            "delta": "Eliminates undocumented concurrency vectors in TCP state machine handling."
           },
-          "diffExplainer": "The Old Way gets cooked because manual triage cannot keep pace with high-speed AI agent probing. The Unfair Advantage move automates your threat modeling to close the exposure gap instantly.",
+          "diffExplainer": "The Old Way trusts perimeter filters that miss internal kernel race conditions, while the Unfair Advantage directly patches and hardens the OS network stack against malicious fragmentation.",
           "blueprint": {
-            "move": "Adopt a rigorous threat model that ranks findings by real-world exploitability rather than static CVSS scores.",
-            "metric": "Reduction in mean time to patch (MTTP)",
-            "guardrail": "Apply when: assessing perimeter exposures · Skip/Watch out when: dealing with legacy closed-source binaries."
+            "move": "Review kernel update policies for TCP networking subsystems and restrict unverified IP fragment flows.",
+            "metric": "Zero unpatched kernel TCP concurrency CVEs",
+            "guardrail": "Apply when: Upgrading Linux network drivers · Skip/Watch out when: Legacy hardware lacks RSS controls."
           }
         },
         {
           "persona": "02 · AppSec & Detection",
           "oldWay": {
-            "headline": "Static Code & Secret Scanning",
+            "headline": "Standard signature IDS rules",
             "steps": [
-              "Commit code updates",
-              "Run periodic CI checks",
-              "Ignore stale warnings"
+              "Scan static patterns",
+              "Miss fragment combos",
+              "Log high false positives"
             ],
-            "friction": "Leaked API keys and hardcoded secrets linger in public code commits, providing easy entry points for AI scrapers."
+            "friction": "Traditional signatures fail to detect complex packet interleaving designed to provoke race conditions."
           },
           "newWay": {
-            "headline": "Real-Time Secret Sentinel",
+            "headline": "Behavioral flow monitoring",
             "steps": [
-              "Hook pre-commit hooks",
-              "Scan public repos",
-              "Rotate keys instantly"
+              "Track fragment rates",
+              "Analyze queue variance",
+              "Flag anomaly bursts"
             ],
-            "delta": "Stops credential harvesting dead in its tracks before autonomous agents can exploit them."
+            "delta": "Detects abnormal IP fragmentation patterns before kernel exploitation occurs."
           },
-          "diffExplainer": "Relying on occasional code reviews leaves doors wide open for AI scrapers. Real-time secret detection cuts off the credential supply chain.",
+          "diffExplainer": "Traditional signature detection gets blinded by clever packet splitting, whereas behavioral flow analysis spots the anomalous fragmentation patterns instantly.",
           "blueprint": {
-            "move": "Implement mandatory pre-commit hooks and automated public repository monitoring for exposed API tokens.",
-            "metric": "Zero leaked secrets in public commits",
-            "guardrail": "Apply when: developers push code to remote repositories · Skip/Watch out when: handling local offline sandboxes."
+            "move": "Implement network anomaly detection rules targeting unusual ratios of fragmented IP datagrams.",
+            "metric": "<50ms anomaly detection latency",
+            "guardrail": "Apply when: High-throughput ingestion servers · Skip/Watch out when: High legitimate streaming traffic causes noise."
           }
         },
         {
           "persona": "03 · Infra Maintainer",
           "oldWay": {
-            "headline": "Reactive Patch Deployment",
+            "headline": "Default NIC and OS settings",
             "steps": [
-              "Wait for vendor patch",
-              "Test in staging lab",
-              "Manual rollout"
+              "Keep default queues",
+              "Ignore driver warnings",
+              "Delay kernel updates"
             ],
-            "friction": "Patch cycles take weeks, leaving a massive window for automated tools to chain unpatched flaws."
+            "friction": "Leaves systems exposed to undiscovered interaction bugs between hardware RSS and software stacks."
           },
           "newWay": {
-            "headline": "Streamlined Patching Playbook",
+            "headline": "Optimized queue isolation",
             "steps": [
-              "Use AI agent support",
-              "Automate regression tests",
-              "Fast-track merges"
+              "Tune RSS parameters",
+              "Enforce strict reassembly",
+              "Rapid patch deployment"
             ],
-            "delta": "Narrows the exploitation window through proven plugins and automated regression verification."
+            "delta": "Hardens host environments against multi-core synchronization flaws."
           },
-          "diffExplainer": "Traditional staging delays leave infrastructure vulnerable to rapid exploitation. A streamlined patching playbook accelerates safe merges.",
+          "diffExplainer": "Default settings leave your kernel vulnerable to hardware-software synchronization bugs, whereas proactive queue tuning closes the concurrency gap.",
           "blueprint": {
-            "move": "Use automated test synthesis and patching plugins to reproduce bugs and verify repairs rapidly.",
-            "metric": "Upstream patch merge velocity",
-            "guardrail": "Apply when: maintaining critical open-source dependencies · Skip/Watch out when: regression test suites are incomplete."
+            "move": "Regularly update network drivers and enforce strict kernel patching schedules for TCP stack updates.",
+            "metric": "100% compliant kernel patch level",
+            "guardrail": "Apply when: Managing high-load Linux hosts · Skip/Watch out when: Maintenance windows require careful service draining."
           }
         }
       ],
-      "tldr": "AI attack platforms are making margin calls on accumulated tech debt; closing the loop requires matching adversary automation with continuous, proactive defense.",
-      "audio": "episodes/cybersecurity/audio/2026-12-19T07-48/2.mp3"
+      "tldr": "Securing modern network stacks requires looking beyond perimeter defenses to fix fundamental concurrency bugs in kernel TCP processing.",
+      "audio": "episodes/cybersecurity/audio/2026-12-19T08-45/2.mp3"
     }
   ],
   "faq": [
     {
-      "q": "How do AI attack platforms like ARTEX bypass traditional security controls?",
-      "a": "They do not rely on novel zero-day vulnerabilities; instead, they rapidly discover and chain together low-level misconfigurations, exposed credentials, and unpatched systems using natural language prompts."
+      "q": "What is CVE-2026-98432 and how is it triggered?",
+      "a": "CVE-2026-98432 is a Linux kernel TCP race condition triggered through the interaction of Receive-Side Scaling and IP fragmentation, causing packets of a single connection to be processed concurrently across multiple CPU cores."
     },
     {
-      "q": "Why did traditional vulnerability management fail against these new AI tools?",
-      "a": "Traditional approaches rely on periodic scans and manual triage, which are far too slow to counter multi-agent automated attack platforms operating at high speed."
+      "q": "Why does IP fragmentation bypass normal RSS core affinity?",
+      "a": "IP fragmentation splits packets into smaller datagrams that lack complete upper-layer TCP header information, causing the network card's hashing engine to misroute fragments across different hardware queues and CPU cores."
     },
     {
-      "q": "What is the biggest risk or limitation associated with autonomous AI attack tools?",
-      "a": "While highly effective at reconnaissance and exploitation, their noisy probing behavior can trigger modern detection systems if organizations maintain tight credential hygiene and network segmentation."
+      "q": "What is the primary limitation in exploiting this vulnerability?",
+      "a": "Exploitation feasibility depends heavily on environmental factors, network interface card configurations, and the specific process threading model used by the targeted userspace server."
     },
     {
-      "q": "What is the most practical real-world impact for security teams responding to this trend?",
-      "a": "Teams must shift from reactive patching to continuous attack surface mapping, automated secret detection, and streamlined patch playbooks to narrow the exploitation window."
+      "q": "How can infrastructure teams mitigate this risk?",
+      "a": "Teams should apply the latest Linux kernel security patches addressing TCP stack concurrency, audit RSS queue configurations, and monitor anomalous IP fragmentation patterns."
     }
   ],
-  "id": "2026-12-19T07-48",
-  "generatedAt": "2026-12-19T07:48:16.698Z",
+  "id": "2026-12-19T08-45",
+  "generatedAt": "2026-12-19T08:45:31.819Z",
   "domain": "cybersecurity",
   "source": {
-    "title": "AI Attack Tools are Making Margin Calls on Tech Debt — Krebs on Security",
-    "url": "https://krebsonsecurity.com/2026/12/ai-attack-tools-are-making-margin-calls-on-tech-debt/"
-  }
+    "title": "Concurrency in the Linux IP stack using RSS and IP fragmentation — Project Zero",
+    "url": "https://projectzero.google/2026/12/linux-ip-concurrency.html"
+  },
+  "image": "episodes/cybersecurity/img/2026-12-19T08-45.svg"
 }
