@@ -1,0 +1,357 @@
+{
+  "headline": "Backblaze B2 Storage Leak: Tracking Pixel Exfiltrated Metadata",
+  "scenes": [
+    {
+      "type": "system",
+      "title": "B2 File-Browsing Metadata Leakage Flow",
+      "narration": "Ava: Okay, picture this—you're just logging into your cloud storage to browse your own files, and suddenly your private file names are taking a secret trip to LinkedIn! \nBrian: Wait—hold on, how does that even happen on an enterprise storage service like Backblaze B2? \nAva: Plot twist: an accidental tracking pixel intercepts your click, scoops up your file names and paths, and wraps them up neatly in base64 encoding!",
+      "i18n": {
+        "zh-CN": "Ava: 好吧，想象一下——你登录云存储浏览自己的文件，结果你的私密文件名竟然偷偷去了领英！\nBrian: 等等，像Backblaze B2这样的企业级存储服务怎么会发生这种事？\nAva: 剧情反转：一个意外加载的追踪像素拦截了你的点击，把文件名和路径打包，还用base64编码伪装起来了！"
+      },
+      "hook": "An inadvertent third-party tracking pixel on Backblaze B2's signed-in file browser silently exfiltrated user file names and upload metadata to LinkedIn.",
+      "signals": [
+        {
+          "value": "1 mo",
+          "label": "Time to discovery/fix post-Bluesky report"
+        }
+      ],
+      "layers": [
+        {
+          "id": "l1",
+          "label": "Client Interface",
+          "boundary": false
+        },
+        {
+          "id": "l2",
+          "label": "DOM & Pixel",
+          "boundary": true
+        },
+        {
+          "id": "l3",
+          "label": "Third-Party Endpoint",
+          "boundary": false
+        },
+        {
+          "id": "l4",
+          "label": "Storage Backend",
+          "boundary": false
+        }
+      ],
+      "nodes": [
+        {
+          "id": "n1",
+          "layer": "l1",
+          "label": "File Browser UI",
+          "badge": "SOURCE",
+          "tone": "input",
+          "crux": false,
+          "mechanism": "User clicks a file name to inspect stored objects.",
+          "constraint": "Triggers DOM event handlers on the interface."
+        },
+        {
+          "id": "n2",
+          "layer": "l2",
+          "label": "Tracking Pixel",
+          "badge": "COMPILER",
+          "tone": "lever",
+          "crux": true,
+          "mechanism": "Injected LinkedIn pixel captures click attributes and payload data.",
+          "constraint": "Executes script execution within authenticated pages."
+        },
+        {
+          "id": "n3",
+          "layer": "l3",
+          "label": "px.ads.linkedin.com",
+          "badge": "KERNEL",
+          "tone": "core",
+          "crux": false,
+          "mechanism": "Receives base64-encoded and gzip-compressed POST/fetch request.",
+          "constraint": "Absorbs telemetry data from user interaction."
+        },
+        {
+          "id": "n4",
+          "layer": "l4",
+          "label": "B2 Cloud Storage",
+          "badge": "GUARANTEE",
+          "tone": "outcome",
+          "crux": false,
+          "mechanism": "Maintains secure object storage backend.",
+          "constraint": "Exposed front-end metadata layer risks user trust."
+        }
+      ],
+      "edges": [
+        {
+          "from": "n1",
+          "to": "n2",
+          "label": "click event",
+          "effect": "flow"
+        },
+        {
+          "from": "n2",
+          "to": "n3",
+          "label": "fetch telemetry",
+          "effect": "fault"
+        },
+        {
+          "from": "n1",
+          "to": "n4",
+          "label": "browse objects",
+          "effect": "flow"
+        }
+      ],
+      "flow": [
+        "n1",
+        "n2",
+        "n3"
+      ],
+      "mapExplainer": "This system map shows how clicking a file in the B2 storage interface inadvertently fed telemetry into an embedded LinkedIn tracking script. The ★ main character here is the rogue tracking pixel, which compressed and shipped user file metadata straight to an ad network.",
+      "stress": {
+        "label": "What if tracking scripts execute on signed-in portals?",
+        "targetNode": "n2",
+        "path": [
+          "n1",
+          "n2",
+          "n3"
+        ],
+        "outcome": "exposed",
+        "detail": "Frontend analytics scripts running on authenticated user dashboards leak structural file metadata. Quick removal by leadership resolves the immediate vector."
+      },
+      "audio": "episodes/computer/audio/2026-12-19T07-50/0.mp3"
+    },
+    {
+      "type": "crux",
+      "title": "Telemetry Vector vs. Enterprise Privacy",
+      "narration": "Ava: Sounds bulletproof, right? Just slap a standard marketing tracker on the page and forget it's there! \nBrian: Until security researchers decode the payload and find actual user file paths inside base64 blobs. \nAva: Exactly—it proves that authenticated customer portals need strict content security policies, not just casual marketing tags.",
+      "i18n": {
+        "zh-CN": "Ava: 听起来挺稳妥的对吧？在页面上随便加个营销追踪器就行了！\nBrian: 直到安全研究员解密了数据包，发现里面居然包含了用户的真实文件路径。\nAva: 没错——这证明了受密码保护的企业后台必须严格限制内容安全策略，不能随便挂营销标签。"
+      },
+      "maturity": {
+        "rungs": [
+          "1 · Formal Proof / Theory",
+          "2 · Reference Prototype",
+          "3 · Artifact Verified",
+          "4 · Mainline Compiler/OS",
+          "5 · Production Standard"
+        ],
+        "activeRung": 3,
+        "evidenceNote": "Incident verified via Bluesky security researcher screenshots and public CEO acknowledgement in 2026."
+      },
+      "governingSpec": {
+        "label": "Telemetry Exfiltration Ratio",
+        "expr": "Payload = Gzip(Base64(Filename + Timestamp))"
+      },
+      "controlAxis": "Frontend Script Governance & CSP Enforceability",
+      "regimes": [
+        {
+          "label": "01 · Baseline limit",
+          "tone": "baseline",
+          "trace": {
+            "input": "Standard marketing scripts loaded globally across public and private pages",
+            "cruxState": "Analytics tools automatically bind to DOM click events without role filtering",
+            "outcome": "Accidental leakage of user interaction metadata to third parties"
+          },
+          "gauges": [
+            {
+              "axis": "Soundness & Proof Depth",
+              "level": 2,
+              "polarity": "good",
+              "readout": "Unchecked tag integration"
+            },
+            {
+              "axis": "Runtime Overhead",
+              "level": 2,
+              "polarity": "good",
+              "readout": "Negligible latency"
+            },
+            {
+              "axis": "Adoption Friction",
+              "level": 3,
+              "polarity": "warn",
+              "readout": "High compliance risk"
+            }
+          ]
+        },
+        {
+          "label": "02 · Breakthrough window ★",
+          "tone": "sweet",
+          "trace": {
+            "input": "Immediate removal of tracking pixels from all authenticated user portals",
+            "cruxState": "Isolating marketing tags strictly to unauthenticated public marketing pages",
+            "outcome": "Zero metadata leakage while preserving acquisition analytics"
+          },
+          "gauges": [
+            {
+              "axis": "Soundness & Proof Depth",
+              "level": 4,
+              "polarity": "good",
+              "readout": "Verified code removal"
+            },
+            {
+              "axis": "Runtime Overhead",
+              "level": 3,
+              "polarity": "good",
+              "readout": "Clean DOM execution"
+            },
+            {
+              "axis": "Adoption Friction",
+              "level": 1,
+              "polarity": "warn",
+              "readout": "Zero user impact"
+            }
+          ]
+        },
+        {
+          "label": "03 · Breakdown edge ⚠",
+          "tone": "break",
+          "trace": {
+            "input": "Unchecked third-party script injections on enterprise storage dashboards",
+            "cruxState": "Lack of Content Security Policy (CSP) headers blocking unauthorized endpoints",
+            "outcome": "Regulatory scrutiny and customer trust degradation"
+          },
+          "gauges": [
+            {
+              "axis": "Soundness & Proof Depth",
+              "level": 1,
+              "polarity": "good",
+              "readout": "Blind trust in tags"
+            },
+            {
+              "axis": "Runtime Overhead",
+              "level": 1,
+              "polarity": "good",
+              "readout": "Data leakage active"
+            },
+            {
+              "axis": "Adoption Friction",
+              "level": 4,
+              "polarity": "warn",
+              "readout": "Severe trust deficit"
+            }
+          ]
+        }
+      ],
+      "caveat": "While Backblaze confirmed the tracker was neither intentional nor a hack, it highlights systemic risks in modern frontend tag management.",
+      "audio": "episodes/computer/audio/2026-12-19T07-50/1.mp3"
+    },
+    {
+      "type": "advantage",
+      "title": "Securing Frontend Portals Against Trackers",
+      "narration": "Ava: So how do we make sure our file managers don't accidentally gossip with ad networks? \nBrian: By locking down our Content Security Policy so third-party scripts can't run where customers store their data. \nAva: Spot on! Separate your marketing landing pages from your authenticated apps once and for all.",
+      "i18n": {
+        "zh-CN": "Ava: 那我们怎么确保文件管理后台不会和广告网络暗通曲款呢？\nBrian: 通过收紧内容安全策略，不让第三方脚本在客户存数据的地方运行。\nAva: 说得对！把营销落地页和验证过的应用彻底隔离开来。"
+      },
+      "actionability": "watchlist",
+      "directions": [
+        {
+          "persona": "01 · Systems Programmer",
+          "oldWay": {
+            "headline": "Global Tag Manager Deployment",
+            "steps": [
+              "Inject tracking script globally",
+              "Ignore session state check",
+              "Assume public/private parity"
+            ],
+            "friction": "Marketing tags inadvertently monitor sensitive user interactions inside logged-in portals."
+          },
+          "newWay": {
+            "headline": "Strictly Isolated Tag Boundaries",
+            "steps": [
+              "Partition public marketing code",
+              "Enforce CSP network rules",
+              "Audit DOM event listeners"
+            ],
+            "delta": "Eliminates third-party script execution on signed-in user dashboards."
+          },
+          "diffExplainer": "The Old Way pastes marketing scripts everywhere without checking user auth state, leading to embarrassing metadata leaks. The ★ Unfair Advantage move isolates tags to public pages using strict Content Security Policies.",
+          "blueprint": {
+            "move": "Audit all frontend applications to ensure third-party pixels are restricted strictly to unauthenticated landing pages.",
+            "metric": "0 unauthorized external telemetry calls in authenticated portals",
+            "guardrail": "Apply when: Managing SaaS web apps · Skip/Watch out when: Relying on automatic tag manager injections without code reviews."
+          }
+        },
+        {
+          "persona": "02 · Formal / PL Architect",
+          "oldWay": {
+            "headline": "Implicit Trust in Script Bundles",
+            "steps": [
+              "Load third-party JS libraries",
+              "Bypass integrity checks",
+              "Trust remote endpoint payload"
+            ],
+            "friction": "Hidden compression and base64 encoding obfuscate what data leaves the client."
+          },
+          "newWay": {
+            "headline": "Cryptographic Asset Integrity",
+            "steps": [
+              "Use Subresource Integrity",
+              "Inspect outbound fetch APIs",
+              "Monitor DOM mutations"
+            ],
+            "delta": "Guarantees full visibility and control over client-side data transmission."
+          },
+          "diffExplainer": "Relying on implicit trust lets hidden payloads slip through compression layers. Implementing strict Subresource Integrity and outbound request monitoring stops rogue data exfiltration.",
+          "blueprint": {
+            "move": "Implement automated DOM scanning and egress network monitoring to flag unexpected base64 payloads.",
+            "metric": "100% outbound payload inspection coverage",
+            "guardrail": "Apply when: Designing enterprise web apps · Skip/Watch out when: Running legacy monolithic frontend code."
+          }
+        },
+        {
+          "persona": "03 · R&D Tech Lead",
+          "oldWay": {
+            "headline": "Reactive Incident Response",
+            "steps": [
+              "Wait for public bug report",
+              "Verify via community screenshot",
+              "Issue emergency PR patch"
+            ],
+            "friction": "Reputational damage occurs before internal monitoring catches the leak."
+          },
+          "newWay": {
+            "headline": "Proactive Pipeline Governance",
+            "steps": [
+              "Scan PRs for tracker scripts",
+              "Automate compliance checks",
+              "Publish transparent post-mortems"
+            ],
+            "delta": "Catches configuration errors before code ever hits production environments."
+          },
+          "diffExplainer": "Waiting for Twitter or Bluesky users to spot your trackers is a terrible strategy. Proactive CI/CD pipeline governance catches tracking pixels before they reach paying customers.",
+          "blueprint": {
+            "move": "Incorporate automated script audits into your deployment CI/CD pipeline to prevent accidental tag regressions.",
+            "metric": "Zero external tracker regressions in production releases",
+            "guardrail": "Apply when: Overseeing software release pipelines · Skip/Watch out when: Bypassing staging reviews for quick hotfixes."
+          }
+        }
+      ],
+      "tldr": "Accidental tracking pixel leaks prove that authenticated enterprise portals require rigorous Content Security Policies and strict tag isolation.",
+      "audio": "episodes/computer/audio/2026-12-19T07-50/2.mp3"
+    }
+  ],
+  "faq": [
+    {
+      "q": "What data did the Backblaze B2 tracking pixel actually leak?",
+      "a": "When users clicked on file names in the B2 storage web interface, the LinkedIn tracking pixel captured file names, path data, and upload timestamps, encoding them in base64 and gzip formats."
+    },
+    {
+      "q": "Was this data leak caused by a security hack or cyberattack?",
+      "a": "No. Backblaze CEO Gleb Budman confirmed that the inclusion of the third-party tracking tool was accidental and neither intentional nor the result of a malicious hack."
+    },
+    {
+      "q": "How was the data exfiltration vulnerability discovered?",
+      "a": "A Bluesky user and security researcher Simon Fondrie-Teitler identified the rogue trackers on the B2 file browsing interface and shared screenshots demonstrating the network behavior."
+    },
+    {
+      "q": "What steps did Backblaze take to resolve the tracking issue?",
+      "a": "Backblaze promptly removed the third-party tracking tool from all signed-in portions of their website and stated they are evaluating root causes to prevent future occurrences."
+    }
+  ],
+  "id": "2026-12-19T07-50",
+  "generatedAt": "2026-12-19T07:50:54.974Z",
+  "domain": "computer",
+  "source": {
+    "title": "Backblaze customer found a tracking pixel that sent user file names to LinkedIn — Ars Technica",
+    "url": "https://arstechnica.com/information-technology/2026/12/backblaze-customer-found-a-tracking-pixel-that-sent-user-file-names-to-linkedin/"
+  },
+  "image": "episodes/computer/img/2026-12-19T07-50.svg"
+}
