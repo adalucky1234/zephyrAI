@@ -691,7 +691,8 @@ audioEl.preload = "auto";
 audioEl.ontimeupdate = () => {
   if (audioChoreo && audioEl.duration > 0) audioChoreo(audioEl.currentTime / audioEl.duration);
 };
-let activeUtterance = null, speakTimer = null;
+let activeUtterance = null, speakTimer = null, pausedKey = null;
+function curSceneKey() { return ep ? `${ep.id}:${idx}` : ""; }
 function bestVoice() {
   const vs = speechSynthesis.getVoices().filter((v) => /^en/i.test(v.lang));
   const rank = (v) => (/natural|neural|online/i.test(v.name) ? 100 : 0) + (/premium|enhanced/i.test(v.name) ? 80 : 0) +
@@ -699,7 +700,33 @@ function bestVoice() {
   return vs.sort((a, b) => rank(b) - rank(a))[0];
 }
 speechSynthesis.onvoiceschanged = () => {};
-function stopVoice() { clearTimeout(speakTimer); speechSynthesis.cancel(); audioEl.onended = null; audioEl.onerror = null; audioEl.pause(); activeUtterance = null; }
+function stopVoice() {
+  pausedKey = null;
+  clearTimeout(speakTimer);
+  clearTimeout(timer);
+  try { speechSynthesis.cancel(); } catch {}
+  audioEl.onended = null;
+  audioEl.onerror = null;
+  audioEl.pause();
+  activeUtterance = null;
+  if ($("#play") && !playing) $("#play").textContent = "▶ Listen";
+}
+function pauseVoice() {
+  clearTimeout(speakTimer);
+  clearTimeout(timer);
+  if (audioEl.src && !audioEl.ended && audioEl.currentTime > 0) {
+    audioEl.pause();
+    pausedKey = curSceneKey();
+    return true;
+  }
+  if (activeUtterance && "speechSynthesis" in window && speechSynthesis.speaking) {
+    speechSynthesis.pause();
+    pausedKey = curSceneKey();
+    return true;
+  }
+  stopVoice();
+  return false;
+}
 function stripSpeakerTags(text) {
   return String(text || "").replace(/^\s*(Ava|Brian)\s*[:：]\s*/gim, "");
 }
@@ -867,7 +894,16 @@ function setLang(code) {
   if (ep) renderTranscript(ep.scenes[idx]);
 }
 
+function onSceneAudioDone() {
+  pausedKey = null;
+  if (!playing) return;
+  if (idx < ep.scenes.length - 1) show(idx + 1);
+  else if (isPhone()) advanceToNextDomain();
+  else show(0);
+}
+
 function show(i) {
+  stopVoice();
   idx = (i + ep.scenes.length) % ep.scenes.length;
   const s = ep.scenes[idx];
   audioChoreo = null;
@@ -914,18 +950,32 @@ function show(i) {
   });
 
   if (playing) {
-    speak(s.narration, () => {
-      if (!playing) return;
-      if (idx < ep.scenes.length - 1) show(idx + 1);
-      else if (isPhone()) advanceToNextDomain();
-      else show(0);
-    }, s.audio);
+    speak(s.narration, onSceneAudioDone, s.audio);
   }
 }
 
 function setPlaying(p) {
-  playing = p; $("#play").textContent = p ? "⏸ Pause" : "▶ Listen";
-  if (p) show(idx); else { stopVoice(); clearTimeout(timer); }
+  playing = p;
+  if (!p) {
+    const canResume = pauseVoice();
+    $("#play").textContent = canResume ? "▶ Resume" : "▶ Listen";
+    return;
+  }
+  $("#play").textContent = "⏸ Pause";
+  const s = ep?.scenes?.[idx];
+  if (!s) return;
+  if (pausedKey === curSceneKey() && $("#voice").checked) {
+    if (audioEl.src && audioEl.paused && !audioEl.ended && audioEl.currentTime > 0) {
+      audioEl.onended = onSceneAudioDone;
+      audioEl.play().catch(() => speak(s.narration, onSceneAudioDone, s.audio));
+      return;
+    }
+    if (activeUtterance && "speechSynthesis" in window && speechSynthesis.paused) {
+      speechSynthesis.resume();
+      return;
+    }
+  }
+  speak(s.narration, onSceneAudioDone, s.audio);
 }
 
 function updateMediaSession() {
@@ -1110,7 +1160,11 @@ async function renderMoreStories() {
     await loadEpisode(wantEp);
   });
   if ("mediaSession" in navigator) {
-    try { navigator.mediaSession.setActionHandler("nexttrack", () => advanceToNextDomain()); } catch {}
+    try {
+      navigator.mediaSession.setActionHandler("play", () => setPlaying(true));
+      navigator.mediaSession.setActionHandler("pause", () => setPlaying(false));
+      navigator.mediaSession.setActionHandler("nexttrack", () => advanceToNextDomain());
+    } catch {}
   }
   await loadEpisode(want);
   initPushAlerts();
