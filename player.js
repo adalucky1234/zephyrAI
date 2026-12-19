@@ -2,6 +2,15 @@
 // (1. System & Mechanism Map -> 2. Reality Check -> 3. The Unfair Advantage).
 import { DOMAINS, domain, nextDomain, setActiveDomain, renderTabs } from "./domains.js";
 import { renderSponsorSlot } from "./ads.js";
+import {
+  isPinned,
+  togglePin,
+  getProgress,
+  recordProgress,
+  renderProgressBadgeHtml,
+  renderHeroRingSvg,
+  mountSavedDrawer,
+} from "./reading.js";
 
 let curDomain = domain;
 renderTabs("index.html");
@@ -105,6 +114,24 @@ function nodeHtml(n, i) {
     `</div>`;
 }
 
+function buildFallbackMapExplainer(s) {
+  const lanes = (s.layers || []).map((l) => l.label).filter(Boolean);
+  const crux = (s.nodes || []).find((n) => n.crux) || s.nodes?.[Math.floor((s.nodes?.length || 1) / 2)];
+  const first = s.nodes?.[0], last = s.nodes?.[(s.nodes?.length || 1) - 1];
+  const route = lanes.length >= 2 ? `${lanes[0]} → ${lanes[lanes.length - 1]}` : "input → outcome";
+  const mainChar = crux ? `${crux.label}` : "the middle checkpoint";
+  const catchBit = crux?.constraint ? ` The catch: ${crux.constraint.charAt(0).toLowerCase() + crux.constraint.slice(1)}` : "";
+  return `TL;DR of this map — you're watching the whole ${route} pipeline move left to right, starting at ${first?.label || "the trigger"} and landing on ${last?.label || "the payoff"}. ${mainChar} (marked ★) is basically the main character doing the heavy lifting here.${catchBit}`;
+}
+
+function buildFallbackDiffExplainer(d) {
+  const oldH = d.oldWay?.headline || "the old routine";
+  const trap = d.oldWay?.steps?.[1] || "manual bottlenecks";
+  const newH = d.newWay?.headline || "the new play";
+  const lever = d.newWay?.steps?.[1] || "the ★ structural move";
+  return `Real talk: "${oldH}" on the left is lowkey cooked because it gets hard-stuck at ${trap.toLowerCase()}. Flipping to "${newH}" on the right uses ${lever.toLowerCase()} as the cheat code—skipping the drag and locking in compounding gains.`;
+}
+
 function renderSystem(s) {
   const sigs = (s.signals || s.stats || []).filter(isGenuineSignal).slice(0, 3);
   const sigHtml = sigs.length
@@ -116,6 +143,7 @@ function renderSystem(s) {
   const stressBtn = s.stress?.label
     ? `<button type="button" id="stress-btn" class="stress-toggle" aria-pressed="false">⚡ Stress-test: ${esc(s.stress.label)}</button>`
     : "";
+  const mapExp = s.mapExplainer || buildFallbackMapExplainer(s);
   return (
     (s.hook ? `<p class="hook">${esc(s.hook)}</p>` : "") +
     sigHtml +
@@ -127,6 +155,7 @@ function renderSystem(s) {
     ).join("") +
     `<svg class="wire-labels"></svg></div></div>` +
     `<div id="flowbar"><div class="flow-btns"><button type="button" id="replay">↻ Replay flow</button>${stressBtn}</div><span id="flowtxt"></span></div>` +
+    `<div class="diag-explainer"><span class="dex-tag">✦ Map cheat-sheet</span><p class="dex-txt">${esc(mapExp)}</p></div>` +
     `<div id="detail"><span class="placeholder">Click any node in the map above to inspect its mechanism and hard constraint.</span></div>`
   );
 }
@@ -259,11 +288,33 @@ function wireSystem(s) {
     $("#detail .detail-ask").onclick = (ev) => askQuestion(ev.currentTarget.dataset.ask, true);
   }
 
+  function wrapEdgeLabel(str, maxChars = 15) {
+    const clean = String(str || "").trim();
+    if (clean.length <= maxChars || !clean.includes(" ")) return [clean];
+    const words = clean.split(/\s+/);
+    if (words.length === 2) return words;
+    const mid = clean.length / 2;
+    let bestSplit = 1, bestDiff = Infinity;
+    for (let k = 1; k < words.length; k++) {
+      const l1 = words.slice(0, k).join(" ").length;
+      const diff = Math.abs(l1 - mid);
+      if (diff < bestDiff) { bestDiff = diff; bestSplit = k; }
+    }
+    return [words.slice(0, bestSplit).join(" "), words.slice(bestSplit).join(" ")];
+  }
+
+  function overlapArea(a, b) {
+    const w = Math.min(a.r, b.r) - Math.max(a.l, b.l);
+    const h = Math.min(a.b, b.b) - Math.max(a.t, b.t);
+    return w > 0 && h > 0 ? w * h : 0;
+  }
+
   function layout() {
     const colOf = Object.fromEntries(s.layers.map((l, idx) => [l.id, idx]));
     const isSkip = (e) => byId[e.from] && byId[e.to] && Math.abs(colOf[byId[e.to].layer] - colOf[byId[e.from].layer]) > 1;
     const skipTotal = s.edges.filter(isSkip).length;
-    hld.style.paddingBottom = skipTotal ? `${28 + skipTotal * 34}px` : "6px";
+    const baseBottomPad = skipTotal ? 34 + skipTotal * 38 : 16;
+    hld.style.paddingBottom = `${baseBottomPad}px`;
     const R = hld.getBoundingClientRect();
     if (!R.width || !R.height) return;
     svg.setAttribute("viewBox", `0 0 ${R.width} ${R.height}`);
@@ -272,6 +323,10 @@ function wireSystem(s) {
       const r = elNode.getBoundingClientRect();
       return [id, { l: r.left - R.left, r: r.right - R.left, t: r.top - R.top, b: r.bottom - R.top, cx: r.left - R.left + r.width / 2, cy: r.top - R.top + r.height / 2 }];
     }));
+    const headerBoxes = [...hld.querySelectorAll(".lane-h")].map((hEl) => {
+      const r = hEl.getBoundingClientRect();
+      return { l: r.left - R.left - 4, r: r.right - R.left + 4, t: r.top - R.top - 4, b: r.bottom - R.top + 6 };
+    });
     const laneBottom = Math.max(...[...hld.querySelectorAll(".lane")].map((l) => l.getBoundingClientRect().bottom - R.top));
     svg.innerHTML =
       `<defs>` +
@@ -282,42 +337,93 @@ function wireSystem(s) {
     lsvg.innerHTML = "";
     paths = [];
     const ns = "http://www.w3.org/2000/svg";
-    const obstacles = Object.values(boxes).map((b) => ({ l: b.l - 4, r: b.r + 4, t: b.t - 4, b: b.b + 4 }));
+    const obstacles = [
+      ...Object.values(boxes).map((b) => ({ l: b.l - 7, r: b.r + 7, t: b.t - 7, b: b.b + 7 })),
+      ...headerBoxes,
+    ];
     const placed = [];
-    const hits = (a, b) => a.l < b.r && a.r > b.l && a.t < b.b && a.b > b.t;
+
+    // Pre-compute staggered side ports when multiple adjacent-lane edges share a source or target side
+    const rightOutGroups = {}, leftInGroups = {}, rightInGroups = {}, leftOutGroups = {};
+    s.edges.forEach((e, i) => {
+      const A = boxes[e.from], B = boxes[e.to];
+      if (!A || !B) return;
+      const colA = colOf[byId[e.from].layer], colB = colOf[byId[e.to].layer];
+      if (colB - colA === 1) {
+        (rightOutGroups[e.from] ||= []).push({ i, oppY: B.cy });
+        (leftInGroups[e.to] ||= []).push({ i, oppY: A.cy });
+      } else if (colA - colB === 1) {
+        (leftOutGroups[e.from] ||= []).push({ i, oppY: B.cy });
+        (rightInGroups[e.to] ||= []).push({ i, oppY: A.cy });
+      }
+    });
+    const portOffset = (groups, edgeIndex, box) => {
+      const list = groups;
+      if (!list || list.length <= 1) return 0;
+      const sorted = [...list].sort((a, b) => a.oppY - b.oppY || a.i - b.i);
+      const pos = sorted.findIndex((x) => x.i === edgeIndex);
+      const maxSpan = Math.max(8, (box.b - box.t) / 2 - 11);
+      const step = Math.min(16, (maxSpan * 2) / Math.max(1, sorted.length - 1));
+      return (pos - (sorted.length - 1) / 2) * step;
+    };
+
     let skipIdx = 0;
+    let maxLabelBottom = R.height;
 
     s.edges.forEach((e, i) => {
       const A = boxes[e.from], B = boxes[e.to];
       if (!A || !B) return;
       const hasReverse = s.edges.some((o, j) => j !== i && o.from === e.to && o.to === e.from);
       const colA = colOf[byId[e.from].layer], colB = colOf[byId[e.to].layer];
-      let d;
+      let d, kind = "adj", corridorMidX = (A.cx + B.cx) / 2, busY = 0;
+
       if (Math.abs(colB - colA) > 1) {
-        const yBus = laneBottom + 20 + skipIdx++ * 34;
+        kind = "skip";
+        busY = laneBottom + 22 + skipIdx++ * 38;
         const dir = B.cx > A.cx ? 1 : -1, r = 12;
-        d = `M${A.cx},${A.b} L${A.cx},${yBus - r} Q${A.cx},${yBus} ${A.cx + dir * r},${yBus} L${B.cx - dir * r},${yBus} Q${B.cx},${yBus} ${B.cx},${yBus - r} L${B.cx},${B.b}`;
+        const xStart = A.cx + (hasReverse ? -8 : 0);
+        const xEnd = B.cx + (hasReverse ? -8 : 0);
+        d = `M${xStart},${A.b} L${xStart},${busY - r} Q${xStart},${busY} ${xStart + dir * r},${busY} L${xEnd - dir * r},${busY} Q${xEnd},${busY} ${xEnd},${busY - r} L${xEnd},${B.b}`;
+        corridorMidX = (xStart + xEnd) / 2;
       } else if (colB > colA) {
-        const yOff = hasReverse ? -11 : 0;
-        const x1 = A.r, y1 = A.cy + yOff, x2 = B.l, y2 = B.cy + yOff, dx = (x2 - x1) / 2;
+        const y1 = A.cy + (hasReverse ? -11 : portOffset(rightOutGroups[e.from], i, A));
+        const y2 = B.cy + (hasReverse ? -11 : portOffset(leftInGroups[e.to], i, B));
+        const x1 = A.r, x2 = B.l, dx = (x2 - x1) / 2;
+        corridorMidX = (x1 + x2) / 2;
         d = `M${x1},${y1} C${x1 + dx},${y1} ${x2 - dx},${y2} ${x2},${y2}`;
       } else if (colA > colB) {
-        const yOff = hasReverse ? 11 : 0;
-        const x1 = A.l, y1 = A.cy + yOff, x2 = B.r, y2 = B.cy + yOff, dx = (x1 - x2) / 2;
+        const y1 = A.cy + (hasReverse ? 11 : portOffset(leftOutGroups[e.from], i, A));
+        const y2 = B.cy + (hasReverse ? 11 : portOffset(rightInGroups[e.to], i, B));
+        const x1 = A.l, x2 = B.r, dx = (x1 - x2) / 2;
+        corridorMidX = (x1 + x2) / 2;
         d = `M${x1},${y1} C${x1 - dx},${y1} ${x2 + dx},${y2} ${x2},${y2}`;
       } else {
+        const hasParallelDup = s.edges.some((o, j) => j < i && o.from === e.from && o.to === e.to);
+        kind = "same";
         const down = B.cy > A.cy, minY = Math.min(A.b, B.b), maxY = Math.max(A.t, B.t);
         const blocked = Object.entries(boxes).some(([id, o]) => id !== e.from && id !== e.to && colOf[byId[id].layer] === colA && o.cy > minY && o.cy < maxY);
-        if (blocked || hasReverse) {
-          const side = down ? 1 : -1;
-          const xArc = side > 0 ? Math.max(A.r, B.r) + 22 : Math.min(A.l, B.l) - 22;
-          const xStart = side > 0 ? A.r : A.l, xEnd = side > 0 ? B.r : B.l;
+        if (blocked || hasReverse || hasParallelDup) {
+          kind = "arc";
+          const goRight = colA < s.layers.length - 1 ? (hasParallelDup ? true : down) : (hasParallelDup ? false : !down);
+          const adjCol = goRight ? colA + 1 : colA - 1;
+          const adjNodes = Object.entries(boxes).filter(([id]) => colOf[byId[id].layer] === adjCol).map(([, b]) => b);
+          const xArc = goRight ? Math.max(A.r, B.r) + 34 : Math.min(A.l, B.l) - 34;
+          const xStart = goRight ? A.r : A.l, xEnd = goRight ? B.r : B.l;
+          if (adjNodes.length) {
+            corridorMidX = goRight
+              ? (Math.max(A.r, B.r) + Math.min(...adjNodes.map((b) => b.l))) / 2
+              : (Math.min(A.l, B.l) + Math.max(...adjNodes.map((b) => b.r))) / 2;
+          } else {
+            corridorMidX = xArc;
+          }
           d = `M${xStart},${A.cy} C${xArc},${A.cy} ${xArc},${B.cy} ${xEnd},${B.cy}`;
         } else {
           const x1 = A.cx, y1 = down ? A.b : A.t, x2 = B.cx, y2 = down ? B.t : B.b;
+          corridorMidX = (x1 + x2) / 2;
           d = `M${x1},${y1} L${x2},${y2}`;
         }
       }
+
       const eff = e.effect === "inhibit" ? "inhibit" : e.effect === "fault" ? "fault" : "flow";
       const p = document.createElementNS(ns, "path");
       p.setAttribute("d", d);
@@ -329,42 +435,112 @@ function wireSystem(s) {
 
       if (e.label) {
         const prefix = eff === "inhibit" ? "⊣ " : eff === "fault" ? "⚡ " : "";
+        const lines = wrapEdgeLabel(prefix + e.label, 15);
         const g = document.createElementNS(ns, "g");
         const t = document.createElementNS(ns, "text");
         t.setAttribute("class", `wlabel wl-${eff}`);
-        t.textContent = prefix + e.label;
+        const lineH = 11.5;
+        lines.forEach((ln, li) => {
+          const ts = document.createElementNS(ns, "tspan");
+          ts.textContent = ln;
+          ts.setAttribute("x", "0");
+          ts.setAttribute("dy", li === 0 ? `${-((lines.length - 1) * lineH) / 2}` : `${lineH}`);
+          t.append(ts);
+        });
         g.append(t);
         lsvg.append(g);
-        const bb = t.getBBox(), pw = bb.width + 10, ph = bb.height + 4;
+
+        const bb = t.getBBox();
+        const pw = Math.ceil(bb.width + 12), ph = Math.ceil(lines.length * lineH + 7);
         const L = p.getTotalLength();
-        const fracs = [0.5, 0.38, 0.62, 0.28, 0.72], nudges = [0, -16, 16, -30, 30];
-        let best = null, bestScore = Infinity;
-        outer: for (const f of fracs) {
-          const pt = p.getPointAtLength(L * f);
-          for (const dy of nudges) {
-            const cx = pt.x, cy = pt.y + dy;
-            const rect = { l: cx - pw / 2 - 2, r: cx + pw / 2 + 2, t: cy - ph / 2 - 2, b: cy + ph / 2 + 2 };
-            const hitP = placed.filter((o) => hits(rect, o)).length;
-            const hitN = obstacles.filter((o) => hits(rect, o)).length;
-            const score = hitP * 10 + hitN * 3 + Math.abs(dy) * 0.02 + Math.abs(f - 0.5);
-            if (score < bestScore) { bestScore = score; best = { cx, cy, rect }; }
-            if (hitP === 0 && hitN === 0) break outer;
+
+        // Build candidate centers prioritized to stay inside clean inter-node corridors
+        const cands = [];
+        if (kind === "skip") {
+          const anchor = { x: corridorMidX, y: busY };
+          for (const dx of [0, -44, 44, -88, 88, -132, 132]) {
+            for (const dy of [0, -16, 16, 30]) cands.push({ cx: anchor.x + dx, cy: busY + dy, ax: anchor.x, ay: busY });
+          }
+        } else if (kind === "same") {
+          const midPt = p.getPointAtLength(L * 0.5);
+          for (const dy of [0, -10, 10]) {
+            for (const dx of [0, 22, -22, 48, -48, 88, -88, 128, -128]) cands.push({ cx: midPt.x + dx, cy: midPt.y + dy, ax: midPt.x, ay: midPt.y });
+          }
+        } else {
+          const midPt = p.getPointAtLength(L * 0.5);
+          // First try exact corridor center X across vertical offsets so pills sit squarely between lanes
+          for (const dy of [0, -18, 18, -36, 36, -54, 54, -74, 74, -96, 96, -120, 120, -146, 146, -174, 174, 204]) {
+            cands.push({ cx: corridorMidX, cy: midPt.y + dy, ax: midPt.x, ay: midPt.y });
+          }
+          for (const f of [0.5, 0.42, 0.58, 0.34, 0.66]) {
+            const pt = p.getPointAtLength(L * f);
+            for (const dy of [0, -20, 20, -40, 40, -62, 62, -86, 86, -112, 112, -140, 140]) {
+              for (const dx of [0, -16, 16]) {
+                cands.push({ cx: pt.x + dx, cy: pt.y + dy, ax: pt.x, ay: pt.y });
+              }
+            }
           }
         }
+
+        let best = null, bestScore = Infinity;
+        for (const c of cands) {
+          const cx = Math.min(R.width - pw / 2 - 3, Math.max(pw / 2 + 3, c.cx));
+          const cy = Math.max(ph / 2 + 4, c.cy);
+          const rect = { l: cx - pw / 2 - 3, r: cx + pw / 2 + 3, t: cy - ph / 2 - 3, b: cy + ph / 2 + 3 };
+
+          let nodeHits = 0, nodeArea = 0;
+          for (const obs of obstacles) {
+            const a = overlapArea(rect, obs);
+            if (a > 0) { nodeHits++; nodeArea += a; }
+          }
+          let pillHits = 0, pillArea = 0;
+          for (const pl of placed) {
+            const a = overlapArea(rect, pl);
+            if (a > 0) { pillHits++; pillArea += a; }
+          }
+          const dist = Math.hypot(cx - c.ax, cy - c.ay);
+          const corrDrift = Math.abs(cx - corridorMidX);
+          const score = nodeHits * 500000 + nodeArea * 10000 + pillHits * 200000 + pillArea * 5000 + dist * 0.45 + corrDrift * 0.25;
+          if (score < bestScore) {
+            bestScore = score;
+            best = { cx, cy, ax: c.ax, ay: c.ay, rect, dist };
+            if (nodeHits === 0 && pillHits === 0 && dist < 3) break;
+          }
+        }
+
         if (best) {
-          t.setAttribute("x", best.cx); t.setAttribute("y", best.cy);
+          t.setAttribute("x", best.cx);
+          t.setAttribute("y", best.cy);
+          [...t.querySelectorAll("tspan")].forEach((ts) => ts.setAttribute("x", best.cx));
+          if (best.dist > 20) {
+            const tick = document.createElementNS(ns, "line");
+            tick.setAttribute("x1", best.ax); tick.setAttribute("y1", best.ay);
+            tick.setAttribute("x2", best.cx); tick.setAttribute("y2", best.cy);
+            tick.setAttribute("class", "wlabel-leader");
+            g.insertBefore(tick, t);
+          }
           const bg = document.createElementNS(ns, "rect");
           bg.setAttribute("x", best.cx - pw / 2); bg.setAttribute("y", best.cy - ph / 2);
-          bg.setAttribute("width", pw); bg.setAttribute("height", ph); bg.setAttribute("rx", 4);
+          bg.setAttribute("width", pw); bg.setAttribute("height", ph); bg.setAttribute("rx", 5);
           bg.setAttribute("class", `wlabel-bg wl-bg-${eff}`);
           g.insertBefore(bg, t);
           placed.push(best.rect);
+          if (best.rect.b + 8 > maxLabelBottom) maxLabelBottom = best.rect.b + 8;
         }
       }
     });
+
+    if (maxLabelBottom > R.height + 2) {
+      const extra = Math.ceil(maxLabelBottom - R.height);
+      hld.style.paddingBottom = `${baseBottomPad + extra}px`;
+      const newH = R.height + extra;
+      svg.setAttribute("viewBox", `0 0 ${R.width} ${newH}`);
+      lsvg.setAttribute("viewBox", `0 0 ${R.width} ${newH}`);
+    }
   }
 
   layout();
+  document.fonts?.ready?.then(() => { if (window.__relayout === layout) layout(); }).catch(() => {});
   window.__relayout = layout;
 
   function packet(p, cls = "packet") {
@@ -605,6 +781,8 @@ function wireAdvantage(s) {
         `</div>` +
       `</div>` +
 
+      `<div class="diag-explainer diag-explainer-adv"><span class="dex-tag">✦ Why this slaps</span><p class="dex-txt">${esc(d.diffExplainer || s.advExplainer || buildFallbackDiffExplainer(d))}</p></div>` +
+
       `<div class="blueprint-card">` +
         `<div class="bp-top">` +
           `<span class="sec-kicker">Stealable playbook · <b>${esc(d.persona)}</b></span>` +
@@ -689,7 +867,11 @@ document.addEventListener("keydown", (e) => {
 const audioEl = new Audio();
 audioEl.preload = "auto";
 audioEl.ontimeupdate = () => {
-  if (audioChoreo && audioEl.duration > 0) audioChoreo(audioEl.currentTime / audioEl.duration);
+  if (audioEl.duration > 0) {
+    const frac = audioEl.currentTime / audioEl.duration;
+    if (audioChoreo) audioChoreo(frac);
+    if (ep) bumpReadingProgress(Math.max(0.48, frac));
+  }
 };
 let activeUtterance = null, speakTimer = null, pausedKey = null;
 function curSceneKey() { return ep ? `${ep.id}:${idx}` : ""; }
@@ -894,8 +1076,59 @@ function setLang(code) {
   if (ep) renderTranscript(ep.scenes[idx]);
 }
 
+function syncHeroStatusUi() {
+  const bar = $("#hero-actions"), pinBtn = $("#pin-btn"), statBtn = $("#read-status-btn"), meterFill = $("#read-meter-fill");
+  if (!bar || !ep) return;
+  bar.hidden = false;
+  const pinned = isPinned(curDomain.id, ep.id);
+  if (pinBtn) {
+    pinBtn.classList.toggle("on", pinned);
+    pinBtn.setAttribute("aria-pressed", String(pinned));
+    pinBtn.innerHTML = pinned ? `★ Pinned` : `☆ Pin article`;
+  }
+  const { pct, status } = getProgress(curDomain.id, ep.id);
+  if (statBtn) {
+    statBtn.className = `read-status-btn ${pct >= 100 ? "is-done" : pct > 0 ? "is-active" : ""}`;
+    statBtn.innerHTML = `${renderHeroRingSvg(pct)}<span>${esc(status)} · <b>${pct}%</b></span>`;
+  }
+  if (meterFill) meterFill.style.width = `${pct}%`;
+}
+
+function bumpReadingProgress(depth = 0.45, forcePct = null) {
+  if (!ep) return;
+  recordProgress(curDomain.id, ep.id, {
+    chapterIdx: idx,
+    totalChapters: ep.scenes?.length || 3,
+    chapterDepth: depth,
+    forcePct,
+  });
+  syncHeroStatusUi();
+}
+
+function computeScrollDepth() {
+  if (!stage) return 0.45;
+  const r = stage.getBoundingClientRect();
+  const vh = window.innerHeight || document.documentElement.clientHeight || 800;
+  if (r.height <= 0) return 0.45;
+  const seenPx = Math.min(r.height, Math.max(0, vh - r.top));
+  return Math.min(1, Math.max(0.45, seenPx / Math.max(1, r.height * 0.88)));
+}
+
+window.addEventListener("scroll", () => {
+  if (ep) bumpReadingProgress(computeScrollDepth());
+}, { passive: true });
+
+window.addEventListener("zephyr:pins", () => {
+  syncHeroStatusUi();
+  renderMoreStories();
+});
+window.addEventListener("zephyr:progress", () => {
+  syncHeroStatusUi();
+});
+
 function onSceneAudioDone() {
   pausedKey = null;
+  bumpReadingProgress(1);
   if (!playing) return;
   if (idx < ep.scenes.length - 1) show(idx + 1);
   else if (isPhone()) advanceToNextDomain();
@@ -948,6 +1181,8 @@ function show(i) {
   stage.querySelectorAll(".signal-pill[data-ask]").forEach((b) => {
     b.onclick = () => askQuestion(`Explain the significance of: ${b.dataset.ask}`, true);
   });
+
+  bumpReadingProgress(computeScrollDepth());
 
   if (playing) {
     speak(s.narration, onSceneAudioDone, s.audio);
@@ -1049,6 +1284,33 @@ async function loadEpisode(want) {
   $("#ask-thread").innerHTML = "";
   initAsk();
   updateMediaSession();
+  const pinBtn = $("#pin-btn"), statBtn = $("#read-status-btn");
+  if (pinBtn) {
+    pinBtn.onclick = () => {
+      const nowPinned = togglePin({
+        domainId: curDomain.id,
+        domainName: curDomain.name,
+        domainColor: curDomain.color,
+        epId: ep.id,
+        headline: ep.headline,
+        source: ep.source?.title || "",
+        image: ep.image || "",
+      });
+      showJumpToast(nowPinned ? "Pinned to Saved articles ★" : "Removed from Saved");
+    };
+  }
+  if (statBtn) {
+    statBtn.onclick = () => {
+      const { pct } = getProgress(curDomain.id, ep.id);
+      if (pct >= 100) {
+        bumpReadingProgress(0.45, Math.round(((idx + 0.5) / Math.max(1, ep.scenes.length)) * 100));
+        showJumpToast("Reading status reset to active chapter");
+      } else {
+        bumpReadingProgress(1, 100);
+        showJumpToast("Marked 100% read ✓");
+      }
+    };
+  }
   show(0);
   renderMoreStories();
 }
@@ -1115,18 +1377,42 @@ async function renderMoreStories() {
     const thumb = item.image
       ? `<div class="story-thumb"><img src="${esc(item.image)}" alt="${esc(item.headline)}" loading="lazy"></div>`
       : "";
+    const pinned = isPinned(dom.id, item.id);
+    const { pct } = getProgress(dom.id, item.id);
     return (
-      `<a class="story-card" href="index.html?d=${esc(dom.id)}&ep=${encodeURIComponent(item.id)}" data-ep="${esc(item.id)}">` +
-        `<div class="story-copy">` +
-          `<div class="story-meta"><span class="t-dot" style="--c:${esc(dom.color)}"></span><b>${esc(formatEpTimestamp(item.id))}</b><span>· ${esc(pub)}</span></div>` +
-          `<h3 class="story-h">${esc(item.headline)}</h3>` +
-          (srcHeadline && srcHeadline.toLowerCase() !== String(item.headline).toLowerCase() ? `<p class="story-p">${esc(srcHeadline)}</p>` : "") +
-          `<div class="story-foot">Interactive briefing · Audio</div>` +
-        `</div>` +
-        thumb +
-      `</a>`
+      `<div class="story-card-wrap">` +
+        `<a class="story-card" href="index.html?d=${esc(dom.id)}&ep=${encodeURIComponent(item.id)}" data-ep="${esc(item.id)}">` +
+          `<div class="story-copy">` +
+            `<div class="story-meta"><span class="t-dot" style="--c:${esc(dom.color)}"></span><b>${esc(formatEpTimestamp(item.id))}</b><span>· ${esc(pub)}</span></div>` +
+            `<h3 class="story-h">${esc(item.headline)}</h3>` +
+            (srcHeadline && srcHeadline.toLowerCase() !== String(item.headline).toLowerCase() ? `<p class="story-p">${esc(srcHeadline)}</p>` : "") +
+            `<div class="story-foot">${renderProgressBadgeHtml(pct)}<span>· Audio</span></div>` +
+          `</div>` +
+          thumb +
+        `</a>` +
+        `<button type="button" class="card-pin-btn story-pin-btn${pinned ? " on" : ""}" data-ep="${esc(item.id)}" aria-label="${pinned ? "Unpin article" : "Pin article"}" title="${pinned ? "Pinned" : "Pin to favorites"}">${pinned ? "★" : "☆"}</button>` +
+      `</div>`
     );
   }).join("");
+
+  grid.querySelectorAll(".story-pin-btn").forEach((btn) => {
+    btn.onclick = (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const hit = uniquePast.find((x) => x.id === btn.dataset.ep);
+      if (!hit) return;
+      const nowPinned = togglePin({
+        domainId: dom.id,
+        domainName: dom.name,
+        domainColor: dom.color,
+        epId: hit.id,
+        headline: hit.headline,
+        source: hit.source || "",
+        image: hit.image || "",
+      });
+      showJumpToast(nowPinned ? "Pinned to Saved articles ★" : "Removed from Saved");
+    };
+  });
 
   grid.querySelectorAll(".story-card").forEach((card) => {
     card.onclick = async (e) => {
@@ -1166,6 +1452,19 @@ async function renderMoreStories() {
       navigator.mediaSession.setActionHandler("nexttrack", () => advanceToNextDomain());
     } catch {}
   }
+  mountSavedDrawer({
+    onSelectArticle: async (dId, epId) => {
+      const target = DOMAINS.find((d) => d.id === dId) || curDomain;
+      if (target.id !== curDomain.id) {
+        curDomain = target;
+        setActiveDomain(target, "index.html");
+        $("#arch").href = `archive.html?d=${curDomain.id}`;
+      }
+      history.pushState({ d: curDomain.id, ep: epId }, "", `?d=${encodeURIComponent(curDomain.id)}&ep=${encodeURIComponent(epId)}`);
+      await loadEpisode(epId);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    },
+  });
   await loadEpisode(want);
   initPushAlerts();
   renderSponsorSlot();
