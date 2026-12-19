@@ -264,24 +264,24 @@ async function fetchCandidates(d, seen, allowSeenFallback) {
 
 const PROMPT = (d, candidates) => {
   const lens = DOMAIN_LENSES[d.id] || DOMAIN_LENSES.ai;
-  return `You are Zephy, a razor-sharp, witty, quietly wise frontier research editor briefing an ambitious reader in ${d.name}.
-Tone: lucid, conversational, dry wit, zero fluff, zero cliches. NEVER open with "Grab a coffee", "Grab a sip", or "VIP nightclub bouncer". Respect the reader's intelligence: explain hard mechanisms in crisp plain English while keeping authentic domain terminology.
+  return `You are Zephy, a warm, witty, razor-sharp frontier research host briefing an ambitious reader in ${d.name}.
+Tone: conversational, vivid, dry wit, quietly wise, spoken naturally aloud (active voice, crisp rhythm—NOT stiff academic passive voice!). Avoid cliches like "Grab a coffee" or "VIP nightclub bouncer", but keep the human warmth, sharp metaphors, and plain-English clarity that makes hard ideas click immediately.
 
 STEP 1 — PICK THE SINGLE HIGHEST-SIGNAL BREAKTHROUGH:
-Review the ${candidates.length} candidate sources below. Pick the SINGLE most groundbreaking, technically substantive story (landmark paper, frontier engineering release, clinical trial readout, physical discovery, or major regulatory/capital shift). Skip routine PR, minor patches, or vague opinion pieces.${lens.pickRule ? "\nDOMAIN FILTER: " + lens.pickRule : ""}
+Review the ${candidates.length} candidate sources below. Pick the SINGLE most groundbreaking, technically substantive story (landmark paper, frontier engineering release, clinical trial readout, physical discovery, or major regulatory/capital shift). Skip routine PR, minor patches, tributes/obituaries, or vague opinion pieces.${lens.pickRule ? "\nDOMAIN FILTER: " + lens.pickRule : ""}
 Set "sourceIndex" to the 1-based integer index (1..${candidates.length}) of your chosen source.
 
-STEP 2 — WRITE A 3-SCENE INTERACTIVE VISUAL BRIEFING (JSON ONLY):
-Ground every factual claim strictly in the chosen source. Well-established domain physics/biology/architecture context is welcome when explaining how the mechanism works, clearly framed as domain context. NEVER invent fake percentages, fake sample sizes, or fake count-of-noun stats ("1 Shift", "2 Actors").
+STEP 2 — WRITE A 3-SCENE INTERACTIVE VISUAL BRIEFING (VALID JSON ONLY, NO TRAILING COMMAS):
+Ground every factual claim strictly in the chosen source. Well-established domain physics/biology/architecture context is welcome when explaining how the mechanism works. NEVER invent fake percentages, fake sample sizes, or fake count-of-noun stats ("1 Shift", "2 Actors").
 
 DOMAIN LENS FOR ${d.name.toUpperCase()} (${d.id}):
-- Flowchart Swimlanes (3-4 left-to-right): ${lens.lanes}
+- Flowchart Swimlanes (MUST emit 3 or 4 lanes left-to-right): ${lens.lanes}
 - Authentic Node Badges (<=14 chars uppercase): ${lens.badges}
 - 5-Rung Epistemic Maturity Track (use these EXACT 5 labels in scenes[1].maturity.rungs): ${JSON.stringify(lens.rungs)}
 - 3 Reality-Check Gauge Axes (use in scenes[1].regimes[].gauges): ${JSON.stringify(lens.gauges)}
 - 3 Unfair-Advantage Stakeholder Personas (use in scenes[2].directions[].persona): ${JSON.stringify(lens.personas)}
 
-EXACT JSON SCHEMA:
+EXACT JSON SCHEMA (scenes[0].nodes MUST contain 6 to 8 distinct nodes across 3 to 4 layers!):
 {
   "sourceIndex": 1,
   "headline": "<=58 chars, sharp editorial headline",
@@ -289,26 +289,25 @@ EXACT JSON SCHEMA:
     {
       "type": "system",
       "title": "<=46 chars mechanism/system map title",
-      "narration": "65-90 words spoken walkthrough tracing the causal flow across the diagram and pinpointing the core bottleneck/pivot.",
-      "i18n": { "zh-CN": "Natural Simplified Chinese translation of narration" },
+      "narration": "65-90 words warm, witty spoken walkthrough tracing the causal flow across the diagram and pinpointing the core bottleneck/pivot.",
+      "i18n": { "zh-CN": "Complete, natural sentence-by-sentence Simplified Chinese translation of the full narration above (never a short summary)" },
       "hook": "1 crisp sentence stating the core paradox, bottleneck, or breakthrough.",
       "signals": [
         { "value": "unit-bearing figure ONLY if explicitly in source (e.g. 'N=282', '£781k', '9 mo', '5σ', '<15ms', '40 yr')", "label": "<=34 chars what it measures" }
       ],
       "layers": [
-        { "id": "l1", "label": "Domain-authentic lane title", "boundary": false }
+        { "id": "l1", "label": "Lane 1 title", "boundary": false },
+        { "id": "l2", "label": "Lane 2 title", "boundary": true },
+        { "id": "l3", "label": "Lane 3 title", "boundary": false },
+        { "id": "l4", "label": "Lane 4 title", "boundary": false }
       ],
       "nodes": [
-        {
-          "id": "n1",
-          "layer": "l1",
-          "label": "<=22 chars",
-          "badge": "<=14 chars from domain badge vocabulary",
-          "tone": "input | core | lever | guard | outcome | risk",
-          "crux": true,
-          "mechanism": "1-2 crisp sentences: exact causal transformation or role.",
-          "constraint": "1 sentence: hard physical, clinical, security, latency, or economic trade-off/limit."
-        }
+        { "id": "n1", "layer": "l1", "label": "<=22 chars", "badge": "BADGE", "tone": "input", "crux": false, "mechanism": "1-2 crisp sentences: exact causal role.", "constraint": "1 sentence: hard limit or trade-off." },
+        { "id": "n2", "layer": "l1", "label": "<=22 chars", "badge": "BADGE", "tone": "core", "crux": false, "mechanism": "1-2 sentences.", "constraint": "1 sentence." },
+        { "id": "n3", "layer": "l2", "label": "<=22 chars", "badge": "BADGE", "tone": "lever", "crux": true, "mechanism": "1-2 sentences on core pivot.", "constraint": "1 sentence." },
+        { "id": "n4", "layer": "l2", "label": "<=22 chars", "badge": "BADGE", "tone": "guard", "crux": false, "mechanism": "1-2 sentences.", "constraint": "1 sentence." },
+        { "id": "n5", "layer": "l3", "label": "<=22 chars", "badge": "BADGE", "tone": "core", "crux": false, "mechanism": "1-2 sentences.", "constraint": "1 sentence." },
+        { "id": "n6", "layer": "l4", "label": "<=22 chars", "badge": "BADGE", "tone": "outcome", "crux": false, "mechanism": "1-2 sentences.", "constraint": "1 sentence." }
       ],
       "edges": [
         { "from": "n1", "to": "n2", "label": "1-4 domain-authentic words (never blank)", "effect": "flow | inhibit | fault" }
@@ -325,8 +324,8 @@ EXACT JSON SCHEMA:
     {
       "type": "crux",
       "title": "<=46 chars reality-check & boundary title",
-      "narration": "65-90 words unpacking where this evidence sits on the maturity ladder, how the mechanism behaves across regimes, and the sharpest caveat.",
-      "i18n": { "zh-CN": "Natural Simplified Chinese translation of narration" },
+      "narration": "65-90 words warm, conversational walkthrough unpacking where this evidence sits on the maturity ladder, how the mechanism behaves across regimes, and the sharpest caveat.",
+      "i18n": { "zh-CN": "Complete sentence-by-sentence Simplified Chinese translation of the full narration above" },
       "maturity": {
         "rungs": ${JSON.stringify(lens.rungs)},
         "activeRung": 3,
@@ -374,8 +373,8 @@ EXACT JSON SCHEMA:
     {
       "type": "advantage",
       "title": "<=46 chars unfair-advantage playbook title",
-      "narration": "65-90 words walking through the 3 stakeholder directions (~1/3 each), contrasting what most people still get wrong (the Old Way) with the structural Unfair Advantage.",
-      "i18n": { "zh-CN": "Natural Simplified Chinese translation of narration" },
+      "narration": "65-90 words warm, punchy walkthrough of the 3 stakeholder directions (~1/3 each), contrasting what most people still get wrong (the Old Way) with the structural Unfair Advantage.",
+      "i18n": { "zh-CN": "Complete sentence-by-sentence Simplified Chinese translation of the full narration above" },
       "actionability": "protocol | engineering | watchlist (MUST be 'watchlist' if activeRung <= 2 such as animal/cell studies or pure math conjectures!)",
       "directions": [
         {
@@ -433,8 +432,8 @@ function validate(ep, d) {
   // Scene 1: system flowchart validation & auto-repair
   const sys = ep.scenes[0];
   sys.signals = (sys.signals || []).filter(isGenuineSignal).slice(0, 3);
-  if (!sys.layers?.length || !sys.nodes?.length || sys.layers.length < 2 || sys.nodes.length < 5) {
-    throw new Error("system diagram too small");
+  if (!sys.layers?.length || !sys.nodes?.length || sys.layers.length < 2 || sys.nodes.length < 4) {
+    throw new Error(`system diagram too small (layers=${sys.layers?.length}, nodes=${sys.nodes?.length})`);
   }
   const layerIds = new Set(sys.layers.map((l) => l.id));
   const validTones = new Set(["input", "core", "lever", "guard", "outcome", "risk"]);
@@ -523,11 +522,18 @@ async function addAudio(dir, ep, allowGeminiFallback) {
   for (const [i, s] of ep.scenes.entries()) {
     const mp3 = `${dir}/audio/${ep.id}/${i}.mp3`;
     if (hasEdgeTts) {
-      try {
-        execFileSync("python3", ["-m", "edge_tts", "--voice", "en-US-AndrewMultilingualNeural", "--rate=+2%", "--text", s.narration, "--write-media", mp3], { stdio: "ignore", timeout: 45000 });
-        s.audio = mp3;
-        continue;
-      } catch (e) { console.warn("  edge-tts failed scene", i, e.message); }
+      let ok = false;
+      for (let attempt = 0; attempt < 2 && !ok; attempt++) {
+        try {
+          execFileSync("python3", ["-m", "edge_tts", "--voice", "en-US-AndrewMultilingualNeural", "--rate=+2%", "--text", s.narration, "--write-media", mp3], { stdio: "ignore", timeout: 35000 });
+          s.audio = mp3;
+          ok = true;
+        } catch (e) {
+          if (attempt === 0) await sleep(1500);
+          else console.warn("  edge-tts failed scene", i, e.message);
+        }
+      }
+      if (ok) continue;
     }
     if (!allowGeminiFallback) continue;
     try {
@@ -545,7 +551,9 @@ async function addAudio(dir, ep, allowGeminiFallback) {
   for (const old of (await readdir(`${dir}/audio`)).sort().reverse().slice(24)) await rm(`${dir}/audio/${old}`, { recursive: true, force: true });
 }
 
+let imgQuotaExhausted = false;
 async function addImage(dir, ep, d) {
+  if (imgQuotaExhausted) return;
   try {
     await mkdir(`${dir}/img`, { recursive: true });
     const prompt = `Minimalist 16:9 editorial spot illustration in the style of Anthropic Research: warm off-white parchment background (#F4F3EE), crisp charcoal ink linework (#141413), flat muted ${d.color} accents, generous whitespace, NO text or letters anywhere. Subject (${d.name}): ${ep.headline}. ${ep.scenes[0]?.hook || ""}`;
@@ -560,7 +568,40 @@ async function addImage(dir, ep, d) {
     await writeFile(file, Buffer.from(part.inlineData.data, "base64"));
     ep.image = file;
     for (const old of (await readdir(`${dir}/img`)).sort().reverse().slice(48)) await rm(`${dir}/img/${old}`, { force: true });
-  } catch (e) { console.warn("  img failed:", e.message); }
+  } catch (e) {
+    if (/quota|rate-limit/i.test(e.message)) imgQuotaExhausted = true;
+    console.warn("  img failed:", e.message);
+  }
+}
+
+function parseEpisodeJson(raw) {
+  const cleaned = String(raw || "").trim().replace(/^```json\s*|\s*```$/gi, "").replace(/,\s*([}\]])/g, "$1");
+  return JSON.parse(cleaned);
+}
+
+async function genValidatedEpisode(d, candidates) {
+  const body = {
+    contents: [{ parts: [{ text: PROMPT(d, candidates) }] }],
+    generationConfig: { responseMimeType: "application/json" },
+  };
+  let lastErr = "all models failed";
+  for (const m of TEXT_MODELS) {
+    try {
+      const r = await gen(m, body);
+      const raw = r.candidates?.[0]?.content?.parts?.[0]?.text;
+      if (r.error || !raw) {
+        lastErr = `${m}: ${r.error?.message || "empty response"}`;
+      } else {
+        const ep = parseEpisodeJson(raw);
+        validate(ep, d);
+        return { model: m, ep };
+      }
+    } catch (e) {
+      lastErr = `${m}: ${e.message}`;
+    }
+    await sleep(1200);
+  }
+  throw new Error(lastErr);
 }
 
 const published = [];
@@ -579,14 +620,7 @@ async function run(d) {
   const candidates = await fetchCandidates(d, seen, FORCE || latestIsLegacy);
   if (!candidates.length) return console.log(`[${d.id}] no new items, skipped`);
 
-  const { model: usedModel, res } = await genWithFallback(TEXT_MODELS, {
-    contents: [{ parts: [{ text: PROMPT(d, candidates) }] }],
-    generationConfig: { responseMimeType: "application/json" },
-  });
-  const raw = res.candidates?.[0]?.content?.parts?.[0]?.text;
-  if (!raw) throw new Error("empty model response");
-  const ep = JSON.parse(raw);
-  validate(ep, d);
+  const { model: usedModel, ep } = await genValidatedEpisode(d, candidates);
 
   const pickIdx = Number.isInteger(ep.sourceIndex) && ep.sourceIndex >= 1 && ep.sourceIndex <= candidates.length ? ep.sourceIndex - 1 : 0;
   const item = candidates[pickIdx];
