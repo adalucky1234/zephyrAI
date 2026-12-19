@@ -1646,8 +1646,42 @@ function initAsk() {
   };
 }
 
+function stripYesNoPrefixIfOpenQuestion(question, answer) {
+  const isOpen = /^\s*(what|why|how|where|when|who|which|explain|describe|tell|compare|walk)\b/i.test(question);
+  if (!isOpen) return answer;
+  const cleaned = String(answer || "").replace(/^\s*(?:yes|no|yep|nope)\s*[.,!—:-]+\s*/i, "");
+  return cleaned ? cleaned[0].toUpperCase() + cleaned.slice(1) : String(answer || "");
+}
+
 function localAnswer(q) {
   const ql = q.toLowerCase().trim();
+
+  // 1) Diagram box button: Explain "<node>" in simple terms: what does it do here, and what could go wrong?
+  const nodeMatch = q.match(/^explain\s+"([^"]+)"\s+in simple terms/i);
+  if (nodeMatch) {
+    const wantLabel = nodeMatch[1].toLowerCase().trim();
+    const s0 = ep.scenes.find((x) => x.type === "system" || x.type === "hld") || ep.scenes[0];
+    const nodes = s0?.nodes || [];
+    const hit = nodes.find((n) => String(n.label || "").toLowerCase() === wantLabel || String(n.plainName || "").toLowerCase() === wantLabel);
+    if (hit) {
+      const byId = Object.fromEntries(nodes.map((n) => [n.id, n]));
+      const outEdges = (s0.edges || []).filter((e) => e.from === hit.id && byId[e.to]);
+      const inEdges = (s0.edges || []).filter((e) => e.to === hit.id && byId[e.from]);
+      const plain = smPlain(hit);
+      const intuition = hit.intuition && hit.intuition !== plain ? ` ${hit.intuition}` : "";
+      const linkBits = [];
+      if (inEdges.length) linkBits.push(`receives input from ${inEdges.map((e) => smName(byId[e.from])).join(" & ")}`);
+      if (outEdges.length) linkBits.push(`drives ${outEdges.map((e) => `${smName(byId[e.to])}${e.label ? ` (${e.label})` : ""}`).join(", ")}`);
+      const flowNote = linkBits.length ? ` In the diagram, this step ${linkBits.join(" and ")}.` : "";
+      const parts = [`What it does — ${smName(hit)} (${hit.label}): ${plain}${intuition}${flowNote}`];
+      const catchTxt = hit.constraint || hit.tradeoff || "";
+      if (catchTxt) parts.push(`What could go wrong — ${catchTxt}`);
+      if (hit.deep) parts.push(`Under the hood — ${hit.deep}`);
+      return parts.join("\n\n");
+    }
+  }
+
+  // 2) Hype Check button: Why is this rated "<level>"?
   if (/^why is this rated/i.test(q)) {
     const cx = ep.scenes.find((x) => x.type === "crux");
     if (cx) {
@@ -1660,13 +1694,61 @@ function localAnswer(q) {
       return parts.join("\n\n");
     }
   }
-  // Exact or near-exact FAQ match first
-  if (ep.faq?.length) {
-    const exact = ep.faq.find((f) => f.q && (f.q.toLowerCase() === ql || ql.includes(f.q.toLowerCase().slice(0, 28))));
-    if (exact) return exact.a;
+
+  // 3) Hype Check "Challenge this →" button
+  if (/^(what could invalidate this or go wrong:|explain the caveat:)/i.test(q)) {
+    const cx = ep.scenes.find((x) => x.type === "crux" || x.type === "legacy_crux" || x.type === "algorithm");
+    if (cx) {
+      const parts = [];
+      if (cx.caveat || cx.gotcha) parts.push(`Biggest catch — ${cx.caveat || cx.gotcha}`);
+      if (cx.type === "crux") {
+        const h = deriveHypeCheck(cx);
+        if (h.missing) parts.push(`What's still unproven — ${h.missing}`);
+        if (h.down) parts.push(`How this claim could fall apart — ${h.down}`);
+      }
+      if (parts.length) return parts.join("\n\n");
+    }
   }
 
-  const STOP = new Set(["tell", "more", "about", "what", "why", "how", "does", "the", "and", "for", "this", "with", "explain", "significance", "from", "that", "into", "when", "where", "could", "would", "biggest", "limitation", "work", "practice"]);
+  // 4) What It Means "Ask how to apply this →" button
+  const applyMatch = q.match(/^how would i apply\s+"([^"]+)"/i);
+  if (applyMatch) {
+    const wantHead = applyMatch[1].toLowerCase().trim();
+    const adv = ep.scenes.find((x) => x.type === "advantage");
+    const dir = (adv?.directions || []).find((d) => String(d.newWay?.headline || "").toLowerCase() === wantHead);
+    if (dir) {
+      const bp = dir.blueprint || {};
+      const parts = [];
+      if (bp.move) parts.push(`Do this (${cleanPersona(dir.persona)}): ${bp.move}${dir.newWay?.delta ? ` ${dir.newWay.delta}` : ""}`);
+      if (dir.diffExplainer) parts.push(`Why it beats "${dir.oldWay?.headline || "the typical routine"}": ${dir.diffExplainer}`);
+      if (bp.metric) parts.push(`What to track: ${bp.metric}`);
+      if (bp.guardrail) parts.push(guardrailText(bp.guardrail));
+      if (parts.length) return parts.join("\n\n");
+    }
+  }
+
+  // 5) Signal pill click: Explain the significance of: <value> — <label>
+  const sigMatch = q.match(/^explain the significance of:\s*([\s\S]+)$/i);
+  if (sigMatch) {
+    const rawSig = sigMatch[1].trim();
+    const s0 = ep.scenes[0];
+    const cx = ep.scenes.find((x) => x.type === "crux");
+    const parts = [`Key figure (${rawSig}): ${s0?.explain?.oneLine || s0?.hook || ep.headline}`];
+    if (cx) {
+      const h = deriveHypeCheck(cx);
+      if (h.shown) parts.push(`Evidence context: ${h.shown}`);
+      if (h.missing) parts.push(`Keep in mind: ${h.missing}`);
+    }
+    return parts.join("\n\n");
+  }
+
+  // 6) Exact or near-exact FAQ match
+  if (ep.faq?.length) {
+    const exact = ep.faq.find((f) => f.q && (f.q.toLowerCase() === ql || ql.includes(f.q.toLowerCase().slice(0, 28))));
+    if (exact) return stripYesNoPrefixIfOpenQuestion(q, exact.a);
+  }
+
+  const STOP = new Set(["tell", "more", "about", "what", "why", "how", "does", "the", "and", "for", "this", "with", "explain", "significance", "from", "that", "into", "when", "where", "could", "would", "biggest", "limitation", "work", "practice", "simple", "terms", "here", "wrong"]);
   const words = ql.replace(/[^a-z0-9\s]/g, " ").split(/\s+/).filter((w) => w.length > 2 && !STOP.has(w));
   const score = (txt) => {
     const t = String(txt || "").toLowerCase();
@@ -1675,7 +1757,7 @@ function localAnswer(q) {
 
   const candidates = [];
   for (const f of ep.faq || []) {
-    candidates.push({ sc: score(f.q) * 1.6 + score(f.a), text: f.a });
+    candidates.push({ sc: score(f.q) * 1.6 + score(f.a), text: stripYesNoPrefixIfOpenQuestion(q, f.a) });
   }
   for (const s of ep.scenes) {
     if (s.stress) {
@@ -1684,21 +1766,18 @@ function localAnswer(q) {
     }
     if (s.caveat || s.gotcha) {
       const boost = /limit|risk|caveat|wrong|invalidate|catch|downside|weakness/i.test(ql) ? 4 : 0;
-      candidates.push({ sc: score(s.caveat || s.gotcha) + boost, text: `Key limitation: ${s.caveat || s.gotcha}` });
+      candidates.push({ sc: score(s.caveat || s.gotcha) + boost, text: `Biggest catch: ${s.caveat || s.gotcha}` });
     }
     if (s.maturity?.evidenceNote) {
       const boost = /evidence|trial|study|sample|prove|mature|stage|human|mouse/i.test(ql) ? 3 : 0;
-      const rung = s.maturity.rungs?.[(s.maturity.activeRung || 1) - 1] || "";
-      candidates.push({ sc: score(s.maturity.evidenceNote + " " + rung) + boost, text: `Evidence stage (${rung}): ${s.maturity.evidenceNote}` });
+      candidates.push({ sc: score(s.maturity.evidenceNote) + boost, text: `Evidence basis: ${s.maturity.evidenceNote}` });
     }
     for (const x of s.signals || []) {
-      candidates.push({ sc: score(x.value + " " + x.label) * 1.4, text: `${x.value} (${x.label}): ${s.hook || s.narration}` });
+      candidates.push({ sc: score(x.value + " " + x.label) * 1.4, text: `${x.value} (${x.label}): ${s.explain?.oneLine || s.hook || s.narration}` });
     }
     for (const n of s.nodes || []) {
-      candidates.push({ sc: score(n.label + " " + (n.plainName || "") + " " + (n.plain || "") + " " + (n.mechanism || n.tip || "")), text: `${n.plainName || n.label} (${n.label}): ${n.plain || n.mechanism || n.tip} The catch: ${n.constraint || n.tradeoff || ""}` });
-    }
-    for (const rg of s.regimes || []) {
-      candidates.push({ sc: score(rg.label + " " + rg.trace?.input + " " + rg.trace?.cruxState + " " + rg.trace?.outcome), text: `${rg.label}: When ${rg.trace?.input}, ${rg.trace?.cruxState} → ${rg.trace?.outcome}.` });
+      const labelHit = ql.includes(String(n.label || "").toLowerCase()) || (n.plainName && ql.includes(String(n.plainName).toLowerCase())) ? 8 : 0;
+      candidates.push({ sc: score(n.label + " " + (n.plainName || "") + " " + (n.plain || "") + " " + (n.mechanism || n.tip || "")) + labelHit, text: `${n.plainName || n.label} (${n.label}): ${n.plain || n.mechanism || n.tip} The catch: ${n.constraint || n.tradeoff || ""}` });
     }
     for (const d of s.directions || []) {
       candidates.push({ sc: score(d.persona + " " + d.newWay?.headline + " " + d.blueprint?.move), text: `For ${cleanPersona(d.persona)} (${d.newWay?.headline}): ${d.blueprint?.move} (${d.newWay?.delta}) ${guardrailText(d.blueprint?.guardrail)}` });
@@ -1709,10 +1788,10 @@ function localAnswer(q) {
   const picked = [];
   for (const r of ranked) {
     if (!picked.some((p) => p.slice(0, 40) === r.text.slice(0, 40))) picked.push(r.text);
-    if (picked.length >= (/^explain "/i.test(q) ? 1 : 2)) break;
+    if (picked.length >= 2) break;
   }
   if (picked.length) return picked.join("\n\n");
-  return `${ep.scenes[0]?.hook || ep.headline} ${ep.scenes[1]?.caveat || ep.scenes[2]?.tldr || ep.scenes[0]?.narration || ""}`.trim();
+  return `${ep.scenes[0]?.explain?.oneLine || ep.scenes[0]?.hook || ep.headline} ${ep.scenes[1]?.caveat || ep.scenes[2]?.tldr || ""}`.trim();
 }
 
 async function wikiLookup(q) {
@@ -1746,7 +1825,9 @@ async function askQuestion(q, scroll) {
   const body = item.querySelector(".qa-a");
   const base = localAnswer(q);
   let wiki = [];
-  if (!/^(why is this rated|explain ")/i.test(q)) { try { wiki = await wikiLookup(q); } catch {} }
+  if (!/^(why is this rated|explain "|what could invalidate this|explain the caveat:|how would i apply "|explain the significance of:)/i.test(q)) {
+    try { wiki = await wikiLookup(q); } catch {}
+  }
   const wikiHtml = wiki.length ? `<div class="qa-wiki"><b>Related reference context</b>${wiki.map((w) => `<a href="${esc(w.url)}" target="_blank" rel="noopener"><span>${esc(w.title)}</span> — ${esc(w.snippet)}…</a>`).join("")}</div>` : "";
   body.innerHTML = base.split(/\n\n+/).map((p) => `<p>${esc(p)}</p>`).join("") + wikiHtml + quickLinks;
 }
