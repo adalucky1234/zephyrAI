@@ -25,7 +25,7 @@ export default async function handler(req, res) {
     process.env.VAPID_PUBLIC_KEY,
     process.env.VAPID_PRIVATE_KEY
   );
-  const { title = "zephyrAI", body = "New hourly briefing available", url = "/" } = req.body || {};
+  const { title = "zephyrbrief", body = "New hourly briefing available", url = "/" } = req.body || {};
   const payload = JSON.stringify({ title, body, url });
   const state = await readState();
   const lastPush = { title, body, url, ts: Date.now() };
@@ -33,7 +33,7 @@ export default async function handler(req, res) {
   let sent = 0;
   for (const sub of state.subs) {
     try {
-      await webpush.sendNotification(sub, payload, { urgency: "high" });
+      await webpush.sendNotification(sub, payload, { urgency: "normal" });
       alive.push(sub);
       sent++;
     } catch (err) {

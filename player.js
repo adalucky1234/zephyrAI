@@ -1,4 +1,4 @@
-// zephyrAI scene player: Flowchart-first 3-scene interactive briefing
+// zephyrbrief scene player: Flowchart-first 3-scene interactive briefing
 // (1. System & Mechanism Map -> 2. Reality Check -> 3. The Unfair Advantage).
 import { DOMAINS, domain, nextDomain, setActiveDomain, renderTabs } from "./domains.js";
 import { renderSponsorSlot } from "./ads.js";
@@ -203,25 +203,17 @@ function renderAdvantage(s) {
 
 function renderLegacyAdvantage(s) {
   const cards = s.cards || [];
-  const dirs = cards.map((c, i) => ({
-    persona: `0${i + 1} · ${c.title}`,
-    oldWay: {
-      headline: "Conventional status-quo workflow",
-      steps: ["Manual bottleneck", "Fragmented handoffs", "Delayed reaction"],
-      friction: "High coordination drag and slow feedback cycles under legacy assumptions.",
-    },
-    newWay: {
-      headline: c.title,
-      steps: ["Direct signal capture", ep.headline.slice(0, 30), "Compounding leverage"],
-      delta: c.text,
-    },
-    blueprint: {
-      move: c.text,
-      metric: c.stack && ["ai", "cybersecurity", "cloud", "chips", "computer", "robotics"].includes(curDomain.id) ? c.stack : `${curDomain.name} execution leverage`,
-      guardrail: "Validate against primary source constraints before scaling into production.",
-    },
-  }));
-  return renderAdvantage({ ...s, actionability: "protocol", directions: dirs });
+  return (
+    `<div class="legacy-cards">` +
+      cards.map((c) =>
+        `<article class="l-card">` +
+          `<h3>${esc(c.title)}</h3>` +
+          `<p>${esc(c.text)}</p>` +
+        `</article>`
+      ).join("") +
+    `</div>` +
+    (s.tldr ? `<div class="tldr"><b>Bottom line —</b> ${esc(s.tldr)}</div>` : "")
+  );
 }
 
 const renderers = {
@@ -759,41 +751,50 @@ function langOptionsHtml() {
   return LANGS.map(([code, label]) => `<option value="${code}"${code === curLang ? " selected" : ""}>${esc(label)}</option>`).join("");
 }
 
+function isCompleteTranslation(src, tr, tl) {
+  if (!src || !tr) return false;
+  const sLen = String(src).trim().length;
+  const tLen = String(tr).trim().length;
+  const isCjk = /^(zh|ja|ko)/i.test(tl);
+  return tLen >= sLen * (isCjk ? 0.21 : 0.52);
+}
+
 async function translateText(text, tl) {
   if (!text || tl === "en") return "";
-  const cacheKey = `zephyr_tr_v1_${tl}_${ep.id}_${idx}`;
+  const cacheKey = `zephyr_tr_v2_${tl}_${ep.id}_${idx}`;
   const cached = localStorage.getItem(cacheKey);
-  if (cached) return cached;
+  if (cached && isCompleteTranslation(text, cached, tl)) return cached;
 
+  // 1) Free Google Translate endpoint (full multi-sentence reassembly)
   try {
     const u = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=${encodeURIComponent(tl)}&dt=t&q=${encodeURIComponent(text)}`;
     const r = await fetch(u);
     if (r.ok) {
       const d = await r.json();
       const out = (d?.[0] || []).map((seg) => seg?.[0] || "").join("").trim();
-      if (out) { try { localStorage.setItem(cacheKey, out); } catch {} return out; }
+      if (out && isCompleteTranslation(text, out, tl)) {
+        try { localStorage.setItem(cacheKey, out); } catch {}
+        return out;
+      }
     }
   } catch {}
 
-  const key = localStorage.getItem("zephyr_gemini_key") || "";
-  if (key) {
-    try {
-      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(key)}`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ contents: [{ parts: [{ text: `Translate the following podcast narration naturally into ${tl}. Output ONLY the translated text:\n\n${text}` }] }] }),
-      });
-      const d = await r.json();
-      const out = d.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
-      if (out) { try { localStorage.setItem(cacheKey, out); } catch {} return out; }
-    } catch {}
-  }
-
-  const r2 = await fetch(`https://api.mymemory.translated.net/get?q=${encodeURIComponent(text.slice(0, 490))}&langpair=${encodeURIComponent("en|" + tl)}`);
-  if (r2.ok) {
+  // 2) Sentence-chunked MyMemory fallback so transcripts >490 chars are never truncated
+  const sentences = text.match(/[^.!?]+[.!?]+(?:\s+|$)|[^.!?]+$/g) || [text];
+  const parts = [];
+  for (const sent of sentences) {
+    const clean = sent.trim();
+    if (!clean) continue;
+    const r2 = await fetch(`https://api.mymemory.translated.net/get?q=${encodeURIComponent(clean.slice(0, 480))}&langpair=${encodeURIComponent("en|" + tl)}`);
+    if (!r2.ok) throw new Error("Translation unavailable");
     const d2 = await r2.json();
-    const out = d2?.responseData?.translatedText?.trim();
-    if (out) { try { localStorage.setItem(cacheKey, out); } catch {} return out; }
+    const piece = d2?.responseData?.translatedText?.trim();
+    if (piece) parts.push(piece);
+  }
+  const full = parts.join(" ").trim();
+  if (full) {
+    try { localStorage.setItem(cacheKey, full); } catch {}
+    return full;
   }
   throw new Error("Translation unavailable");
 }
@@ -809,7 +810,7 @@ async function renderTranscript(s) {
   }
   box.hidden = false;
   const prebaked = s.i18n?.[curLang];
-  if (prebaked) {
+  if (prebaked && isCompleteTranslation(s.narration, prebaked, curLang)) {
     box.textContent = prebaked;
     return;
   }
@@ -821,7 +822,7 @@ async function renderTranscript(s) {
     box.textContent = translated;
   } catch {
     if (reqId !== trReqId) return;
-    box.innerHTML = `<span class="tr-loading">Could not load translation right now.</span>`;
+    box.innerHTML = prebaked ? esc(prebaked) : `<span class="tr-loading">Could not load translation right now.</span>`;
   }
 }
 
@@ -869,29 +870,8 @@ function show(i) {
   else if (s.type === "crux") wireCrux(s);
   else if (s.type === "legacy_crux" || s.type === "algorithm") {
     stage.querySelectorAll(".caveat-ask").forEach((b) => { b.onclick = () => askQuestion(b.dataset.ask, true); });
-  } else if (s.type === "advantage" || s.type === "legacy_advantage" || s.type === "apps") {
-    wireAdvantage(s.type === "advantage" ? s : {
-      ...s,
-      actionability: "protocol",
-      directions: (s.cards || []).map((c, k) => ({
-        persona: `0${k + 1} · ${c.title}`,
-        oldWay: {
-          headline: "Conventional status-quo workflow",
-          steps: ["Manual bottleneck", "Fragmented handoffs", "Delayed reaction"],
-          friction: "High coordination drag and slow feedback cycles under legacy assumptions.",
-        },
-        newWay: {
-          headline: c.title,
-          steps: ["Direct signal capture", ep.headline.slice(0, 30), "Compounding leverage"],
-          delta: c.text,
-        },
-        blueprint: {
-          move: c.text,
-          metric: c.stack && ["ai", "cybersecurity", "cloud", "chips", "computer", "robotics"].includes(curDomain.id) ? c.stack : `${curDomain.name} execution leverage`,
-          guardrail: "Validate against primary source constraints before scaling into production.",
-        },
-      })),
-    });
+  } else if (s.type === "advantage") {
+    wireAdvantage(s);
   }
 
   stage.querySelectorAll(".signal-pill[data-ask]").forEach((b) => {
@@ -918,7 +898,7 @@ function updateMediaSession() {
   try {
     navigator.mediaSession.metadata = new MediaMetadata({
       title: ep.headline,
-      artist: `zephyrAI · ${curDomain.name}`,
+      artist: `zephyrbrief · ${curDomain.name}`,
       ...(ep.image ? { artwork: [{ src: new URL(ep.image, location.href).href }] } : {}),
     });
   } catch {}
@@ -958,7 +938,7 @@ async function loadEpisode(want) {
     return;
   }
   ep = normalizeEpisode(await r.json());
-  document.title = `${curDomain.name} — ${ep.headline} · zephyrAI`;
+  document.title = `${curDomain.name} — ${ep.headline} · zephyrbrief`;
   $("#headline").textContent = ep.headline;
   const srcLink = ep.source?.url ? `<a href="${esc(ep.source.url)}" target="_blank" rel="noopener">${esc(ep.source.title)}</a>` : esc(ep.source?.title || "");
   $("#meta").innerHTML = `${esc(curDomain.name)} · ${esc(ep.id)} · ${srcLink}`;
@@ -985,6 +965,55 @@ async function loadEpisode(want) {
   initAsk();
   updateMediaSession();
   show(0);
+  renderMoreStories();
+}
+
+// ---- Medium-style "More across today's frontier" Story Feed with AIGC thumbnails ----
+let feedCache = null;
+async function renderMoreStories() {
+  const wrap = $("#more-stories"), grid = $("#story-grid");
+  if (!wrap || !grid) return;
+  if (!feedCache) {
+    const entries = await Promise.all(DOMAINS.map(async (d) => {
+      try {
+        const r = await fetch(`episodes/${d.id}/latest.json`, { cache: "no-store" });
+        if (!r.ok) return null;
+        const data = await r.json();
+        return { d, data };
+      } catch { return null; }
+    }));
+    feedCache = entries.filter(Boolean);
+  }
+  const others = feedCache.filter((x) => x.d.id !== curDomain.id);
+  if (!others.length) { wrap.hidden = true; return; }
+  wrap.hidden = false;
+  grid.innerHTML = others.map(({ d, data }) => {
+    const hook = data.scenes?.[0]?.hook || data.scenes?.[0]?.narration?.slice(0, 140) || "";
+    const pub = (data.source?.title || "").split(" — ").pop() || d.name;
+    const thumb = data.image
+      ? `<div class="story-thumb"><img src="${esc(data.image)}" alt="${esc(data.headline)}" loading="lazy"></div>`
+      : "";
+    return (
+      `<a class="story-card" href="index.html?d=${esc(d.id)}" data-domain="${esc(d.id)}">` +
+        `<div class="story-copy">` +
+          `<div class="story-meta"><span class="t-dot" style="--c:${esc(d.color)}"></span><b>${esc(d.name)}</b><span>· ${esc(pub)}</span></div>` +
+          `<h3 class="story-h">${esc(data.headline)}</h3>` +
+          `<p class="story-p">${esc(hook)}</p>` +
+          `<div class="story-foot">3 min interactive briefing · Audio</div>` +
+        `</div>` +
+        thumb +
+      `</a>`
+    );
+  }).join("");
+
+  grid.querySelectorAll(".story-card").forEach((card) => {
+    card.onclick = (e) => {
+      if (e.metaKey || e.ctrlKey || e.shiftKey) return;
+      e.preventDefault();
+      const next = DOMAINS.find((d) => d.id === card.dataset.domain);
+      if (next) switchDomain(next, { push: true, toast: false });
+    };
+  });
 }
 
 (async () => {
@@ -1022,31 +1051,32 @@ async function loadEpisode(want) {
   }
 })();
 
-// ---- Follow-up Q&A (zero-cost: local briefing + Wikipedia live lookup + optional free Gemini key w/ Search) ----
-const KEY_STORAGE = "zephyr_gemini_key";
-const getKey = () => localStorage.getItem(KEY_STORAGE) || "";
-
-function updateKeyUi() {
-  const has = Boolean(getKey());
-  $("#key-btn").textContent = has ? "AI + Search active · Key" : "Add free Gemini key";
-  $("#key-btn").classList.toggle("active", has);
-}
-
+// ---- News-Specific Follow-up Q&A (zero API keys, instant story-grounded synthesis + live Wikipedia & primary source context) ----
 function initAsk() {
-  updateKeyUi();
-  $("#key-btn").onclick = () => { $("#key-bar").hidden = !$("#key-bar").hidden; if (!$("#key-bar").hidden) $("#key-input").focus(); };
-  $("#key-save").onclick = () => { const v = $("#key-input").value.trim(); if (v) localStorage.setItem(KEY_STORAGE, v); $("#key-input").value = ""; $("#key-bar").hidden = true; updateKeyUi(); };
-  $("#key-clear").onclick = () => { localStorage.removeItem(KEY_STORAGE); $("#key-input").value = ""; $("#key-bar").hidden = true; updateKeyUi(); };
-
   const chips = [];
-  const s0 = ep.scenes[0], s1 = ep.scenes[1];
-  for (const st of (s0?.signals || s0?.stats || []).filter(isGenuineSignal)) chips.push(`${st.value} — ${st.label}`);
-  if (s0?.stress?.label) chips.push(s0.stress.label);
-  if (s1?.caveat || s1?.gotcha) chips.push(`What could go wrong?`);
+  const s0 = ep.scenes[0], s1 = ep.scenes[1], s2 = ep.scenes[2];
+
+  // 1) Prioritize genuine news-specific questions from ep.faq
   for (const fq of ep.faq || []) {
-    if (chips.length >= 4) break;
-    if (fq.q) chips.push(fq.q);
+    if (fq?.q && chips.length < 3) chips.push(fq.q);
   }
+  // 2) Add the story's concrete counterfactual stress-test question
+  if (s0?.stress?.label && !chips.includes(s0.stress.label) && chips.length < 4) {
+    chips.push(s0.stress.label);
+  }
+  // 3) Add a story-specific caveat or direction question if room remains
+  if (chips.length < 4 && (s1?.caveat || s1?.gotcha)) {
+    chips.push(`What is the biggest limitation or risk in "${ep.headline}"?`);
+  }
+  if (chips.length < 4 && s2?.directions?.[0]?.newWay?.headline) {
+    chips.push(`How does "${s2.directions[0].newWay.headline}" work in practice?`);
+  }
+
+  const input = $("#ask-input");
+  if (input) {
+    input.placeholder = chips[0] ? `e.g. ${chips[0]}` : `Ask anything about "${ep.headline}"…`;
+  }
+
   $("#ask-chips").innerHTML = chips.slice(0, 4).map((c) => `<button type="button" class="ask-chip" data-q="${esc(c)}">${esc(c)}</button>`).join("");
   $("#ask-chips").querySelectorAll(".ask-chip").forEach((b) => b.onclick = () => askQuestion(b.dataset.q, false));
 
@@ -1059,42 +1089,66 @@ function initAsk() {
   };
 }
 
-function episodeContextText() {
-  const parts = [`Domain: ${curDomain.name}`, `Headline: ${ep.headline}`, `Source: ${ep.source?.title || ""} (${ep.source?.url || ""})`];
-  for (const s of ep.scenes) {
-    parts.push(`[${s.title}] ${s.narration || ""}`);
-    if (s.hook) parts.push(s.hook);
-    if (s.signals) parts.push(s.signals.map((x) => `${x.value}: ${x.label}`).join("; "));
-    if (s.nodes) parts.push(s.nodes.map((n) => `${n.label} [${n.badge || n.kind}]: ${n.mechanism || n.detail || n.tip || ""} (Constraint: ${n.constraint || n.tradeoff || ""})`).join("; "));
-    if (s.stress) parts.push(`Stress-test (${s.stress.label}): ${s.stress.detail}`);
-    if (s.maturity?.evidenceNote) parts.push(`Evidence: ${s.maturity.evidenceNote}`);
-    if (s.caveat || s.gotcha) parts.push(`Caveat: ${s.caveat || s.gotcha}`);
-    if (s.directions) parts.push(s.directions.map((d) => `${d.persona} — Old way: ${d.oldWay?.headline} (${d.oldWay?.friction}) -> Unfair advantage: ${d.newWay?.headline} (${d.blueprint?.move})`).join("\n"));
-  }
-  return parts.join("\n");
-}
-
 function localAnswer(q) {
-  const words = q.toLowerCase().replace(/[^a-z0-9\s]/g, " ").split(/\s+/).filter((w) => w.length > 2 && !["tell", "more", "about", "what", "why", "how", "does", "the", "and", "for", "this", "with", "explain", "significance"].includes(w));
-  const score = (txt) => words.reduce((acc, w) => acc + (String(txt || "").toLowerCase().includes(w) ? 1 : 0), 0);
+  const ql = q.toLowerCase().trim();
+  // Exact or near-exact FAQ match first
   if (ep.faq?.length) {
-    const hit = ep.faq.map((f) => ({ f, sc: score(f.q + " " + f.a) })).sort((a, b) => b.sc - a.sc)[0];
-    if (hit && hit.sc >= 1) return hit.f.a;
+    const exact = ep.faq.find((f) => f.q && (f.q.toLowerCase() === ql || ql.includes(f.q.toLowerCase().slice(0, 28))));
+    if (exact) return exact.a;
   }
-  const snippets = [];
+
+  const STOP = new Set(["tell", "more", "about", "what", "why", "how", "does", "the", "and", "for", "this", "with", "explain", "significance", "from", "that", "into", "when", "where", "could", "would", "biggest", "limitation", "work", "practice"]);
+  const words = ql.replace(/[^a-z0-9\s]/g, " ").split(/\s+/).filter((w) => w.length > 2 && !STOP.has(w));
+  const score = (txt) => {
+    const t = String(txt || "").toLowerCase();
+    return words.reduce((acc, w) => acc + (t.includes(w) ? (w.length > 5 ? 2 : 1) : 0), 0);
+  };
+
+  const candidates = [];
+  for (const f of ep.faq || []) {
+    candidates.push({ sc: score(f.q) * 1.6 + score(f.a), text: f.a });
+  }
   for (const s of ep.scenes) {
-    if (s.stress && score(s.stress.label + " " + s.stress.detail) > 0) snippets.push(`${s.stress.label}: ${s.stress.detail}`);
-    if (s.signals) for (const x of s.signals) if (score(x.value + " " + x.label) > 0) snippets.push(`${x.value} — ${x.label}. ${s.narration}`);
-    if (s.nodes) for (const n of s.nodes) if (score(n.label + " " + (n.mechanism || n.tip || "")) > 0) snippets.push(`${n.label}: ${n.mechanism || n.tip} Constraint: ${n.constraint || n.tradeoff || ""}`);
-    if ((s.caveat || s.gotcha) && (score(s.caveat || s.gotcha) > 0 || /wrong|invalidate|caveat|risk/i.test(q))) snippets.push(`Caveat: ${s.caveat || s.gotcha}`);
-    if (s.directions) for (const d of s.directions) if (score(d.persona + " " + d.newWay?.headline + " " + d.blueprint?.move) > 0) snippets.push(`${d.persona} (${d.newWay?.headline}): ${d.blueprint?.move} Guardrail: ${d.blueprint?.guardrail}`);
+    if (s.stress) {
+      const boost = /what if|stress|fail|break|saturate|shock/i.test(ql) ? 3 : 0;
+      candidates.push({ sc: score(s.stress.label + " " + s.stress.detail) + boost, text: `${s.stress.label} — ${s.stress.detail}` });
+    }
+    if (s.caveat || s.gotcha) {
+      const boost = /limit|risk|caveat|wrong|invalidate|catch|downside|weakness/i.test(ql) ? 4 : 0;
+      candidates.push({ sc: score(s.caveat || s.gotcha) + boost, text: `Key limitation: ${s.caveat || s.gotcha}` });
+    }
+    if (s.maturity?.evidenceNote) {
+      const boost = /evidence|trial|study|sample|prove|mature|stage|human|mouse/i.test(ql) ? 3 : 0;
+      const rung = s.maturity.rungs?.[(s.maturity.activeRung || 1) - 1] || "";
+      candidates.push({ sc: score(s.maturity.evidenceNote + " " + rung) + boost, text: `Evidence stage (${rung}): ${s.maturity.evidenceNote}` });
+    }
+    for (const x of s.signals || []) {
+      candidates.push({ sc: score(x.value + " " + x.label) * 1.4, text: `${x.value} (${x.label}): ${s.hook || s.narration}` });
+    }
+    for (const n of s.nodes || []) {
+      candidates.push({ sc: score(n.label + " " + n.badge + " " + (n.mechanism || n.tip || "")), text: `${n.label} [${n.badge || n.kind}]: ${n.mechanism || n.tip} Hard constraint: ${n.constraint || n.tradeoff || ""}` });
+    }
+    for (const rg of s.regimes || []) {
+      candidates.push({ sc: score(rg.label + " " + rg.trace?.input + " " + rg.trace?.cruxState + " " + rg.trace?.outcome), text: `${rg.label}: When ${rg.trace?.input}, ${rg.trace?.cruxState} → ${rg.trace?.outcome}.` });
+    }
+    for (const d of s.directions || []) {
+      candidates.push({ sc: score(d.persona + " " + d.newWay?.headline + " " + d.blueprint?.move), text: `For ${d.persona} (${d.newWay?.headline}): ${d.blueprint?.move} (${d.newWay?.delta}) Guardrail: ${d.blueprint?.guardrail}` });
+    }
   }
-  return snippets.length ? snippets.slice(0, 2).join(" ") : `From this briefing (${ep.headline}): ${ep.scenes[0]?.narration || ""}`;
+
+  const ranked = candidates.filter((c) => c.sc > 0 && c.text).sort((a, b) => b.sc - a.sc);
+  const picked = [];
+  for (const r of ranked) {
+    if (!picked.some((p) => p.slice(0, 40) === r.text.slice(0, 40))) picked.push(r.text);
+    if (picked.length >= 2) break;
+  }
+  if (picked.length) return picked.join("\n\n");
+  return `${ep.scenes[0]?.hook || ep.headline} ${ep.scenes[1]?.caveat || ep.scenes[2]?.tldr || ep.scenes[0]?.narration || ""}`.trim();
 }
 
 async function wikiLookup(q) {
-  const clean = q.replace(/^(tell me more about|explain the significance of):\s*/i, "").replace(/—/g, " ").trim();
-  const query = `${clean} ${curDomain.name}`.slice(0, 120);
+  const clean = q.replace(/^(tell me more about|explain the significance of|what is the biggest limitation or risk in):\s*/i, "").replace(/[—"?]/g, " ").trim();
+  const query = `${clean} ${curDomain.name}`.slice(0, 110);
   const url = `https://en.wikipedia.org/w/api.php?origin=*&action=query&list=search&srsearch=${encodeURIComponent(query)}&srlimit=2&format=json`;
   const r = await fetch(url);
   if (!r.ok) return [];
@@ -1106,62 +1160,29 @@ async function wikiLookup(q) {
   }));
 }
 
-async function geminiAnswer(q, key) {
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(key)}`;
-  const prompt = `You are zephyrAI, a concise, sharp research analyst answering a follow-up question for a smart reader. Keep the answer to 1-2 short paragraphs, concrete and direct. Distinguish between verified facts in the source and broader domain context.\n\nBRIEFING CONTEXT:\n${episodeContextText()}\n\nUSER QUESTION: ${q}`;
-  const call = (withSearch) => fetch(endpoint, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({
-      contents: [{ parts: [{ text: prompt }] }],
-      ...(withSearch ? { tools: [{ google_search: {} }] } : {}),
-    }),
-  }).then((r) => r.json());
-
-  let data = await call(true);
-  if (data.error) data = await call(false);
-  if (data.error) throw new Error(data.error.message || "Gemini API error");
-  const text = data.candidates?.[0]?.content?.parts?.map((p) => p.text).filter(Boolean).join("\n") || "No response returned.";
-  const chunks = data.candidates?.[0]?.groundingMetadata?.groundingChunks || [];
-  const cites = chunks.filter((c) => c.web?.uri).map((c) => ({ title: c.web.title || c.web.uri, url: c.web.uri })).slice(0, 4);
-  return { text, cites };
-}
-
 async function askQuestion(q, scroll) {
   const thread = $("#ask-thread");
-  const item = el(`<article class="qa-item"><div class="qa-q">${esc(q)}</div><div class="qa-a"><span class="qa-loading">Searching…</span></div></article>`);
+  const item = el(`<article class="qa-item"><div class="qa-q">${esc(q)}</div><div class="qa-a"><span class="qa-loading">Analyzing briefing…</span></div></article>`);
   thread.prepend(item);
   if (scroll) $("#ask").scrollIntoView({ behavior: "smooth", block: "start" });
 
   const searchTerm = `${q.replace(/^(tell me more about|explain the significance of):\s*/i, "")} ${ep.headline}`.trim();
+  const srcBtn = ep.source?.url ? `<a href="${esc(ep.source.url)}" target="_blank" rel="noopener">Primary source →</a>` : "";
   const quickLinks = `<div class="qa-links">` +
-    `<a href="https://www.google.com/search?q=${encodeURIComponent(searchTerm)}" target="_blank" rel="noopener">Google Search →</a>` +
-    `<a href="https://news.google.com/search?q=${encodeURIComponent(searchTerm)}" target="_blank" rel="noopener">Google News →</a>` +
-    `<a href="https://scholar.google.com/scholar?q=${encodeURIComponent(searchTerm)}" target="_blank" rel="noopener">Scholar →</a>` +
+    srcBtn +
+    `<a href="https://scholar.google.com/scholar?q=${encodeURIComponent(searchTerm)}" target="_blank" rel="noopener">Google Scholar →</a>` +
+    `<a href="https://www.google.com/search?q=${encodeURIComponent(searchTerm)}" target="_blank" rel="noopener">Web Search →</a>` +
     `</div>`;
 
-  const key = getKey();
   const body = item.querySelector(".qa-a");
-  if (key) {
-    try {
-      const { text, cites } = await geminiAnswer(q, key);
-      const citeHtml = cites.length ? `<div class="qa-cites">${cites.map((c) => `<a href="${esc(c.url)}" target="_blank" rel="noopener">${esc(c.title)}</a>`).join("")}</div>` : "";
-      body.innerHTML = `<div class="qa-badge">Gemini + Web Search</div><p>${esc(text).replace(/\n+/g, "</p><p>")}</p>${citeHtml}${quickLinks}`;
-      return;
-    } catch (err) {
-      body.innerHTML = `<p class="qa-err">Gemini request failed (${esc(err.message)}). Falling back to free search below.</p>`;
-    }
-  }
-
   const base = localAnswer(q);
   let wiki = [];
   try { wiki = await wikiLookup(q); } catch {}
-  const wikiHtml = wiki.length ? `<div class="qa-wiki"><b>Background from Wikipedia</b>${wiki.map((w) => `<a href="${esc(w.url)}" target="_blank" rel="noopener"><span>${esc(w.title)}</span> — ${esc(w.snippet)}…</a>`).join("")}</div>` : "";
-  const hint = !key ? `<p class="qa-hint">Tip: add your free Gemini API key above for live AI-synthesized answers with Google Search grounding ($0 on Google AI Studio's free tier).</p>` : "";
-  body.innerHTML = `<p>${esc(base)}</p>${wikiHtml}${quickLinks}${hint}`;
+  const wikiHtml = wiki.length ? `<div class="qa-wiki"><b>Related reference context</b>${wiki.map((w) => `<a href="${esc(w.url)}" target="_blank" rel="noopener"><span>${esc(w.title)}</span> — ${esc(w.snippet)}…</a>`).join("")}</div>` : "";
+  body.innerHTML = base.split(/\n\n+/).map((p) => `<p>${esc(p)}</p>`).join("") + wikiHtml + quickLinks;
 }
 
-// ---- Native Web Push Alerts (tapping notification opens zephyrAI directly) ----
+// ---- Native Web Push Alerts (tapping notification opens zephyrbrief directly) ----
 function urlBase64ToUint8Array(b64) {
   const pad = "=".repeat((4 - (b64.length % 4)) % 4);
   const raw = atob((b64 + pad).replace(/-/g, "+").replace(/_/g, "/"));
@@ -1175,7 +1196,7 @@ async function initPushAlerts() {
     const isIos = /iPhone|iPad|iPod/i.test(navigator.userAgent);
     if (isIos && !window.matchMedia("(display-mode: standalone)").matches) {
       btn.textContent = "Add to Home for alerts";
-      btn.onclick = () => showJumpToast("Tap Share → Add to Home Screen, then open zephyrAI to enable alerts");
+      btn.onclick = () => showJumpToast("Tap Share → Add to Home Screen, then open zephyrbrief to enable alerts");
     } else {
       btn.hidden = true;
     }
@@ -1253,7 +1274,7 @@ async function initPushAlerts() {
         if (!r.ok) throw new Error("save failed");
         btn.textContent = "Alerts on ✓";
         btn.classList.add("active");
-        showJumpToast("Direct zephyrAI alerts enabled!");
+        showJumpToast("Direct zephyrbrief alerts enabled!");
       } catch (e) {
         showJumpToast("Could not enable alerts: " + e.message);
       }
