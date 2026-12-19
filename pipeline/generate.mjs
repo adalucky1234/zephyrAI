@@ -1,6 +1,7 @@
-// Hourly pipeline, per domain: Google News RSS -> newest unseen item -> Gemini writes kid-friendly episode JSON
-// -> validate -> (optional neural TTS) -> save under episodes/<domain>/.
-// Run: GEMINI_API_KEY=... node pipeline/generate.mjs [domainId|all]    (Node 20+, zero dependencies)
+// Hourly pipeline, per domain: Curated frontier feeds -> filter junk -> enrich abstracts
+// -> Gemini picks best breakthrough & writes 3-scene Flowchart-First interactive briefing JSON
+// (1. system -> 2. crux -> 3. advantage) -> validate & epistemic safety gate -> neural TTS -> publish.
+// Run: GEMINI_API_KEY=... node pipeline/generate.mjs [domainId|all] [--force]    (Node 20+, zero dependencies)
 import { writeFile, mkdir, readFile, readdir, rm } from "node:fs/promises";
 import { execFileSync } from "node:child_process";
 
@@ -8,10 +9,12 @@ const TEXT_MODELS = ["gemini-3.6-flash", "gemini-3.5-flash", "gemini-3.5-flash-l
 const TTS_MODEL = "gemini-3.8-flash-tts";
 const IMG_MODELS = ["gemini-3.1-flash-lite-image", "gemini-3.1-flash-image"];
 const KEY = process.env.GEMINI_API_KEY;
+const FORCE = process.argv.includes("--force");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
 const gen = (model, body) =>
   fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${KEY}`, {
-    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(45000),
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(60000),
   }).then((r) => r.json());
 
 async function genWithFallback(models, body) {
@@ -30,115 +33,479 @@ async function genWithFallback(models, body) {
 }
 
 const domains = JSON.parse(await readFile("domains.json", "utf8"));
-const arg = process.argv[2] || "all";
+const arg = process.argv.slice(2).find((a) => !a.startsWith("--")) || "all";
 const wantSet = arg === "all" ? null : new Set(arg.split(",").map((s) => s.trim()).filter(Boolean));
 const todo = wantSet ? domains.filter((d) => wantSet.has(d.id)) : domains;
 if (!todo.length) throw new Error("unknown domain " + arg);
 
-const decodeXml = (s) => s.replace(/<!\[CDATA\[|\]\]>/g, "").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'");
-const strip = (s) => decodeXml(s).replace(/<[^>]+>/g, " ").replace(/&[a-z#0-9]+;/gi, " ").replace(/\s+/g, " ").trim();
+// Per-domain epistemic lenses calibrated across all 18 domains (from 5-agent specialist panel debate)
+const DOMAIN_LENSES = {
+  ai: {
+    lanes: "Context & Input -> Router / Compiler -> Model & KV Memory -> Verifier & Runtime (or Training: Data Curation -> Post-Train / RL Loop -> Reward Verifier -> Deployed Policy)",
+    badges: "INPUT, COMPILER, ROUTER, MODEL, KV MEMORY, VERIFIER, RUNTIME, POLICY",
+    rungs: ["1 · Theory / Preprint", "2 · Synthetic Benchmark", "3 · Open Code / Weights", "4 · Production API", "5 · Industry Standard"],
+    gauges: ["Eval Rigor", "Latency & Compute Tax", "Failure Determinism"],
+    personas: ["01 · AI App Builder", "02 · Infra & Cost Owner", "03 · Eval & Arch Lead"],
+  },
+  cybersecurity: {
+    lanes: "Adversary & Surface -> Trust Boundary Gate (set boundary:true) -> Execution / Crypto Core -> Protected Assets",
+    badges: "ADVERSARY, SURFACE, TRUST GATE, CRYPTO, SANDBOX, DETECTOR, ASSET",
+    rungs: ["1 · Math Theory", "2 · Lab PoC", "3 · Weaponized Exploit", "4 · Active Wild CVE", "5 · Patched / Standard"],
+    gauges: ["Exploitability", "Attacker Effort", "Patch Urgency"],
+    personas: ["01 · CISO & Threat Lead", "02 · AppSec & Detection", "03 · Infra Maintainer"],
+  },
+  cloud: {
+    lanes: "Edge & Traffic -> Control & Routing Plane -> Compute Execution -> State, WAL & Consensus",
+    badges: "CLIENT, EDGE, ROUTER, WORKER, CACHE, CONSENSUS, STORAGE",
+    rungs: ["1 · Architecture Paper", "2 · Single-Node Bench", "3 · Open Runtime", "4 · Multi-Region Prod", "5 · Battle-Tested Scale"],
+    gauges: ["p99 Tail Latency", "Blast-Radius Isolation", "Infra Cost Efficiency"],
+    personas: ["01 · Distributed Sys Eng", "02 · SRE & On-Call Lead", "03 · Platform FinOps"],
+  },
+  chips: {
+    lanes: "Spec / Instruction Fetch -> Compute / Tensor Core -> SRAM & HBM Hierarchy -> Interconnect / Signoff",
+    badges: "RTL SPEC, FETCH, CORE, SRAM / HBM, INTERCONNECT, CHECKER, FAB NODE",
+    rungs: ["1 · Arch / EDA Paper", "2 · RTL / FPGA Sim", "3 · Test-Chip Silicon", "4 · Risk Production", "5 · High-Volume Mfg"],
+    gauges: ["PPA / Bandwidth Gain", "Silicon Yield Readiness", "Toolchain Portability"],
+    personas: ["01 · Silicon & Verification", "02 · AI Compute Buyer", "03 · Kernel & Compiler Eng"],
+  },
+  computer: {
+    lanes: "Problem / Source Code -> Compiler / Formal Pass -> Kernel / Quantum Engine -> Verified Guarantee",
+    badges: "SOURCE, TYPE / IR, COMPILER, SOLVER, KERNEL, QPU, GUARANTEE",
+    rungs: ["1 · Formal Proof / Theory", "2 · Reference Prototype", "3 · Artifact Verified", "4 · Mainline Compiler/OS", "5 · Production Standard"],
+    gauges: ["Soundness & Proof Depth", "Runtime Overhead", "Adoption Friction"],
+    personas: ["01 · Systems Programmer", "02 · Formal / PL Architect", "03 · R&D Tech Lead"],
+  },
+  robotics: {
+    lanes: "Sensors & Proprioception -> World Model & Planning -> Visuomotor Policy -> 1kHz Safety & Actuation",
+    badges: "SENSOR, WORLD MODEL, VLA POLICY, 1KHZ SAFETY, ACTUATOR, ENVIRONMENT",
+    rungs: ["1 · Physics Sim Only", "2 · Lab Demo", "3 · Warehouse Pilot", "4 · Untethered Fleet", "5 · Safety-Certified"],
+    gauges: ["Sim-to-Real Survival", "On-Board Compute Fit", "Autonomy Reliability"],
+    personas: ["01 · Controls & VLA Eng", "02 · Automation Ops Lead", "03 · Hardware Architect"],
+  },
+  neuro: {
+    lanes: "Stimulus / Behavior -> Subcortical / Sensory Relay -> Circuit Dynamics -> Cognitive / Motor Readout (NEVER use software API/Database nodes)",
+    badges: "STIMULUS, RELAY, CIRCUIT, SYNAPSE, MODULATOR, READOUT",
+    rungs: ["1 · Model / Organoid", "2 · Animal Circuit", "3 · Human fMRI / EEG", "4 · Precision iEEG", "5 · Causal Clinical TMS"],
+    gauges: ["Causal Resolution", "Measurement Fidelity", "Human Generalizability"],
+    personas: ["01 · Clinical Neurologist", "02 · BCI & Neurotech Eng", "03 · Cognitive Practice"],
+  },
+  longevity: {
+    lanes: "Aging Hallmark / Stressor -> Cellular / Epigenetic Sensor -> Immune & Tissue Loop -> Organ Healthspan (NEVER use SaaS nodes)",
+    badges: "STRESSOR, SENSOR, SENESCENT, IMMUNE / SASP, BIO-CLOCK, ORGAN",
+    rungs: ["1 · In Vitro Cell", "2 · Mouse Lifespan", "3 · Human Bio-Clock", "4 · Phase 1–2 Trial", "5 · Human Healthspan RCT"],
+    gauges: ["Species Translation", "Effect vs. Noise", "Long-Term Safety"],
+    personas: ["01 · Geroscience Researcher", "02 · Trial & Biomarker Lead", "03 · Healthspan Informed"],
+  },
+  nutrition: {
+    lanes: "Dietary / Metabolic Input -> Gut Microbiome & Enteroendocrine -> Hormonal & Hepatic Axis -> Glycemic / Body-Comp Outcome (NEVER use SaaS nodes)",
+    badges: "SUBSTRATE, MICROBIOME, GUT HORMONE, LIVER / ADIPOSE, RECEPTOR, PHENOTYPE",
+    rungs: ["1 · In Vitro / Mechanistic", "2 · Rodent Feeding", "3 · Observational FFQ", "4 · Metabolic Ward Trial", "5 · Long-Term Human RCT"],
+    gauges: ["Isocaloric Control Rigor", "Lean-Mass Preservation", "Real-World Adherence"],
+    personas: ["01 · Metabolic Clinician", "02 · Clinical Nutritionist", "03 · Daily Metabolic Audit"],
+  },
+  bio: {
+    lanes: "Perturbation / Driver -> Sequence or Trophic Base -> Cellular / Ecological Network -> Phenotype & Fitness (NEVER use SaaS nodes)",
+    badges: "DRIVER, SEQUENCE, PROTEIN, PATHWAY, SPECIES, PHENOTYPE",
+    rungs: ["1 · In Silico Design", "2 · Cell-Free / Culture", "3 · Model Organism", "4 · Bioreactor / Field", "5 · Replicated Wild / Scale"],
+    gauges: ["On-Target Specificity", "Assay Precision", "Ecological / Scale Robustness"],
+    personas: ["01 · Bio-Engineer", "02 · Assay & Genomics Lead", "03 · Translational Strategist"],
+  },
+  medical: {
+    lanes: "Patient Cohort / Trigger -> Delivery & Pharmacology -> Target Organ / Pathway -> Clinical Endpoint & Safety (NEVER use SaaS/API nodes)",
+    badges: "COHORT, THERAPY, RECEPTOR, PATHWAY, SAFETY GATE, ENDPOINT",
+    rungs: ["1 · Preclinical Target", "2 · Animal Efficacy", "3 · Phase 1–2 Human", "4 · Phase 3 RCT", "5 · FDA / Guideline Standard"],
+    gauges: ["Hard Endpoint Strength", "Absolute Risk Reduction", "Safety & Tolerability"],
+    personas: ["01 · Practicing Clinician", "02 · Clinical Trial Designer", "03 · Patient & Advocate"],
+  },
+  "physical-therapy": {
+    pickRule: "STRICTLY select musculoskeletal rehabilitation, biomechanics, tendinopathy, neuromuscular control, sports injury prevention, or exercise physiology stories. Skip unrelated GI, infectious disease, or generic hospital stories.",
+    lanes: "Mechanical Load / Stimulus -> Mechanotransduction & Motor Control -> Tissue Remodeling -> Functional Force & Return-to-Play (NEVER use SaaS nodes)",
+    badges: "MECH LOAD, MOTOR UNIT, SIGNALING, TENDON / MUSCLE, PAIN GATE, FUNCTION",
+    rungs: ["1 · Cadaver / Tissue", "2 · Acute Lab Kinematics", "3 · Athletic / Rehab Cohort", "4 · Blinded Rehab RCT", "5 · Return-to-Play Standard"],
+    gauges: ["Objective Force Fidelity", "Tissue Adaptation Signal", "Injury Recurrence Guard"],
+    personas: ["01 · Rehab Clinician (PT)", "02 · Strength & Return Coach", "03 · Athlete Self-Check"],
+  },
+  chemistry: {
+    lanes: "Feedstocks & Precursors -> Active Catalytic Site -> Intermediate & Separation -> Target Molecule / Material",
+    badges: "PRECURSOR, CATALYST, INTERMEDIATE, SEPARATION, ELECTROLYTE, PRODUCT",
+    rungs: ["1 · DFT / Simulation", "2 · mg Vial / Coin Cell", "3 · Gram Bench Flow", "4 · kg Pilot Reactor", "5 · Ton Industrial Plant"],
+    gauges: ["Selectivity & Yield", "Energy / Solvent Penalty", "Catalyst Longevity"],
+    personas: ["01 · Synthesis & Catalyst R&D", "02 · Process Scale-Up Eng", "03 · Materials Buyer"],
+  },
+  space: {
+    lanes: "Launch / Cosmic Origin -> Transfer / Dynamical Coupling -> Spacecraft Subsystem or Propagation -> Mission / Survey Observable",
+    badges: "LAUNCHER, ORBIT / FIELD, PROPULSION, PAYLOAD, SURVEY, OBSERVABLE",
+    rungs: ["1 · Theoretical Model", "2 · Sim / Ground Vacuum", "3 · Suborbital / <3σ Hint", "4 · Flight Demo / 5σ Data", "5 · Operational Constellation"],
+    gauges: ["Mass & Delta-v Margin", "Thermal / Radiation Survival", "Signal Confidence"],
+    personas: ["01 · Mission & Flight Eng", "02 · Astro & Survey Analyst", "03 · Commercial Space Lead"],
+  },
+  physics: {
+    lanes: "Excitation / Beam Prep -> Interaction Hamiltonian -> Emergent Quantum / Collective State -> Detector & Signature",
+    badges: "BEAM / PUMP, HAMILTONIAN, QUANTUM STATE, SYMMETRY, DETECTOR, SIGNATURE",
+    rungs: ["1 · Conjecture / Theory", "2 · Numerical Sim", "3 · <3σ Hint", "4 · 5σ Lab Discovery", "5 · Replicated Device"],
+    gauges: ["Statistical Significance", "Coherence / Cryo Demand", "Reproducibility"],
+    personas: ["01 · Experimental Physicist", "02 · Quantum / Device Eng", "03 · Theory & Falsification"],
+  },
+  energy: {
+    lanes: "Resource / Feedstock -> Conversion & Storage -> Grid Integration & Policy -> Delivered Power & Emissions Loop",
+    badges: "RESOURCE, CONVERSION, STORAGE, GRID, POLICY, LCOE / CARBON",
+    rungs: ["1 · Lab Cell / Model", "2 · kW Prototype", "3 · MW Pilot Plant", "4 · First-of-a-Kind Grid", "5 · GW Bankable Parity"],
+    gauges: ["$/MWh Cost Parity", "Mineral & Supply Chain", "Grid Firming Value"],
+    personas: ["01 · Grid & Storage Planner", "02 · Project Finance & Infra", "03 · Climate Policy Analyst"],
+  },
+  startups: {
+    lanes: "Cost / Tech Catalyst -> Startup Wedge vs. Incumbent -> Buyer Workflow & Budget -> Moat & Exit Flywheel (NEVER draw web-app CRUD diagrams)",
+    badges: "CATALYST, LP / FUND, WEDGE, INCUMBENT, BUYER, MOAT",
+    rungs: ["1 · VC Blog / Thesis", "2 · Seed Pitch / Waitlist", "3 · Early Design Partners", "4 · Repeatable ARR / Series B+", "5 · Category Profit Moat"],
+    gauges: ["Moat Durability", "Incumbent Bundling Defense", "Unit Economics"],
+    personas: ["01 · Founder & Operator", "02 · Enterprise Buyer", "03 · Venture IC Diligence"],
+  },
+  finance: {
+    lanes: "Macro / Regulatory Trigger -> Balance Sheet / Custodian Plumbing -> Risk Gate / Leakage Vector -> Repricing & Contagion (NEVER draw web-app CRUD diagrams)",
+    badges: "TRIGGER, INSTITUTION, CUSTODIAN, REGULATOR, LEAKAGE, REPRICING",
+    rungs: ["1 · Market Commentary", "2 · Desk Anecdote", "3 · Historical Backtest", "4 · Live Cross-Market Data", "5 · Audited Filing / Enforcement"],
+    gauges: ["Balance-Sheet Materiality", "Out-of-Sample Rigor", "Second-Order Contagion"],
+    personas: ["01 · Risk & Quant Desk", "02 · Fintech & Bank Exec", "03 · Capital Allocator"],
+  },
+};
+
+const JUNK_TITLE_RE = /^(author correction|publisher correction|erratum|corrigendum|retraction|retracted|expression of concern|reply to:)\b|\b(quiz of the week|crossword|wordoku|obituary|in memoriam|daily briefing:|sponsored:)\b|\(\d{4}\s*[–-]\s*\d{4}\)/i;
+const BOT_WALL_RE = /abuse-detection-apology|consent\.google|captcha|challenge-platform|access-denied/i;
+
+const decodeXml = (s) => String(s || "").replace(/<!\[CDATA\[|\]\]>/g, "").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&#x27;/gi, "'");
+const strip = (s) => decodeXml(s).replace(/<script[\s\S]*?<\/script>/gi, " ").replace(/<style[\s\S]*?<\/style>/gi, " ").replace(/<[^>]+>/g, " ").replace(/&[a-z#0-9]+;/gi, " ").replace(/\s+/g, " ").trim();
 const tag = (x, t) => strip((x.match(new RegExp(`<${t}[^>]*>([\\s\\S]*?)</${t}>`)) || [, ""])[1]);
 const urlTag = (x, t) => decodeXml((x.match(new RegExp(`<${t}[^>]*>([\\s\\S]*?)</${t}>`)) || [, ""])[1]).trim();
 
-async function resolveArticleUrl(u) {
-  if (!u) return u;
+async function resolveAndEnrich(item) {
+  let finalUrl = item.url;
+  let extra = "";
   try {
-    const r = await fetch(u, { redirect: "follow", headers: { "user-agent": "Mozilla/5.0" }, signal: AbortSignal.timeout(15000) });
-    if (r.url && !r.url.includes("consent.google")) return r.url;
+    const r = await fetch(item.url, {
+      redirect: "follow",
+      headers: { "user-agent": "Mozilla/5.0 (compatible; zephyrAI/2.0; +https://zephyrbrief.com)" },
+      signal: AbortSignal.timeout(8000),
+    });
+    if (r.url && !BOT_WALL_RE.test(r.url)) finalUrl = r.url;
+    if (r.ok && (r.headers.get("content-type") || "").includes("html")) {
+      const html = (await r.text()).slice(0, 140000);
+      if (!BOT_WALL_RE.test(html.slice(0, 4000))) {
+        const metas = [];
+        for (const m of html.matchAll(/<meta\s+[^>]*?(?:name|property)=["'](citation_abstract|dc\.description|description|og:description)["'][^>]*?content=["']([^"']{40,})["'][^>]*>/gi)) {
+          metas.push(strip(m[2]));
+        }
+        for (const m of html.matchAll(/<meta\s+[^>]*?content=["']([^"']{40,})["'][^>]*?(?:name|property)=["'](citation_abstract|dc\.description|description|og:description)["'][^>]*>/gi)) {
+          metas.push(strip(m[1]));
+        }
+        const bodyMatch = html.match(/<article\b[\s\S]*?<\/article>/i) || html.match(/<main\b[\s\S]*?<\/main>/i);
+        const paras = [...(bodyMatch ? bodyMatch[0] : html).matchAll(/<p\b[^>]*>([\s\S]{60,1200}?)<\/p>/gi)]
+          .slice(0, 8)
+          .map((p) => strip(p[1]))
+          .filter((p) => p.length > 50 && !/cookie|subscribe|newsletter|all rights reserved/i.test(p));
+        extra = [...new Set([...metas, ...paras])].join(" ").slice(0, 2400);
+      }
+    }
   } catch {}
-  return u;
+  return { ...item, url: finalUrl, text: [item.text, extra].filter(Boolean).join(" — ").slice(0, 2600) };
 }
 
 function parseFeed(xml, sourceName) {
-  const entries = [...xml.matchAll(/<item\b[\s\S]*?<\/item>|<entry\b[\s\S]*?<\/entry>/gi)].slice(0, 8);
+  const entries = [...xml.matchAll(/<item\b[\s\S]*?<\/item>|<entry\b[\s\S]*?<\/entry>/gi)].slice(0, 10);
   return entries.map((m) => {
     const chunk = m[0];
     const title = tag(chunk, "title");
-    const text = (tag(chunk, "description") || tag(chunk, "summary") || tag(chunk, "content")).slice(0, 420);
+    const text = (tag(chunk, "description") || tag(chunk, "summary") || tag(chunk, "content")).slice(0, 700);
     const atomLink = (chunk.match(/<link[^>]+href=["']([^"']+)["'][^>]*>/i) || [, ""])[1];
     const url = decodeXml(atomLink || urlTag(chunk, "link")).trim();
     return { sourceName, title, text, url };
-  }).filter((x) => x.title && x.url && /^https?:\/\//.test(x.url));
+  }).filter((x) => x.title && x.url && /^https?:\/\//.test(x.url) && !JUNK_TITLE_RE.test(x.title) && !BOT_WALL_RE.test(x.url));
 }
 
 async function fetchOneFeed(name, url) {
-  const r = await fetch(url, { headers: { "user-agent": "zephyrAI/1.0 (+https://zephyrbrief.com)" }, signal: AbortSignal.timeout(12000) });
+  const r = await fetch(url, { headers: { "user-agent": "zephyrAI/2.0 (+https://zephyrbrief.com)" }, signal: AbortSignal.timeout(12000) });
   if (!r.ok) throw new Error(`HTTP ${r.status}`);
   return parseFeed(await r.text(), name);
 }
 
-async function fetchCandidates(d, seen) {
+async function fetchCandidates(d, seen, allowSeenFallback) {
   const feeds = [...(d.feeds || [])];
   const results = await Promise.allSettled(feeds.map((f) => fetchOneFeed(f.name, f.url)));
   const buckets = results.filter((r) => r.status === "fulfilled" && r.value.length).map((r) => r.value);
 
-  // Scoped Google News fallback if curated feeds returned few items
   if (buckets.reduce((n, b) => n + b.length, 0) < 6 && d.query) {
     try {
-      const gUrl = `https://news.google.com/rss/search?q=${encodeURIComponent(d.query + " when:2d")}&hl=en-US&gl=US&ceid=US:en`;
+      const gUrl = `https://news.google.com/rss/search?q=${encodeURIComponent(d.query + " when:3d")}&hl=en-US&gl=US&ceid=US:en`;
       const gItems = await fetchOneFeed("Curated News", gUrl);
       if (gItems.length) buckets.push(gItems);
     } catch {}
   }
 
-  // Round-robin interleave across sources so every lab/journal/magazine gets representation
-  const out = [], usedTitles = new Set();
-  for (let round = 0; round < 6 && out.length < 12; round++) {
-    for (const b of buckets) {
-      const it = b[round];
-      if (!it) continue;
-      const key = it.title.toLowerCase();
-      if (seen.has(it.title) || seen.has(it.url) || usedTitles.has(key)) continue;
-      usedTitles.add(key);
-      out.push(it);
-      if (out.length >= 12) break;
+  const collect = (ignoreSeen) => {
+    const out = [], usedTitles = new Set();
+    for (let round = 0; round < 6 && out.length < 8; round++) {
+      for (const b of buckets) {
+        const it = b[round];
+        if (!it) continue;
+        const key = it.title.toLowerCase();
+        if (usedTitles.has(key)) continue;
+        if (!ignoreSeen && (seen.has(it.title) || seen.has(it.url))) continue;
+        usedTitles.add(key);
+        out.push(it);
+        if (out.length >= 8) break;
+      }
     }
-  }
-  return out;
+    return out;
+  };
+
+  let picked = collect(false);
+  if (!picked.length && allowSeenFallback) picked = collect(true);
+  return Promise.all(picked.map(resolveAndEnrich));
 }
 
-const PROMPT = (d, candidates) => `You are Zephy, a warm, witty, wise host explaining ${d.name} news to a curious 20-year-old over coffee.
-Tone: humorous (dry wit, clever everyday metaphors), full of quiet wisdom, genuinely approachable and easy to follow. Never stiff, never textbook-y, never talking down. Define real technical terms naturally in a few plain words, and weave one memorable takeaway of wisdom into each scene. Write narration to be spoken aloud with natural rhythm and conversational pauses.
+const PROMPT = (d, candidates) => {
+  const lens = DOMAIN_LENSES[d.id] || DOMAIN_LENSES.ai;
+  return `You are Zephy, a razor-sharp, witty, quietly wise frontier research editor briefing an ambitious reader in ${d.name}.
+Tone: lucid, conversational, dry wit, zero fluff, zero cliches. NEVER open with "Grab a coffee", "Grab a sip", or "VIP nightclub bouncer". Respect the reader's intelligence: explain hard mechanisms in crisp plain English while keeping authentic domain terminology.
 
-STEP 1 — PICK THE BEST STORY:
-Review the ${candidates.length} candidate articles below from frontier company lab blogs, newest research papers, and top periodicals/magazines.
-Select the SINGLE most groundbreaking, technically substantive, and valuable story (prioritize real breakthroughs, landmark papers, frontier releases, major clinical/scientific results, or consequential rulings; skip routine PR, fluff, local human-interest stories, or vague opinion pieces).
-Set "sourceIndex" to the 1-based integer index of your chosen article.
+STEP 1 — PICK THE SINGLE HIGHEST-SIGNAL BREAKTHROUGH:
+Review the ${candidates.length} candidate sources below. Pick the SINGLE most groundbreaking, technically substantive story (landmark paper, frontier engineering release, clinical trial readout, physical discovery, or major regulatory/capital shift). Skip routine PR, minor patches, or vague opinion pieces.${lens.pickRule ? "\nDOMAIN FILTER: " + lens.pickRule : ""}
+Set "sourceIndex" to the 1-based integer index (1..${candidates.length}) of your chosen source.
 
-STEP 2 — WRITE THE EPISODE:
-Turn ONLY that chosen article into ONE JSON episode. Output JSON only. State as fact only what the chosen source supports. Background explanation of how the underlying tech generally works is allowed, but do not invent specifics about this announcement; say "typical design" in narration where needed.
-Schema: {sourceIndex(1..${candidates.length}),id,generatedAt,headline(<=60 chars, punchy),source:{title,url},scenes:[
- {type:"problem",title,narration(60-90 words),i18n:{"zh-CN":(natural Simplified Chinese translation of narration)},hook(1 sentence),stats:[3 x {value,label}] (only numbers present in the source),bullets[3]},
- {type:"hld",title,narration(60-90 words walking the flow),i18n:{"zh-CN":(natural Simplified Chinese translation of narration)},
-   layers:[3-5 x {id,label}] (left-to-right swimlanes, e.g. Client/Gateway/Services/Data or domain equivalents),
-   nodes:[8-11 x {id,layer,label,kind(client|service|model|data|external|infra),tip(1-2 sentences: what it does),tradeoff(optional: cost/limit/risk)}],
-   edges:[8-14 x {from,to,label(<=4 words describing what flows)}],
-   flow:[6-9 node ids: ordered main request/data path; every consecutive pair MUST have an edge]},
- {type:"algorithm",title,narration(60-90 words),i18n:{"zh-CN":(natural Simplified Chinese translation of narration)},analogy(relatable to a 20-year-old),steps:[4-5 x {t,d}],code(optional 2-5 line pseudocode),formula(optional),gotcha,quiz:{q,options[3],answer(index),why}},
- {type:"apps",title,narration(40-70 words),i18n:{"zh-CN":(natural Simplified Chinese translation of narration)},cards:[3 x {emoji,title,text,stack(tech stack hint)}],tldr(1 sentence)}],
- faq:[3 x {q,a(2-3 concise sentences answering a likely follow-up on the key stats or implications, grounded in the source)}]}
+STEP 2 — WRITE A 3-SCENE INTERACTIVE VISUAL BRIEFING (JSON ONLY):
+Ground every factual claim strictly in the chosen source. Well-established domain physics/biology/architecture context is welcome when explaining how the mechanism works, clearly framed as domain context. NEVER invent fake percentages, fake sample sizes, or fake count-of-noun stats ("1 Shift", "2 Actors").
+
+DOMAIN LENS FOR ${d.name.toUpperCase()} (${d.id}):
+- Flowchart Swimlanes (3-4 left-to-right): ${lens.lanes}
+- Authentic Node Badges (<=14 chars uppercase): ${lens.badges}
+- 5-Rung Epistemic Maturity Track (use these EXACT 5 labels in scenes[1].maturity.rungs): ${JSON.stringify(lens.rungs)}
+- 3 Reality-Check Gauge Axes (use in scenes[1].regimes[].gauges): ${JSON.stringify(lens.gauges)}
+- 3 Unfair-Advantage Stakeholder Personas (use in scenes[2].directions[].persona): ${JSON.stringify(lens.personas)}
+
+EXACT JSON SCHEMA:
+{
+  "sourceIndex": 1,
+  "headline": "<=58 chars, sharp editorial headline",
+  "scenes": [
+    {
+      "type": "system",
+      "title": "<=46 chars mechanism/system map title",
+      "narration": "65-90 words spoken walkthrough tracing the causal flow across the diagram and pinpointing the core bottleneck/pivot.",
+      "i18n": { "zh-CN": "Natural Simplified Chinese translation of narration" },
+      "hook": "1 crisp sentence stating the core paradox, bottleneck, or breakthrough.",
+      "signals": [
+        { "value": "unit-bearing figure ONLY if explicitly in source (e.g. 'N=282', '£781k', '9 mo', '5σ', '<15ms', '40 yr')", "label": "<=34 chars what it measures" }
+      ],
+      "layers": [
+        { "id": "l1", "label": "Domain-authentic lane title", "boundary": false }
+      ],
+      "nodes": [
+        {
+          "id": "n1",
+          "layer": "l1",
+          "label": "<=22 chars",
+          "badge": "<=14 chars from domain badge vocabulary",
+          "tone": "input | core | lever | guard | outcome | risk",
+          "crux": true,
+          "mechanism": "1-2 crisp sentences: exact causal transformation or role.",
+          "constraint": "1 sentence: hard physical, clinical, security, latency, or economic trade-off/limit."
+        }
+      ],
+      "edges": [
+        { "from": "n1", "to": "n2", "label": "1-4 domain-authentic words (never blank)", "effect": "flow | inhibit | fault" }
+      ],
+      "flow": ["6-8 node ids tracing the primary causal path; consecutive pairs MUST have an edge"],
+      "stress": {
+        "label": "<=42 chars 'What if <concrete failure/shock>?'",
+        "targetNode": "node id hit by shock",
+        "path": ["2-4 node ids showing containment loop or failure cascade"],
+        "outcome": "contained | exposed",
+        "detail": "2 crisp sentences: what breaks or triggers first, and how the guardrail contains it OR what the downstream blast radius is."
+      }
+    },
+    {
+      "type": "crux",
+      "title": "<=46 chars reality-check & boundary title",
+      "narration": "65-90 words unpacking where this evidence sits on the maturity ladder, how the mechanism behaves across regimes, and the sharpest caveat.",
+      "i18n": { "zh-CN": "Natural Simplified Chinese translation of narration" },
+      "maturity": {
+        "rungs": ${JSON.stringify(lens.rungs)},
+        "activeRung": 3,
+        "evidenceNote": "<=85 chars factual evidence anchor (species/cohort N, trial phase, TRL, σ, or filing type)"
+      },
+      "governingSpec": {
+        "label": "OPTIONAL e.g. 'Governing scaling law' | 'Formal invariant' | 'Materiality math' (omit or empty expr if none)",
+        "expr": "OPTIONAL concise typographic equation, reaction, invariant, or financial ratio (NEVER fake Python)"
+      },
+      "controlAxis": "<=40 chars operating stress parameter (e.g. 'Therapeutic Dose Window', 'Load & Tail Latency')",
+      "regimes": [
+        {
+          "label": "01 · Baseline limit",
+          "tone": "baseline",
+          "trace": { "input": "<=68 chars baseline condition", "cruxState": "<=85 chars how old bottleneck behaves", "outcome": "<=75 chars resulting ceiling/drag" },
+          "gauges": [
+            { "axis": "${lens.gauges[0]}", "level": 2, "polarity": "good", "readout": "<=42 chars honest status" },
+            { "axis": "${lens.gauges[1]}", "level": 2, "polarity": "good", "readout": "<=42 chars honest status" },
+            { "axis": "${lens.gauges[2]}", "level": 3, "polarity": "warn", "readout": "<=42 chars honest status" }
+          ]
+        },
+        {
+          "label": "02 · Breakthrough window ★",
+          "tone": "sweet",
+          "trace": { "input": "<=68 chars operating sweet spot", "cruxState": "<=85 chars what the breakthrough unlocks", "outcome": "<=75 chars verified system gain" },
+          "gauges": [
+            { "axis": "${lens.gauges[0]}", "level": 4, "polarity": "good", "readout": "<=42 chars" },
+            { "axis": "${lens.gauges[1]}", "level": 3, "polarity": "good", "readout": "<=42 chars" },
+            { "axis": "${lens.gauges[2]}", "level": 1, "polarity": "warn", "readout": "<=42 chars" }
+          ]
+        },
+        {
+          "label": "03 · Breakdown edge ⚠",
+          "tone": "break",
+          "trace": { "input": "<=68 chars extreme stress / out-of-distribution push", "cruxState": "<=85 chars where mechanism saturates or fails", "outcome": "<=75 chars failure mode" },
+          "gauges": [
+            { "axis": "${lens.gauges[0]}", "level": 1, "polarity": "good", "readout": "<=42 chars" },
+            { "axis": "${lens.gauges[1]}", "level": 1, "polarity": "good", "readout": "<=42 chars" },
+            { "axis": "${lens.gauges[2]}", "level": 4, "polarity": "warn", "readout": "<=42 chars" }
+          ]
+        }
+      ],
+      "caveat": "1-2 sharp sentences: strongest counter-thesis, confounder (e.g. mouse-to-human gap, look-ahead bias, cryo overhead), or invalidation condition."
+    },
+    {
+      "type": "advantage",
+      "title": "<=46 chars unfair-advantage playbook title",
+      "narration": "65-90 words walking through the 3 stakeholder directions (~1/3 each), contrasting what most people still get wrong (the Old Way) with the structural Unfair Advantage.",
+      "i18n": { "zh-CN": "Natural Simplified Chinese translation of narration" },
+      "actionability": "protocol | engineering | watchlist (MUST be 'watchlist' if activeRung <= 2 such as animal/cell studies or pure math conjectures!)",
+      "directions": [
+        {
+          "persona": "${lens.personas[0]}",
+          "oldWay": {
+            "headline": "<=40 chars name of outdated status-quo habit",
+            "steps": ["<=30 chars trigger", "<=30 chars core bottleneck trap", "<=30 chars wasted effort / leak"],
+            "friction": "<=90 chars concrete explanation of where time, accuracy, safety, yield, or capital leaks"
+          },
+          "newWay": {
+            "headline": "<=40 chars name of re-engineered unfair-advantage workflow",
+            "steps": ["<=30 chars smart entry", "<=30 chars structural lever", "<=30 chars compounding edge"],
+            "delta": "<=85 chars source-grounded structural shift or verified metric improvement"
+          },
+          "blueprint": {
+            "move": "1-2 concrete sentences: exact operational decision rule, audit check, clinical question, or watch trigger (NEVER give unapproved medical/drug self-dosing advice).",
+            "metric": "<=44 chars real KPI, biomarker, or physical bound moved (NO fake tech stacks!)",
+            "guardrail": "<=105 chars 'Apply when: ... · Skip/Watch out when: ...'",
+            "artifact": "OPTIONAL <=3-line crisp schema, diligence question, checklist, or equation ONLY if genuinely useful; otherwise omit"
+          }
+        }
+      ],
+      "tldr": "1 crisp closing sentence synthesizing the structural takeaway."
+    }
+  ],
+  "faq": [
+    { "q": "Likely sharp reader follow-up question 1?", "a": "2-3 concise sentences grounded in source." },
+    { "q": "Follow-up question 2?", "a": "2-3 concise sentences." },
+    { "q": "Follow-up question 3?", "a": "2-3 concise sentences." }
+  ]
+}
+RULES:
+- scenes[0] MUST have 3-4 layers, 6-9 nodes (mark exactly 1 node crux:true), and 6-12 edges (use effect:"inhibit" for gating/blockade/rejection, "fault" for leaks/exploits/decoherence, "flow" for normal drive). If source has NO real numbers, emit "signals": [].
+- scenes[1].regimes MUST have exactly 3 regimes, each with 3 gauges (levels 1..4).
+- scenes[2].directions MUST have exactly 3 items using the 3 domain personas ${JSON.stringify(lens.personas)}, each with 3 oldWay.steps and 3 newWay.steps.
 
 CANDIDATES:
 ${candidates.map((c, i) => `[${i + 1}] (${c.sourceName}) ${c.title}\n    ${c.text}\n    URL: ${c.url}`).join("\n\n")}`;
+};
 
-function validate(ep) {
-  const types = ep.scenes?.map((s) => s.type).join();
-  if (types !== "problem,hld,algorithm,apps") throw new Error("bad scene order: " + types);
-  const h = ep.scenes[1];
-  if (!h?.nodes?.length || !h?.layers?.length || h.nodes.length < 5 || h.layers.length < 2) throw new Error("diagram too small");
-  const layers = new Set(h.layers.map((l) => l.id));
-  for (const n of h.nodes) if (!layers.has(n.layer)) n.layer = h.layers[0].id;
-  const ids = new Set(h.nodes.map((n) => n.id));
-  h.edges = (h.edges || []).filter((e) => ids.has(e.from) && ids.has(e.to));
-  h.flow = (h.flow || []).filter((id) => ids.has(id));
-  if (h.flow.length < 3) h.flow = h.nodes.slice(0, Math.min(7, h.nodes.length)).map((n) => n.id);
-  const has = (a, b) => h.edges.some((e) => (e.from === a && e.to === b) || (e.from === b && e.to === a));
-  for (let i = 1; i < h.flow.length; i++) {
-    if (!has(h.flow[i - 1], h.flow[i])) h.edges.push({ from: h.flow[i - 1], to: h.flow[i], label: "" });
+function isGenuineSignal(st) {
+  if (!st || !st.value || !st.label) return false;
+  const v = String(st.value).trim(), l = String(st.label).trim();
+  if (!/\d/.test(v) || /^[0-3]$/.test(v) || /^\d{4}\.\d{4,5}$/.test(v)) return false;
+  if (/^(19|20)\d{2}$/.test(v) && !/deadline|target|sunset|ban|phase/i.test(l)) return false;
+  if (/\b(volume|issue|starting page|page number|firm name|arxiv|chapter|pillars|actors|dimensions|actions taken)\b/i.test(l)) return false;
+  return true;
+}
+
+function validate(ep, d) {
+  const lens = DOMAIN_LENSES[d.id] || DOMAIN_LENSES.ai;
+  const types = ep.scenes?.map((s) => s.type).join(",");
+  if (types !== "system,crux,advantage") throw new Error("bad scene order: " + types);
+
+  // Scene 1: system flowchart validation & auto-repair
+  const sys = ep.scenes[0];
+  sys.signals = (sys.signals || []).filter(isGenuineSignal).slice(0, 3);
+  if (!sys.layers?.length || !sys.nodes?.length || sys.layers.length < 2 || sys.nodes.length < 5) {
+    throw new Error("system diagram too small");
+  }
+  const layerIds = new Set(sys.layers.map((l) => l.id));
+  const validTones = new Set(["input", "core", "lever", "guard", "outcome", "risk"]);
+  for (const n of sys.nodes) {
+    if (!layerIds.has(n.layer)) n.layer = sys.layers[0].id;
+    if (!validTones.has(n.tone)) n.tone = "core";
+    n.badge = String(n.badge || "COMPONENT").slice(0, 16).toUpperCase();
+    n.mechanism = n.mechanism || n.tip || "Core mechanism stage.";
+    n.constraint = n.constraint || n.tradeoff || "Subject to boundary capacity and upstream variance.";
+  }
+  if (!sys.nodes.some((n) => n.crux)) sys.nodes[Math.floor(sys.nodes.length / 2)].crux = true;
+
+  const nodeIds = new Set(sys.nodes.map((n) => n.id));
+  const validEffects = new Set(["flow", "inhibit", "fault"]);
+  sys.edges = (sys.edges || []).filter((e) => nodeIds.has(e.from) && nodeIds.has(e.to) && e.from !== e.to).map((e) => ({
+    from: e.from,
+    to: e.to,
+    label: String(e.label || "drives").slice(0, 32),
+    effect: validEffects.has(e.effect) ? e.effect : "flow",
+  }));
+  sys.flow = (sys.flow || []).filter((id) => nodeIds.has(id));
+  if (sys.flow.length < 3) sys.flow = sys.nodes.slice(0, Math.min(7, sys.nodes.length)).map((n) => n.id);
+  const hasEdge = (a, b) => sys.edges.some((e) => (e.from === a && e.to === b) || (e.from === b && e.to === a));
+  for (let i = 1; i < sys.flow.length; i++) {
+    if (!hasEdge(sys.flow[i - 1], sys.flow[i])) sys.edges.push({ from: sys.flow[i - 1], to: sys.flow[i], label: "drives", effect: "flow" });
+  }
+  const cruxNode = sys.nodes.find((n) => n.crux) || sys.nodes[0];
+  if (!sys.stress || !nodeIds.has(sys.stress.targetNode)) {
+    sys.stress = {
+      label: `What if ${cruxNode.label} saturates?`,
+      targetNode: cruxNode.id,
+      path: sys.flow.slice(0, 3),
+      outcome: "exposed",
+      detail: cruxNode.constraint,
+    };
+  } else {
+    sys.stress.path = (sys.stress.path || []).filter((id) => nodeIds.has(id));
+    if (sys.stress.path.length < 2) sys.stress.path = [sys.stress.targetNode, ...sys.flow.filter((id) => id !== sys.stress.targetNode).slice(0, 2)];
+    for (let i = 1; i < sys.stress.path.length; i++) {
+      if (!hasEdge(sys.stress.path[i - 1], sys.stress.path[i])) {
+        sys.edges.push({ from: sys.stress.path[i - 1], to: sys.stress.path[i], label: "cascades", effect: sys.stress.outcome === "contained" ? "inhibit" : "fault" });
+      }
+    }
+  }
+
+  // Scene 2: crux reality-check validation
+  const crx = ep.scenes[1];
+  crx.maturity = crx.maturity || {};
+  crx.maturity.rungs = lens.rungs;
+  crx.maturity.activeRung = Math.min(Math.max(Number(crx.maturity.activeRung) || 2, 1), 5);
+  if (!Array.isArray(crx.regimes) || crx.regimes.length < 2) throw new Error("missing crux regimes");
+
+  // Scene 3: unfair advantage validation & epistemic maturity safety gate
+  const adv = ep.scenes[2];
+  if (!Array.isArray(adv.directions) || adv.directions.length < 2) throw new Error("missing advantage directions");
+  if (crx.maturity.activeRung <= 2) {
+    adv.actionability = "watchlist";
+  } else if (!["protocol", "engineering", "watchlist"].includes(adv.actionability)) {
+    adv.actionability = crx.maturity.activeRung >= 4 ? "protocol" : "engineering";
+  }
+  for (const dir of adv.directions) {
+    dir.oldWay = dir.oldWay || { headline: "Legacy approach", steps: ["Trigger", "Bottleneck", "Leak"], friction: "High friction." };
+    dir.newWay = dir.newWay || { headline: "Structural shift", steps: ["Entry", "Core lever", "Edge"], delta: "Reduced bottleneck." };
+    dir.oldWay.steps = (dir.oldWay.steps || []).slice(0, 3);
+    while (dir.oldWay.steps.length < 3) dir.oldWay.steps.push("Downstream drag");
+    dir.newWay.steps = (dir.newWay.steps || []).slice(0, 3);
+    while (dir.newWay.steps.length < 3) dir.newWay.steps.push("Compounding edge");
   }
 }
 
-function wav(pcm) { // 24kHz 16-bit mono
+function wav(pcm) {
   const h = Buffer.alloc(44);
   h.write("RIFF", 0); h.writeUInt32LE(36 + pcm.length, 4); h.write("WAVEfmt ", 8); h.writeUInt32LE(16, 16);
   h.writeUInt16LE(1, 20); h.writeUInt16LE(1, 22); h.writeUInt32LE(24000, 24); h.writeUInt32LE(48000, 28);
@@ -165,7 +532,7 @@ async function addAudio(dir, ep, allowGeminiFallback) {
     if (!allowGeminiFallback) continue;
     try {
       const r = await gen(TTS_MODEL, {
-        contents: [{ parts: [{ text: `Speak clearly and naturally, like a warm, witty, wise research podcast host: ${s.narration}` }] }],
+        contents: [{ parts: [{ text: `Speak clearly and naturally, like a sharp, warm, witty research podcast host: ${s.narration}` }] }],
         generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: "Puck" } } } },
       });
       const base = `${dir}/audio/${ep.id}/${i}`;
@@ -202,28 +569,42 @@ async function run(d) {
   await mkdir(dir, { recursive: true });
   let idx = [];
   try { idx = JSON.parse(await readFile(`${dir}/index.json`, "utf8")); } catch {}
+  let latestIsLegacy = true;
+  try {
+    const curLatest = JSON.parse(await readFile(`${dir}/latest.json`, "utf8"));
+    latestIsLegacy = curLatest?.scenes?.[0]?.type !== "system";
+  } catch {}
+
   const seen = new Set(idx.flatMap((e) => [e.source, e.url].filter(Boolean)));
-  const candidates = await fetchCandidates(d, seen);
+  const candidates = await fetchCandidates(d, seen, FORCE || latestIsLegacy);
   if (!candidates.length) return console.log(`[${d.id}] no new items, skipped`);
 
-  const { model: usedModel, res } = await genWithFallback(TEXT_MODELS, { contents: [{ parts: [{ text: PROMPT(d, candidates) }] }], generationConfig: { responseMimeType: "application/json" } });
+  const { model: usedModel, res } = await genWithFallback(TEXT_MODELS, {
+    contents: [{ parts: [{ text: PROMPT(d, candidates) }] }],
+    generationConfig: { responseMimeType: "application/json" },
+  });
   const raw = res.candidates?.[0]?.content?.parts?.[0]?.text;
   if (!raw) throw new Error("empty model response");
   const ep = JSON.parse(raw);
-  validate(ep);
+  validate(ep, d);
+
   const pickIdx = Number.isInteger(ep.sourceIndex) && ep.sourceIndex >= 1 && ep.sourceIndex <= candidates.length ? ep.sourceIndex - 1 : 0;
   const item = candidates[pickIdx];
   delete ep.sourceIndex;
   const now = new Date().toISOString();
-  const directUrl = await resolveArticleUrl(item.url);
   const srcTitle = item.sourceName ? `${item.title} — ${item.sourceName}` : item.title;
-  ep.id = now.slice(0, 16).replace(":", "-"); ep.generatedAt = now; ep.domain = d.id; ep.source = { title: srcTitle, url: directUrl };
+  ep.id = now.slice(0, 16).replace(":", "-");
+  ep.generatedAt = now;
+  ep.domain = d.id;
+  ep.source = { title: srcTitle, url: item.url };
+
   if (hasEdgeTts || d.tts) await addAudio(dir, ep, Boolean(d.tts));
   await addImage(dir, ep, d);
   if (!ep.image && idx[0]?.image) ep.image = idx[0].image;
+
   await writeFile(`${dir}/latest.json`, JSON.stringify(ep, null, 2));
   await writeFile(`${dir}/${ep.id}.json`, JSON.stringify(ep, null, 2));
-  idx = [{ id: ep.id, generatedAt: ep.generatedAt, headline: ep.headline, source: srcTitle, url: directUrl, ...(ep.image ? { image: ep.image } : {}) }, ...idx.filter((e) => e.id !== ep.id)];
+  idx = [{ id: ep.id, generatedAt: ep.generatedAt, headline: ep.headline, source: srcTitle, url: item.url, ...(ep.image ? { image: ep.image } : {}) }, ...idx.filter((e) => e.id !== ep.id)];
   await writeFile(`${dir}/index.json`, JSON.stringify(idx, null, 2));
   console.log(`[${d.id}] saved ${ep.id} (${usedModel}, picked #${pickIdx + 1}/${candidates.length} from ${item.sourceName}): ${ep.headline}`);
   published.push({ domain: d, ep });
@@ -238,7 +619,6 @@ async function notifyPhone() {
   const lines = published.slice(0, 8).map(({ domain: d, ep }) => `${d.name}: ${ep.headline}`).join("\n");
   const firstUrl = `https://zephyrbrief.com/?d=${first.domain.id}`;
 
-  // 1) Direct zephyrAI native Web Push (tapping opens zephyrAI app directly)
   const pushSecret = process.env.PUSH_SECRET?.trim();
   if (pushSecret) {
     try {
@@ -256,7 +636,6 @@ async function notifyPhone() {
     } catch (e) { console.warn("web push failed:", e.message); }
   }
 
-  // 2) Discord webhook (optional)
   const discordUrl = process.env.DISCORD_WEBHOOK_URL?.trim();
   if (discordUrl) {
     try {
@@ -280,7 +659,6 @@ async function notifyPhone() {
     } catch (e) { console.warn("discord notify failed:", e.message); }
   }
 
-  // 2) Optional ntfy.sh fallback
   const topic = process.env.NTFY_TOPIC?.trim();
   if (topic) {
     try {
@@ -296,7 +674,7 @@ async function notifyPhone() {
 }
 
 for (const d of todo) {
-  try { await run(d); } catch (e) { console.error(`[${d.id}] failed:`, e.message); } // one bad domain never blocks the rest
-  await sleep(4000); // text model free-tier RPM
+  try { await run(d); } catch (e) { console.error(`[${d.id}] failed:`, e.message); }
+  await sleep(3500);
 }
 await notifyPhone();
