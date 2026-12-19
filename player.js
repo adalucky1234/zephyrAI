@@ -1,60 +1,292 @@
-// zephyrAI scene player: renders an episode JSON as an interactive briefing.
+// zephyrAI scene player: Flowchart-first 3-scene interactive briefing
+// (1. System & Mechanism Map -> 2. Reality Check -> 3. The Unfair Advantage).
 import { DOMAINS, domain, nextDomain, setActiveDomain, renderTabs } from "./domains.js";
 import { renderSponsorSlot } from "./ads.js";
+
 let curDomain = domain;
 renderTabs("index.html");
 document.querySelector("#arch").href = `archive.html?d=${curDomain.id}`;
+
 const $ = (s) => document.querySelector(s);
 const stage = $("#stage");
 const isPhone = () => window.matchMedia("(max-width: 720px), (pointer: coarse)").matches;
-let ep, idx = 0, playing = false, timer, timers = [];
+let ep, idx = 0, playing = false, timer, timers = [], audioChoreo = null;
 
 const el = (h) => { const t = document.createElement("template"); t.innerHTML = h.trim(); return t.content.firstChild; };
-const esc = (s) => String(s).replace(/[&<>"]/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[m]));
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[m]));
 
-const kindLabel = { client: "client", service: "service", model: "model", data: "data", external: "external", infra: "infra" };
-const nodeHtml = (n, i) => `<div class="node k-${esc(n.kind || "service")}" data-id="${esc(n.id)}" style="animation-delay:${i * 0.08}s"><span class="kind">${esc(kindLabel[n.kind] || n.kind || "service")}</span>${esc(n.label)}</div>`;
+// Filter out hallucinated "count-of-noun" stats, bare calendar years, journal volume/page numbers, or vague words
+function isGenuineSignal(st) {
+  if (!st || !st.value || !st.label) return false;
+  const v = String(st.value).trim(), l = String(st.label).trim();
+  if (!/\d/.test(v)) return false;
+  if (/^[0-3]$/.test(v)) return false;
+  if (/^(19|20)\d{2}$/.test(v) && !/deadline|target|sunset|ban|phase/i.test(l)) return false;
+  if (/^\d{4}\.\d{4,5}$/.test(v)) return false;
+  if (/\b(volume|issue|starting page|page number|firm name|arxiv|chapter|pillars|actors|dimensions|actions taken)\b/i.test(l)) return false;
+  return true;
+}
 
-const renderers = {
-  problem: (s) => `<p class="hook">${esc(s.hook || "")}</p>` +
-    (s.stats ? `<div class="stats">${s.stats.map((x, i) => `<button type="button" class="stat" data-ask="${esc(`${x.value} — ${x.label}`)}" style="animation-delay:${i * 0.15}s"><b>${esc(x.value)}</b><span>${esc(x.label)}</span><em class="stat-more">Explore →</em></button>`).join("")}</div>` : "") +
-    `<ul class="bullets">${(s.bullets || []).map((b, i) => `<li style="animation-delay:${0.3 + i * 0.25}s">${esc(b)}</li>`).join("")}</ul>`,
-  hld: (s) => `<div class="hld-wrap"><div class="hld" style="--cols:${s.layers.length}"><svg class="wires"></svg>` +
-    s.layers.map((l) => `<div class="lane"><div class="lane-h">${esc(l.label)}</div><div class="lane-nodes">${s.nodes.filter((n) => n.layer === l.id).map(nodeHtml).join("")}</div></div>`).join("") +
-    `<svg class="wire-labels"></svg></div></div><div id="flowbar"><button id="replay">↻ Replay flow</button><span id="flowtxt"></span></div>` +
-    `<div id="detail"><span class="placeholder">Select any node to inspect its role and trade-offs.</span></div>`,
-  algorithm: (s) => `<p class="hook">${esc(s.analogy)}</p>` +
-    `<ol class="steps">${(s.steps || []).map((x, i) => `<li style="animation-delay:${i * 0.2}s"><b>${esc(x.t)}</b> ${esc(x.d)}</li>`).join("")}</ol>` +
-    (s.code ? `<pre class="code">${esc(s.code)}</pre>` : "") +
-    (s.formula ? `<div class="formula">${esc(s.formula)}</div>` : "") +
-    (s.gotcha ? `<div class="gotcha"><b>Caveat:</b> ${esc(s.gotcha)}</div>` : "") +
-    (s.quiz ? `<h3 class="quiz-q">${esc(s.quiz.q)}</h3>${s.quiz.options.map((o, i) => `<button class="opt" data-i="${i}">${esc(o)}</button>`).join("")}<div id="why"></div>` : ""),
-  apps: (s) => `<div class="cards">${s.cards.map((c, i) => `<div class="card" style="animation-delay:${i * 0.15}s"><h3>${esc(c.title)}</h3><p>${esc(c.text)}</p>${c.stack ? `<code>${esc(c.stack)}</code>` : ""}</div>`).join("")}</div>` +
-    (s.tldr ? `<div class="tldr"><b>Summary —</b> ${esc(s.tldr)}</div>` : ""),
+const LEGACY_TONE = { client: "input", service: "core", model: "lever", data: "outcome", external: "risk", infra: "guard" };
+
+// Seamlessly upgrades legacy 4-scene [problem, hld, algorithm, apps] episodes into Flowchart-First 3-scene layout
+function normalizeEpisode(raw) {
+  if (!raw || !Array.isArray(raw.scenes)) return raw;
+  const types = raw.scenes.map((s) => s.type).join(",");
+  if (types === "problem,hld,algorithm,apps") {
+    const [prob, hld, algo, apps] = raw.scenes;
+    const signals = (prob.stats || []).filter(isGenuineSignal).slice(0, 3);
+    const nodes = (hld.nodes || []).map((n, i) => ({
+      ...n,
+      badge: n.badge || (n.kind ? String(n.kind).toUpperCase() : "COMPONENT"),
+      tone: n.tone || LEGACY_TONE[n.kind] || "core",
+      crux: Boolean(n.crux || (i === Math.floor((hld.nodes.length || 1) / 2))),
+      mechanism: n.mechanism || n.detail || n.tip || "Core processing stage in this workflow.",
+      constraint: n.constraint || n.tradeoff || "Requires tight coordination across upstream and downstream boundaries.",
+    }));
+    const cruxNode = nodes.find((n) => n.crux) || nodes[0];
+    const flow = hld.flow?.length ? hld.flow : nodes.map((n) => n.id);
+    const cIdx = Math.max(0, flow.indexOf(cruxNode?.id));
+    const stressPath = flow.slice(cIdx, Math.min(flow.length, cIdx + 3));
+    const sysScene = {
+      ...hld,
+      type: "system",
+      hook: hld.hook || prob.hook || "",
+      signals,
+      nodes,
+      edges: (hld.edges || []).map((e) => ({ ...e, effect: e.effect || "flow" })),
+      stress: hld.stress || (cruxNode ? {
+        label: `What if ${cruxNode.label} hits its limit?`,
+        targetNode: cruxNode.id,
+        path: stressPath.length >= 2 ? stressPath : nodes.slice(0, 2).map((n) => n.id),
+        outcome: "exposed",
+        detail: `${cruxNode.constraint} Downstream stages (${stressPath.map((id) => nodes.find((x) => x.id === id)?.label).filter(Boolean).join(" → ")}) absorb the bottleneck.`,
+      } : null),
+    };
+    const cruxScene = {
+      ...algo,
+      type: "legacy_crux",
+    };
+    const advScene = {
+      ...apps,
+      type: "legacy_advantage",
+      hook: prob.bullets?.[0] || "",
+    };
+    return { ...raw, scenes: [sysScene, cruxScene, advScene] };
+  }
+  return raw;
+}
+
+const CHAPTER_LABELS = {
+  system: "System Map",
+  hld: "System Map",
+  crux: "Reality Check",
+  legacy_crux: "Mechanism & Caveat",
+  algorithm: "Mechanism",
+  advantage: "Unfair Advantage",
+  legacy_advantage: "Real-World Leverage",
+  apps: "Real-World Leverage",
+  problem: "Context",
 };
 
-// ---- architecture diagram: swimlanes, labelled edges, animated request flow ----
-function wireHld(s) {
-  const hld = stage.querySelector(".hld"), svg = hld.querySelector(".wires"), lsvg = hld.querySelector(".wire-labels");
+const ACTION_BADGES = {
+  protocol: { cls: "act-protocol", text: "Actionable protocol today" },
+  engineering: { cls: "act-eng", text: "R&D & engineering lever" },
+  watchlist: { cls: "act-watch", text: "Frontier watchlist · Early stage" },
+};
+
+function nodeHtml(n, i) {
+  const tone = n.tone || LEGACY_TONE[n.kind] || "core";
+  const badge = n.badge || n.kind || "node";
+  return `<div class="node t-${esc(tone)}${n.crux ? " is-crux" : ""}" data-id="${esc(n.id)}" style="animation-delay:${i * 0.06}s">` +
+    `<span class="kind">${esc(badge)}</span>` +
+    (n.crux ? `<span class="crux-pip" title="Core pivot / bottleneck">★</span>` : "") +
+    `<span class="node-lbl">${esc(n.label)}</span>` +
+    `</div>`;
+}
+
+function renderSystem(s) {
+  const sigs = (s.signals || s.stats || []).filter(isGenuineSignal).slice(0, 3);
+  const sigHtml = sigs.length
+    ? `<div class="signals-strip">${sigs.map((x) =>
+        `<button type="button" class="signal-pill" data-ask="${esc(`${x.value} — ${x.label}`)}">` +
+        `<b>${esc(x.value)}</b><span>${esc(x.label)}</span></button>`
+      ).join("")}</div>`
+    : "";
+  const stressBtn = s.stress?.label
+    ? `<button type="button" id="stress-btn" class="stress-toggle" aria-pressed="false">⚡ Stress-test: ${esc(s.stress.label)}</button>`
+    : "";
+  return (
+    (s.hook ? `<p class="hook">${esc(s.hook)}</p>` : "") +
+    sigHtml +
+    `<div class="hld-wrap"><div class="hld" style="--cols:${s.layers.length}"><svg class="wires"></svg>` +
+    s.layers.map((l) =>
+      `<div class="lane${l.boundary ? " is-boundary" : ""}">` +
+      `<div class="lane-h">${esc(l.label)}${l.boundary ? `<span class="lane-tag">boundary</span>` : ""}</div>` +
+      `<div class="lane-nodes">${s.nodes.filter((n) => n.layer === l.id).map(nodeHtml).join("")}</div></div>`
+    ).join("") +
+    `<svg class="wire-labels"></svg></div></div>` +
+    `<div id="flowbar"><div class="flow-btns"><button type="button" id="replay">↻ Replay flow</button>${stressBtn}</div><span id="flowtxt"></span></div>` +
+    `<div id="detail"><span class="placeholder">Click any node in the map above to inspect its mechanism and hard constraint.</span></div>`
+  );
+}
+
+function renderCrux(s) {
+  const m = s.maturity || {};
+  const rungs = Array.isArray(m.rungs) && m.rungs.length ? m.rungs : [];
+  const activeRung = Math.min(Math.max(Number(m.activeRung) || 1, 1), Math.max(rungs.length, 1));
+  const maturityHtml = rungs.length
+    ? `<div class="maturity-card">` +
+        `<div class="maturity-top"><span class="sec-kicker">Evidence & maturity stage</span>` +
+        (m.evidenceNote ? `<span class="maturity-note">${esc(m.evidenceNote)}</span>` : "") +
+        `</div>` +
+        `<div class="maturity-track" role="list">${rungs.map((r, i) => {
+          const st = i + 1 < activeRung ? "done" : i + 1 === activeRung ? "now" : "todo";
+          return `<div class="m-rung ${st}" role="listitem"><span class="m-dot"></span><span class="m-lbl">${esc(r)}</span></div>`;
+        }).join("")}</div>` +
+      `</div>`
+    : "";
+
+  const gov = s.governingSpec?.expr
+    ? `<div class="gov-spec"><span class="gov-lbl">${esc(s.governingSpec.label || "Governing relation")}</span><code>${esc(s.governingSpec.expr)}</code></div>`
+    : "";
+
+  const regimes = Array.isArray(s.regimes) ? s.regimes : [];
+  const defaultIdx = regimes.length >= 2 ? 1 : 0;
+  const regimeHtml = regimes.length
+    ? `<div class="regime-lab" data-active="${defaultIdx}">` +
+        `<div class="regime-head">` +
+          `<span class="sec-kicker">Operating axis · <b>${esc(s.controlAxis || "System regime")}</b></span>` +
+          `<div class="regime-tabs" role="tablist">${regimes.map((rg, i) =>
+            `<button type="button" role="tab" class="regime-tab${i === defaultIdx ? " on" : ""}" data-r="${i}" aria-selected="${i === defaultIdx}">${esc(rg.label)}</button>`
+          ).join("")}</div>` +
+        `</div>` +
+        `<div id="regime-body"></div>` +
+      `</div>`
+    : "";
+
+  const caveatText = s.caveat || s.gotcha || "";
+  const caveatHtml = caveatText
+    ? `<div class="caveat-box"><div class="caveat-body"><b>Sharpest caveat —</b> ${esc(caveatText)}</div>` +
+      `<button type="button" class="ghost-btn caveat-ask" data-ask="${esc(`What could invalidate this or go wrong: ${caveatText}`)}">Challenge this →</button></div>`
+    : "";
+
+  return maturityHtml + gov + regimeHtml + caveatHtml;
+}
+
+function renderLegacyCrux(s) {
+  return (
+    (s.analogy ? `<p class="hook">${esc(s.analogy)}</p>` : "") +
+    (s.formula ? `<div class="gov-spec"><span class="gov-lbl">Governing relation</span><code>${esc(s.formula)}</code></div>` : "") +
+    `<div class="legacy-steps">${(s.steps || []).map((x, i) =>
+      `<div class="l-step"><span class="l-num">0${i + 1}</span><div><b>${esc(x.t)}</b><p>${esc(x.d)}</p></div></div>`
+    ).join("")}</div>` +
+    (s.code && ["ai", "cybersecurity", "cloud", "chips", "computer", "robotics"].includes(curDomain.id) ? `<pre class="code">${esc(s.code)}</pre>` : "") +
+    (s.gotcha ? `<div class="caveat-box"><div class="caveat-body"><b>Sharpest caveat —</b> ${esc(s.gotcha)}</div><button type="button" class="ghost-btn caveat-ask" data-ask="${esc(`Explain the caveat: ${s.gotcha}`)}">Challenge this →</button></div>` : "")
+  );
+}
+
+function renderAdvantage(s) {
+  const dirs = Array.isArray(s.directions) ? s.directions : [];
+  const act = ACTION_BADGES[s.actionability] || ACTION_BADGES.protocol;
+  return (
+    `<div class="adv-header">` +
+      `<div class="adv-tabs" role="tablist" aria-label="Stakeholder perspectives">` +
+        dirs.map((d, i) => `<button type="button" role="tab" class="adv-tab${i === 0 ? " on" : ""}" data-d="${i}" aria-selected="${i === 0}">${esc(d.persona)}</button>`).join("") +
+      `</div>` +
+      `<span class="act-badge ${act.cls}">${esc(act.text)}</span>` +
+    `</div>` +
+    `<div id="adv-stage"></div>` +
+    (s.tldr ? `<div class="tldr"><b>Bottom line —</b> ${esc(s.tldr)}</div>` : "")
+  );
+}
+
+function renderLegacyAdvantage(s) {
+  const cards = s.cards || [];
+  const dirs = cards.map((c, i) => ({
+    persona: `0${i + 1} · ${c.title}`,
+    oldWay: {
+      headline: "Conventional status-quo workflow",
+      steps: ["Manual bottleneck", "Fragmented handoffs", "Delayed reaction"],
+      friction: "High coordination drag and slow feedback cycles under legacy assumptions.",
+    },
+    newWay: {
+      headline: c.title,
+      steps: ["Direct signal capture", ep.headline.slice(0, 30), "Compounding leverage"],
+      delta: c.text,
+    },
+    blueprint: {
+      move: c.text,
+      metric: c.stack && ["ai", "cybersecurity", "cloud", "chips", "computer", "robotics"].includes(curDomain.id) ? c.stack : `${curDomain.name} execution leverage`,
+      guardrail: "Validate against primary source constraints before scaling into production.",
+    },
+  }));
+  return renderAdvantage({ ...s, actionability: "protocol", directions: dirs });
+}
+
+const renderers = {
+  system: renderSystem,
+  hld: renderSystem,
+  crux: renderCrux,
+  legacy_crux: renderLegacyCrux,
+  algorithm: renderLegacyCrux,
+  advantage: renderAdvantage,
+  legacy_advantage: renderLegacyAdvantage,
+  apps: renderLegacyAdvantage,
+  problem: (s) => `<p class="hook">${esc(s.hook || "")}</p><ul class="bullets">${(s.bullets || []).map((b) => `<li>${esc(b)}</li>`).join("")}</ul>`,
+};
+
+// ---- Scene 1: Interactive Swimlane SVG Flowchart + Directed Causal Edges + Stress-Test + Audio Sync ----
+function wireSystem(s) {
+  const hld = stage.querySelector(".hld");
+  if (!hld) return;
+  const svg = hld.querySelector(".wires"), lsvg = hld.querySelector(".wire-labels");
   const byId = Object.fromEntries(s.nodes.map((n) => [n.id, n]));
   const els = Object.fromEntries([...hld.querySelectorAll(".node")].map((e) => [e.dataset.id, e]));
-  let paths = [];
-  const edgeIdx = (a, b) => s.edges.findIndex((e) => (e.from === a && e.to === b) || (e.from === b && e.to === a));
+  let paths = [], stressActive = false, userPinned = false;
+
+  const findEdgeIdx = (a, b) => {
+    const dir = s.edges.findIndex((e) => e.from === a && e.to === b);
+    return dir >= 0 ? dir : s.edges.findIndex((e) => e.from === b && e.to === a);
+  };
+
+  function showNodeDetail(n) {
+    if (!n) return;
+    const mech = n.mechanism || n.detail || n.tip || "";
+    const cons = n.constraint || n.tradeoff || "";
+    const badge = n.badge || n.kind || "component";
+    $("#detail").innerHTML =
+      `<div class="detail-top">` +
+        `<div><b>${esc(n.label)}</b><span class="chip">${esc(badge)}</span>${n.crux ? `<span class="chip chip-crux">Core pivot</span>` : ""}</div>` +
+        `<button type="button" class="ghost-btn detail-ask" data-ask="${esc(`How does ${n.label} work here, and what is its main bottleneck?`)}">Ask follow-up →</button>` +
+      `</div>` +
+      `<div class="detail-cols">` +
+        `<div class="d-col"><span class="d-kicker">Mechanism</span><p>${esc(mech)}</p></div>` +
+        (cons ? `<div class="d-col d-cons"><span class="d-kicker">Constraint & trade-off</span><p>${esc(cons)}</p></div>` : "") +
+      `</div>`;
+    $("#detail .detail-ask").onclick = (ev) => askQuestion(ev.currentTarget.dataset.ask, true);
+  }
 
   function layout() {
     const colOf = Object.fromEntries(s.layers.map((l, idx) => [l.id, idx]));
-    const isSkip = (e) => Math.abs(colOf[byId[e.to].layer] - colOf[byId[e.from].layer]) > 1;
+    const isSkip = (e) => byId[e.from] && byId[e.to] && Math.abs(colOf[byId[e.to].layer] - colOf[byId[e.from].layer]) > 1;
     const skipTotal = s.edges.filter(isSkip).length;
-    hld.style.paddingBottom = skipTotal ? `${28 + skipTotal * 34}px` : "4px";
+    hld.style.paddingBottom = skipTotal ? `${28 + skipTotal * 34}px` : "6px";
     const R = hld.getBoundingClientRect();
+    if (!R.width || !R.height) return;
     svg.setAttribute("viewBox", `0 0 ${R.width} ${R.height}`);
     lsvg.setAttribute("viewBox", `0 0 ${R.width} ${R.height}`);
-    const boxes = Object.fromEntries(Object.entries(els).map(([id, el]) => {
-      const r = el.getBoundingClientRect();
+    const boxes = Object.fromEntries(Object.entries(els).map(([id, elNode]) => {
+      const r = elNode.getBoundingClientRect();
       return [id, { l: r.left - R.left, r: r.right - R.left, t: r.top - R.top, b: r.bottom - R.top, cx: r.left - R.left + r.width / 2, cy: r.top - R.top + r.height / 2 }];
     }));
     const laneBottom = Math.max(...[...hld.querySelectorAll(".lane")].map((l) => l.getBoundingClientRect().bottom - R.top));
-    svg.innerHTML = `<defs><marker id="arr" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto"><path d="M0,0L7,3.5L0,7z" fill="currentColor"/></marker></defs>`;
+    svg.innerHTML =
+      `<defs>` +
+        `<marker id="arr-flow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto"><path d="M0,0L7,3.5L0,7z" fill="currentColor"/></marker>` +
+        `<marker id="arr-inhibit" markerWidth="8" markerHeight="10" refX="5" refY="5" orient="auto"><path d="M5,1L5,9" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></marker>` +
+        `<marker id="arr-fault" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto"><path d="M0,0L7,3.5L0,7z" fill="#9b3b3b"/></marker>` +
+      `</defs>`;
     lsvg.innerHTML = "";
     paths = [];
     const ns = "http://www.w3.org/2000/svg";
@@ -65,6 +297,8 @@ function wireHld(s) {
 
     s.edges.forEach((e, i) => {
       const A = boxes[e.from], B = boxes[e.to];
+      if (!A || !B) return;
+      const hasReverse = s.edges.some((o, j) => j !== i && o.from === e.to && o.to === e.from);
       const colA = colOf[byId[e.from].layer], colB = colOf[byId[e.to].layer];
       let d;
       if (Math.abs(colB - colA) > 1) {
@@ -72,32 +306,46 @@ function wireHld(s) {
         const dir = B.cx > A.cx ? 1 : -1, r = 12;
         d = `M${A.cx},${A.b} L${A.cx},${yBus - r} Q${A.cx},${yBus} ${A.cx + dir * r},${yBus} L${B.cx - dir * r},${yBus} Q${B.cx},${yBus} ${B.cx},${yBus - r} L${B.cx},${B.b}`;
       } else if (colB > colA) {
-        const x1 = A.r, y1 = A.cy, x2 = B.l, y2 = B.cy, dx = (x2 - x1) / 2;
+        const yOff = hasReverse ? -11 : 0;
+        const x1 = A.r, y1 = A.cy + yOff, x2 = B.l, y2 = B.cy + yOff, dx = (x2 - x1) / 2;
         d = `M${x1},${y1} C${x1 + dx},${y1} ${x2 - dx},${y2} ${x2},${y2}`;
       } else if (colA > colB) {
-        const x1 = A.l, y1 = A.cy, x2 = B.r, y2 = B.cy, dx = (x1 - x2) / 2;
+        const yOff = hasReverse ? 11 : 0;
+        const x1 = A.l, y1 = A.cy + yOff, x2 = B.r, y2 = B.cy + yOff, dx = (x1 - x2) / 2;
         d = `M${x1},${y1} C${x1 - dx},${y1} ${x2 + dx},${y2} ${x2},${y2}`;
       } else {
         const down = B.cy > A.cy, minY = Math.min(A.b, B.b), maxY = Math.max(A.t, B.t);
         const blocked = Object.entries(boxes).some(([id, o]) => id !== e.from && id !== e.to && colOf[byId[id].layer] === colA && o.cy > minY && o.cy < maxY);
-        if (blocked) {
-          const xArc = Math.max(A.r, B.r) + 24;
-          d = `M${A.r},${A.cy} C${xArc},${A.cy} ${xArc},${B.cy} ${B.r},${B.cy}`;
+        if (blocked || hasReverse) {
+          const side = down ? 1 : -1;
+          const xArc = side > 0 ? Math.max(A.r, B.r) + 22 : Math.min(A.l, B.l) - 22;
+          const xStart = side > 0 ? A.r : A.l, xEnd = side > 0 ? B.r : B.l;
+          d = `M${xStart},${A.cy} C${xArc},${A.cy} ${xArc},${B.cy} ${xEnd},${B.cy}`;
         } else {
           const x1 = A.cx, y1 = down ? A.b : A.t, x2 = B.cx, y2 = down ? B.t : B.b;
           d = `M${x1},${y1} L${x2},${y2}`;
         }
       }
+      const eff = e.effect === "inhibit" ? "inhibit" : e.effect === "fault" ? "fault" : "flow";
       const p = document.createElementNS(ns, "path");
-      p.setAttribute("d", d); p.setAttribute("class", "wire"); p.setAttribute("marker-end", "url(#arr)"); p.dataset.i = i; svg.append(p); paths.push(p);
+      p.setAttribute("d", d);
+      p.setAttribute("class", `wire eff-${eff}`);
+      p.setAttribute("marker-end", `url(#arr-${eff})`);
+      p.dataset.i = i;
+      svg.append(p);
+      paths[i] = p;
+
       if (e.label) {
+        const prefix = eff === "inhibit" ? "⊣ " : eff === "fault" ? "⚡ " : "";
         const g = document.createElementNS(ns, "g");
         const t = document.createElementNS(ns, "text");
-        t.setAttribute("class", "wlabel"); t.textContent = e.label;
-        g.append(t); lsvg.append(g);
+        t.setAttribute("class", `wlabel wl-${eff}`);
+        t.textContent = prefix + e.label;
+        g.append(t);
+        lsvg.append(g);
         const bb = t.getBBox(), pw = bb.width + 10, ph = bb.height + 4;
         const L = p.getTotalLength();
-        const fracs = [0.5, 0.38, 0.62, 0.28, 0.72], nudges = [0, -16, 16, -32, 32];
+        const fracs = [0.5, 0.38, 0.62, 0.28, 0.72], nudges = [0, -16, 16, -30, 30];
         let best = null, bestScore = Infinity;
         outer: for (const f of fracs) {
           const pt = p.getPointAtLength(L * f);
@@ -111,54 +359,346 @@ function wireHld(s) {
             if (hitP === 0 && hitN === 0) break outer;
           }
         }
-        t.setAttribute("x", best.cx); t.setAttribute("y", best.cy);
-        const bg = document.createElementNS(ns, "rect");
-        bg.setAttribute("x", best.cx - pw / 2); bg.setAttribute("y", best.cy - ph / 2); bg.setAttribute("width", pw); bg.setAttribute("height", ph); bg.setAttribute("rx", 4); bg.setAttribute("class", "wlabel-bg");
-        g.insertBefore(bg, t);
-        placed.push(best.rect);
+        if (best) {
+          t.setAttribute("x", best.cx); t.setAttribute("y", best.cy);
+          const bg = document.createElementNS(ns, "rect");
+          bg.setAttribute("x", best.cx - pw / 2); bg.setAttribute("y", best.cy - ph / 2);
+          bg.setAttribute("width", pw); bg.setAttribute("height", ph); bg.setAttribute("rx", 4);
+          bg.setAttribute("class", `wlabel-bg wl-bg-${eff}`);
+          g.insertBefore(bg, t);
+          placed.push(best.rect);
+        }
       }
     });
   }
+
   layout();
-  addEventListener("resize", layout);
   window.__relayout = layout;
 
-  function play() {
+  function packet(p, cls = "packet") {
+    if (!p) return;
+    const c = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+    c.setAttribute("r", 4.5); c.setAttribute("class", cls); svg.append(c);
+    const L = p.getTotalLength(), t0 = performance.now();
+    (function step(t) {
+      const k = Math.min(1, (t - t0) / 950), pt = p.getPointAtLength(L * k);
+      c.setAttribute("cx", pt.x); c.setAttribute("cy", pt.y);
+      k < 1 ? requestAnimationFrame(step) : c.remove();
+    })(t0);
+  }
+
+  function clearBoard() {
     timers.forEach(clearTimeout); timers = [];
-    document.querySelectorAll(".node").forEach((n) => n.classList.remove("lit", "now"));
-    svg.querySelectorAll(".wire").forEach((p) => p.classList.remove("flow", "done"));
+    hld.classList.remove("stress-mode");
+    hld.querySelectorAll(".node").forEach((n) => n.classList.remove("lit", "now", "dim", "stress-hit", "stress-safe"));
+    svg.querySelectorAll(".wire").forEach((p) => p.classList.remove("flow", "done", "dim", "stress-wire", "stress-ok"));
+  }
+
+  function stepFlowTo(k) {
+    const f = s.flow || [];
+    if (!f[k] || !els[f[k]]) return;
+    els[f[k]].classList.add("lit");
+    hld.querySelectorAll(".node.now").forEach((n) => n.classList.remove("now"));
+    els[f[k]].classList.add("now");
+    if (!userPinned) showNodeDetail(byId[f[k]]);
+    if (k > 0) {
+      const i = findEdgeIdx(f[k - 1], f[k]), e = s.edges[i];
+      paths.forEach((p) => { if (p?.classList.contains("flow")) p.classList.replace("flow", "done"); });
+      if (paths[i]) { paths[i].classList.add("flow"); packet(paths[i]); }
+      $("#flowtxt").textContent = `Step ${k}/${f.length - 1} · ${byId[f[k - 1]]?.label || ""} → ${byId[f[k]]?.label || ""}${e?.label ? " · " + e.label : ""}`;
+    } else {
+      $("#flowtxt").textContent = `Start · ${byId[f[0]]?.label || ""}`;
+    }
+  }
+
+  function play() {
+    stressActive = false;
+    const sb = $("#stress-btn");
+    if (sb) { sb.classList.remove("on"); sb.setAttribute("aria-pressed", "false"); }
+    clearBoard();
     const f = s.flow || [];
     $("#flowtxt").textContent = "";
-    f.forEach((id, k) => {
-      timers.push(setTimeout(() => {
-        els[id].classList.add("lit"); document.querySelectorAll(".node.now").forEach((n) => n.classList.remove("now")); els[id].classList.add("now");
-        if (k > 0) {
-          const i = edgeIdx(f[k - 1], id), e = s.edges[i];
-          paths.forEach((p) => { if (p.classList.contains("flow")) p.classList.replace("flow", "done"); });
-          if (paths[i]) { paths[i].classList.add("flow"); packet(paths[i]); }
-          $("#flowtxt").textContent = `Step ${k}/${f.length - 1} · ${byId[f[k - 1]].label} → ${byId[id].label}${e && e.label ? " · " + e.label : ""}`;
-        } else $("#flowtxt").textContent = `Start · ${byId[id].label}`;
-      }, k * 1400));
+    f.forEach((_, k) => { timers.push(setTimeout(() => stepFlowTo(k), k * 1300)); });
+  }
+
+  function runStressTest() {
+    if (!s.stress) return;
+    stressActive = !stressActive;
+    const sb = $("#stress-btn");
+    if (sb) { sb.classList.toggle("on", stressActive); sb.setAttribute("aria-pressed", String(stressActive)); }
+    if (!stressActive) return play();
+
+    clearBoard();
+    hld.classList.add("stress-mode");
+    const sp = (s.stress.path || []).filter((id) => els[id]);
+    const contained = s.stress.outcome === "contained";
+    const activeSet = new Set([s.stress.targetNode, ...sp].filter(Boolean));
+
+    Object.entries(els).forEach(([id, nodeEl]) => {
+      if (!activeSet.has(id)) nodeEl.classList.add("dim");
     });
-  }
-  function packet(p) {
-    const c = document.createElementNS("http://www.w3.org/2000/svg", "circle"); c.setAttribute("r", 4.5); c.setAttribute("class", "packet"); svg.append(c);
-    const L = p.getTotalLength(), t0 = performance.now();
-    (function step(t) { const k = Math.min(1, (t - t0) / 1100), pt = p.getPointAtLength(L * k); c.setAttribute("cx", pt.x); c.setAttribute("cy", pt.y); k < 1 ? requestAnimationFrame(step) : c.remove(); })(t0);
-  }
-  $("#replay").onclick = play;
-  Object.entries(els).forEach(([id, e]) => e.onclick = () => {
-    const n = byId[id];
-    $("#detail").innerHTML = `<div class="detail-top"><div><b>${esc(n.label)}</b><span class="chip">${esc(n.kind || "service")}</span></div><button type="button" class="ghost-btn detail-ask" data-ask="${esc(`How does ${n.label} work in this architecture?`)}">Ask follow-up →</button></div><p>${esc(n.detail || n.tip || "")}</p>` + (n.tradeoff ? `<p class="trade"><b>Trade-off:</b> ${esc(n.tradeoff)}</p>` : "");
+    paths.forEach((p) => p?.classList.add("dim"));
+
+    if (els[s.stress.targetNode]) els[s.stress.targetNode].classList.add("stress-hit");
+    sp.forEach((id, k) => {
+      timers.push(setTimeout(() => {
+        els[id]?.classList.add(contained ? "stress-safe" : "stress-hit");
+        if (k > 0) {
+          const ei = findEdgeIdx(sp[k - 1], id);
+          if (paths[ei]) {
+            paths[ei].classList.remove("dim");
+            paths[ei].classList.add(contained ? "stress-ok" : "stress-wire");
+            packet(paths[ei], contained ? "packet pkt-ok" : "packet pkt-warn");
+          }
+        }
+      }, k * 650));
+    });
+
+    const tag = contained ? "Safeguard holds · Contained" : "Failure cascade · Exposed";
+    $("#flowtxt").textContent = `Stress-test · ${tag}`;
+    $("#detail").innerHTML =
+      `<div class="detail-top">` +
+        `<div><b>⚡ ${esc(s.stress.label)}</b><span class="chip ${contained ? "chip-ok" : "chip-warn"}">${esc(tag)}</span></div>` +
+        `<button type="button" class="ghost-btn detail-ask" data-ask="${esc(`${s.stress.label} — ${s.stress.detail}`)}">Explore scenario →</button>` +
+      `</div>` +
+      `<p class="stress-detail">${esc(s.stress.detail || "")}</p>`;
     $("#detail .detail-ask").onclick = (ev) => askQuestion(ev.currentTarget.dataset.ask, true);
-    document.querySelectorAll(".node").forEach((o) => o.classList.remove("sel")); e.classList.add("sel");
+  }
+
+  $("#replay").onclick = () => { userPinned = false; play(); };
+  if ($("#stress-btn")) $("#stress-btn").onclick = runStressTest;
+
+  Object.entries(els).forEach(([id, nodeEl]) => {
+    nodeEl.onclick = () => {
+      userPinned = true;
+      hld.querySelectorAll(".node").forEach((o) => o.classList.remove("sel"));
+      nodeEl.classList.add("sel");
+      showNodeDetail(byId[id]);
+    };
   });
-  setTimeout(play, 700);
+
+  // Sync diagram steps to neural audio narration while playing
+  let lastAudioStep = -1;
+  audioChoreo = (frac) => {
+    if (stressActive || !s.flow?.length) return;
+    const step = Math.min(s.flow.length - 1, Math.floor(frac * s.flow.length));
+    if (step !== lastAudioStep) {
+      if (step === 0) clearBoard();
+      lastAudioStep = step;
+      stepFlowTo(step);
+    }
+  };
+
+  setTimeout(() => { if (!playing) play(); }, 450);
 }
 
-// Voice: 1) pre-generated neural audio (scene.audio) on a single reused Audio element (keeps mobile autoplay unlocked), 2) browser voice.
+// ---- Scene 2: Interactive 3-Regime Stress-Tester + Discrete 4-Tick Gauges ----
+function wireCrux(s) {
+  const lab = stage.querySelector(".regime-lab");
+  stage.querySelectorAll(".caveat-ask").forEach((b) => {
+    b.onclick = () => askQuestion(b.dataset.ask, true);
+  });
+  if (!lab || !Array.isArray(s.regimes) || !s.regimes.length) return;
+
+  let userPinned = false;
+  let curRegime = Number(lab.dataset.active) || 0;
+
+  function selectRegime(rIdx, manual = false) {
+    if (manual) userPinned = true;
+    curRegime = Math.min(Math.max(rIdx, 0), s.regimes.length - 1);
+    const rg = s.regimes[curRegime];
+    lab.dataset.tone = rg.tone || (curRegime === 1 ? "sweet" : curRegime === 2 ? "break" : "baseline");
+    lab.querySelectorAll(".regime-tab").forEach((btn, i) => {
+      const on = i === curRegime;
+      btn.classList.toggle("on", on);
+      btn.setAttribute("aria-selected", String(on));
+    });
+    const tr = rg.trace || {};
+    const gauges = Array.isArray(rg.gauges) ? rg.gauges : [];
+    const body = lab.querySelector("#regime-body");
+    body.innerHTML =
+      `<div class="triad tone-${esc(lab.dataset.tone)}">` +
+        `<div class="triad-card"><span class="t-step">01 · Condition</span><p>${esc(tr.input || "")}</p></div>` +
+        `<div class="triad-arrow" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18"><path d="M4 12h15M14 7l5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></div>` +
+        `<div class="triad-card triad-crux"><span class="t-step">02 · Mechanism state</span><p>${esc(tr.cruxState || "")}</p></div>` +
+        `<div class="triad-arrow" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18"><path d="M4 12h15M14 7l5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></div>` +
+        `<div class="triad-card triad-out"><span class="t-step">03 · System outcome</span><p>${esc(tr.outcome || "")}</p></div>` +
+      `</div>` +
+      (gauges.length
+        ? `<div class="gauge-grid">${gauges.map((g) => {
+            const lvl = Math.min(Math.max(Number(g.level) || 2, 1), 4);
+            const pol = g.polarity === "warn" ? "warn" : "good";
+            const ticks = [1, 2, 3, 4].map((t) => `<span class="g-tick${t <= lvl ? " on" : ""} pol-${pol}"></span>`).join("");
+            return `<div class="gauge-item"><div class="g-top"><span class="g-axis">${esc(g.axis)}</span><span class="g-ticks" aria-label="${lvl} of 4">${ticks}</span></div><div class="g-read">${esc(g.readout || "")}</div></div>`;
+          }).join("")}</div>`
+        : "");
+    const cav = stage.querySelector(".caveat-box");
+    if (cav) cav.classList.toggle("pulse-warn", lab.dataset.tone === "break");
+  }
+
+  lab.querySelectorAll(".regime-tab").forEach((btn) => {
+    btn.onclick = () => selectRegime(Number(btn.dataset.r), true);
+  });
+  selectRegime(curRegime, false);
+
+  audioChoreo = (frac) => {
+    if (userPinned) return;
+    const target = Math.min(s.regimes.length - 1, Math.floor(frac * s.regimes.length));
+    if (target !== curRegime) selectRegime(target, false);
+  };
+}
+
+// ---- Scene 3: "Old Way vs. Unfair Advantage" Dual-Track Workflow Diff + Stealable Playbook ----
+function wireAdvantage(s) {
+  const dirs = Array.isArray(s.directions) ? s.directions : [];
+  const host = stage.querySelector("#adv-stage");
+  if (!host || !dirs.length) return;
+
+  let curDir = 0, bypassOn = false, userPinned = false;
+
+  function renderDir(dIdx, manual = false) {
+    if (manual) userPinned = true;
+    curDir = Math.min(Math.max(dIdx, 0), dirs.length - 1);
+    stage.querySelectorAll(".adv-tab").forEach((b, i) => {
+      const on = i === curDir;
+      b.classList.toggle("on", on);
+      b.setAttribute("aria-selected", String(on));
+    });
+
+    const d = dirs[curDir];
+    const oldS = (d.oldWay?.steps || []).slice(0, 3);
+    const newS = (d.newWay?.steps || []).slice(0, 3);
+    const bp = d.blueprint || {};
+
+    const stepConnector = (dashed) =>
+      `<div class="wf-conn" aria-hidden="true"><svg viewBox="0 0 24 26" width="20" height="22">` +
+      `<path d="M12 2v19M7 16l5 6 5-6" fill="none" stroke="currentColor" stroke-width="1.6" ${dashed ? 'stroke-dasharray="3 3"' : ""} stroke-linecap="round" stroke-linejoin="round"/>` +
+      `</svg></div>`;
+
+    host.innerHTML =
+      `<div class="adv-diff${bypassOn ? " bypass-on" : ""}">` +
+        `<div class="wf-track wf-old">` +
+          `<div class="wf-head">` +
+            `<span class="wf-tag wf-tag-old">What most people still do</span>` +
+            `<h3 class="wf-title">${esc(d.oldWay?.headline || "Conventional approach")}</h3>` +
+          `</div>` +
+          `<div class="wf-chain">` +
+            oldS.map((txt, i) => {
+              const roleCls = i === 1 ? "wf-node-trap" : i === 2 ? "wf-node-leak" : "wf-node-entry";
+              const icon = i === 1 ? "⚠" : i === 2 ? "✕" : "01";
+              return (i > 0 ? stepConnector(true) : "") +
+                `<div class="wf-node ${roleCls}"><span class="wf-badge">${icon}</span><span class="wf-txt">${esc(txt)}</span></div>`;
+            }).join("") +
+          `</div>` +
+          `<div class="wf-foot wf-foot-old"><b>Where it leaks:</b> ${esc(d.oldWay?.friction || "")}</div>` +
+        `</div>` +
+
+        `<div class="wf-track wf-new">` +
+          `<div class="wf-head">` +
+            `<div class="wf-head-row">` +
+              `<span class="wf-tag wf-tag-new">The unfair advantage</span>` +
+              `<button type="button" class="bypass-btn${bypassOn ? " on" : ""}" id="bypass-toggle" title="Highlight how the new lever bypasses the old bottleneck">⇄ Compare bypass</button>` +
+            `</div>` +
+            `<h3 class="wf-title">${esc(d.newWay?.headline || "Breakthrough workflow")}</h3>` +
+          `</div>` +
+          `<div class="wf-chain">` +
+            newS.map((txt, i) => {
+              const roleCls = i === 1 ? "wf-node-lever" : i === 2 ? "wf-node-win" : "wf-node-smart";
+              const icon = i === 1 ? "★" : i === 2 ? "✓" : "01";
+              return (i > 0 ? stepConnector(false) : "") +
+                `<div class="wf-node ${roleCls}"${i === 1 ? ' id="lever-pill" role="button" tabindex="0" title="Click to highlight bottleneck bypass"' : ""}><span class="wf-badge">${icon}</span><span class="wf-txt">${esc(txt)}</span></div>`;
+            }).join("") +
+          `</div>` +
+          `<div class="wf-foot wf-foot-new"><b>Structural shift:</b> ${esc(d.newWay?.delta || "")}</div>` +
+        `</div>` +
+      `</div>` +
+
+      `<div class="blueprint-card">` +
+        `<div class="bp-top">` +
+          `<span class="sec-kicker">Stealable playbook · <b>${esc(d.persona)}</b></span>` +
+          `<div class="bp-actions">` +
+            `<button type="button" class="ghost-btn" id="bp-copy">Copy playbook</button>` +
+            `<button type="button" class="ghost-btn" id="bp-adapt">Adapt to my context →</button>` +
+          `</div>` +
+        `</div>` +
+        `<div class="bp-grid">` +
+          `<div class="bp-row"><span class="bp-lbl">The move</span><p>${esc(bp.move || "")}</p></div>` +
+          `<div class="bp-meta">` +
+            `<div class="bp-cell"><span class="bp-lbl">Signal / metric moved</span><code>${esc(bp.metric || "")}</code></div>` +
+            `<div class="bp-cell"><span class="bp-lbl">Guardrail</span><p>${esc(bp.guardrail || "")}</p></div>` +
+          `</div>` +
+        `</div>` +
+        (bp.artifact ? `<pre class="bp-artifact">${esc(bp.artifact)}</pre>` : "") +
+      `</div>`;
+
+    const toggleBypass = () => {
+      bypassOn = !bypassOn;
+      host.querySelector(".adv-diff")?.classList.toggle("bypass-on", bypassOn);
+      host.querySelector("#bypass-toggle")?.classList.toggle("on", bypassOn);
+    };
+    host.querySelector("#bypass-toggle").onclick = toggleBypass;
+    const lever = host.querySelector("#lever-pill");
+    if (lever) {
+      lever.onclick = toggleBypass;
+      lever.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggleBypass(); } };
+    }
+
+    host.querySelector("#bp-copy").onclick = async () => {
+      const md = [
+        `### ${ep.headline} (${d.persona})`,
+        `- **Old way (${d.oldWay?.headline}):** ${(d.oldWay?.steps || []).join(" → ")} (${d.oldWay?.friction})`,
+        `- **Unfair advantage (${d.newWay?.headline}):** ${(d.newWay?.steps || []).join(" → ")} (${d.newWay?.delta})`,
+        `- **The move:** ${bp.move}`,
+        `- **Metric / signal:** ${bp.metric}`,
+        `- **Guardrail:** ${bp.guardrail}`,
+        bp.artifact ? `\n\`\`\`\n${bp.artifact}\n\`\`\`` : "",
+        `Source: ${ep.source?.url || location.href}`,
+      ].filter(Boolean).join("\n");
+      try {
+        await navigator.clipboard.writeText(md);
+        showJumpToast("Playbook copied to clipboard ✓");
+      } catch {
+        showJumpToast("Could not access clipboard");
+      }
+    };
+
+    host.querySelector("#bp-adapt").onclick = () => {
+      askQuestion(`How would I apply the "${d.newWay?.headline}" playbook (${d.persona}) in practice, and when does the guardrail trigger?`, true);
+    };
+  }
+
+  stage.querySelectorAll(".adv-tab").forEach((btn) => {
+    btn.onclick = () => renderDir(Number(btn.dataset.d), true);
+  });
+  renderDir(0, false);
+
+  audioChoreo = (frac) => {
+    if (userPinned || dirs.length < 2) return;
+    const target = Math.min(dirs.length - 1, Math.floor(frac * dirs.length));
+    if (target !== curDir) renderDir(target, false);
+  };
+}
+
+addEventListener("resize", () => { if (typeof window.__relayout === "function") window.__relayout(); });
+
+// Keyboard shortcuts: Left/Right for chapters, 1/2/3 for active visualizer tabs
+document.addEventListener("keydown", (e) => {
+  if (!ep || ["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName)) return;
+  if (e.key === "ArrowRight") show(idx + 1);
+  else if (e.key === "ArrowLeft") show(idx - 1);
+  else if (["1", "2", "3"].includes(e.key)) {
+    const k = Number(e.key) - 1;
+    const tab = stage.querySelectorAll(".regime-tab, .adv-tab")[k];
+    if (tab) tab.click();
+  }
+});
+
+// Voice: 1) pre-generated neural audio (scene.audio) on a single reused Audio element, 2) browser voice.
 const audioEl = new Audio();
 audioEl.preload = "auto";
+audioEl.ontimeupdate = () => {
+  if (audioChoreo && audioEl.duration > 0) audioChoreo(audioEl.currentTime / audioEl.duration);
+};
 let activeUtterance = null, speakTimer = null;
 function bestVoice() {
   const vs = speechSynthesis.getVoices().filter((v) => /^en/i.test(v.lang));
@@ -225,7 +765,6 @@ async function translateText(text, tl) {
   const cached = localStorage.getItem(cacheKey);
   if (cached) return cached;
 
-  // 1) Free Google Translate public web endpoint (CORS-friendly, zero key)
   try {
     const u = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=${encodeURIComponent(tl)}&dt=t&q=${encodeURIComponent(text)}`;
     const r = await fetch(u);
@@ -236,7 +775,6 @@ async function translateText(text, tl) {
     }
   } catch {}
 
-  // 2) Fallback: optional saved free Gemini key
   const key = localStorage.getItem("zephyr_gemini_key") || "";
   if (key) {
     try {
@@ -251,7 +789,6 @@ async function translateText(text, tl) {
     } catch {}
   }
 
-  // 3) Fallback: free MyMemory API
   const r2 = await fetch(`https://api.mymemory.translated.net/get?q=${encodeURIComponent(text.slice(0, 490))}&langpair=${encodeURIComponent("en|" + tl)}`);
   if (r2.ok) {
     const d2 = await r2.json();
@@ -297,29 +834,70 @@ function setLang(code) {
 function show(i) {
   idx = (i + ep.scenes.length) % ep.scenes.length;
   const s = ep.scenes[idx];
+  audioChoreo = null;
+  window.__relayout = null;
+  timers.forEach(clearTimeout); timers = [];
+
+  const chapterBar =
+    `<nav class="chapter-tabs" aria-label="Briefing chapters">` +
+      ep.scenes.map((sc, k) => {
+        const lbl = CHAPTER_LABELS[sc.type] || sc.title;
+        return `<button type="button" class="ch-tab${k === idx ? " on" : ""}" data-ch="${k}"><span class="ch-idx">${k + 1}</span><span>${esc(lbl)}</span></button>`;
+      }).join("") +
+    `</nav>`;
+
   stage.innerHTML = "";
   stage.append(el(
     `<div class="scene">` +
+      chapterBar +
       `<div class="scene-head"><h2>${esc(s.title)}</h2><span class="scene-num">${idx + 1} / ${ep.scenes.length}</span></div>` +
-      `${renderers[s.type](s)}` +
+      `${(renderers[s.type] || renderers.problem)(s)}` +
       `<div class="caption">` +
         `<div class="tr-head"><span class="tr-label">Audio transcript</span><select class="lang-select scene-lang" aria-label="Transcript language">${langOptionsHtml()}</select></div>` +
-        `<p class="tr-en">${esc(s.narration)}</p>` +
+        `<p class="tr-en">${esc(s.narration || "")}</p>` +
         `<p class="tr-sub" dir="auto" hidden></p>` +
       `</div>` +
     `</div>`
   ));
+
+  stage.querySelectorAll(".ch-tab").forEach((b) => { b.onclick = () => show(Number(b.dataset.ch)); });
   stage.querySelector(".scene-lang").onchange = (ev) => setLang(ev.target.value);
   renderTranscript(s);
   document.querySelectorAll(".dot").forEach((d, k) => d.classList.toggle("on", k === idx));
-  timers.forEach(clearTimeout); timers = [];
-  if (s.type === "hld") wireHld(s);
-  stage.querySelectorAll(".stat[data-ask]").forEach((b) => b.onclick = () => askQuestion(`Tell me more about: ${b.dataset.ask}`, true));
-  stage.querySelectorAll(".opt").forEach((b) => b.onclick = () => {
-    const ok = +b.dataset.i === s.quiz.answer; b.classList.add(ok ? "ok" : "no");
-    if (!ok) stage.querySelector(`.opt[data-i="${s.quiz.answer}"]`).classList.add("ok");
-    if (s.quiz.why) $("#why").textContent = (ok ? "Correct — " : "Not quite — ") + s.quiz.why;
+
+  if (s.type === "system" || s.type === "hld") wireSystem(s);
+  else if (s.type === "crux") wireCrux(s);
+  else if (s.type === "legacy_crux" || s.type === "algorithm") {
+    stage.querySelectorAll(".caveat-ask").forEach((b) => { b.onclick = () => askQuestion(b.dataset.ask, true); });
+  } else if (s.type === "advantage" || s.type === "legacy_advantage" || s.type === "apps") {
+    wireAdvantage(s.type === "advantage" ? s : {
+      ...s,
+      actionability: "protocol",
+      directions: (s.cards || []).map((c, k) => ({
+        persona: `0${k + 1} · ${c.title}`,
+        oldWay: {
+          headline: "Conventional status-quo workflow",
+          steps: ["Manual bottleneck", "Fragmented handoffs", "Delayed reaction"],
+          friction: "High coordination drag and slow feedback cycles under legacy assumptions.",
+        },
+        newWay: {
+          headline: c.title,
+          steps: ["Direct signal capture", ep.headline.slice(0, 30), "Compounding leverage"],
+          delta: c.text,
+        },
+        blueprint: {
+          move: c.text,
+          metric: c.stack && ["ai", "cybersecurity", "cloud", "chips", "computer", "robotics"].includes(curDomain.id) ? c.stack : `${curDomain.name} execution leverage`,
+          guardrail: "Validate against primary source constraints before scaling into production.",
+        },
+      })),
+    });
+  }
+
+  stage.querySelectorAll(".signal-pill[data-ask]").forEach((b) => {
+    b.onclick = () => askQuestion(`Explain the significance of: ${b.dataset.ask}`, true);
   });
+
   if (playing) {
     speak(s.narration, () => {
       if (!playing) return;
@@ -379,7 +957,7 @@ async function loadEpisode(want) {
     stage.innerHTML = '<div class="scene"><p class="caption">No briefing has been published for this topic yet. Check back at the top of the hour.</p></div>';
     return;
   }
-  ep = await r.json();
+  ep = normalizeEpisode(await r.json());
   document.title = `${curDomain.name} — ${ep.headline} · zephyrAI`;
   $("#headline").textContent = ep.headline;
   const srcLink = ep.source?.url ? `<a href="${esc(ep.source.url)}" target="_blank" rel="noopener">${esc(ep.source.title)}</a>` : esc(ep.source?.title || "");
@@ -398,7 +976,11 @@ async function loadEpisode(want) {
   }
   const dots = $("#dots");
   dots.innerHTML = "";
-  dots.append(...ep.scenes.map((_, i) => { const d = el('<div class="dot"></div>'); d.onclick = () => show(i); return d; }));
+  dots.append(...ep.scenes.map((sc, i) => {
+    const d = el(`<div class="dot" title="${esc(CHAPTER_LABELS[sc.type] || sc.title)}"></div>`);
+    d.onclick = () => show(i);
+    return d;
+  }));
   $("#ask-thread").innerHTML = "";
   initAsk();
   updateMediaSession();
@@ -424,7 +1006,6 @@ async function loadEpisode(want) {
   initPushAlerts();
   renderSponsorSlot();
 
-  // Poll for newer hourly briefings every 5 minutes when viewing latest
   if (!want) {
     setInterval(async () => {
       try {
@@ -458,10 +1039,16 @@ function initAsk() {
   $("#key-clear").onclick = () => { localStorage.removeItem(KEY_STORAGE); $("#key-input").value = ""; $("#key-bar").hidden = true; updateKeyUi(); };
 
   const chips = [];
-  for (const st of ep.scenes[0]?.stats || []) chips.push(`${st.value} — ${st.label}`);
-  if (ep.scenes[2]?.gotcha) chips.push(`Explain the caveat: ${ep.scenes[2].gotcha}`);
+  const s0 = ep.scenes[0], s1 = ep.scenes[1];
+  for (const st of (s0?.signals || s0?.stats || []).filter(isGenuineSignal)) chips.push(`${st.value} — ${st.label}`);
+  if (s0?.stress?.label) chips.push(s0.stress.label);
+  if (s1?.caveat || s1?.gotcha) chips.push(`What could go wrong?`);
+  for (const fq of ep.faq || []) {
+    if (chips.length >= 4) break;
+    if (fq.q) chips.push(fq.q);
+  }
   $("#ask-chips").innerHTML = chips.slice(0, 4).map((c) => `<button type="button" class="ask-chip" data-q="${esc(c)}">${esc(c)}</button>`).join("");
-  $("#ask-chips").querySelectorAll(".ask-chip").forEach((b) => b.onclick = () => askQuestion(`Tell me more about: ${b.dataset.q}`, false));
+  $("#ask-chips").querySelectorAll(".ask-chip").forEach((b) => b.onclick = () => askQuestion(b.dataset.q, false));
 
   $("#ask-form").onsubmit = (e) => {
     e.preventDefault();
@@ -477,32 +1064,36 @@ function episodeContextText() {
   for (const s of ep.scenes) {
     parts.push(`[${s.title}] ${s.narration || ""}`);
     if (s.hook) parts.push(s.hook);
-    if (s.stats) parts.push(s.stats.map((x) => `${x.value}: ${x.label}`).join("; "));
-    if (s.bullets) parts.push(s.bullets.join("; "));
-    if (s.nodes) parts.push(s.nodes.map((n) => `${n.label}: ${n.detail || n.tip || ""} ${n.tradeoff ? "(Trade-off: " + n.tradeoff + ")" : ""}`).join("; "));
-    if (s.gotcha) parts.push(`Caveat: ${s.gotcha}`);
+    if (s.signals) parts.push(s.signals.map((x) => `${x.value}: ${x.label}`).join("; "));
+    if (s.nodes) parts.push(s.nodes.map((n) => `${n.label} [${n.badge || n.kind}]: ${n.mechanism || n.detail || n.tip || ""} (Constraint: ${n.constraint || n.tradeoff || ""})`).join("; "));
+    if (s.stress) parts.push(`Stress-test (${s.stress.label}): ${s.stress.detail}`);
+    if (s.maturity?.evidenceNote) parts.push(`Evidence: ${s.maturity.evidenceNote}`);
+    if (s.caveat || s.gotcha) parts.push(`Caveat: ${s.caveat || s.gotcha}`);
+    if (s.directions) parts.push(s.directions.map((d) => `${d.persona} — Old way: ${d.oldWay?.headline} (${d.oldWay?.friction}) -> Unfair advantage: ${d.newWay?.headline} (${d.blueprint?.move})`).join("\n"));
   }
   return parts.join("\n");
 }
 
 function localAnswer(q) {
-  const words = q.toLowerCase().replace(/[^a-z0-9\s]/g, " ").split(/\s+/).filter((w) => w.length > 2 && !["tell", "more", "about", "what", "why", "how", "does", "the", "and", "for", "this", "with"].includes(w));
-  const score = (txt) => words.reduce((acc, w) => acc + (txt.toLowerCase().includes(w) ? 1 : 0), 0);
+  const words = q.toLowerCase().replace(/[^a-z0-9\s]/g, " ").split(/\s+/).filter((w) => w.length > 2 && !["tell", "more", "about", "what", "why", "how", "does", "the", "and", "for", "this", "with", "explain", "significance"].includes(w));
+  const score = (txt) => words.reduce((acc, w) => acc + (String(txt || "").toLowerCase().includes(w) ? 1 : 0), 0);
   if (ep.faq?.length) {
     const hit = ep.faq.map((f) => ({ f, sc: score(f.q + " " + f.a) })).sort((a, b) => b.sc - a.sc)[0];
     if (hit && hit.sc >= 1) return hit.f.a;
   }
   const snippets = [];
   for (const s of ep.scenes) {
-    if (s.stats) for (const x of s.stats) if (score(x.value + " " + x.label) > 0) snippets.push(`${x.value} — ${x.label}. ${s.narration}`);
-    if (s.nodes) for (const n of s.nodes) if (score(n.label + " " + (n.detail || "")) > 0) snippets.push(`${n.label}: ${n.detail || n.tip}${n.tradeoff ? " Trade-off: " + n.tradeoff : ""}`);
-    if (s.gotcha && score(s.gotcha) > 0) snippets.push(`Caveat: ${s.gotcha}`);
+    if (s.stress && score(s.stress.label + " " + s.stress.detail) > 0) snippets.push(`${s.stress.label}: ${s.stress.detail}`);
+    if (s.signals) for (const x of s.signals) if (score(x.value + " " + x.label) > 0) snippets.push(`${x.value} — ${x.label}. ${s.narration}`);
+    if (s.nodes) for (const n of s.nodes) if (score(n.label + " " + (n.mechanism || n.tip || "")) > 0) snippets.push(`${n.label}: ${n.mechanism || n.tip} Constraint: ${n.constraint || n.tradeoff || ""}`);
+    if ((s.caveat || s.gotcha) && (score(s.caveat || s.gotcha) > 0 || /wrong|invalidate|caveat|risk/i.test(q))) snippets.push(`Caveat: ${s.caveat || s.gotcha}`);
+    if (s.directions) for (const d of s.directions) if (score(d.persona + " " + d.newWay?.headline + " " + d.blueprint?.move) > 0) snippets.push(`${d.persona} (${d.newWay?.headline}): ${d.blueprint?.move} Guardrail: ${d.blueprint?.guardrail}`);
   }
   return snippets.length ? snippets.slice(0, 2).join(" ") : `From this briefing (${ep.headline}): ${ep.scenes[0]?.narration || ""}`;
 }
 
 async function wikiLookup(q) {
-  const clean = q.replace(/^tell me more about:\s*/i, "").replace(/—/g, " ").trim();
+  const clean = q.replace(/^(tell me more about|explain the significance of):\s*/i, "").replace(/—/g, " ").trim();
   const query = `${clean} ${curDomain.name}`.slice(0, 120);
   const url = `https://en.wikipedia.org/w/api.php?origin=*&action=query&list=search&srsearch=${encodeURIComponent(query)}&srlimit=2&format=json`;
   const r = await fetch(url);
@@ -517,7 +1108,7 @@ async function wikiLookup(q) {
 
 async function geminiAnswer(q, key) {
   const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(key)}`;
-  const prompt = `You are zephyrAI, a concise, accurate research analyst answering a follow-up question for a smart 20-year-old reader. Keep the answer to 1-2 short paragraphs, clear and direct. Distinguish between verified facts and context.\n\nBRIEFING CONTEXT:\n${episodeContextText()}\n\nUSER QUESTION: ${q}`;
+  const prompt = `You are zephyrAI, a concise, sharp research analyst answering a follow-up question for a smart reader. Keep the answer to 1-2 short paragraphs, concrete and direct. Distinguish between verified facts in the source and broader domain context.\n\nBRIEFING CONTEXT:\n${episodeContextText()}\n\nUSER QUESTION: ${q}`;
   const call = (withSearch) => fetch(endpoint, {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -542,7 +1133,7 @@ async function askQuestion(q, scroll) {
   thread.prepend(item);
   if (scroll) $("#ask").scrollIntoView({ behavior: "smooth", block: "start" });
 
-  const searchTerm = `${q.replace(/^tell me more about:\s*/i, "")} ${ep.headline}`.trim();
+  const searchTerm = `${q.replace(/^(tell me more about|explain the significance of):\s*/i, "")} ${ep.headline}`.trim();
   const quickLinks = `<div class="qa-links">` +
     `<a href="https://www.google.com/search?q=${encodeURIComponent(searchTerm)}" target="_blank" rel="noopener">Google Search →</a>` +
     `<a href="https://news.google.com/search?q=${encodeURIComponent(searchTerm)}" target="_blank" rel="noopener">Google News →</a>` +
@@ -566,7 +1157,7 @@ async function askQuestion(q, scroll) {
   let wiki = [];
   try { wiki = await wikiLookup(q); } catch {}
   const wikiHtml = wiki.length ? `<div class="qa-wiki"><b>Background from Wikipedia</b>${wiki.map((w) => `<a href="${esc(w.url)}" target="_blank" rel="noopener"><span>${esc(w.title)}</span> — ${esc(w.snippet)}…</a>`).join("")}</div>` : "";
-  const hint = !key ? `<p class="qa-hint">Tip: add your free Gemini API key above for live AI-synthesized answers with Google Search grounding (\$0 on Google AI Studio's free tier).</p>` : "";
+  const hint = !key ? `<p class="qa-hint">Tip: add your free Gemini API key above for live AI-synthesized answers with Google Search grounding ($0 on Google AI Studio's free tier).</p>` : "";
   body.innerHTML = `<p>${esc(base)}</p>${wikiHtml}${quickLinks}${hint}`;
 }
 
@@ -600,7 +1191,6 @@ async function initPushAlerts() {
   }
 
   async function checkPendingNav() {
-    // 1) Check Cache API handoff from sw.js
     if ("caches" in window) {
       try {
         const c = await caches.open("zephyr-nav");
@@ -612,7 +1202,6 @@ async function initPushAlerts() {
         }
       } catch {}
     }
-    // 2) Server-backed handoff (100% immune to iOS PWA Service Worker wake restrictions)
     try {
       const r = await fetch("/api/subscribe", { cache: "no-store" });
       if (!r.ok) return;
