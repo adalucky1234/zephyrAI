@@ -132,6 +132,54 @@ function buildFallbackDiffExplainer(d) {
   return `Real talk: "${oldH}" on the left is lowkey cooked because it gets hard-stuck at ${trap.toLowerCase()}. Flipping to "${newH}" on the right uses ${lever.toLowerCase()} as the cheat code—skipping the drag and locking in compounding gains.`;
 }
 
+const SM_LEGEND =
+  `<div class="sm-legend" aria-label="How to read the map">` +
+    `<span class="sm-legend-k">How to read it</span>` +
+    `<span class="sm-lg"><b>→</b> follow the arrows from left to right</span>` +
+    `<span class="sm-lg"><b class="sm-star">★</b> the most important step</span>` +
+    `<span class="sm-lg"><b>⊣</b> slows down or blocks</span>` +
+    `<span class="sm-lg"><b class="sm-warn">⚡</b> where things can go wrong</span>` +
+    `<span class="sm-lg"><b>👆</b> tap any box to learn what it does</span>` +
+  `</div>`;
+
+function smFlowIds(s) {
+  const ids = [];
+  for (const id of s.flow || []) if (s.nodes.some((n) => n.id === id) && !ids.includes(id)) ids.push(id);
+  return ids.length >= 3 ? ids : s.nodes.map((n) => n.id);
+}
+const smName = (n) => n.plainName || n.label;
+const smPlain = (n) => n.plain || n.mechanism || n.detail || n.tip || "";
+
+function smIntroHtml(s) {
+  const x = s.explain || {};
+  const one = x.oneLine || s.hook || "";
+  return (
+    (one ? `<div class="sm-oneline"><span class="sm-k">The story in one line</span><p>${esc(one)}</p></div>` : "") +
+    (x.analogy ? `<div class="sm-analogy"><span class="sm-k">💡 Think of it like…</span><p>${esc(String(x.analogy).replace(/^think of it like\s*(a|an|the)?\s*/i, (m, a) => (a ? a + " " : "")).replace(/^./, (c) => c.toUpperCase()))}</p></div>` : "")
+  );
+}
+
+function smStepsHtml(s) {
+  const byId = Object.fromEntries(s.nodes.map((n) => [n.id, n]));
+  const ids = smFlowIds(s);
+  const x = s.explain || {};
+  return (
+    `<div class="sm-steps-wrap"><span class="sm-k">Step by step</span><ol class="sm-steps">` +
+    ids.map((id, i) => {
+      const n = byId[id];
+      const showTech = n.plainName && n.plainName.toLowerCase() !== String(n.label).toLowerCase();
+      return `<li class="sm-step" data-id="${esc(id)}" tabindex="0">` +
+        `<span class="sm-num">${i + 1}</span>` +
+        `<div class="sm-step-body">` +
+          `<div class="sm-step-h"><b>${esc(smName(n))}</b>${n.crux ? '<span class="sm-keytag">★ key step</span>' : ""}${showTech ? `<span class="sm-tech">${esc(n.label)}</span>` : ""}</div>` +
+          `<p>${esc(smPlain(n))}</p>` +
+        `</div></li>`;
+    }).join("") +
+    `</ol></div>` +
+    (x.whyCare ? `<div class="sm-why"><span class="sm-k">Why you might care</span><p>${esc(x.whyCare)}</p></div>` : "")
+  );
+}
+
 function renderSystem(s) {
   const sigs = (s.signals || s.stats || []).filter(isGenuineSignal).slice(0, 3);
   const sigHtml = sigs.length
@@ -143,9 +191,8 @@ function renderSystem(s) {
   const stressBtn = s.stress?.label
     ? `<button type="button" id="stress-btn" class="stress-toggle" aria-pressed="false">⚡ Stress-test: ${esc(s.stress.label)}</button>`
     : "";
-  const mapExp = s.mapExplainer || buildFallbackMapExplainer(s);
   return (
-    (s.hook ? `<p class="hook">${esc(s.hook)}</p>` : "") +
+    smIntroHtml(s) +
     sigHtml +
     `<div class="hld-wrap"><div class="hld" style="--cols:${s.layers.length}"><svg class="wires"></svg>` +
     s.layers.map((l) =>
@@ -154,9 +201,11 @@ function renderSystem(s) {
       `<div class="lane-nodes">${s.nodes.filter((n) => n.layer === l.id).map(nodeHtml).join("")}</div></div>`
     ).join("") +
     `<svg class="wire-labels"></svg></div></div>` +
+    `<div class="hld-hint" hidden>↔ Scroll the map sideways to see every stage</div>` +
     `<div id="flowbar"><div class="flow-btns"><button type="button" id="replay">↻ Replay flow</button>${stressBtn}</div><span id="flowtxt"></span></div>` +
-    `<div class="diag-explainer"><span class="dex-tag">✦ Map cheat-sheet</span><p class="dex-txt">${esc(mapExp)}</p></div>` +
-    `<div id="detail"><span class="placeholder">Click any node in the map above to inspect its mechanism and hard constraint.</span></div>`
+    SM_LEGEND +
+    `<div id="detail"><span class="placeholder">👆 Tap any box in the map to see what it does, in plain English.</span></div>` +
+    smStepsHtml(s)
   );
 }
 
@@ -347,18 +396,20 @@ function wireSystem(s) {
 
   function showNodeDetail(n) {
     if (!n) return;
-    const mech = n.mechanism || n.detail || n.tip || "";
+    const tech = n.mechanism || n.detail || n.tip || "";
+    const plain = smPlain(n);
     const cons = n.constraint || n.tradeoff || "";
-    const badge = n.badge || n.kind || "component";
+    const showTech = n.plain && tech && tech !== plain;
     $("#detail").innerHTML =
       `<div class="detail-top">` +
-        `<div><b>${esc(n.label)}</b><span class="chip">${esc(badge)}</span>${n.crux ? `<span class="chip chip-crux">Core pivot</span>` : ""}</div>` +
-        `<button type="button" class="ghost-btn detail-ask" data-ask="${esc(`How does ${n.label} work here, and what is its main bottleneck?`)}">Ask follow-up →</button>` +
+        `<div><b>${esc(smName(n))}</b>${n.crux ? `<span class="chip chip-crux">★ Key step</span>` : ""}${n.plainName && n.plainName.toLowerCase() !== String(n.label).toLowerCase() ? `<span class="chip">${esc(n.label)}</span>` : ""}</div>` +
+        `<button type="button" class="ghost-btn detail-ask" data-ask="${esc(`Explain "${n.label}" in simple terms: what does it do here, and what could go wrong?`)}">Explain more →</button>` +
       `</div>` +
       `<div class="detail-cols">` +
-        `<div class="d-col"><span class="d-kicker">Mechanism</span><p>${esc(mech)}</p></div>` +
-        (cons ? `<div class="d-col d-cons"><span class="d-kicker">Constraint & trade-off</span><p>${esc(cons)}</p></div>` : "") +
-      `</div>`;
+        `<div class="d-col"><span class="d-kicker">What it does</span><p>${esc(plain)}</p></div>` +
+        (cons ? `<div class="d-col d-cons"><span class="d-kicker">The catch</span><p>${esc(cons)}</p></div>` : "") +
+      `</div>` +
+      (showTech ? `<p class="d-tech"><b>Technical detail:</b> ${esc(tech)}</p>` : "");
     $("#detail .detail-ask").onclick = (ev) => askQuestion(ev.currentTarget.dataset.ask, true);
   }
 
@@ -614,6 +665,16 @@ function wireSystem(s) {
   }
 
   layout();
+  const wrapEl0 = hld.closest(".hld-wrap"), hint0 = stage.querySelector(".hld-hint");
+  const updateHint = () => {
+    if (!wrapEl0 || !hint0) return;
+    const more = wrapEl0.scrollWidth > wrapEl0.clientWidth + 4;
+    hint0.hidden = !more;
+    wrapEl0.classList.toggle("has-more", more && wrapEl0.scrollLeft + wrapEl0.clientWidth < wrapEl0.scrollWidth - 8);
+  };
+  wrapEl0?.addEventListener("scroll", updateHint, { passive: true });
+  updateHint();
+  setTimeout(updateHint, 300);
   document.fonts?.ready?.then(() => { if (window.__relayout === layout) layout(); }).catch(() => {});
   window.__relayout = layout;
 
@@ -633,6 +694,7 @@ function wireSystem(s) {
     timers.forEach(clearTimeout); timers = [];
     hld.classList.remove("stress-mode");
     hld.querySelectorAll(".node").forEach((n) => n.classList.remove("lit", "now", "dim", "stress-hit", "stress-safe"));
+    stage.querySelectorAll(".sm-step").forEach((li) => li.classList.remove("lit", "now"));
     svg.querySelectorAll(".wire").forEach((p) => p.classList.remove("flow", "done", "dim", "stress-wire", "stress-ok"));
   }
 
@@ -642,14 +704,23 @@ function wireSystem(s) {
     els[f[k]].classList.add("lit");
     hld.querySelectorAll(".node.now").forEach((n) => n.classList.remove("now"));
     els[f[k]].classList.add("now");
+    const wrapEl = hld.closest(".hld-wrap");
+    if (wrapEl && wrapEl.scrollWidth > wrapEl.clientWidth + 4) {
+      const nr = els[f[k]].getBoundingClientRect(), wr = wrapEl.getBoundingClientRect();
+      wrapEl.scrollBy({ left: nr.left - wr.left - (wrapEl.clientWidth - nr.width) / 2, behavior: "smooth" });
+    }
+    stage.querySelectorAll(".sm-step").forEach((li) => {
+      li.classList.toggle("now", li.dataset.id === f[k]);
+      if (li.dataset.id === f[k]) li.classList.add("lit");
+    });
     if (!userPinned) showNodeDetail(byId[f[k]]);
     if (k > 0) {
       const i = findEdgeIdx(f[k - 1], f[k]), e = s.edges[i];
       paths.forEach((p) => { if (p?.classList.contains("flow")) p.classList.replace("flow", "done"); });
       if (paths[i]) { paths[i].classList.add("flow"); packet(paths[i]); }
-      $("#flowtxt").textContent = `Step ${k}/${f.length - 1} · ${byId[f[k - 1]]?.label || ""} → ${byId[f[k]]?.label || ""}${e?.label ? " · " + e.label : ""}`;
+      $("#flowtxt").textContent = `Step ${k + 1} of ${f.length} · ${smName(byId[f[k - 1]])} → ${smName(byId[f[k]])}`;
     } else {
-      $("#flowtxt").textContent = `Start · ${byId[f[0]]?.label || ""}`;
+      $("#flowtxt").textContent = `Step 1 of ${f.length} · ${smName(byId[f[0]])}`;
     }
   }
 
@@ -715,8 +786,14 @@ function wireSystem(s) {
       userPinned = true;
       hld.querySelectorAll(".node").forEach((o) => o.classList.remove("sel"));
       nodeEl.classList.add("sel");
+      stage.querySelectorAll(".sm-step").forEach((li) => li.classList.toggle("sel", li.dataset.id === id));
       showNodeDetail(byId[id]);
     };
+  });
+  stage.querySelectorAll(".sm-step").forEach((li) => {
+    const go = () => els[li.dataset.id]?.click();
+    li.onclick = go;
+    li.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(); } };
   });
 
   // Sync diagram steps to neural audio narration while playing
@@ -1594,7 +1671,7 @@ function localAnswer(q) {
       candidates.push({ sc: score(x.value + " " + x.label) * 1.4, text: `${x.value} (${x.label}): ${s.hook || s.narration}` });
     }
     for (const n of s.nodes || []) {
-      candidates.push({ sc: score(n.label + " " + n.badge + " " + (n.mechanism || n.tip || "")), text: `${n.label} [${n.badge || n.kind}]: ${n.mechanism || n.tip} Hard constraint: ${n.constraint || n.tradeoff || ""}` });
+      candidates.push({ sc: score(n.label + " " + (n.plainName || "") + " " + (n.plain || "") + " " + (n.mechanism || n.tip || "")), text: `${n.plainName || n.label} (${n.label}): ${n.plain || n.mechanism || n.tip} The catch: ${n.constraint || n.tradeoff || ""}` });
     }
     for (const rg of s.regimes || []) {
       candidates.push({ sc: score(rg.label + " " + rg.trace?.input + " " + rg.trace?.cruxState + " " + rg.trace?.outcome), text: `${rg.label}: When ${rg.trace?.input}, ${rg.trace?.cruxState} → ${rg.trace?.outcome}.` });
@@ -1608,7 +1685,7 @@ function localAnswer(q) {
   const picked = [];
   for (const r of ranked) {
     if (!picked.some((p) => p.slice(0, 40) === r.text.slice(0, 40))) picked.push(r.text);
-    if (picked.length >= 2) break;
+    if (picked.length >= (/^explain "/i.test(q) ? 1 : 2)) break;
   }
   if (picked.length) return picked.join("\n\n");
   return `${ep.scenes[0]?.hook || ep.headline} ${ep.scenes[1]?.caveat || ep.scenes[2]?.tldr || ep.scenes[0]?.narration || ""}`.trim();
@@ -1645,7 +1722,7 @@ async function askQuestion(q, scroll) {
   const body = item.querySelector(".qa-a");
   const base = localAnswer(q);
   let wiki = [];
-  if (!/^why is this rated/i.test(q)) { try { wiki = await wikiLookup(q); } catch {} }
+  if (!/^(why is this rated|explain ")/i.test(q)) { try { wiki = await wikiLookup(q); } catch {} }
   const wikiHtml = wiki.length ? `<div class="qa-wiki"><b>Related reference context</b>${wiki.map((w) => `<a href="${esc(w.url)}" target="_blank" rel="noopener"><span>${esc(w.title)}</span> — ${esc(w.snippet)}…</a>`).join("")}</div>` : "";
   body.innerHTML = base.split(/\n\n+/).map((p) => `<p>${esc(p)}</p>`).join("") + wikiHtml + quickLinks;
 }

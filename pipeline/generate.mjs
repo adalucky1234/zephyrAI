@@ -308,18 +308,22 @@ EXACT JSON SCHEMA (scenes[0].nodes MUST contain 6 to 8 distinct nodes across 3 t
         { "id": "l4", "label": "Lane 4 title", "boundary": false }
       ],
       "nodes": [
-        { "id": "n1", "layer": "l1", "label": "<=22 chars", "badge": "BADGE", "tone": "input", "crux": false, "mechanism": "1-2 crisp sentences: exact causal role.", "constraint": "1 sentence: hard limit or trade-off." },
-        { "id": "n2", "layer": "l1", "label": "<=22 chars", "badge": "BADGE", "tone": "core", "crux": false, "mechanism": "1-2 sentences.", "constraint": "1 sentence." },
-        { "id": "n3", "layer": "l2", "label": "<=22 chars", "badge": "BADGE", "tone": "lever", "crux": true, "mechanism": "1-2 sentences on core pivot.", "constraint": "1 sentence." },
-        { "id": "n4", "layer": "l2", "label": "<=22 chars", "badge": "BADGE", "tone": "guard", "crux": false, "mechanism": "1-2 sentences.", "constraint": "1 sentence." },
-        { "id": "n5", "layer": "l3", "label": "<=22 chars", "badge": "BADGE", "tone": "core", "crux": false, "mechanism": "1-2 sentences.", "constraint": "1 sentence." },
-        { "id": "n6", "layer": "l4", "label": "<=22 chars", "badge": "BADGE", "tone": "outcome", "crux": false, "mechanism": "1-2 sentences.", "constraint": "1 sentence." }
+        { "id": "n1", "layer": "l1", "label": "<=22 chars", "badge": "BADGE", "tone": "input", "crux": false, "plainName": "2-4 everyday words naming this step", "plain": "ONE sentence <=24 words saying what this step does in everyday words, no jargon", "mechanism": "1-2 crisp sentences: exact causal role.", "constraint": "1 sentence: hard limit or trade-off." },
+        { "id": "n2", "layer": "l1", "label": "<=22 chars", "badge": "BADGE", "tone": "core", "crux": false, "plainName": "2-4 everyday words naming this step", "plain": "ONE sentence <=24 words saying what this step does in everyday words, no jargon", "mechanism": "1-2 sentences.", "constraint": "1 sentence." },
+        { "id": "n3", "layer": "l2", "label": "<=22 chars", "badge": "BADGE", "tone": "lever", "crux": true, "plainName": "2-4 everyday words naming this step", "plain": "ONE sentence <=24 words saying what this step does in everyday words, no jargon", "mechanism": "1-2 sentences on core pivot.", "constraint": "1 sentence." },
+        { "id": "n4", "layer": "l2", "label": "<=22 chars", "badge": "BADGE", "tone": "guard", "crux": false, "plainName": "2-4 everyday words naming this step", "plain": "ONE sentence <=24 words saying what this step does in everyday words, no jargon", "mechanism": "1-2 sentences.", "constraint": "1 sentence." },
+        { "id": "n5", "layer": "l3", "label": "<=22 chars", "badge": "BADGE", "tone": "core", "crux": false, "plainName": "2-4 everyday words naming this step", "plain": "ONE sentence <=24 words saying what this step does in everyday words, no jargon", "mechanism": "1-2 sentences.", "constraint": "1 sentence." },
+        { "id": "n6", "layer": "l4", "label": "<=22 chars", "badge": "BADGE", "tone": "outcome", "crux": false, "plainName": "2-4 everyday words naming this step", "plain": "ONE sentence <=24 words saying what this step does in everyday words, no jargon", "mechanism": "1-2 sentences.", "constraint": "1 sentence." }
       ],
       "edges": [
         { "from": "n1", "to": "n2", "label": "1-3 crisp words <=18 chars (never blank)", "effect": "flow | inhibit | fault" }
       ],
       "flow": ["6-8 node ids tracing the primary causal path; consecutive pairs MUST have an edge"],
-      "mapExplainer": "2-3 punchy, easy-to-understand sentences in an effortless Gen-Z reading vibe explaining how to read this System Map left-to-right, what the ★ main-character node is actually doing, and where the catch is—crystal clear to a smart non-specialist, witty, zero cringe.",
+      "explain": {
+        "oneLine": "The WHOLE story in ONE plain sentence for a smart 15-year-old (<=28 words, zero jargon, no unexplained acronyms)",
+        "analogy": "'Think of it like ...' an everyday analogy (kitchen, post office, traffic, sports, school...) that maps the diagram's actual flow step by step (<=45 words)",
+        "whyCare": "One sentence on why a regular person should care (<=28 words)"
+      },
       "stress": {
         "label": "<=42 chars 'What if <concrete failure/shock>?'",
         "targetNode": "node id hit by shock",
@@ -394,6 +398,7 @@ EXACT JSON SCHEMA (scenes[0].nodes MUST contain 6 to 8 distinct nodes across 3 t
   ]
 }
 RULES:
+- Every scenes[0] node MUST include plainName and plain written for the general public; scenes[0].explain is required. Keep technical terms only in label/mechanism.
 - scenes[0] MUST have 3-4 layers, 6-9 nodes (mark exactly 1 node crux:true), and 6-12 edges (use effect:"inhibit" for gating/blockade/rejection, "fault" for leaks/exploits/decoherence, "flow" for normal drive). If source has NO real numbers, emit "signals": [].
 - scenes[1] is a plain-English HYPE CHECK: write verdict, claimCheck and watch for a smart non-specialist. Banned jargon: 'equilibrium', 'invariant', 'regime', 'operating axis', Greek letters, equations. Never invent numbers.
 - scenes[2].directions MUST have exactly 3 items using the 3 domain personas ${JSON.stringify(lens.personas)}, each with 3 oldWay.steps and 3 newWay.steps.
@@ -432,6 +437,12 @@ function validate(ep, d) {
     n.constraint = n.constraint || n.tradeoff || "Subject to boundary capacity and upstream variance.";
   }
   if (!sys.nodes.some((n) => n.crux)) sys.nodes[Math.floor(sys.nodes.length / 2)].crux = true;
+  sys.explain = sys.explain || {};
+  sys.explain.oneLine = sys.explain.oneLine || sys.hook || "";
+  for (const n of sys.nodes) {
+    n.plainName = n.plainName || n.label;
+    n.plain = n.plain || n.mechanism || "";
+  }
 
   const nodeIds = new Set(sys.nodes.map((n) => n.id));
   const validEffects = new Set(["flow", "inhibit", "fault"]);
