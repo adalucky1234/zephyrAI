@@ -149,6 +149,11 @@ function smFlowIds(s) {
   for (const id of s.flow || []) if (s.nodes.some((n) => n.id === id) && !ids.includes(id)) ids.push(id);
   return ids.length >= 3 ? ids : s.nodes.map((n) => n.id);
 }
+function smAllBoxIds(s) {
+  const primary = smFlowIds(s);
+  const rest = (s.nodes || []).map((n) => n.id).filter((id) => !primary.includes(id));
+  return [...primary, ...rest];
+}
 const smName = (n) => n.plainName || n.label;
 const smPlain = (n) => n.plain || n.mechanism || n.detail || n.tip || "";
 
@@ -161,29 +166,107 @@ function smIntroHtml(s) {
   );
 }
 
-function smStepsHtml(s) {
-  const byId = Object.fromEntries(s.nodes.map((n) => [n.id, n]));
-  const ids = smFlowIds(s);
+function deriveFlowOverview(s, order) {
   const x = s.explain || {};
+  const byId = Object.fromEntries((s.nodes || []).map((n) => [n.id, n]));
+  const flowIds = smFlowIds(s);
+  const firstN = byId[flowIds[0]] || s.nodes?.[0];
+  const lastN = byId[flowIds[flowIds.length - 1]] || s.nodes?.[(s.nodes?.length || 1) - 1];
+  const cruxN = (s.nodes || []).find((n) => n.crux) || byId[flowIds[Math.floor(flowIds.length / 2)]];
+
+  const fallbackSummary =
+    firstN && lastN && cruxN
+      ? `From left to right, the process begins at ${smName(firstN)}, pivots around ${smName(cruxN)}—the key turning point where the main trade-off sits—and culminates in ${smName(lastN)}.`
+      : x.oneLine || s.hook || "";
+
+  if (Array.isArray(x.flowPhases) && x.flowPhases.length >= 2) {
+    return {
+      summary: x.flowSummary || fallbackSummary,
+      phases: x.flowPhases.map((p) => ({
+        title: p.title || "Flow stage",
+        nodeIds: (p.nodeIds || []).filter((id) => byId[id]),
+        detail: p.detail || "",
+      })).filter((p) => p.detail),
+    };
+  }
+
+  // Fallback for older archived briefings: synthesize connected phases across the diagram's swimlane layers
+  const phases = (s.layers || []).map((layer) => {
+    const lNodes = (s.nodes || []).filter((n) => n.layer === layer.id);
+    if (!lNodes.length) return null;
+    const ids = lNodes.map((n) => n.id);
+    const idSet = new Set(ids);
+    const sentences = lNodes.map((n) => {
+      const base = smPlain(n).replace(/\.*$/, ".");
+      const cons = (n.constraint || n.tradeoff || "").trim();
+      const outEdges = (s.edges || []).filter((e) => e.from === n.id && byId[e.to] && !idSet.has(e.to));
+      const handoff = outEdges.length
+        ? ` From here, it ${outEdges.map((e) => {
+            const verb = e.effect === "inhibit" ? `gates ${smName(byId[e.to])}` : e.effect === "fault" ? `can strain ${smName(byId[e.to])}` : `feeds into ${smName(byId[e.to])}`;
+            return e.label ? `${verb} (${e.label})` : verb;
+          }).join(" and ")}.`
+        : "";
+      return `${smName(n)}: ${base}${cons ? ` ${cons.replace(/\.*$/, ".")}` : ""}${handoff}`;
+    });
+    return {
+      title: layer.label,
+      nodeIds: ids,
+      detail: sentences.join(" "),
+    };
+  }).filter(Boolean);
+
+  return { summary: x.flowSummary || fallbackSummary, phases };
+}
+
+function formatPhaseStepTag(nodeIds, order, byId) {
+  const nums = nodeIds.map((id) => order[id]).filter(Boolean).sort((a, b) => a - b);
+  const hasCrux = nodeIds.some((id) => byId[id]?.crux);
+  const star = hasCrux ? " ★" : "";
+  if (!nums.length) return star.trim();
+  if (nums.length === 1) return `Box ${nums[0]}${star}`;
+  const contiguous = nums.every((v, i) => i === 0 || v === nums[i - 1] + 1);
+  return contiguous ? `Boxes ${nums[0]}–${nums[nums.length - 1]}${star}` : `Boxes ${nums.join(", ")}${star}`;
+}
+
+function smFlowOverviewHtml(s, order) {
+  const x = s.explain || {};
+  const byId = Object.fromEntries((s.nodes || []).map((n) => [n.id, n]));
+  const { summary, phases } = deriveFlowOverview(s, order);
   return (
-    `<div class="sm-steps-wrap"><span class="sm-k">Step by step</span><ol class="sm-steps">` +
-    ids.map((id, i) => {
-      const n = byId[id];
-      const showTech = n.plainName && n.plainName.toLowerCase() !== String(n.label).toLowerCase();
-      return `<li class="sm-step" data-id="${esc(id)}" tabindex="0">` +
-        `<span class="sm-num">${i + 1}</span>` +
-        `<div class="sm-step-body">` +
-          `<div class="sm-step-h"><b>${esc(smName(n))}</b>${n.crux ? '<span class="sm-keytag">★ key step</span>' : ""}${showTech ? `<span class="sm-tech">${esc(n.label)}</span>` : ""}</div>` +
-          `<p>${esc(smPlain(n))}</p>` +
-        `</div></li>`;
-    }).join("") +
-    `</ol></div>` +
+    `<div class="sm-flow-wrap">` +
+      `<div class="sm-flow-head">` +
+        `<span class="sm-k">Overall flow, phase by phase</span>` +
+        (summary ? `<p class="sm-flow-lead">${esc(summary)}</p>` : "") +
+      `</div>` +
+      `<div class="sm-phases" role="list">` +
+        phases.map((ph, i) => {
+          const tag = formatPhaseStepTag(ph.nodeIds, order, byId);
+          const hasCrux = ph.nodeIds.some((id) => byId[id]?.crux);
+          return (
+            `<article class="sm-phase${hasCrux ? " has-crux" : ""}" role="listitem" tabindex="0" data-phase="${i}" data-nodes="${esc(ph.nodeIds.join(","))}">` +
+              `<div class="sm-ph-rail" aria-hidden="true">` +
+                `<span class="sm-ph-num">0${i + 1}</span>` +
+                (i < phases.length - 1 ? `<span class="sm-ph-line"></span>` : "") +
+              `</div>` +
+              `<div class="sm-ph-card">` +
+                `<div class="sm-ph-top">` +
+                  `<span class="sm-ph-pill">Phase ${i + 1}</span>` +
+                  `<h3 class="sm-ph-title">${esc(ph.title)}</h3>` +
+                  (tag ? `<span class="sm-ph-steps">${esc(tag)}</span>` : "") +
+                `</div>` +
+                `<p class="sm-ph-detail">${esc(ph.detail)}</p>` +
+              `</div>` +
+            `</article>`
+          );
+        }).join("") +
+      `</div>` +
+    `</div>` +
     (x.whyCare ? `<div class="sm-why"><span class="sm-k">Why you might care</span><p>${esc(x.whyCare)}</p></div>` : "")
   );
 }
 
 function renderSystem(s) {
-  const order = Object.fromEntries(smFlowIds(s).map((id, i) => [id, i + 1]));
+  const order = Object.fromEntries(smAllBoxIds(s).map((id, i) => [id, i + 1]));
   const sigs = (s.signals || s.stats || []).filter(isGenuineSignal).slice(0, 3);
   const sigHtml = sigs.length
     ? `<div class="signals-strip">${sigs.map((x) =>
@@ -205,7 +288,7 @@ function renderSystem(s) {
     `<div class="sm-dock" hidden></div></div>` +
     `<div id="flowbar"><div class="flow-btns"><button type="button" id="replay">↻ Replay flow</button></div><span id="flowtxt"></span></div>` +
     SM_LEGEND +
-    smStepsHtml(s)
+    smFlowOverviewHtml(s, order)
   );
 }
 
@@ -394,7 +477,7 @@ function wireSystem(s) {
     return dir >= 0 ? dir : s.edges.findIndex((e) => e.from === b && e.to === a);
   };
 
-  const stepOrder = Object.fromEntries(smFlowIds(s).map((id, i) => [id, i + 1]));
+  const stepOrder = Object.fromEntries(smAllBoxIds(s).map((id, i) => [id, i + 1]));
   const pop = stage.querySelector(".sm-dock");
   const wrapElD = hld.closest(".hld-wrap");
   let popFor = null, skipDockScroll = false;
@@ -402,7 +485,7 @@ function wireSystem(s) {
     pop.hidden = true;
     popFor = null;
     hld.querySelectorAll(".node.sel").forEach((n) => n.classList.remove("sel"));
-    stage.querySelectorAll(".sm-step.sel").forEach((li) => li.classList.remove("sel"));
+    stage.querySelectorAll(".sm-phase.is-sel").forEach((el) => el.classList.remove("is-sel"));
   }
   window.__closePop = closePop;
 
@@ -760,8 +843,21 @@ function wireSystem(s) {
     timers.forEach(clearTimeout); timers = [];
     hld.classList.remove("stress-mode");
     hld.querySelectorAll(".node").forEach((n) => n.classList.remove("lit", "now", "dim", "stress-hit", "stress-safe"));
-    stage.querySelectorAll(".sm-step").forEach((li) => li.classList.remove("lit", "now"));
+    stage.querySelectorAll(".sm-phase").forEach((ph) => ph.classList.remove("is-done", "is-now"));
     svg.querySelectorAll(".wire").forEach((p) => p.classList.remove("flow", "done", "dim", "stress-wire", "stress-ok"));
+  }
+
+  function syncPhaseForNode(nodeId) {
+    let activeIdx = -1;
+    const phaseEls = [...stage.querySelectorAll(".sm-phase")];
+    phaseEls.forEach((ph, i) => {
+      const ids = (ph.dataset.nodes || "").split(",").filter(Boolean);
+      if (ids.includes(nodeId)) activeIdx = i;
+    });
+    phaseEls.forEach((ph, i) => {
+      ph.classList.toggle("is-now", i === activeIdx);
+      if (activeIdx >= 0 && i < activeIdx) ph.classList.add("is-done");
+    });
   }
 
   function stepFlowTo(k) {
@@ -775,10 +871,7 @@ function wireSystem(s) {
       const nr = els[f[k]].getBoundingClientRect(), wr = wrapEl.getBoundingClientRect();
       wrapEl.scrollBy({ left: nr.left - wr.left - (wrapEl.clientWidth - nr.width) / 2, behavior: "smooth" });
     }
-    stage.querySelectorAll(".sm-step").forEach((li) => {
-      li.classList.toggle("now", li.dataset.id === f[k]);
-      if (li.dataset.id === f[k]) li.classList.add("lit");
-    });
+    syncPhaseForNode(f[k]);
     if (k > 0) {
       const i = findEdgeIdx(f[k - 1], f[k]), e = s.edges[i];
       paths.forEach((p) => { if (p?.classList.contains("flow")) p.classList.replace("flow", "done"); });
@@ -804,17 +897,28 @@ function wireSystem(s) {
       userPinned = true;
       hld.querySelectorAll(".node").forEach((o) => o.classList.remove("sel"));
       nodeEl.classList.add("sel");
-      stage.querySelectorAll(".sm-step").forEach((li) => li.classList.toggle("sel", li.dataset.id === id));
+      stage.querySelectorAll(".sm-phase").forEach((ph) => {
+        const ids = (ph.dataset.nodes || "").split(",").filter(Boolean);
+        ph.classList.toggle("is-sel", ids.includes(id));
+      });
       popFor = id;
       showNodeDetail(byId[id], nodeEl);
     };
     nodeEl.onclick = open;
     nodeEl.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } };
   });
-  stage.querySelectorAll(".sm-step").forEach((li) => {
-    const go = () => { skipDockScroll = true; els[li.dataset.id]?.click(); skipDockScroll = false; stage.querySelector(".sm-chart")?.scrollIntoView({ behavior: "smooth", block: "center" }); };
-    li.onclick = go;
-    li.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(); } };
+  stage.querySelectorAll(".sm-phase").forEach((ph) => {
+    const go = () => {
+      const ids = (ph.dataset.nodes || "").split(",").filter((id) => els[id]);
+      if (!ids.length) return;
+      const targetId = ids.find((id) => byId[id]?.crux) || ids[0];
+      skipDockScroll = true;
+      if (popFor !== targetId || pop.hidden) els[targetId]?.click();
+      skipDockScroll = false;
+      stage.querySelector(".sm-chart")?.scrollIntoView({ behavior: "smooth", block: "center" });
+    };
+    ph.onclick = go;
+    ph.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(); } };
   });
 
   // Sync diagram steps to neural audio narration while playing

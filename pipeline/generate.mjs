@@ -322,6 +322,12 @@ EXACT JSON SCHEMA (scenes[0].nodes MUST contain 6 to 8 distinct nodes across 3 t
       "explain": {
         "oneLine": "The WHOLE story in ONE plain sentence for a smart 15-year-old (<=28 words, zero jargon, no unexplained acronyms)",
         "analogy": "'Think of it like ...' an everyday analogy (kitchen, post office, traffic, sports, school...) that maps the diagram's actual flow step by step (<=45 words)",
+        "flowSummary": "2-3 clear sentences (35-55 words) summarizing the entire end-to-end flow from initial trigger to final outcome and where the central turning point sits",
+        "flowPhases": [
+          { "title": "Vivid 4-8 word phase title (no leading numbers)", "nodeIds": ["n1", "n2"], "detail": "3-4 rich sentences (50-80 words) explaining how this phase unfolds, how its arrows/blocks interact, what trade-off happens here, and how it hands off to the next phase (NEVER use raw ids like n1)" },
+          { "title": "Phase 2 title", "nodeIds": ["n3", "n4"], "detail": "3-4 rich sentences (50-80 words) on the core turning point / bottleneck and guardrails" },
+          { "title": "Phase 3 title", "nodeIds": ["n5", "n6"], "detail": "3-4 rich sentences (50-80 words) on downstream execution and final outcome" }
+        ],
         "whyCare": "One sentence on why a regular person should care (<=28 words)"
       },
       "stress": {
