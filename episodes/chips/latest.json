@@ -1,47 +1,47 @@
 {
-  "headline": "Nvidia Vera’s SCF Mesh: Feeding 1.2 TB/s LPDDR5X",
+  "headline": "AMD Zen 6 Core Family: Feeding the Beast",
   "scenes": [
     {
       "type": "system",
-      "title": "Vera Scalable Coherency Fabric (SCF) Architecture",
-      "narration": "Ava: Okay picture this—Nvidia's Vera server chip is staring down a monster appetite, needing an absolute tidal wave of data to keep its beefy Olympus cores fed! \nBrian: Wait—hold on, how do you pump over a terabyte per second without turning the whole silicon die into a glowing toaster oven? \nAva: Plot twist! They doubled down on a massive 1024-bit LPDDR5X interface paired with a slick mesh fabric, proving that high bandwidth doesn't have to mean runaway latency!",
+      "title": "Zen 6 Pipeline & Branch Predictor Map",
+      "narration": "Ava: Okay, picture this—you're trying to feed a beastly new CPU core without choking its ingestion pipeline! Brian: Wait—hold on, aren't branch predictors usually just about guessing which way code turns? Ava: Exactly, but on AMD's Zen 6, they've completely re-worked how the core recovers when it guesses wrong, slashing the mispredict penalty down to roughly 3 to 3.5 nanoseconds!",
       "i18n": {
-        "zh-CN": "Ava: 想象一下——Nvidia 的 Vera 服务器芯片面临着巨大的数据吞吐需求，需要海量数据来喂饱那些强悍的 Olympus 核心！\nBrian: 等等，在不把整个芯片烧成电炉的前提下，怎么可能泵送每秒超过一太字节的数据？\nAva: 剧情反转！他们加码采用了庞大的 1024 位 LPDDR5X 接口配合精致的网状架构，证明高带宽并不意味着失控的延迟！"
+        "zh-CN": "Ava: 好吧，想象一下——你正试图喂饱一个凶猛的新CPU核心，又不能噎着它的指令流水线！\nBrian: 等等——枝干预测器不就只是猜代码往哪走吗？\nAva: 没错，但在AMD的Zen 6上，他们彻底重新设计了猜错时的恢复机制，把错误预测惩罚缩短到了大约3到3.5纳秒！"
       },
-      "hook": "Nvidia Vera solves the high-core-count memory bottleneck by pairing a 1024-bit LPDDR5X bus with a redesigned Scalable Coherency Fabric mesh.",
+      "hook": "AMD's Zen 6 re-architects its branch predictor recovery, reducing mispredict penalty to 3-3.5 ns while pushing dual branch execution in the L1 instruction cache.",
       "signals": [
         {
-          "value": "1024-bit",
-          "label": "LPDDR5X memory interface width"
+          "value": "3-3.5 ns",
+          "label": "Zen 6 branch mispredict penalty"
         },
         {
-          "value": "1.228 TB/s",
-          "label": "DRAM memory bandwidth"
+          "value": "3.5-4 ns",
+          "label": "Zen 5 branch mispredict penalty"
         },
         {
-          "value": "1.8 TB/s",
-          "label": "NVLink C2C cross-socket bandwidth"
+          "value": "2 branches/cy",
+          "label": "L1i branch rate limit"
         }
       ],
       "layers": [
         {
           "id": "l1",
-          "label": "RTL SPEC",
+          "label": "Spec / Instruction Fetch",
           "boundary": false
         },
         {
           "id": "l2",
-          "label": "CORE",
+          "label": "Compute / Tensor Core",
           "boundary": true
         },
         {
           "id": "l3",
-          "label": "SRAM / HBM",
+          "label": "SRAM & HBM Hierarchy",
           "boundary": false
         },
         {
           "id": "l4",
-          "label": "INTERCONNECT",
+          "label": "Interconnect / Signoff",
           "boundary": false
         }
       ],
@@ -49,100 +49,100 @@
         {
           "id": "n1",
           "layer": "l1",
-          "label": "Olympus Cores",
-          "badge": "RTL SPEC",
+          "label": "Direction Predictor",
+          "badge": "FETCH",
           "tone": "input",
           "crux": false,
-          "mechanism": "Massive out-of-order execution engines designed for high per-core performance.",
-          "constraint": "High core counts create severe off-core memory pressure."
+          "mechanism": "Evaluates incoming branch directions before instructions enter the decode pipe.",
+          "constraint": "Overwhelmed when hitting complex OOO footprints."
         },
         {
           "id": "n2",
-          "layer": "l2",
-          "label": "CSN Nodes",
-          "badge": "CORE",
+          "layer": "l1",
+          "label": "L1i Branch Limit",
+          "badge": "FETCH",
           "tone": "core",
           "crux": false,
-          "mechanism": "Coherency Switch Nodes host pairs of cores and local cache to control node counts.",
-          "constraint": "Must maintain strict cache coherency across the entire mesh."
+          "mechanism": "Sustains 2 branches per cycle within the L1 instruction cache.",
+          "constraint": "Drops to 1 branch per cycle outside L1i cache."
         },
         {
           "id": "n3",
-          "layer": "l3",
-          "label": "SCF Mesh Fabric",
-          "badge": "SRAM / HBM",
+          "layer": "l2",
+          "label": "BTB Speed Optimizer",
+          "badge": "CORE",
           "tone": "lever",
           "crux": true,
-          "mechanism": "Second-generation Scalable Coherency Fabric routes traffic between cores, cache, and IO.",
-          "constraint": "Mesh routing complexity scales aggressively with core density."
+          "mechanism": "Prioritizes low-latency branch target buffer lookups over raw bloated capacity.",
+          "constraint": "Plateaus when instruction stream exceeds BTB reach."
         },
         {
           "id": "n4",
-          "layer": "l3",
-          "label": "MSN Bridges",
-          "badge": "SRAM / HBM",
-          "tone": "core",
+          "layer": "l2",
+          "label": "Mispredict Recovery",
+          "badge": "CHECKER",
+          "tone": "guard",
           "crux": false,
-          "mechanism": "Memory Switch Nodes bridge the SCF mesh directly to LPDDR5X memory controllers.",
-          "constraint": "Must sustain peak throughput without introducing excessive queuing delay."
+          "mechanism": "Flushes speculative state and re-steers pipeline after a wrong guess.",
+          "constraint": "Incurs a 3.0 to 3.5 ns latency penalty per miss."
         },
         {
           "id": "n5",
-          "layer": "l4",
-          "label": "1024-bit LPDDR5X",
-          "badge": "INTERCONNECT",
-          "tone": "guard",
+          "layer": "l3",
+          "label": "L2 BTB Footprint",
+          "badge": "SRAM / HBM",
+          "tone": "core",
           "crux": false,
-          "mechanism": "Wide memory interface delivers 1.228 TB/s of bandwidth with fixed latency.",
-          "constraint": "Requires SOCAMM2 modular packaging for field serviceability."
+          "mechanism": "Handles larger branch address translations up to 64B test windows.",
+          "constraint": "Scales up to 4 cycles per branch when hitting L2."
         },
         {
           "id": "n6",
           "layer": "l4",
-          "label": "NVLink & PCIe IO",
+          "label": "Integer Scheduler",
           "badge": "INTERCONNECT",
           "tone": "outcome",
           "crux": false,
-          "mechanism": "Provides 1.8 TB/s cross-socket bandwidth and 88 PCIe lanes for peripherals.",
-          "constraint": "Power envelope limits continuous peak IO saturation."
+          "mechanism": "Dispatches instructions downstream reminiscent of Zen 3 and Zen 4 layouts.",
+          "constraint": "Bounded by front-end fetch bandwidth."
         }
       ],
       "edges": [
         {
           "from": "n1",
           "to": "n2",
-          "label": "dispatch ops",
+          "label": "fetch stream",
           "effect": "flow"
         },
         {
           "from": "n2",
           "to": "n3",
-          "label": "coherency req",
+          "label": "target lookup",
           "effect": "flow"
         },
         {
           "from": "n3",
           "to": "n4",
-          "label": "route traffic",
-          "effect": "flow"
+          "label": "guess miss",
+          "effect": "fault"
         },
         {
           "from": "n4",
           "to": "n5",
-          "label": "memory fetch",
+          "label": "fallback L2",
           "effect": "flow"
         },
         {
-          "from": "n3",
+          "from": "n2",
           "to": "n6",
-          "label": "io routing",
+          "label": "issue width",
           "effect": "flow"
         },
         {
           "from": "n5",
-          "to": "n1",
-          "label": "latency stall",
-          "effect": "fault"
+          "to": "n6",
+          "label": "schedule dispatch",
+          "effect": "flow"
         }
       ],
       "flow": [
@@ -151,28 +151,29 @@
         "n3",
         "n4",
         "n5",
-        "n1"
+        "n6"
       ],
-      "mapExplainer": "This System Map traces data flow from Nvidia's Olympus cores left-to-right through Coherency Switch Nodes into the Scalable Coherency Fabric mesh. The ★ main character here is the SCF mesh, which routes requests to Memory Switch Nodes and the wide LPDDR5X bus. The catch? Pumping 1.2 TB/s through mobile memory standards requires immaculate routing to avoid latency penalties.",
+      "mapExplainer": "You're looking at Zen 6's instruction ingestion pipeline from left to right. The ★ main character here is the BTB Speed Optimizer, which cuts recovery time down to 3.5 nanoseconds. The catch? Once you blast past the L1 instruction cache, branch throughput drops immediately.",
       "stress": {
-        "label": "What if peak multi-socket NVLink traffic saturates the mesh?",
-        "targetNode": "n3",
+        "label": "What if instruction stream exceeds L1i cache capacity?",
+        "targetNode": "n2",
         "path": [
-          "n3",
           "n2",
-          "n1"
+          "n3",
+          "n4",
+          "n5"
         ],
-        "outcome": "contained",
-        "detail": "The SCF mesh buffers sudden traffic spikes locally within switch nodes. Backpressure throttles core dispatch queues momentarily to protect memory controllers from deadlock."
+        "outcome": "exposed",
+        "detail": "When the working set overflows the L1 instruction cache, branch capability drops from two branches per cycle down to a single branch, forcing reliance on the L2 BTB."
       },
-      "audio": "episodes/chips/audio/2026-12-19T11-39/0.mp3"
+      "audio": "episodes/chips/audio/2026-12-19T12-48/0.mp3"
     },
     {
       "type": "crux",
-      "title": "Bandwidth Scaling & Latency Reality Check",
-      "narration": "Ava: Let's talk real numbers—Grace gave us great bandwidth but choked with over two hundred nanoseconds of memory latency! \nBrian: Ouch, that's practically an eternity when your cores are sitting around waiting for data. \nAva: Exactly, but Vera completely flips the script with a massive 1024-bit bus that slashes latency down to match standard DDR5 setups while crushing the competition on raw throughput!",
+      "title": "Zen 6 Microarchitectural Trade-off & Latency",
+      "narration": "Ava: Brian, everyone obsesses over massive cache sizes, but AMD realized speed beats bulk when you're stumbling on a bad branch! Brian: So instead of piling on more entries, they trimmed the fat to make recovery lightning fast. Ava: Exactly—shaving that half-nanosecond off the penalty is pure architectural wizardry.",
       "i18n": {
-        "zh-CN": "Ava: 我们来聊聊实际数据——Grace 的带宽虽然不错，但内存延迟却超过了 200 纳秒，简直是个卡脖子痛点！\nBrian: 哎哟，当核心干等着数据时，这简直就是度日如年。\nAva: 没错，但 Vera 彻底扭转了局面，通过庞大的 1024 位总线将延迟大幅降低，媲美标准 DDR5 设置，同时在原始吞吐量上完胜对手！"
+        "zh-CN": "Ava: Brian，每个人都在迷恋庞大的缓存容量，但AMD意识到，当你在错误的分支上跌倒时，速度比臃肿更有用！\nBrian: 所以他们没有盲目堆砌条目，而是精简结构让恢复速度快如闪电。\nAva: 没错——把惩罚时间削减半个纳秒，简直是纯粹的微架构魔法。"
       },
       "maturity": {
         "rungs": [
@@ -183,40 +184,40 @@
           "5 · High-Volume Mfg"
         ],
         "activeRung": 3,
-        "evidenceNote": "Nvidia Vera server architecture analysis with 1024-bit LPDDR5X-9600 configuration and SOCAMM2 modules."
+        "evidenceNote": "Microarchitectural analysis of Zen 6 core samples and instruction dispatch timings."
       },
       "governingSpec": {
-        "label": "Memory Bandwidth Equation",
-        "expr": "Bandwidth = InterfaceWidth × Frequency = 1024 bits × 9600 MT/s = 1.228 TB/s"
+        "label": "Branch Mispredict Penalty",
+        "expr": "T_penalty = T_recovery(Zen6) ≈ 3.0 - 3.5 ns < T_recovery(Zen5)"
       },
-      "controlAxis": "Memory Interface Width & Bus Saturation",
+      "controlAxis": "Branch Working Set Footprint & L1i Hit Rate",
       "regimes": [
         {
           "label": "01 · Baseline limit",
           "tone": "baseline",
           "trace": {
-            "input": "Narrower LPDDR5X or standard DDR5 server setups",
-            "cruxState": "Memory controllers bottleneck under heavy multi-core request loads",
-            "outcome": "Sub-optimal memory bandwidth and high access latency over 200ns"
+            "input": "Zen 5 instruction stream hitting branch limits",
+            "cruxState": "Predictor gets overwhelmed and guesses randomly",
+            "outcome": "Extra recovery penalty sits at 3.5 to 4 ns per branch"
           },
           "gauges": [
             {
               "axis": "PPA / Bandwidth Gain",
               "level": 2,
               "polarity": "good",
-              "readout": "Limited by pin count"
+              "readout": "Standard Zen 5 baseline"
             },
             {
               "axis": "Silicon Yield Readiness",
               "level": 3,
               "polarity": "good",
-              "readout": "Standard packaging"
+              "readout": "Mature node baseline"
             },
             {
               "axis": "Toolchain Portability",
               "level": 3,
               "polarity": "warn",
-              "readout": "Standard software stack"
+              "readout": "Standard ISA compatibility"
             }
           ]
         },
@@ -224,28 +225,28 @@
           "label": "02 · Breakthrough window ★",
           "tone": "sweet",
           "trace": {
-            "input": "Vera 1024-bit LPDDR5X-9600 with SCF mesh architecture",
-            "cruxState": "Massive bus width unlocks 1.228 TB/s bandwidth with fixed low latency",
-            "outcome": "DDR5-comparable latency with superior server throughput and SOCAMM2 repairability"
+            "input": "Zen 6 core running 2 branches per cycle in L1i",
+            "cruxState": "BTB speed optimization accelerates target lookup",
+            "outcome": "Mispredict penalty drops to 3.0-3.5 ns sweet spot"
           },
           "gauges": [
             {
               "axis": "PPA / Bandwidth Gain",
               "level": 4,
               "polarity": "good",
-              "readout": "1.228 TB/s peak bandwidth"
+              "readout": "Higher IPC achieved"
             },
             {
               "axis": "Silicon Yield Readiness",
               "level": 3,
               "polarity": "good",
-              "readout": "SOCAMM2 field-serviceable"
+              "readout": "Test-chip validated"
             },
             {
               "axis": "Toolchain Portability",
               "level": 2,
               "polarity": "warn",
-              "readout": "Custom memory topology"
+              "readout": "Binary compatible"
             }
           ]
         },
@@ -253,154 +254,154 @@
           "label": "03 · Breakdown edge ⚠",
           "tone": "break",
           "trace": {
-            "input": "Extreme multi-socket IO saturation with 88 PCIe lanes and NVLink active",
-            "cruxState": "Mesh interconnect congestion increases cross-node packet transit delay",
-            "outcome": "Tail latency spikes under maximum concurrent accelerator communication"
+            "input": "Footprint exceeds L2 BTB 64B test window",
+            "cruxState": "Branch frequency drops to 4 cycles per branch",
+            "outcome": "Front-end starvation chokes execution units"
           },
           "gauges": [
             {
               "axis": "PPA / Bandwidth Gain",
-              "level": 3,
+              "level": 1,
               "polarity": "good",
-              "readout": "Bandwidth ceiling reached"
+              "readout": "Throughput bottlenecked"
             },
             {
               "axis": "Silicon Yield Readiness",
-              "level": 1,
+              "level": 2,
               "polarity": "good",
-              "readout": "Thermal limits approached"
+              "readout": "Core limits reached"
             },
             {
               "axis": "Toolchain Portability",
               "level": 4,
               "polarity": "warn",
-              "readout": "Complex routing arbitration"
+              "readout": "Requires code alignment"
             }
           ]
         }
       ],
-      "caveat": "While the 1024-bit LPDDR5X interface delivers stellar bandwidth, adopting SOCAMM2 modular packaging introduces mechanical and thermal design challenges compared to traditional soldered memory.",
-      "audio": "episodes/chips/audio/2026-12-19T11-39/1.mp3"
+      "caveat": "While Zen 6 reduces mispredict latency, highly fragmented code with frequent cache misses will still saturate the BTB and negate front-end gains.",
+      "audio": "episodes/chips/audio/2026-12-19T12-48/1.mp3"
     },
     {
       "type": "advantage",
-      "title": "Unfair-Advantage Playbook for Vera's SCF",
-      "narration": "Ava: So how do you actually capitalize on this silicon beast? You stop treating memory subsystems as an afterthought and design your interconnect topology from day one! \nBrian: Because if your fabric chokes while moving data between sockets, your shiny new cores are just expensive paperweights. \nAva: Exactly—leverage Nvidia's playbook by pairing wide low-power memory busses with intelligent switch node pairing to dominate enterprise workloads!",
+      "title": "Zen 6 Front-End Optimization Playbook",
+      "narration": "Ava: If you're designing software or verifying pipelines for Zen 6, stop relying on old brute-force capacity assumptions! Brian: You've got to tune for low-latency branch recovery instead. Ava: Exactly—here is your exact playbook to feed the beast without getting choked.",
       "i18n": {
-        "zh-CN": "Ava: 那么我们到底该如何利用这头芯片猛兽呢？你得停止把内存子系统当作事后诸葛亮，从第一天起就设计好互连拓扑！\nBrian: 因为如果你的网状架构在跨插槽移动数据时卡住，你那闪亮的新核心就只是昂贵的镇纸。\nAva: 完全正确——借鉴 Nvidia 的策略，将宽低功耗内存总线与智能开关节点配对，从而主导企业级工作负载！"
+        "zh-CN": "Ava: 如果你正在为Zen 6设计软件或验证流水线，别再依赖粗暴的容量假设了！\nBrian: 你必须针对低延迟的分支恢复进行调优。\nAva: 没错——这就是喂饱这个野兽而不被噎住的实战指南。"
       },
       "actionability": "engineering",
       "directions": [
         {
           "persona": "01 · Silicon & Verification",
           "oldWay": {
-            "headline": "Soldered Memory Bottlenecks",
+            "headline": "Scaling BTB Size Blindly",
             "steps": [
-              "Deploy fixed DRAM chips",
-              "Hit high memory latency",
-              "Scrap board on chip failure"
+              "Dump massive SRAM",
+              "Ignore lookup delay",
+              "Suffer recovery drag"
             ],
-            "friction": "Soldered memory layouts prevent field upgrades and lock engineers into rigid thermal and physical repair cycles."
+            "friction": "Wasting die area on bloated BTB structures that increase latency instead of accelerating fast target lookups."
           },
           "newWay": {
-            "headline": "SOCAMM2 Field-Serviceable Bus",
+            "headline": "Optimizing BTB Speed",
             "steps": [
-              "Adopt modular SOCAMM2",
-              "Route 1024-bit LPDDR5X bus",
-              "Enable field upgrades"
+              "Trim queue bloat",
+              "Target 3ns recovery",
+              "Sustain dual branch"
             ],
-            "delta": "Replaces soldered fragility with modular serviceability while maintaining 1.228 TB/s bandwidth."
+            "delta": "Trimming lookup latency to 3-3.5 ns per mispredict gives an immediate execution boost."
           },
-          "diffExplainer": "The Old Way leaves you stranded with soldered memory failures and high latency walls, whereas the ★ Unfair Advantage move uses modular SOCAMM2 to combine serviceability with massive bus width.",
+          "diffExplainer": "The Old Way bloats silicon area with slow storage, whereas the Unfair Advantage prioritizes raw speed and rapid mispredict recovery.",
           "blueprint": {
-            "move": "Design memory controllers to support wide, low-power mobile DRAM standards with modular socketing for enterprise server maintainability.",
-            "metric": "1.228 TB/s LPDDR5X bandwidth achieved",
-            "guardrail": "Apply when: scaling server core counts · Skip/Watch out when: thermal constraints prevent modular socket routing."
+            "move": "Verify that your RTL verification testbenches simulate branch recovery windows under tight 3ns constraints.",
+            "metric": "Branch mispredict recovery latency (~3.2 ns)",
+            "guardrail": "Apply when: validating front-end fetch · Skip/Watch out when: evaluating raw memory bandwidth."
           }
         },
         {
           "persona": "02 · AI Compute Buyer",
           "oldWay": {
-            "headline": "Starve Cores on Legacy DDR5",
+            "headline": "Assuming Core Parity",
             "steps": [
-              "Buy standard DDR5 servers",
-              "Encounter memory starvation",
-              "Cap LLM token throughput"
+              "Treat cores as identical",
+              "Ignore branch footprints",
+              "Blind multi-threading"
             ],
-            "friction": "Traditional server architectures fail to feed high core counts, leaving expensive compute idling during memory fetches."
+            "friction": "Failing to account for front-end instruction boundaries leads to unexpected stalls during heavy tensor dispatch."
           },
           "newWay": {
-            "headline": "Vera SCF Bandwidth Dominance",
+            "headline": "Match L1i Branch Limits",
             "steps": [
-              "Deploy Vera server nodes",
-              "Saturate 1024-bit LPDDR5X",
-              "Accelerate inference tokens"
+              "Align loop footprints",
+              "Keep branches under 2/cy",
+              "Avoid cache overflow"
             ],
-            "delta": "Unlocks peerless memory bandwidth that eliminates inference stalls and maximizes accelerator cluster efficiency."
+            "delta": "Maximizes L1 instruction cache hit rates to prevent painful drops to single-branch fallback."
           },
-          "diffExplainer": "Legacy DDR5 setups starve high-count cores of data, whereas Vera's SCF mesh and wide bus keep compute pipelines perpetually fed.",
+          "diffExplainer": "Ignoring instruction cache limits cooks your throughput, while aligning loops keeps the execution units fully fed.",
           "blueprint": {
-            "move": "Prioritize server architectures featuring integrated mesh interconnects and wide memory interfaces for large-scale AI inference workloads.",
-            "metric": "1.8 TB/s NVLink C2C cross-socket throughput",
-            "guardrail": "Apply when: running massive LLM inference clusters · Skip/Watch out when: workloads are strictly compute-bound without memory pressure."
+            "move": "Profile critical inner loops to ensure they fit comfortably inside the L1 instruction cache footprint.",
+            "metric": "L1i instruction cache hit rate (%)",
+            "guardrail": "Apply when: deploying dense model kernels · Skip/Watch out when: running sparse out-of-order code."
           }
         },
         {
           "persona": "03 · Kernel & Compiler Eng",
           "oldWay": {
-            "headline": "Treat Interconnect as Black Box",
+            "headline": "Legacy Loop Unrolling",
             "steps": [
-              "Assume uniform memory access",
-              "Ignore mesh stop topology",
-              "Suffer tail latency spikes"
+              "Unroll blindly",
+              "Blow past cache limits",
+              "Trigger BTB misses"
             ],
-            "friction": "Ignoring the underlying mesh topology leads to inefficient thread scheduling and severe cross-node memory access penalties."
+            "friction": "Massive unrolled loops overflow the L2 BTB and trigger multi-cycle branch penalties."
           },
           "newWay": {
-            "headline": "Topology-Aware Mesh Tuning",
+            "headline": "Precision Loop Alignment",
             "steps": [
-              "Map Coherency Switch Nodes",
-              "Pin threads to paired cores",
-              "Optimize packet routing path"
+              "Audit jump targets",
+              "Fit within 64B windows",
+              "Streamline decoding"
             ],
-            "delta": "Maximizes locality across Coherency Switch Nodes and minimizes cross-socket latency penalties."
+            "delta": "Keeps branch instructions tightly packed within optimal hardware recovery paths."
           },
-          "diffExplainer": "Ignoring mesh layouts triggers random routing penalties, while topology-aware software tuning aligns thread execution with physical node pairs.",
+          "diffExplainer": "Blind unrolling destroys instruction locality, whereas precise loop alignment lets the CPU fly past bottlenecks.",
           "blueprint": {
-            "move": "Align OS scheduler thread pinning with hardware Coherency Switch Node boundaries to minimize cross-fabric packet hops.",
-            "metric": "Sub-200ns memory access latency maintained",
-            "guardrail": "Apply when: optimizing high-core server software stacks · Skip/Watch out when: core counts are low enough for uniform access."
+            "move": "Instruct your compiler to align frequently executed jump targets within 64-byte boundaries.",
+            "metric": "Branch instructions per 64B window",
+            "guardrail": "Apply when: compiling performance-critical libraries · Skip/Watch out when: code size footprint is strictly constrained."
           }
         }
       ],
-      "tldr": "Nvidia Vera proves that combining a massive 1024-bit LPDDR5X memory interface with a robust Scalable Coherency Fabric mesh shatters historical server memory bottlenecks.",
-      "audio": "episodes/chips/audio/2026-12-19T11-39/2.mp3"
+      "tldr": "Zen 6 proves that architectural speed in branch recovery beats brute-force capacity every single time.",
+      "audio": "episodes/chips/audio/2026-12-19T12-48/2.mp3"
     }
   ],
   "faq": [
     {
-      "q": "How does Nvidia Vera's memory bandwidth compare to previous generations like Grace?",
-      "a": "Vera adopts a massive 1024-bit LPDDR5X-9600 memory interface delivering up to 1.228 TB/s of bandwidth, whereas Grace suffered from mediocre DRAM performance and high latency over 200 ns. Vera fixes latency while vastly outperforming peers."
+      "q": "What is the primary improvement in AMD's Zen 6 branch predictor compared to Zen 5?",
+      "a": "Zen 6 focuses on reducing the latency of branch recovery rather than just expanding BTB capacity, dropping the mispredict penalty from 3.5-4 ns down to 3-3.5 ns."
     },
     {
-      "q": "What role does the Scalable Coherency Fabric (SCF) play in Vera's architecture?",
-      "a": "SCF acts as a chip-wide mesh network connecting Olympus cores, cache, and off-chip IO. It uses Coherency Switch Nodes to host pairs of cores, keeping node counts manageable while efficiently routing traffic."
+      "q": "How does Zen 6 handle branch execution within the L1 instruction cache?",
+      "a": "Zen 6 is capable of executing up to 2 branches per cycle within the L1 instruction cache before dropping to a single branch per cycle outside the L1i footprint."
     },
     {
-      "q": "Why is the adoption of SOCAMM2 modules significant for Vera servers?",
-      "a": "Unlike Grace which used soldered memory that made failed chips problematic, Vera adopts SOCAMM2 modules, making its memory setup field-serviceable and upgradeable."
+      "q": "What happens when code execution exceeds the L1i cache and hits the L2 BTB?",
+      "a": "When the footprint exceeds the L1 instruction cache, the core falls back to the L2 BTB, which scales up to 4 cycles per branch for larger 64B test windows."
     },
     {
-      "q": "What are the key IO and cross-socket capabilities of the Vera server chip?",
-      "a": "Vera provides 88 PCIe lanes delivering 665.5 GB/s of peripheral bandwidth, alongside NVLink C2C providing 1.8 TB/s of theoretical cross-socket bandwidth."
+      "q": "Why did AMD prioritize BTB speed over sheer capacity in Zen 6?",
+      "a": "Lowering lookup and recovery latency minimizes the time penalty paid when the direction predictor gets overwhelmed, maintaining higher overall IPC."
     }
   ],
-  "id": "2026-12-19T11-39",
-  "generatedAt": "2026-12-19T11:39:21.477Z",
+  "id": "2026-12-19T12-48",
+  "generatedAt": "2026-12-19T12:48:23.059Z",
   "domain": "chips",
   "source": {
-    "title": "Nvidia Vera’s System Architecture: Pushing Bandwidth — Chips and Cheese",
-    "url": "https://chipsandcheese.com/p/nvidia-veras-system-architecture"
+    "title": "AMD’s Zen 6 Family: Feeding the Beast — Chips and Cheese",
+    "url": "https://chipsandcheese.com/p/amds-zen-6-family-feeding-the-beast"
   },
-  "image": "episodes/chips/img/2026-12-19T11-39.svg"
+  "image": "episodes/chips/img/2026-12-19T12-48.svg"
 }

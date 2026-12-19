@@ -1,0 +1,407 @@
+{
+  "headline": "AMD Zen 6 Core Family: Feeding the Beast",
+  "scenes": [
+    {
+      "type": "system",
+      "title": "Zen 6 Pipeline & Branch Predictor Map",
+      "narration": "Ava: Okay, picture this—you're trying to feed a beastly new CPU core without choking its ingestion pipeline! Brian: Wait—hold on, aren't branch predictors usually just about guessing which way code turns? Ava: Exactly, but on AMD's Zen 6, they've completely re-worked how the core recovers when it guesses wrong, slashing the mispredict penalty down to roughly 3 to 3.5 nanoseconds!",
+      "i18n": {
+        "zh-CN": "Ava: 好吧，想象一下——你正试图喂饱一个凶猛的新CPU核心，又不能噎着它的指令流水线！\nBrian: 等等——枝干预测器不就只是猜代码往哪走吗？\nAva: 没错，但在AMD的Zen 6上，他们彻底重新设计了猜错时的恢复机制，把错误预测惩罚缩短到了大约3到3.5纳秒！"
+      },
+      "hook": "AMD's Zen 6 re-architects its branch predictor recovery, reducing mispredict penalty to 3-3.5 ns while pushing dual branch execution in the L1 instruction cache.",
+      "signals": [
+        {
+          "value": "3-3.5 ns",
+          "label": "Zen 6 branch mispredict penalty"
+        },
+        {
+          "value": "3.5-4 ns",
+          "label": "Zen 5 branch mispredict penalty"
+        },
+        {
+          "value": "2 branches/cy",
+          "label": "L1i branch rate limit"
+        }
+      ],
+      "layers": [
+        {
+          "id": "l1",
+          "label": "Spec / Instruction Fetch",
+          "boundary": false
+        },
+        {
+          "id": "l2",
+          "label": "Compute / Tensor Core",
+          "boundary": true
+        },
+        {
+          "id": "l3",
+          "label": "SRAM & HBM Hierarchy",
+          "boundary": false
+        },
+        {
+          "id": "l4",
+          "label": "Interconnect / Signoff",
+          "boundary": false
+        }
+      ],
+      "nodes": [
+        {
+          "id": "n1",
+          "layer": "l1",
+          "label": "Direction Predictor",
+          "badge": "FETCH",
+          "tone": "input",
+          "crux": false,
+          "mechanism": "Evaluates incoming branch directions before instructions enter the decode pipe.",
+          "constraint": "Overwhelmed when hitting complex OOO footprints."
+        },
+        {
+          "id": "n2",
+          "layer": "l1",
+          "label": "L1i Branch Limit",
+          "badge": "FETCH",
+          "tone": "core",
+          "crux": false,
+          "mechanism": "Sustains 2 branches per cycle within the L1 instruction cache.",
+          "constraint": "Drops to 1 branch per cycle outside L1i cache."
+        },
+        {
+          "id": "n3",
+          "layer": "l2",
+          "label": "BTB Speed Optimizer",
+          "badge": "CORE",
+          "tone": "lever",
+          "crux": true,
+          "mechanism": "Prioritizes low-latency branch target buffer lookups over raw bloated capacity.",
+          "constraint": "Plateaus when instruction stream exceeds BTB reach."
+        },
+        {
+          "id": "n4",
+          "layer": "l2",
+          "label": "Mispredict Recovery",
+          "badge": "CHECKER",
+          "tone": "guard",
+          "crux": false,
+          "mechanism": "Flushes speculative state and re-steers pipeline after a wrong guess.",
+          "constraint": "Incurs a 3.0 to 3.5 ns latency penalty per miss."
+        },
+        {
+          "id": "n5",
+          "layer": "l3",
+          "label": "L2 BTB Footprint",
+          "badge": "SRAM / HBM",
+          "tone": "core",
+          "crux": false,
+          "mechanism": "Handles larger branch address translations up to 64B test windows.",
+          "constraint": "Scales up to 4 cycles per branch when hitting L2."
+        },
+        {
+          "id": "n6",
+          "layer": "l4",
+          "label": "Integer Scheduler",
+          "badge": "INTERCONNECT",
+          "tone": "outcome",
+          "crux": false,
+          "mechanism": "Dispatches instructions downstream reminiscent of Zen 3 and Zen 4 layouts.",
+          "constraint": "Bounded by front-end fetch bandwidth."
+        }
+      ],
+      "edges": [
+        {
+          "from": "n1",
+          "to": "n2",
+          "label": "fetch stream",
+          "effect": "flow"
+        },
+        {
+          "from": "n2",
+          "to": "n3",
+          "label": "target lookup",
+          "effect": "flow"
+        },
+        {
+          "from": "n3",
+          "to": "n4",
+          "label": "guess miss",
+          "effect": "fault"
+        },
+        {
+          "from": "n4",
+          "to": "n5",
+          "label": "fallback L2",
+          "effect": "flow"
+        },
+        {
+          "from": "n2",
+          "to": "n6",
+          "label": "issue width",
+          "effect": "flow"
+        },
+        {
+          "from": "n5",
+          "to": "n6",
+          "label": "schedule dispatch",
+          "effect": "flow"
+        }
+      ],
+      "flow": [
+        "n1",
+        "n2",
+        "n3",
+        "n4",
+        "n5",
+        "n6"
+      ],
+      "mapExplainer": "You're looking at Zen 6's instruction ingestion pipeline from left to right. The ★ main character here is the BTB Speed Optimizer, which cuts recovery time down to 3.5 nanoseconds. The catch? Once you blast past the L1 instruction cache, branch throughput drops immediately.",
+      "stress": {
+        "label": "What if instruction stream exceeds L1i cache capacity?",
+        "targetNode": "n2",
+        "path": [
+          "n2",
+          "n3",
+          "n4",
+          "n5"
+        ],
+        "outcome": "exposed",
+        "detail": "When the working set overflows the L1 instruction cache, branch capability drops from two branches per cycle down to a single branch, forcing reliance on the L2 BTB."
+      },
+      "audio": "episodes/chips/audio/2026-12-19T12-48/0.mp3"
+    },
+    {
+      "type": "crux",
+      "title": "Zen 6 Microarchitectural Trade-off & Latency",
+      "narration": "Ava: Brian, everyone obsesses over massive cache sizes, but AMD realized speed beats bulk when you're stumbling on a bad branch! Brian: So instead of piling on more entries, they trimmed the fat to make recovery lightning fast. Ava: Exactly—shaving that half-nanosecond off the penalty is pure architectural wizardry.",
+      "i18n": {
+        "zh-CN": "Ava: Brian，每个人都在迷恋庞大的缓存容量，但AMD意识到，当你在错误的分支上跌倒时，速度比臃肿更有用！\nBrian: 所以他们没有盲目堆砌条目，而是精简结构让恢复速度快如闪电。\nAva: 没错——把惩罚时间削减半个纳秒，简直是纯粹的微架构魔法。"
+      },
+      "maturity": {
+        "rungs": [
+          "1 · Arch / EDA Paper",
+          "2 · RTL / FPGA Sim",
+          "3 · Test-Chip Silicon",
+          "4 · Risk Production",
+          "5 · High-Volume Mfg"
+        ],
+        "activeRung": 3,
+        "evidenceNote": "Microarchitectural analysis of Zen 6 core samples and instruction dispatch timings."
+      },
+      "governingSpec": {
+        "label": "Branch Mispredict Penalty",
+        "expr": "T_penalty = T_recovery(Zen6) ≈ 3.0 - 3.5 ns < T_recovery(Zen5)"
+      },
+      "controlAxis": "Branch Working Set Footprint & L1i Hit Rate",
+      "regimes": [
+        {
+          "label": "01 · Baseline limit",
+          "tone": "baseline",
+          "trace": {
+            "input": "Zen 5 instruction stream hitting branch limits",
+            "cruxState": "Predictor gets overwhelmed and guesses randomly",
+            "outcome": "Extra recovery penalty sits at 3.5 to 4 ns per branch"
+          },
+          "gauges": [
+            {
+              "axis": "PPA / Bandwidth Gain",
+              "level": 2,
+              "polarity": "good",
+              "readout": "Standard Zen 5 baseline"
+            },
+            {
+              "axis": "Silicon Yield Readiness",
+              "level": 3,
+              "polarity": "good",
+              "readout": "Mature node baseline"
+            },
+            {
+              "axis": "Toolchain Portability",
+              "level": 3,
+              "polarity": "warn",
+              "readout": "Standard ISA compatibility"
+            }
+          ]
+        },
+        {
+          "label": "02 · Breakthrough window ★",
+          "tone": "sweet",
+          "trace": {
+            "input": "Zen 6 core running 2 branches per cycle in L1i",
+            "cruxState": "BTB speed optimization accelerates target lookup",
+            "outcome": "Mispredict penalty drops to 3.0-3.5 ns sweet spot"
+          },
+          "gauges": [
+            {
+              "axis": "PPA / Bandwidth Gain",
+              "level": 4,
+              "polarity": "good",
+              "readout": "Higher IPC achieved"
+            },
+            {
+              "axis": "Silicon Yield Readiness",
+              "level": 3,
+              "polarity": "good",
+              "readout": "Test-chip validated"
+            },
+            {
+              "axis": "Toolchain Portability",
+              "level": 2,
+              "polarity": "warn",
+              "readout": "Binary compatible"
+            }
+          ]
+        },
+        {
+          "label": "03 · Breakdown edge ⚠",
+          "tone": "break",
+          "trace": {
+            "input": "Footprint exceeds L2 BTB 64B test window",
+            "cruxState": "Branch frequency drops to 4 cycles per branch",
+            "outcome": "Front-end starvation chokes execution units"
+          },
+          "gauges": [
+            {
+              "axis": "PPA / Bandwidth Gain",
+              "level": 1,
+              "polarity": "good",
+              "readout": "Throughput bottlenecked"
+            },
+            {
+              "axis": "Silicon Yield Readiness",
+              "level": 2,
+              "polarity": "good",
+              "readout": "Core limits reached"
+            },
+            {
+              "axis": "Toolchain Portability",
+              "level": 4,
+              "polarity": "warn",
+              "readout": "Requires code alignment"
+            }
+          ]
+        }
+      ],
+      "caveat": "While Zen 6 reduces mispredict latency, highly fragmented code with frequent cache misses will still saturate the BTB and negate front-end gains.",
+      "audio": "episodes/chips/audio/2026-12-19T12-48/1.mp3"
+    },
+    {
+      "type": "advantage",
+      "title": "Zen 6 Front-End Optimization Playbook",
+      "narration": "Ava: If you're designing software or verifying pipelines for Zen 6, stop relying on old brute-force capacity assumptions! Brian: You've got to tune for low-latency branch recovery instead. Ava: Exactly—here is your exact playbook to feed the beast without getting choked.",
+      "i18n": {
+        "zh-CN": "Ava: 如果你正在为Zen 6设计软件或验证流水线，别再依赖粗暴的容量假设了！\nBrian: 你必须针对低延迟的分支恢复进行调优。\nAva: 没错——这就是喂饱这个野兽而不被噎住的实战指南。"
+      },
+      "actionability": "engineering",
+      "directions": [
+        {
+          "persona": "01 · Silicon & Verification",
+          "oldWay": {
+            "headline": "Scaling BTB Size Blindly",
+            "steps": [
+              "Dump massive SRAM",
+              "Ignore lookup delay",
+              "Suffer recovery drag"
+            ],
+            "friction": "Wasting die area on bloated BTB structures that increase latency instead of accelerating fast target lookups."
+          },
+          "newWay": {
+            "headline": "Optimizing BTB Speed",
+            "steps": [
+              "Trim queue bloat",
+              "Target 3ns recovery",
+              "Sustain dual branch"
+            ],
+            "delta": "Trimming lookup latency to 3-3.5 ns per mispredict gives an immediate execution boost."
+          },
+          "diffExplainer": "The Old Way bloats silicon area with slow storage, whereas the Unfair Advantage prioritizes raw speed and rapid mispredict recovery.",
+          "blueprint": {
+            "move": "Verify that your RTL verification testbenches simulate branch recovery windows under tight 3ns constraints.",
+            "metric": "Branch mispredict recovery latency (~3.2 ns)",
+            "guardrail": "Apply when: validating front-end fetch · Skip/Watch out when: evaluating raw memory bandwidth."
+          }
+        },
+        {
+          "persona": "02 · AI Compute Buyer",
+          "oldWay": {
+            "headline": "Assuming Core Parity",
+            "steps": [
+              "Treat cores as identical",
+              "Ignore branch footprints",
+              "Blind multi-threading"
+            ],
+            "friction": "Failing to account for front-end instruction boundaries leads to unexpected stalls during heavy tensor dispatch."
+          },
+          "newWay": {
+            "headline": "Match L1i Branch Limits",
+            "steps": [
+              "Align loop footprints",
+              "Keep branches under 2/cy",
+              "Avoid cache overflow"
+            ],
+            "delta": "Maximizes L1 instruction cache hit rates to prevent painful drops to single-branch fallback."
+          },
+          "diffExplainer": "Ignoring instruction cache limits cooks your throughput, while aligning loops keeps the execution units fully fed.",
+          "blueprint": {
+            "move": "Profile critical inner loops to ensure they fit comfortably inside the L1 instruction cache footprint.",
+            "metric": "L1i instruction cache hit rate (%)",
+            "guardrail": "Apply when: deploying dense model kernels · Skip/Watch out when: running sparse out-of-order code."
+          }
+        },
+        {
+          "persona": "03 · Kernel & Compiler Eng",
+          "oldWay": {
+            "headline": "Legacy Loop Unrolling",
+            "steps": [
+              "Unroll blindly",
+              "Blow past cache limits",
+              "Trigger BTB misses"
+            ],
+            "friction": "Massive unrolled loops overflow the L2 BTB and trigger multi-cycle branch penalties."
+          },
+          "newWay": {
+            "headline": "Precision Loop Alignment",
+            "steps": [
+              "Audit jump targets",
+              "Fit within 64B windows",
+              "Streamline decoding"
+            ],
+            "delta": "Keeps branch instructions tightly packed within optimal hardware recovery paths."
+          },
+          "diffExplainer": "Blind unrolling destroys instruction locality, whereas precise loop alignment lets the CPU fly past bottlenecks.",
+          "blueprint": {
+            "move": "Instruct your compiler to align frequently executed jump targets within 64-byte boundaries.",
+            "metric": "Branch instructions per 64B window",
+            "guardrail": "Apply when: compiling performance-critical libraries · Skip/Watch out when: code size footprint is strictly constrained."
+          }
+        }
+      ],
+      "tldr": "Zen 6 proves that architectural speed in branch recovery beats brute-force capacity every single time.",
+      "audio": "episodes/chips/audio/2026-12-19T12-48/2.mp3"
+    }
+  ],
+  "faq": [
+    {
+      "q": "What is the primary improvement in AMD's Zen 6 branch predictor compared to Zen 5?",
+      "a": "Zen 6 focuses on reducing the latency of branch recovery rather than just expanding BTB capacity, dropping the mispredict penalty from 3.5-4 ns down to 3-3.5 ns."
+    },
+    {
+      "q": "How does Zen 6 handle branch execution within the L1 instruction cache?",
+      "a": "Zen 6 is capable of executing up to 2 branches per cycle within the L1 instruction cache before dropping to a single branch per cycle outside the L1i footprint."
+    },
+    {
+      "q": "What happens when code execution exceeds the L1i cache and hits the L2 BTB?",
+      "a": "When the footprint exceeds the L1 instruction cache, the core falls back to the L2 BTB, which scales up to 4 cycles per branch for larger 64B test windows."
+    },
+    {
+      "q": "Why did AMD prioritize BTB speed over sheer capacity in Zen 6?",
+      "a": "Lowering lookup and recovery latency minimizes the time penalty paid when the direction predictor gets overwhelmed, maintaining higher overall IPC."
+    }
+  ],
+  "id": "2026-12-19T12-48",
+  "generatedAt": "2026-12-19T12:48:23.059Z",
+  "domain": "chips",
+  "source": {
+    "title": "AMD’s Zen 6 Family: Feeding the Beast — Chips and Cheese",
+    "url": "https://chipsandcheese.com/p/amds-zen-6-family-feeding-the-beast"
+  },
+  "image": "episodes/chips/img/2026-12-19T12-48.svg"
+}
