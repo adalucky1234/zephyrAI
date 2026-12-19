@@ -700,9 +700,28 @@ function bestVoice() {
 }
 speechSynthesis.onvoiceschanged = () => {};
 function stopVoice() { clearTimeout(speakTimer); speechSynthesis.cancel(); audioEl.onended = null; audioEl.onerror = null; audioEl.pause(); activeUtterance = null; }
+function stripSpeakerTags(text) {
+  return String(text || "").replace(/^\s*(Ava|Brian)\s*[:：]\s*/gim, "");
+}
+
+function formatTranscriptHtml(text) {
+  const lines = String(text || "").split(/\n+/).map((l) => l.trim()).filter(Boolean);
+  const hasSpeakers = lines.some((l) => /^(Ava|Brian|艾娃|布莱恩)\s*[:：]/i.test(l));
+  if (!hasSpeakers) return `<p class="tr-plain">${esc(text || "")}</p>`;
+  return `<div class="dlg-list">` + lines.map((line) => {
+    const m = line.match(/^(Ava|Brian|艾娃|布莱恩)\s*[:：]\s*([\s\S]*)$/i);
+    if (!m) return `<div class="dlg-turn"><span class="dlg-txt">${esc(line)}</span></div>`;
+    const rawSpk = m[1];
+    const isAva = /^(ava|艾娃)$/i.test(rawSpk);
+    const label = isAva ? "Ava" : "Brian";
+    return `<div class="dlg-turn"><span class="dlg-spk ${isAva ? "spk-ava" : "spk-brian"}">${label}</span><span class="dlg-txt">${esc(m[2])}</span></div>`;
+  }).join("") + `</div>`;
+}
+
 function speak(text, done, audio) {
   stopVoice();
-  if (!$("#voice").checked) return void (timer = setTimeout(done, Math.max(4000, text.length * 60)));
+  const spokenText = stripSpeakerTags(text);
+  if (!$("#voice").checked) return void (timer = setTimeout(done, Math.max(4000, spokenText.length * 60)));
   if (audio) {
     audioEl.src = audio;
     audioEl.currentTime = 0;
@@ -710,10 +729,10 @@ function speak(text, done, audio) {
     audioEl.onerror = () => speak(text, done);
     return void audioEl.play().catch(() => speak(text, done));
   }
-  if (!("speechSynthesis" in window)) return void (timer = setTimeout(done, Math.max(4000, text.length * 60)));
+  if (!("speechSynthesis" in window)) return void (timer = setTimeout(done, Math.max(4000, spokenText.length * 60)));
   speakTimer = setTimeout(() => {
-    const u = new SpeechSynthesisUtterance(text);
-    u.voice = bestVoice() || null; u.rate = 1; u.pitch = 1;
+    const u = new SpeechSynthesisUtterance(spokenText);
+    u.voice = bestVoice() || null; u.rate = 1.04; u.pitch = 1.02;
     u.onend = () => { activeUtterance = null; done(); };
     u.onerror = () => { activeUtterance = null; };
     activeUtterance = u;
@@ -759,27 +778,16 @@ function isCompleteTranslation(src, tr, tl) {
   return tLen >= sLen * (isCjk ? 0.21 : 0.52);
 }
 
-async function translateText(text, tl) {
-  if (!text || tl === "en") return "";
-  const cacheKey = `zephyr_tr_v2_${tl}_${ep.id}_${idx}`;
-  const cached = localStorage.getItem(cacheKey);
-  if (cached && isCompleteTranslation(text, cached, tl)) return cached;
-
-  // 1) Free Google Translate endpoint (full multi-sentence reassembly)
+async function translateOneTurn(text, tl) {
   try {
     const u = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=${encodeURIComponent(tl)}&dt=t&q=${encodeURIComponent(text)}`;
     const r = await fetch(u);
     if (r.ok) {
       const d = await r.json();
       const out = (d?.[0] || []).map((seg) => seg?.[0] || "").join("").trim();
-      if (out && isCompleteTranslation(text, out, tl)) {
-        try { localStorage.setItem(cacheKey, out); } catch {}
-        return out;
-      }
+      if (out) return out;
     }
   } catch {}
-
-  // 2) Sentence-chunked MyMemory fallback so transcripts >490 chars are never truncated
   const sentences = text.match(/[^.!?]+[.!?]+(?:\s+|$)|[^.!?]+$/g) || [text];
   const parts = [];
   for (const sent of sentences) {
@@ -791,7 +799,34 @@ async function translateText(text, tl) {
     const piece = d2?.responseData?.translatedText?.trim();
     if (piece) parts.push(piece);
   }
-  const full = parts.join(" ").trim();
+  return parts.join(" ").trim();
+}
+
+async function translateText(text, tl) {
+  if (!text || tl === "en") return "";
+  const cacheKey = `zephyr_tr_v3_${tl}_${ep.id}_${idx}`;
+  const cached = localStorage.getItem(cacheKey);
+  if (cached && isCompleteTranslation(text, cached, tl)) return cached;
+
+  const lines = String(text).split(/\n+/).map((l) => l.trim()).filter(Boolean);
+  const hasSpeakers = lines.some((l) => /^(Ava|Brian)\s*[:：]/i.test(l));
+  let full = "";
+  if (hasSpeakers) {
+    const outLines = [];
+    for (const line of lines) {
+      const m = line.match(/^(Ava|Brian)\s*[:：]\s*([\s\S]*)$/i);
+      if (m) {
+        const tr = await translateOneTurn(m[2], tl);
+        outLines.push(`${m[1][0].toUpperCase() + m[1].slice(1).toLowerCase()}: ${tr}`);
+      } else {
+        outLines.push(await translateOneTurn(line, tl));
+      }
+    }
+    full = outLines.join("\n");
+  } else {
+    full = await translateOneTurn(text, tl);
+  }
+
   if (full) {
     try { localStorage.setItem(cacheKey, full); } catch {}
     return full;
@@ -811,7 +846,7 @@ async function renderTranscript(s) {
   box.hidden = false;
   const prebaked = s.i18n?.[curLang];
   if (prebaked && isCompleteTranslation(s.narration, prebaked, curLang)) {
-    box.textContent = prebaked;
+    box.innerHTML = formatTranscriptHtml(prebaked);
     return;
   }
   const reqId = ++trReqId;
@@ -819,10 +854,10 @@ async function renderTranscript(s) {
   try {
     const translated = await translateText(s.narration, curLang);
     if (reqId !== trReqId) return;
-    box.textContent = translated;
+    box.innerHTML = formatTranscriptHtml(translated);
   } catch {
     if (reqId !== trReqId) return;
-    box.innerHTML = prebaked ? esc(prebaked) : `<span class="tr-loading">Could not load translation right now.</span>`;
+    box.innerHTML = prebaked ? formatTranscriptHtml(prebaked) : `<span class="tr-loading">Could not load translation right now.</span>`;
   }
 }
 
@@ -855,8 +890,8 @@ function show(i) {
       `${(renderers[s.type] || renderers.problem)(s)}` +
       `<div class="caption">` +
         `<div class="tr-head"><span class="tr-label">Audio transcript</span><select class="lang-select scene-lang" aria-label="Transcript language">${langOptionsHtml()}</select></div>` +
-        `<p class="tr-en">${esc(s.narration || "")}</p>` +
-        `<p class="tr-sub" dir="auto" hidden></p>` +
+        `<div class="tr-en">${formatTranscriptHtml(s.narration || "")}</div>` +
+        `<div class="tr-sub" dir="auto" hidden></div>` +
       `</div>` +
     `</div>`
   ));

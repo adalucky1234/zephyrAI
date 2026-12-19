@@ -264,8 +264,15 @@ async function fetchCandidates(d, seen, allowSeenFallback) {
 
 const PROMPT = (d, candidates) => {
   const lens = DOMAIN_LENSES[d.id] || DOMAIN_LENSES.ai;
-  return `You are Zephy, a warm, witty, razor-sharp frontier research host briefing an ambitious reader in ${d.name}.
-Tone: conversational, vivid, dry wit, quietly wise, spoken naturally aloud (active voice, crisp rhythm—NOT stiff academic passive voice!). Avoid cliches like "Grab a coffee" or "VIP nightclub bouncer", but keep the human warmth, sharp metaphors, and plain-English clarity that makes hard ideas click immediately.
+  return `You are producing zephyrbrief, a sparkling, infectious, charismatic two-host frontier podcast in ${d.name} hosted by Ava (bright, witty lead storyteller) and Brian (curious, sharp co-host who asks what the listener is thinking).
+AUDIO NARRATION STYLE (CRITICAL — MUST SOUND 100% HUMAN, SPARKLY, AND EXCITING):
+- Every scene's "narration" MUST be a 3-turn spoken dialogue formatted strictly with newlines as:
+  Ava: ...
+  Brian: ...
+  Ava: ...
+- Write for the EAR, never like a dry academic paper! Always use natural contractions ("you're", "it's", "don't", "here's", "that's", "wouldn't"), playful curiosity hooks ("Okay, picture this...", "Wait—hold on...", "Plot twist!", "Sounds bulletproof, right?"), vivid everyday metaphors, and punchy varied sentence lengths.
+- NEVER drone passive-voice jargon walls ("Passive mining of invariants serves as the dominant paradigm..."). Translate complex mechanisms into crisp, thrilling human storytelling while keeping real numbers and technical honesty intact!
+- "i18n.zh-CN" MUST preserve the exact 3-turn "Ava: ...\\nBrian: ...\\nAva: ..." format translated into lively, natural spoken Simplified Chinese!
 
 STEP 1 — PICK THE SINGLE HIGHEST-SIGNAL BREAKTHROUGH:
 Review the ${candidates.length} candidate sources below. Pick the SINGLE most groundbreaking, technically substantive story (landmark paper, frontier engineering release, clinical trial readout, physical discovery, or major regulatory/capital shift). Skip routine PR, minor patches, tributes/obituaries, or vague opinion pieces.${lens.pickRule ? "\nDOMAIN FILTER: " + lens.pickRule : ""}
@@ -289,8 +296,8 @@ EXACT JSON SCHEMA (scenes[0].nodes MUST contain 6 to 8 distinct nodes across 3 t
     {
       "type": "system",
       "title": "<=46 chars mechanism/system map title",
-      "narration": "65-90 words warm, witty spoken walkthrough tracing the causal flow across the diagram and pinpointing the core bottleneck/pivot.",
-      "i18n": { "zh-CN": "Complete, natural sentence-by-sentence Simplified Chinese translation of the full narration above (never a short summary)" },
+      "narration": "70-95 words formatted as 3 lively turns ('Ava: ...\\nBrian: ...\\nAva: ...')—sparkly, human storytelling tracing the diagram flow and pinpointing the surprising twist.",
+      "i18n": { "zh-CN": "Complete 3-turn 'Ava: ...\\nBrian: ...\\nAva: ...' spoken Simplified Chinese dialogue matching the full English narration" },
       "hook": "1 crisp sentence stating the core paradox, bottleneck, or breakthrough.",
       "signals": [
         { "value": "unit-bearing figure ONLY if explicitly in source (e.g. 'N=282', '£781k', '9 mo', '5σ', '<15ms', '40 yr')", "label": "<=34 chars what it measures" }
@@ -324,8 +331,8 @@ EXACT JSON SCHEMA (scenes[0].nodes MUST contain 6 to 8 distinct nodes across 3 t
     {
       "type": "crux",
       "title": "<=46 chars reality-check & boundary title",
-      "narration": "65-90 words warm, conversational walkthrough unpacking where this evidence sits on the maturity ladder, how the mechanism behaves across regimes, and the sharpest caveat.",
-      "i18n": { "zh-CN": "Complete sentence-by-sentence Simplified Chinese translation of the full narration above" },
+      "narration": "70-95 words formatted as 3 lively turns ('Ava: ...\\nBrian: ...\\nAva: ...')—unpacking how strong the evidence really is, where the sweet spot vs. breakdown edge sits, and the sharpest catch.",
+      "i18n": { "zh-CN": "Complete 3-turn 'Ava: ...\\nBrian: ...\\nAva: ...' spoken Simplified Chinese dialogue matching the full English narration" },
       "maturity": {
         "rungs": ${JSON.stringify(lens.rungs)},
         "activeRung": 3,
@@ -373,8 +380,8 @@ EXACT JSON SCHEMA (scenes[0].nodes MUST contain 6 to 8 distinct nodes across 3 t
     {
       "type": "advantage",
       "title": "<=46 chars unfair-advantage playbook title",
-      "narration": "65-90 words warm, punchy walkthrough of the 3 stakeholder directions (~1/3 each), contrasting what most people still get wrong (the Old Way) with the structural Unfair Advantage.",
-      "i18n": { "zh-CN": "Complete sentence-by-sentence Simplified Chinese translation of the full narration above" },
+      "narration": "70-95 words formatted as 3 lively turns ('Ava: ...\\nBrian: ...\\nAva: ...')—contrasting the broken Old Way most people still use against the exhilarating Unfair Advantage across the 3 perspectives.",
+      "i18n": { "zh-CN": "Complete 3-turn 'Ava: ...\\nBrian: ...\\nAva: ...' spoken Simplified Chinese dialogue matching the full English narration" },
       "actionability": "protocol | engineering | watchlist (MUST be 'watchlist' if activeRung <= 2 such as animal/cell studies or pure math conjectures!)",
       "directions": [
         {
@@ -562,35 +569,51 @@ async function fetchFallbackTtsMp3(text, mp3Path) {
 
 const EDGE_CHUNK_PY = `
 import asyncio, edge_tts, re, sys
-VOICES = ["en-US-AndrewMultilingualNeural", "en-US-BrianMultilingualNeural", "en-US-GuyNeural"]
-async def synth_chunk(ch):
+AVA_VOICES = [("en-US-AvaNeural", "+5%", "+2Hz"), ("en-US-EmmaNeural", "+5%", "+1Hz")]
+BRIAN_VOICES = [("en-US-BrianNeural", "+4%", "+0Hz"), ("en-US-AndrewNeural", "+4%", "+0Hz")]
+
+async def synth_one(text, pool):
     last_err = None
-    for v in VOICES:
+    for v, rate, pitch in pool:
         for _ in range(2):
             try:
                 buf = bytearray()
-                comm = edge_tts.Communicate(ch, v, rate="+2%")
+                comm = edge_tts.Communicate(text, v, rate=rate, pitch=pitch)
                 async for msg in comm.stream():
                     if msg["type"] == "audio": buf.extend(msg["data"])
-                if buf: return buf
+                if len(buf) > 512: return buf
             except Exception as e:
                 last_err = e
                 await asyncio.sleep(0.8)
     raise last_err or RuntimeError("tts failed")
-async def main():
-    text, out = sys.argv[1], sys.argv[2]
+
+def split_short(text, limit=250):
     sents = [s.strip() for s in re.findall(r"[^.!?]+[.!?]+(?:\\s+|$)|[^.!?]+$", text) if s.strip()]
     chunks, cur = [], ""
     for s in sents:
-        if len(cur) + len(s) + 1 <= 240: cur = f"{cur} {s}".strip()
+        if len(cur) + len(s) + 1 <= limit: cur = f"{cur} {s}".strip()
         else:
             if cur: chunks.append(cur)
             cur = s
     if cur: chunks.append(cur)
+    return chunks or [text]
+
+async def main():
+    text, out = sys.argv[1], sys.argv[2]
+    lines = [l.strip() for l in text.splitlines() if l.strip()]
+    turns = []
+    for idx, line in enumerate(lines):
+        m = re.match(r"^(Ava|Brian)\\s*[:：]\\s*(.+)$", line, re.I)
+        if m:
+            is_ava = m.group(1).lower() == "ava"
+            turns.append((AVA_VOICES if is_ava else BRIAN_VOICES, m.group(2).strip()))
+        else:
+            turns.append((AVA_VOICES if idx % 2 == 0 else BRIAN_VOICES, line))
     audio = bytearray()
-    for ch in chunks:
-        audio.extend(await synth_chunk(ch))
-        await asyncio.sleep(0.35)
+    for pool, body in turns:
+        for ch in split_short(body):
+            audio.extend(await synth_one(ch, pool))
+            await asyncio.sleep(0.25)
     open(out, "wb").write(audio)
 asyncio.run(main())
 `;
