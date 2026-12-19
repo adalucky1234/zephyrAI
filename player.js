@@ -272,7 +272,7 @@ const displayTitle = (s) => (s.type === "advantage" || /unfair|playbook/i.test(s
 function guardrailParts(g) {
   const raw = String(g || "").trim();
   const m = raw.match(/^\s*Apply when:?\s*([\s\S]*?)\s*[·.;]?\s*(?:Skip\/Watch out when|Skip when|Watch out when|Skip)\s*:?\s*([\s\S]*)$/i);
-  const trim = (x) => String(x || "").replace(/^[\s·.;:]+|[\s·;]+$/g, "");
+  const trim = (x) => String(x || "").replace(/^[\s·.;:]+|[\s·.;]+$/g, "").replace(/^when\s+/i, "");
   if (!m || !trim(m[1]) || !trim(m[2])) return { raw: raw.replace(/^\s*Apply when:?\s*/i, "") };
   return { fit: trim(m[1]), skip: trim(m[2]) };
 }
