@@ -1,5 +1,5 @@
 // zephyrbrief scene player: Flowchart-first 3-scene interactive briefing
-// (1. System & Mechanism Map -> 2. Reality Check -> 3. The Unfair Advantage).
+// (1. System & Mechanism Map -> 2. Hype Check -> 3. What It Means).
 import { DOMAINS, domain, nextDomain, setActiveDomain, renderTabs } from "./domains.js";
 import { renderSponsorSlot } from "./ads.js";
 import {
@@ -92,16 +92,16 @@ const CHAPTER_LABELS = {
   crux: "Hype Check",
   legacy_crux: "Mechanism & Caveat",
   algorithm: "Mechanism",
-  advantage: "Unfair Advantage",
+  advantage: "What It Means",
   legacy_advantage: "Real-World Leverage",
   apps: "Real-World Leverage",
   problem: "Context",
 };
 
 const ACTION_BADGES = {
-  protocol: { cls: "act-protocol", text: "Actionable protocol today" },
-  engineering: { cls: "act-eng", text: "R&D & engineering lever" },
-  watchlist: { cls: "act-watch", text: "Frontier watchlist · Early stage" },
+  protocol: { cls: "act-protocol", text: "Ready to act on today" },
+  engineering: { cls: "act-eng", text: "Worth a pilot or prototype" },
+  watchlist: { cls: "act-watch", text: "Too early — just watch" },
 };
 
 function nodeHtml(n, i) {
@@ -265,13 +265,37 @@ function renderLegacyCrux(s) {
   );
 }
 
+const cleanPersona = (p) => String(p || "").replace(/^\s*\d+\s*[·.:-]\s*/, "");
+const displayTitle = (s) => (s.type === "advantage" || /unfair|playbook/i.test(s.title || "") || !s.title ? "What this means for you" : s.title);
+
+// Splits "Apply when: X · Skip/Watch out when: Y" into plain fit / skip parts.
+function guardrailParts(g) {
+  const raw = String(g || "").trim();
+  const m = raw.match(/^\s*Apply when:?\s*([\s\S]*?)\s*[·.;]?\s*(?:Skip\/Watch out when|Skip when|Watch out when|Skip)\s*:?\s*([\s\S]*)$/i);
+  const trim = (x) => String(x || "").replace(/^[\s·.;:]+|[\s·;]+$/g, "");
+  if (!m || !trim(m[1]) || !trim(m[2])) return { raw: raw.replace(/^\s*Apply when:?\s*/i, "") };
+  return { fit: trim(m[1]), skip: trim(m[2]) };
+}
+function guardrailText(g) {
+  const p = guardrailParts(g);
+  return p.raw !== undefined ? `Keep in mind: ${p.raw}` : `Good fit when: ${p.fit}. Skip it when: ${p.skip}.`;
+}
+function guardrailCells(g) {
+  const p = guardrailParts(g);
+  if (p.raw !== undefined) {
+    return `<div class="bp-cell bp-fit"><span class="bp-lbl">⚠ Keep in mind</span><p>${esc(p.raw)}</p></div>`;
+  }
+  return `<div class="bp-cell bp-fit"><span class="bp-lbl">✅ Good fit when</span><p>${esc(p.fit)}</p></div>` +
+    `<div class="bp-cell bp-skip"><span class="bp-lbl">⛔ Skip it when</span><p>${esc(p.skip)}</p></div>`;
+}
+
 function renderAdvantage(s) {
   const dirs = Array.isArray(s.directions) ? s.directions : [];
   const act = ACTION_BADGES[s.actionability] || ACTION_BADGES.protocol;
   return (
     `<div class="adv-header">` +
-      `<div class="adv-tabs" role="tablist" aria-label="Stakeholder perspectives">` +
-        dirs.map((d, i) => `<button type="button" role="tab" class="adv-tab${i === 0 ? " on" : ""}" data-d="${i}" aria-selected="${i === 0}">${esc(d.persona)}</button>`).join("") +
+      `<span class="adv-kicker">Pick your lens</span><div class="adv-tabs" role="tablist" aria-label="Who this matters to">` +
+        dirs.map((d, i) => `<button type="button" role="tab" class="adv-tab${i === 0 ? " on" : ""}" data-d="${i}" aria-selected="${i === 0}">${esc(cleanPersona(d.persona))}</button>`).join("") +
       `</div>` +
       `<span class="act-badge ${act.cls}">${esc(act.text)}</span>` +
     `</div>` +
@@ -726,7 +750,7 @@ function wireCrux(s) {
   };
 }
 
-// ---- Scene 3: "Old Way vs. Unfair Advantage" Dual-Track Workflow Diff + Stealable Playbook ----
+// ---- Scene 3: "Today vs. Smarter Approach" Dual-Track Workflow Diff + Next-Move Card ----
 function wireAdvantage(s) {
   const dirs = Array.isArray(s.directions) ? s.directions : [];
   const host = stage.querySelector("#adv-stage");
@@ -757,7 +781,7 @@ function wireAdvantage(s) {
       `<div class="adv-diff${bypassOn ? " bypass-on" : ""}">` +
         `<div class="wf-track wf-old">` +
           `<div class="wf-head">` +
-            `<span class="wf-tag wf-tag-old">What most people still do</span>` +
+            `<span class="wf-tag wf-tag-old">Today's typical approach</span>` +
             `<h3 class="wf-title">${esc(d.oldWay?.headline || "Conventional approach")}</h3>` +
           `</div>` +
           `<div class="wf-chain">` +
@@ -768,15 +792,14 @@ function wireAdvantage(s) {
                 `<div class="wf-node ${roleCls}"><span class="wf-badge">${icon}</span><span class="wf-txt">${esc(txt)}</span></div>`;
             }).join("") +
           `</div>` +
-          `<div class="wf-foot wf-foot-old"><b>Where it leaks:</b> ${esc(d.oldWay?.friction || "")}</div>` +
+          `<div class="wf-foot wf-foot-old"><b>The problem:</b> ${esc(d.oldWay?.friction || "")}</div>` +
         `</div>` +
 
         `<div class="wf-track wf-new">` +
           `<div class="wf-head">` +
             `<div class="wf-head-row">` +
-              `<span class="wf-tag wf-tag-new">The unfair advantage</span>` +
-              `<button type="button" class="bypass-btn${bypassOn ? " on" : ""}" id="bypass-toggle" title="Highlight how the new lever bypasses the old bottleneck">⇄ Compare bypass</button>` +
-            `</div>` +
+              `<span class="wf-tag wf-tag-new">A smarter approach</span>` +
+              `</div>` +
             `<h3 class="wf-title">${esc(d.newWay?.headline || "Breakthrough workflow")}</h3>` +
           `</div>` +
           `<div class="wf-chain">` +
@@ -784,66 +807,55 @@ function wireAdvantage(s) {
               const roleCls = i === 1 ? "wf-node-lever" : i === 2 ? "wf-node-win" : "wf-node-smart";
               const icon = i === 1 ? "★" : i === 2 ? "✓" : "01";
               return (i > 0 ? stepConnector(false) : "") +
-                `<div class="wf-node ${roleCls}"${i === 1 ? ' id="lever-pill" role="button" tabindex="0" title="Click to highlight bottleneck bypass"' : ""}><span class="wf-badge">${icon}</span><span class="wf-txt">${esc(txt)}</span></div>`;
+                `<div class="wf-node ${roleCls}"><span class="wf-badge">${icon}</span><span class="wf-txt">${esc(txt)}</span></div>`;
             }).join("") +
           `</div>` +
-          `<div class="wf-foot wf-foot-new"><b>Structural shift:</b> ${esc(d.newWay?.delta || "")}</div>` +
+          `<div class="wf-foot wf-foot-new"><b>What changes:</b> ${esc(d.newWay?.delta || "")}</div>` +
         `</div>` +
       `</div>` +
 
-      `<div class="diag-explainer diag-explainer-adv"><span class="dex-tag">✦ Why this slaps</span><p class="dex-txt">${esc(d.diffExplainer || s.advExplainer || buildFallbackDiffExplainer(d))}</p></div>` +
+      `<div class="diag-explainer diag-explainer-adv"><span class="dex-tag">✦ The quick take</span><p class="dex-txt">${esc(d.diffExplainer || s.advExplainer || buildFallbackDiffExplainer(d))}</p></div>` +
 
       `<div class="blueprint-card">` +
         `<div class="bp-top">` +
-          `<span class="sec-kicker">Stealable playbook · <b>${esc(d.persona)}</b></span>` +
+          `<span class="sec-kicker">Your next move · for <b>${esc(cleanPersona(d.persona))}</b></span>` +
           `<div class="bp-actions">` +
-            `<button type="button" class="ghost-btn" id="bp-copy">Copy playbook</button>` +
-            `<button type="button" class="ghost-btn" id="bp-adapt">Adapt to my context →</button>` +
+            `<button type="button" class="ghost-btn" id="bp-copy">Copy checklist</button>` +
+            `<button type="button" class="ghost-btn" id="bp-adapt">Ask how to apply this →</button>` +
           `</div>` +
         `</div>` +
         `<div class="bp-grid">` +
-          `<div class="bp-row"><span class="bp-lbl">The move</span><p>${esc(bp.move || "")}</p></div>` +
+          `<div class="bp-row"><span class="bp-lbl">Do this</span><p>${esc(bp.move || "")}</p></div>` +
           `<div class="bp-meta">` +
-            `<div class="bp-cell"><span class="bp-lbl">Signal / metric moved</span><code>${esc(bp.metric || "")}</code></div>` +
-            `<div class="bp-cell"><span class="bp-lbl">Guardrail</span><p>${esc(bp.guardrail || "")}</p></div>` +
+            `<div class="bp-cell"><span class="bp-lbl">Track this</span><code>${esc(bp.metric || "")}</code></div>` +
+            guardrailCells(bp.guardrail) +
           `</div>` +
         `</div>` +
         (bp.artifact ? `<pre class="bp-artifact">${esc(bp.artifact)}</pre>` : "") +
       `</div>`;
 
-    const toggleBypass = () => {
-      bypassOn = !bypassOn;
-      host.querySelector(".adv-diff")?.classList.toggle("bypass-on", bypassOn);
-      host.querySelector("#bypass-toggle")?.classList.toggle("on", bypassOn);
-    };
-    host.querySelector("#bypass-toggle").onclick = toggleBypass;
-    const lever = host.querySelector("#lever-pill");
-    if (lever) {
-      lever.onclick = toggleBypass;
-      lever.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggleBypass(); } };
-    }
 
     host.querySelector("#bp-copy").onclick = async () => {
       const md = [
-        `### ${ep.headline} (${d.persona})`,
-        `- **Old way (${d.oldWay?.headline}):** ${(d.oldWay?.steps || []).join(" → ")} (${d.oldWay?.friction})`,
-        `- **Unfair advantage (${d.newWay?.headline}):** ${(d.newWay?.steps || []).join(" → ")} (${d.newWay?.delta})`,
-        `- **The move:** ${bp.move}`,
-        `- **Metric / signal:** ${bp.metric}`,
-        `- **Guardrail:** ${bp.guardrail}`,
+        `### ${ep.headline} — for ${cleanPersona(d.persona)}`,
+        `- **Today (${d.oldWay?.headline}):** ${(d.oldWay?.steps || []).join(" → ")} (${d.oldWay?.friction})`,
+        `- **Smarter approach (${d.newWay?.headline}):** ${(d.newWay?.steps || []).join(" → ")} (${d.newWay?.delta})`,
+        `- **Do this:** ${bp.move}`,
+        `- **Track this:** ${bp.metric}`,
+        `- **${guardrailText(bp.guardrail)}**`,
         bp.artifact ? `\n\`\`\`\n${bp.artifact}\n\`\`\`` : "",
         `Source: ${ep.source?.url || location.href}`,
       ].filter(Boolean).join("\n");
       try {
         await navigator.clipboard.writeText(md);
-        showJumpToast("Playbook copied to clipboard ✓");
+        showJumpToast("Checklist copied to clipboard ✓");
       } catch {
         showJumpToast("Could not access clipboard");
       }
     };
 
     host.querySelector("#bp-adapt").onclick = () => {
-      askQuestion(`How would I apply the "${d.newWay?.headline}" playbook (${d.persona}) in practice, and when does the guardrail trigger?`, true);
+      askQuestion(`How would I apply "${d.newWay?.headline}" as a ${cleanPersona(d.persona)}, and when should I skip it?`, true);
     };
   }
 
@@ -1165,7 +1177,7 @@ function show(i) {
   stage.append(el(
     `<div class="scene">` +
       chapterBar +
-      `<div class="scene-head"><h2>${esc(s.title)}</h2><span class="scene-num">${idx + 1} / ${ep.scenes.length}</span></div>` +
+      `<div class="scene-head"><h2>${esc(displayTitle(s))}</h2><span class="scene-num">${idx + 1} / ${ep.scenes.length}</span></div>` +
       `${(renderers[s.type] || renderers.problem)(s)}` +
       `<div class="caption">` +
         `<div class="tr-head"><span class="tr-label">Audio transcript</span><select class="lang-select scene-lang" aria-label="Transcript language">${langOptionsHtml()}</select></div>` +
@@ -1588,7 +1600,7 @@ function localAnswer(q) {
       candidates.push({ sc: score(rg.label + " " + rg.trace?.input + " " + rg.trace?.cruxState + " " + rg.trace?.outcome), text: `${rg.label}: When ${rg.trace?.input}, ${rg.trace?.cruxState} → ${rg.trace?.outcome}.` });
     }
     for (const d of s.directions || []) {
-      candidates.push({ sc: score(d.persona + " " + d.newWay?.headline + " " + d.blueprint?.move), text: `For ${d.persona} (${d.newWay?.headline}): ${d.blueprint?.move} (${d.newWay?.delta}) Guardrail: ${d.blueprint?.guardrail}` });
+      candidates.push({ sc: score(d.persona + " " + d.newWay?.headline + " " + d.blueprint?.move), text: `For ${cleanPersona(d.persona)} (${d.newWay?.headline}): ${d.blueprint?.move} (${d.newWay?.delta}) ${guardrailText(d.blueprint?.guardrail)}` });
     }
   }
 

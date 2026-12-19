@@ -285,7 +285,7 @@ DOMAIN LENS FOR ${d.name.toUpperCase()} (${d.id}):
 - Flowchart Swimlanes (MUST emit 3 or 4 lanes left-to-right): ${lens.lanes}
 - Authentic Node Badges (<=14 chars uppercase): ${lens.badges}
 - 5-Rung Epistemic Maturity Track (use these EXACT 5 labels in scenes[1].maturity.rungs; activeRung must agree with verdict.stage): ${JSON.stringify(lens.rungs)}
-- 3 Unfair-Advantage Stakeholder Personas (use in scenes[2].directions[].persona): ${JSON.stringify(lens.personas)}
+- 3 'What this means for you' Stakeholder Personas (use in scenes[2].directions[].persona): ${JSON.stringify(lens.personas)}
 
 EXACT JSON SCHEMA (scenes[0].nodes MUST contain 6 to 8 distinct nodes across 3 to 4 layers!):
 {
@@ -357,8 +357,8 @@ EXACT JSON SCHEMA (scenes[0].nodes MUST contain 6 to 8 distinct nodes across 3 t
     },
     {
       "type": "advantage",
-      "title": "<=46 chars unfair-advantage playbook title",
-      "narration": "70-95 words formatted as 3 lively turns ('Ava: ...\\nBrian: ...\\nAva: ...')—contrasting the broken Old Way most people still use against the exhilarating Unfair Advantage across the 3 perspectives.",
+      "title": "<=46 chars plain title, e.g. 'What this means for you' (NEVER use the words unfair, advantage or playbook)",
+      "narration": "70-95 words formatted as 3 lively turns ('Ava: ...\\nBrian: ...\\nAva: ...')—friendly and concrete: what most people do today, what a smarter approach looks like, and what each of the 3 audiences should actually do next. Never say 'unfair advantage' or 'playbook'.",
       "i18n": { "zh-CN": "Complete 3-turn 'Ava: ...\\nBrian: ...\\nAva: ...' spoken Simplified Chinese dialogue matching the full English narration" },
       "actionability": "protocol | engineering | watchlist (MUST be 'watchlist' if activeRung <= 2 such as animal/cell studies or pure math conjectures!)",
       "directions": [
@@ -370,11 +370,11 @@ EXACT JSON SCHEMA (scenes[0].nodes MUST contain 6 to 8 distinct nodes across 3 t
             "friction": "<=90 chars concrete explanation of where time, accuracy, safety, yield, or capital leaks"
           },
           "newWay": {
-            "headline": "<=40 chars name of re-engineered unfair-advantage workflow",
+            "headline": "<=40 chars plain name of the smarter approach",
             "steps": ["<=30 chars smart entry", "<=30 chars structural lever", "<=30 chars compounding edge"],
             "delta": "<=85 chars source-grounded structural shift or verified metric improvement"
           },
-          "diffExplainer": "2 punchy, plain-English sentences in a sharp Gen-Z reading style explaining why the Old Way on the left gets cooked at its bottleneck and how the ★ Unfair Advantage move on the right bypasses the drag.",
+          "diffExplainer": "2 punchy, plain-English sentences in a sharp Gen-Z reading style explaining why the Old Way on the left gets cooked at its bottleneck and how the ★ smarter move on the right avoids the drag.",
           "blueprint": {
             "move": "1-2 concrete sentences: exact operational decision rule, audit check, clinical question, or watch trigger (NEVER give unapproved medical/drug self-dosing advice).",
             "metric": "<=44 chars real KPI, biomarker, or physical bound moved (NO fake tech stacks!)",
@@ -479,7 +479,7 @@ function validate(ep, d) {
   crx.verdict = v;
   crx.watch = crx.watch || {};
 
-  // Scene 3: unfair advantage validation & epistemic maturity safety gate
+  // Scene 3: what-it-means validation & epistemic maturity safety gate
   const adv = ep.scenes[2];
   if (!Array.isArray(adv.directions) || adv.directions.length < 2) throw new Error("missing advantage directions");
   if (crx.maturity.activeRung <= 2) {
