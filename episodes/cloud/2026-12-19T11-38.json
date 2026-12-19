@@ -1,0 +1,393 @@
+{
+  "headline": "Netflix Model Serving: Scaling LLMs and Classical ML",
+  "scenes": [
+    {
+      "type": "system",
+      "title": "Inference Architecture in Netflix Model Serving",
+      "narration": "Ava: Okay, picture this—serving billions of requests while transitioning from classic ML to massive LLMs without blowing up latency!\nBrian: Wait—hold on, aren't classic ML models and giant language models completely different beasts in production?\nAva: Exactly! That's why Netflix unified their inference stack with custom runtimes and dynamic hardware scheduling to keep p99 tail latency locked down.",
+      "i18n": {
+        "zh-CN": "Ava: 想象一下，在不引爆延迟的前提下，从经典机器学习平滑过渡到巨型大模型，还要支撑数十亿次请求！\nBrian: 等等，传统机器学习模型和巨型语言模型在生产环境里难道不是完全不同的两码事吗？\nAva: 完全正确！正因如此，Netflix通过定制运行时和动态硬件调度统一了推理技术栈，将p99尾部延迟死死压制住。"
+      },
+      "hook": "Netflix unifies classical ML and LLM serving into a single scalable infrastructure runtime.",
+      "signals": [],
+      "layers": [
+        {
+          "id": "l1",
+          "label": "Edge & Traffic",
+          "boundary": false
+        },
+        {
+          "id": "l2",
+          "label": "Control & Routing Plane",
+          "boundary": true
+        },
+        {
+          "id": "l3",
+          "label": "Compute Execution",
+          "boundary": false
+        },
+        {
+          "id": "l4",
+          "label": "State, WAL & Consensus",
+          "boundary": false
+        }
+      ],
+      "nodes": [
+        {
+          "id": "n1",
+          "layer": "l1",
+          "label": "Client App",
+          "badge": "CLIENT",
+          "tone": "input",
+          "crux": false,
+          "mechanism": "Inbound user queries trigger recommendation and generative workflows.",
+          "constraint": "Subject to variable client-side network jitter."
+        },
+        {
+          "id": "n2",
+          "layer": "l1",
+          "label": "API Gateway",
+          "badge": "EDGE",
+          "tone": "core",
+          "crux": false,
+          "mechanism": "Terminates TLS and performs initial payload parsing.",
+          "constraint": "Must maintain high throughput under bursty traffic."
+        },
+        {
+          "id": "n3",
+          "layer": "l2",
+          "label": "Model Router",
+          "badge": "ROUTER",
+          "tone": "lever",
+          "crux": true,
+          "mechanism": "Dynamically routes requests between classical ML engines and LLM runtimes.",
+          "constraint": "Routing overhead must not exceed single-digit milliseconds."
+        },
+        {
+          "id": "n4",
+          "layer": "l2",
+          "label": "Policy Enforcer",
+          "badge": "ROUTER",
+          "tone": "guard",
+          "crux": false,
+          "mechanism": "Applies rate limits and token budgets per tenant.",
+          "constraint": "Can reject malformed traffic before heavy compute."
+        },
+        {
+          "id": "n5",
+          "layer": "l3",
+          "label": "Inference Worker",
+          "badge": "WORKER",
+          "tone": "core",
+          "crux": false,
+          "mechanism": "Executes CPU-bound classical models and GPU-accelerated LLMs.",
+          "constraint": "VRAM and memory bandwidth limits maximum batch size."
+        },
+        {
+          "id": "n6",
+          "layer": "l4",
+          "label": "Model Registry & WAL",
+          "badge": "STORAGE",
+          "tone": "outcome",
+          "crux": false,
+          "mechanism": "Persists model weights, versions, and serving configuration state.",
+          "constraint": "Must guarantee atomic updates across distributed nodes."
+        }
+      ],
+      "edges": [
+        {
+          "from": "n1",
+          "to": "n2",
+          "label": "HTTP request",
+          "effect": "flow"
+        },
+        {
+          "from": "n2",
+          "to": "n3",
+          "label": "dispatch query",
+          "effect": "flow"
+        },
+        {
+          "from": "n3",
+          "to": "n4",
+          "label": "validate policy",
+          "effect": "flow"
+        },
+        {
+          "from": "n4",
+          "to": "n5",
+          "label": "execute model",
+          "effect": "flow"
+        },
+        {
+          "from": "n5",
+          "to": "n6",
+          "label": "sync state",
+          "effect": "flow"
+        },
+        {
+          "from": "n5",
+          "to": "n3",
+          "label": "cascades",
+          "effect": "inhibit"
+        }
+      ],
+      "flow": [
+        "n1",
+        "n2",
+        "n3",
+        "n4",
+        "n5",
+        "n6"
+      ],
+      "mapExplainer": "This system map flows from left to right, showing how an inbound request passes through the gateway, hits the Model Router ★ main-character node which intelligently dispatches compute, and finally executes on hardware workers backed by robust model registries.",
+      "stress": {
+        "label": "What if GPU memory exhaustion hits worker pool?",
+        "targetNode": "n5",
+        "path": [
+          "n5",
+          "n3",
+          "n2"
+        ],
+        "outcome": "contained",
+        "detail": "Overloaded workers trigger backpressure to the Model Router, which sheds non-critical generative traffic while preserving classical ML recommendation pipelines."
+      },
+      "audio": "episodes/cloud/audio/2026-12-19T11-38/0.mp3"
+    },
+    {
+      "type": "crux",
+      "title": "Inference Latency & Hardware Efficiency Trade-offs",
+      "narration": "Ava: So how stable is this architecture when traffic spikes? Is it actually production-proven at scale?\nBrian: That's the real kicker—classical ML needs ultra-low CPU latency, while LLMs demand massive GPU concurrency!\nAva: Spot on. Balancing those two workloads without burning cash on idle hardware is the ultimate engineering tightrope walk.",
+      "i18n": {
+        "zh-CN": "Ava: 那么当流量激增时，这套架构到底有多稳？它真的经受住大规模生产环境的考验了吗？\nBrian: 这就是关键所在——传统机器学习需要极低的CPU延迟，而大模型则需要海量的GPU并发！\nAva: 完全说中。在不把资金浪费在闲置硬件上的前提下平衡这两种工作负载，简直是终极的工程平衡术。"
+      },
+      "maturity": {
+        "rungs": [
+          "1 · Architecture Paper",
+          "2 · Single-Node Bench",
+          "3 · Open Runtime",
+          "4 · Multi-Region Prod",
+          "5 · Battle-Tested Scale"
+        ],
+        "activeRung": 4,
+        "evidenceNote": "Production deployment across Netflix multi-region model serving infrastructure."
+      },
+      "governingSpec": {
+        "label": "Inference Latency Invariant",
+        "expr": "Latency_Total = T_Network + T_Routing + Max(T_Model_Execution)"
+      },
+      "controlAxis": "Hardware Concurrency & Request Batch Size",
+      "regimes": [
+        {
+          "label": "01 · Baseline limit",
+          "tone": "baseline",
+          "trace": {
+            "input": "Unoptimized classical ML runtimes handling high qps",
+            "cruxState": "Rigid hardware binding leads to resource contention",
+            "outcome": "Elevated p99 latency during peak viewing hours"
+          },
+          "gauges": [
+            {
+              "axis": "p99 Tail Latency",
+              "level": 2,
+              "polarity": "good",
+              "readout": "Stable under moderate load"
+            },
+            {
+              "axis": "Blast-Radius Isolation",
+              "level": 2,
+              "polarity": "good",
+              "readout": "Standard container limits"
+            },
+            {
+              "axis": "Infra Cost Efficiency",
+              "level": 3,
+              "polarity": "warn",
+              "readout": "Idle CPU/GPU overhead"
+            }
+          ]
+        },
+        {
+          "label": "02 · Breakthrough window ★",
+          "tone": "sweet",
+          "trace": {
+            "input": "Unified routing with dynamic model serving workers",
+            "cruxState": "Optimized execution paths for both LLMs and small ML models",
+            "outcome": "Maximized hardware utilization and minimal tail latency"
+          },
+          "gauges": [
+            {
+              "axis": "p99 Tail Latency",
+              "level": 4,
+              "polarity": "good",
+              "readout": "Sub-millisecond routing overhead"
+            },
+            {
+              "axis": "Blast-Radius Isolation",
+              "level": 3,
+              "polarity": "good",
+              "readout": "Tenant isolation enforced"
+            },
+            {
+              "axis": "Infra Cost Efficiency",
+              "level": 1,
+              "polarity": "warn",
+              "readout": "Requires careful auto-tuning"
+            }
+          ]
+        },
+        {
+          "label": "03 · Breakdown edge ⚠",
+          "tone": "break",
+          "trace": {
+            "input": "Massive burst of unstructured generative AI requests",
+            "cruxState": "GPU VRAM saturation causes request queuing storms",
+            "outcome": "Graceful degradation or timeout shedding triggered"
+          },
+          "gauges": [
+            {
+              "axis": "p99 Tail Latency",
+              "level": 1,
+              "polarity": "good",
+              "readout": "Spikes under VRAM exhaustion"
+            },
+            {
+              "axis": "Blast-Radius Isolation",
+              "level": 1,
+              "polarity": "good",
+              "readout": "Shared GPU memory spillover"
+            },
+            {
+              "axis": "Infra Cost Efficiency",
+              "level": 4,
+              "polarity": "warn",
+              "readout": "Expensive auto-scaling surge"
+            }
+          ]
+        }
+      ],
+      "caveat": "Mixing classical CPU-bound models and GPU-heavy LLMs on shared infrastructure introduces complex scheduling bottlenecks that require advanced dynamic batching.",
+      "audio": "episodes/cloud/audio/2026-12-19T11-38/1.mp3"
+    },
+    {
+      "type": "advantage",
+      "title": "Unified Model Serving Playbook",
+      "narration": "Ava: So Brian, if you're running on-call or managing cloud budgets right now, how do you stop your serving stack from melting down?\nBrian: You ditch the isolated silos where classical ML and LLMs live in separate universes!\nAva: Exactly—unifying your routing layer gives you the unfair advantage of dynamic scaling without paying double for infrastructure.",
+      "i18n": {
+        "zh-CN": "Ava: 那么Brian，如果你现在正值守或者管理着云成本，究竟该怎么防止你的推理技术栈崩溃呢？\nBrian: 赶紧抛弃那种让传统机器学习和巨型大模型各自活在孤岛里的老旧做法！\nAva: 没错——统一路由层能让你获得动态伸缩的压倒性优势，而无需支付双份的基建开销。"
+      },
+      "actionability": "engineering",
+      "directions": [
+        {
+          "persona": "01 · Distributed Sys Eng",
+          "oldWay": {
+            "headline": "Siloed Serving Stacks",
+            "steps": [
+              "Deploy separate clusters",
+              "Hardcode routing rules",
+              "Manual capacity planning"
+            ],
+            "friction": "Wasted engineering hours maintaining divergent runtimes and custom client integrations."
+          },
+          "newWay": {
+            "headline": "Unified Inference Runtime",
+            "steps": [
+              "Centralize model gateway",
+              "Dynamic hardware routing",
+              "Automated batch tuning"
+            ],
+            "delta": "Streamlined architecture supporting both classical ML and LLMs under a single control plane."
+          },
+          "diffExplainer": "The old siloed approach leaves teams drowning in maintenance overhead, while the unified routing model dynamically adapts to workload shifts.",
+          "blueprint": {
+            "move": "Consolidate model endpoints behind a single intelligent routing layer with automatic fallback.",
+            "metric": "p99 tail latency reduction across multi-model workloads",
+            "guardrail": "Apply when: scaling multi-model systems · Skip/Watch out when: strict single-tenant hardware isolation is mandated."
+          }
+        },
+        {
+          "persona": "02 · SRE & On-Call Lead",
+          "oldWay": {
+            "headline": "Blind Capacity Guesswork",
+            "steps": [
+              "Static instance sizing",
+              "Reactive alerts on CPU",
+              "Manual traffic shedding"
+            ],
+            "friction": "Pager fatigue from false alarms and cascading tail latency spikes during traffic surges."
+          },
+          "newWay": {
+            "headline": "Adaptive Backpressure Control",
+            "steps": [
+              "Monitor queue depths",
+              "Automated load shedding",
+              "Graceful degradation"
+            ],
+            "delta": "Resilient failure isolation protecting core recommendation paths from noisy LLM queries."
+          },
+          "diffExplainer": "Reactive firefighting leads to outage cascades, whereas automated backpressure and load shedding keep your critical paths online.",
+          "blueprint": {
+            "move": "Implement queue-depth monitoring and automated shedding at the gateway layer.",
+            "metric": "Zero unhandled timeout cascades during peak traffic",
+            "guardrail": "Apply when: handling bursty generative workloads · Skip/Watch out when: zero-loss SLA requires infinite queuing."
+          }
+        },
+        {
+          "persona": "03 · Platform FinOps",
+          "oldWay": {
+            "headline": "Over-Provisioned Silos",
+            "steps": [
+              "Peak-load GPU allocation",
+              "Idle resource hoarding",
+              "Fragmented cost tracking"
+            ],
+            "friction": "Bloated cloud bills from maintaining dedicated GPU pools for sporadic LLM requests."
+          },
+          "newWay": {
+            "headline": "Dynamic Resource Pooling",
+            "steps": [
+              "Shared worker pools",
+              "Auto-scaling by batch",
+              "Unified cost allocation"
+            ],
+            "delta": "Drastic reduction in idle hardware waste through intelligent multi-model multiplexing."
+          },
+          "diffExplainer": "Over-provisioning dedicated hardware burns budget, while dynamic pooling ensures you only pay for compute that actively serves requests.",
+          "blueprint": {
+            "move": "Pool hardware resources and utilize dynamic batching to maximize utilization.",
+            "metric": "Lower infrastructure cost per billion inference requests",
+            "guardrail": "Apply when: optimizing cloud compute budgets · Skip/Watch out when: latency SLAs preclude batching delays."
+          }
+        }
+      ],
+      "tldr": "Unifying classical ML and LLM inference under a single intelligent routing and execution runtime unlocks extreme scale and cost efficiency.",
+      "audio": "episodes/cloud/audio/2026-12-19T11-38/2.mp3"
+    }
+  ],
+  "faq": [
+    {
+      "q": "How does Netflix handle the transition from classical ML to LLMs in model serving?",
+      "a": "Netflix unifies its serving infrastructure by deploying a centralized routing and runtime layer that dynamically dispatches workloads to appropriate CPU or GPU execution workers."
+    },
+    {
+      "q": "Why did traditional siloed inference approaches fail at scale?",
+      "a": "Traditional silos required separate infrastructure stacks, leading to rigid capacity planning, duplicated maintenance effort, and severe resource fragmentation between CPU-bound and GPU-bound models."
+    },
+    {
+      "q": "What is the biggest operational risk when mixing classical ML and LLM workloads?",
+      "a": "The primary risk is VRAM saturation and GPU memory contention caused by unstructured generative AI queries, which can negatively impact the latency of critical classical recommendation models."
+    },
+    {
+      "q": "What is the practical real-world impact of Netflix's unified inference architecture?",
+      "a": "It enables seamless integration of cutting-edge generative AI capabilities alongside battle-tested recommendation engines while maintaining strict p99 tail latency and cost efficiency."
+    }
+  ],
+  "id": "2026-12-19T11-38",
+  "generatedAt": "2026-12-19T11:38:38.040Z",
+  "domain": "cloud",
+  "source": {
+    "title": "Inference in Netflix’s Model Serving: From Classical ML to LLMs — Netflix TechBlog",
+    "url": "https://netflixtechblog.com/inference-in-netflixs-model-serving-from-classical-ml-to-llms-28ba6b9b08f1?source=rss----2615bd06b42e---4"
+  },
+  "image": "episodes/cloud/img/2026-12-19T11-38.svg"
+}
