@@ -1003,38 +1003,75 @@ async function loadEpisode(want) {
   renderMoreStories();
 }
 
-// ---- Medium-style "More across today's frontier" Story Feed with AIGC thumbnails ----
-let feedCache = null;
+// ---- Domain Archive Feed ("Earlier in <Domain>") with Medium-style thumbnails ----
+const archiveCache = new Map();
+
+function formatEpTimestamp(id) {
+  const dPart = String(id || "").slice(0, 10);
+  const tPart = String(id || "").slice(11);
+  const time = tPart ? (tPart.includes("-") ? tPart.replace("-", ":") : `${tPart}:00`) : "";
+  const dt = new Date(`${dPart}T00:00:00Z`);
+  const mon = Number.isNaN(dt.getTime()) ? dPart : dt.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+  return time ? `${mon} · ${time} UTC` : mon;
+}
+
 async function renderMoreStories() {
-  const wrap = $("#more-stories"), grid = $("#story-grid");
+  const wrap = $("#more-stories"), grid = $("#story-grid"), titleEl = $("#more-title"), allLink = $("#more-all");
   if (!wrap || !grid) return;
-  if (!feedCache) {
-    const entries = await Promise.all(DOMAINS.map(async (d) => {
-      try {
-        const r = await fetch(`episodes/${d.id}/latest.json`, { cache: "no-store" });
-        if (!r.ok) return null;
-        const data = await r.json();
-        return { d, data };
-      } catch { return null; }
-    }));
-    feedCache = entries.filter(Boolean);
+  const dom = curDomain;
+  if (titleEl) titleEl.textContent = `Earlier in ${dom.name}`;
+  if (allLink) allLink.href = `archive.html?d=${encodeURIComponent(dom.id)}`;
+
+  let list = archiveCache.get(dom.id);
+  if (!list) {
+    try {
+      const r = await fetch(`episodes/${dom.id}/index.json`, { cache: "no-store" });
+      list = r.ok ? await r.json() : [];
+    } catch {
+      list = [];
+    }
+    archiveCache.set(dom.id, list);
   }
-  const others = feedCache.filter((x) => x.d.id !== curDomain.id);
-  if (!others.length) { wrap.hidden = true; return; }
+  if (curDomain.id !== dom.id) return;
+
+  // Deduplicate by URL & headline, and exclude the currently open episode
+  const seenKeys = new Set([
+    (ep?.url || ep?.source?.url || "").toLowerCase(),
+    (ep?.headline || "").toLowerCase(),
+  ].filter(Boolean));
+  const uniquePast = [];
+  for (const item of [...list].sort((a, b) => String(b.id).localeCompare(String(a.id)))) {
+    if (!item || item.id === ep?.id) continue;
+    const uKey = String(item.url || "").toLowerCase();
+    const hKey = String(item.headline || "").toLowerCase();
+    if ((uKey && seenKeys.has(uKey)) || (hKey && seenKeys.has(hKey))) continue;
+    if (uKey) seenKeys.add(uKey);
+    if (hKey) seenKeys.add(hKey);
+    uniquePast.push(item);
+  }
+
+  if (allLink) {
+    allLink.textContent = uniquePast.length > 8 ? `View all ${uniquePast.length + 1} in ${dom.name} →` : `Full ${dom.name} archive →`;
+  }
+  if (!uniquePast.length) {
+    wrap.hidden = true;
+    return;
+  }
   wrap.hidden = false;
-  grid.innerHTML = others.map(({ d, data }) => {
-    const hook = data.scenes?.[0]?.hook || data.scenes?.[0]?.narration?.slice(0, 140) || "";
-    const pub = (data.source?.title || "").split(" — ").pop() || d.name;
-    const thumb = data.image
-      ? `<div class="story-thumb"><img src="${esc(data.image)}" alt="${esc(data.headline)}" loading="lazy"></div>`
+  grid.innerHTML = uniquePast.slice(0, 8).map((item) => {
+    const parts = String(item.source || "").split(" — ");
+    const pub = parts.length > 1 ? parts[parts.length - 1] : dom.name;
+    const srcHeadline = parts.length > 1 ? parts.slice(0, -1).join(" — ") : (item.source || "");
+    const thumb = item.image
+      ? `<div class="story-thumb"><img src="${esc(item.image)}" alt="${esc(item.headline)}" loading="lazy"></div>`
       : "";
     return (
-      `<a class="story-card" href="index.html?d=${esc(d.id)}" data-domain="${esc(d.id)}">` +
+      `<a class="story-card" href="index.html?d=${esc(dom.id)}&ep=${encodeURIComponent(item.id)}" data-ep="${esc(item.id)}">` +
         `<div class="story-copy">` +
-          `<div class="story-meta"><span class="t-dot" style="--c:${esc(d.color)}"></span><b>${esc(d.name)}</b><span>· ${esc(pub)}</span></div>` +
-          `<h3 class="story-h">${esc(data.headline)}</h3>` +
-          `<p class="story-p">${esc(hook)}</p>` +
-          `<div class="story-foot">3 min interactive briefing · Audio</div>` +
+          `<div class="story-meta"><span class="t-dot" style="--c:${esc(dom.color)}"></span><b>${esc(formatEpTimestamp(item.id))}</b><span>· ${esc(pub)}</span></div>` +
+          `<h3 class="story-h">${esc(item.headline)}</h3>` +
+          (srcHeadline && srcHeadline.toLowerCase() !== String(item.headline).toLowerCase() ? `<p class="story-p">${esc(srcHeadline)}</p>` : "") +
+          `<div class="story-foot">Interactive briefing · Audio</div>` +
         `</div>` +
         thumb +
       `</a>`
@@ -1042,11 +1079,13 @@ async function renderMoreStories() {
   }).join("");
 
   grid.querySelectorAll(".story-card").forEach((card) => {
-    card.onclick = (e) => {
+    card.onclick = async (e) => {
       if (e.metaKey || e.ctrlKey || e.shiftKey) return;
       e.preventDefault();
-      const next = DOMAINS.find((d) => d.id === card.dataset.domain);
-      if (next) switchDomain(next, { push: true, toast: false });
+      const targetEp = card.dataset.ep;
+      history.pushState({ d: dom.id, ep: targetEp }, "", `?d=${encodeURIComponent(dom.id)}&ep=${encodeURIComponent(targetEp)}`);
+      await loadEpisode(targetEp);
+      window.scrollTo({ top: 0, behavior: "smooth" });
     };
   });
 }
@@ -1058,10 +1097,17 @@ async function renderMoreStories() {
   $("#play").onclick = () => setPlaying(!playing);
   const fl = $("#footer-lang");
   if (fl) { fl.innerHTML = langOptionsHtml(); fl.onchange = (ev) => setLang(ev.target.value); }
-  window.addEventListener("popstate", () => {
-    const id = new URLSearchParams(location.search).get("d");
+  window.addEventListener("popstate", async () => {
+    const sp = new URLSearchParams(location.search);
+    const id = sp.get("d");
+    const wantEp = sp.get("ep");
     const target = DOMAINS.find((d) => d.id === id) || DOMAINS[0];
-    if (target.id !== curDomain.id) switchDomain(target, { push: false });
+    if (target.id !== curDomain.id) {
+      curDomain = target;
+      setActiveDomain(target, "index.html");
+      $("#arch").href = `archive.html?d=${curDomain.id}`;
+    }
+    await loadEpisode(wantEp);
   });
   if ("mediaSession" in navigator) {
     try { navigator.mediaSession.setActionHandler("nexttrack", () => advanceToNextDomain()); } catch {}
