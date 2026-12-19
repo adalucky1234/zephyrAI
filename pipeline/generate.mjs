@@ -7,7 +7,7 @@ import { execFileSync } from "node:child_process";
 
 const TEXT_MODELS = ["gemini-3.6-flash", "gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.8-flash", "gemini-3.7-flash"];
 const TTS_MODEL = "gemini-3.8-flash-tts";
-const IMG_MODELS = ["gemini-3.1-flash-lite-image", "gemini-3.1-flash-image"];
+const IMG_MODELS = ["gemini-2.0-flash-preview-image-generation", "gemini-3.1-flash-lite-image", "gemini-3.1-flash-image"];
 const KEY = process.env.GEMINI_API_KEY;
 const FORCE = process.argv.includes("--force");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -183,7 +183,7 @@ async function resolveAndEnrich(item) {
   try {
     const r = await fetch(item.url, {
       redirect: "follow",
-      headers: { "user-agent": "Mozilla/5.0 (compatible; zephyrAI/2.0; +https://zephyrbrief.com)" },
+      headers: { "user-agent": "Mozilla/5.0 (compatible; zephyrbrief/2.0; +https://zephyrbrief.com)" },
       signal: AbortSignal.timeout(8000),
     });
     if (r.url && !BOT_WALL_RE.test(r.url)) finalUrl = r.url;
@@ -222,7 +222,7 @@ function parseFeed(xml, sourceName) {
 }
 
 async function fetchOneFeed(name, url) {
-  const r = await fetch(url, { headers: { "user-agent": "zephyrAI/2.0 (+https://zephyrbrief.com)" }, signal: AbortSignal.timeout(12000) });
+  const r = await fetch(url, { headers: { "user-agent": "zephyrbrief/2.0 (+https://zephyrbrief.com)" }, signal: AbortSignal.timeout(12000) });
   if (!r.ok) throw new Error(`HTTP ${r.status}`);
   return parseFeed(await r.text(), name);
 }
@@ -401,9 +401,10 @@ EXACT JSON SCHEMA (scenes[0].nodes MUST contain 6 to 8 distinct nodes across 3 t
     }
   ],
   "faq": [
-    { "q": "Likely sharp reader follow-up question 1?", "a": "2-3 concise sentences grounded in source." },
-    { "q": "Follow-up question 2?", "a": "2-3 concise sentences." },
-    { "q": "Follow-up question 3?", "a": "2-3 concise sentences." }
+    { "q": "Specific news question 1 directly about a key finding, mechanism, or number in this story?", "a": "2-3 concise sentences grounded in source." },
+    { "q": "Specific news question 2 about why the old approach failed or hit a bottleneck?", "a": "2-3 concise sentences." },
+    { "q": "Specific news question 3 about the biggest limitation, risk, or counter-argument?", "a": "2-3 concise sentences." },
+    { "q": "Specific news question 4 about practical real-world impact or next milestone?", "a": "2-3 concise sentences." }
   ]
 }
 RULES:
@@ -517,6 +518,83 @@ try { execFileSync("ffmpeg", ["-version"], { stdio: "ignore" }); } catch { hasFf
 let hasEdgeTts = true;
 try { execFileSync("python3", ["-c", "import edge_tts"], { stdio: "ignore" }); } catch { hasEdgeTts = false; }
 
+async function ensureCompleteTranslations(ep) {
+  for (const s of ep.scenes || []) {
+    const en = String(s.narration || "").trim();
+    if (!en) continue;
+    s.i18n = s.i18n || {};
+    const zh = String(s.i18n["zh-CN"] || "").trim();
+    if (zh.length >= en.length * 0.21) continue;
+    try {
+      const u = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=zh-CN&dt=t&q=${encodeURIComponent(en)}`;
+      const r = await fetch(u, { signal: AbortSignal.timeout(10000) });
+      if (r.ok) {
+        const d = await r.json();
+        const out = (d?.[0] || []).map((seg) => seg?.[0] || "").join("").trim();
+        if (out.length >= en.length * 0.2) s.i18n["zh-CN"] = out;
+      }
+    } catch {}
+  }
+}
+
+async function fetchFallbackTtsMp3(text, mp3Path) {
+  const chunks = [];
+  for (const sent of (text.match(/[^.!?]+[.!?]+(?:\s+|$)|[^.!?]+$/g) || [text])) {
+    let rem = sent.trim();
+    while (rem.length > 0) {
+      if (rem.length <= 180) { chunks.push(rem); break; }
+      let cut = rem.lastIndexOf(" ", 180);
+      if (cut < 60) cut = 180;
+      chunks.push(rem.slice(0, cut).trim());
+      rem = rem.slice(cut).trim();
+    }
+  }
+  const bufs = [];
+  for (const c of chunks) {
+    const u = `https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=en&q=${encodeURIComponent(c)}`;
+    const r = await fetch(u, { headers: { "user-agent": "Mozilla/5.0" }, signal: AbortSignal.timeout(10000) });
+    if (!r.ok) throw new Error(`fallback tts HTTP ${r.status}`);
+    bufs.push(Buffer.from(await r.arrayBuffer()));
+  }
+  if (!bufs.length) throw new Error("empty tts chunks");
+  await writeFile(mp3Path, Buffer.concat(bufs));
+}
+
+const EDGE_CHUNK_PY = `
+import asyncio, edge_tts, re, sys
+VOICES = ["en-US-AndrewMultilingualNeural", "en-US-BrianMultilingualNeural", "en-US-GuyNeural"]
+async def synth_chunk(ch):
+    last_err = None
+    for v in VOICES:
+        for _ in range(2):
+            try:
+                buf = bytearray()
+                comm = edge_tts.Communicate(ch, v, rate="+2%")
+                async for msg in comm.stream():
+                    if msg["type"] == "audio": buf.extend(msg["data"])
+                if buf: return buf
+            except Exception as e:
+                last_err = e
+                await asyncio.sleep(0.8)
+    raise last_err or RuntimeError("tts failed")
+async def main():
+    text, out = sys.argv[1], sys.argv[2]
+    sents = [s.strip() for s in re.findall(r"[^.!?]+[.!?]+(?:\\s+|$)|[^.!?]+$", text) if s.strip()]
+    chunks, cur = [], ""
+    for s in sents:
+        if len(cur) + len(s) + 1 <= 240: cur = f"{cur} {s}".strip()
+        else:
+            if cur: chunks.append(cur)
+            cur = s
+    if cur: chunks.append(cur)
+    audio = bytearray()
+    for ch in chunks:
+        audio.extend(await synth_chunk(ch))
+        await asyncio.sleep(0.35)
+    open(out, "wb").write(audio)
+asyncio.run(main())
+`;
+
 async function addAudio(dir, ep, allowGeminiFallback) {
   await mkdir(`${dir}/audio/${ep.id}`, { recursive: true });
   for (const [i, s] of ep.scenes.entries()) {
@@ -525,7 +603,7 @@ async function addAudio(dir, ep, allowGeminiFallback) {
       let ok = false;
       for (let attempt = 0; attempt < 2 && !ok; attempt++) {
         try {
-          execFileSync("python3", ["-m", "edge_tts", "--voice", "en-US-AndrewMultilingualNeural", "--rate=+2%", "--text", s.narration, "--write-media", mp3], { stdio: "ignore", timeout: 35000 });
+          execFileSync("python3", ["-c", EDGE_CHUNK_PY, s.narration, mp3], { stdio: "ignore", timeout: 55000 });
           s.audio = mp3;
           ok = true;
         } catch (e) {
@@ -535,6 +613,11 @@ async function addAudio(dir, ep, allowGeminiFallback) {
       }
       if (ok) continue;
     }
+    try {
+      await fetchFallbackTtsMp3(s.narration, mp3);
+      s.audio = mp3;
+      continue;
+    } catch (e) { console.warn("  fallback mp3 tts failed scene", i, e.message); }
     if (!allowGeminiFallback) continue;
     try {
       const r = await gen(TTS_MODEL, {
@@ -553,24 +636,56 @@ async function addAudio(dir, ep, allowGeminiFallback) {
 
 let imgQuotaExhausted = false;
 async function addImage(dir, ep, d) {
-  if (imgQuotaExhausted) return;
+  await mkdir(`${dir}/img`, { recursive: true });
+  // Tier 1: Raster AIGC editorial illustration via Gemini Image models
+  if (!imgQuotaExhausted) {
+    try {
+      const prompt = `Minimalist 16:9 Medium/Anthropic-style editorial spot illustration: warm off-white parchment background (#F4F3EE), crisp charcoal ink linework (#141413), flat muted ${d.color} accents, generous whitespace, NO text or letters anywhere. Specific subject (${d.name}): ${ep.headline}. ${ep.scenes[0]?.hook || ""}`;
+      const { res: r } = await genWithFallback(IMG_MODELS, {
+        contents: [{ parts: [{ text: prompt }] }],
+        generationConfig: { responseModalities: ["IMAGE"] },
+      });
+      const part = r.candidates?.[0]?.content?.parts?.find((p) => p.inlineData?.data);
+      if (part) {
+        const ext = part.inlineData.mimeType?.includes("jpeg") ? "jpg" : "png";
+        const file = `${dir}/img/${ep.id}.${ext}`;
+        await writeFile(file, Buffer.from(part.inlineData.data, "base64"));
+        ep.image = file;
+        for (const old of (await readdir(`${dir}/img`)).sort().reverse().slice(48)) await rm(`${dir}/img/${old}`, { force: true });
+        return;
+      }
+    } catch (e) {
+      if (/quota|rate-limit/i.test(e.message)) imgQuotaExhausted = true;
+      console.warn("  raster img fallback to vector AIGC:", e.message.slice(0, 90));
+    }
+  }
+
+  // Tier 2: Guaranteed story-specific AIGC Vector Editorial Illustration (.svg) via Gemini Text
   try {
-    await mkdir(`${dir}/img`, { recursive: true });
-    const prompt = `Minimalist 16:9 editorial spot illustration in the style of Anthropic Research: warm off-white parchment background (#F4F3EE), crisp charcoal ink linework (#141413), flat muted ${d.color} accents, generous whitespace, NO text or letters anywhere. Subject (${d.name}): ${ep.headline}. ${ep.scenes[0]?.hook || ""}`;
-    const { res: r } = await genWithFallback(IMG_MODELS, {
-      contents: [{ parts: [{ text: prompt }] }],
-      generationConfig: { responseModalities: ["IMAGE"] },
+    const svgPrompt = `Create a bespoke, gallery-grade 16:9 Medium/New Yorker/Anthropic Research style editorial vector illustration as pure standalone SVG code for this specific ${d.name} story:
+Headline: "${ep.headline}"
+Thesis: "${ep.scenes[0]?.hook || ""}"
+Key components: ${(ep.scenes[0]?.nodes || []).map((n) => n.label).join(", ")}
+
+STRICT ART DIRECTION:
+- Root element MUST be: <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450" width="800" height="450">
+- Background rect filling 800x450 with warm editorial parchment #F4F3EE and subtle paper grain or fine architectural grid lines (#E5E4DF).
+- Draw an evocative, recognizable visual metaphor of the SPECIFIC subject above (e.g. physical apparatus, biological cell/organ/molecule, silicon wafer layers, orbital trajectory, robotic arm, balance-sheet scale, cryptographic lock/shield) using 18-35 layered SVG primitives (<path>, <circle>, <rect>, <line>, <ellipse>, <polygon>, <g>) with crisp charcoal ink strokes (#141413, stroke-width 2 to 3.5, stroke-linecap="round"), warm ivory fills (#FAF9F5, #FFFFFF), and bold focal accents in ${d.color}.
+- NO <text>, NO letters, NO numbers, NO <script>, NO external <image> URLs anywhere! Pure geometric & organic vector art centered cleanly in the 800x450 frame.
+- Output ONLY the raw <svg>...</svg> XML markup, nothing else.`;
+    const { res } = await genWithFallback(TEXT_MODELS, {
+      contents: [{ parts: [{ text: svgPrompt }] }],
     });
-    const part = r.candidates?.[0]?.content?.parts?.find((p) => p.inlineData?.data);
-    if (!part) return;
-    const ext = part.inlineData.mimeType?.includes("jpeg") ? "jpg" : "png";
-    const file = `${dir}/img/${ep.id}.${ext}`;
-    await writeFile(file, Buffer.from(part.inlineData.data, "base64"));
-    ep.image = file;
-    for (const old of (await readdir(`${dir}/img`)).sort().reverse().slice(48)) await rm(`${dir}/img/${old}`, { force: true });
+    const raw = res.candidates?.[0]?.content?.parts?.[0]?.text || "";
+    const match = raw.match(/<svg\b[\s\S]*?<\/svg>/i);
+    if (match && !/<script|<text|<foreignObject/i.test(match[0])) {
+      const file = `${dir}/img/${ep.id}.svg`;
+      await writeFile(file, match[0]);
+      ep.image = file;
+      for (const old of (await readdir(`${dir}/img`)).sort().reverse().slice(48)) await rm(`${dir}/img/${old}`, { force: true });
+    }
   } catch (e) {
-    if (/quota|rate-limit/i.test(e.message)) imgQuotaExhausted = true;
-    console.warn("  img failed:", e.message);
+    console.warn("  svg aigc failed:", e.message);
   }
 }
 
@@ -632,9 +747,9 @@ async function run(d) {
   ep.domain = d.id;
   ep.source = { title: srcTitle, url: item.url };
 
+  await ensureCompleteTranslations(ep);
   if (hasEdgeTts || d.tts) await addAudio(dir, ep, Boolean(d.tts));
   await addImage(dir, ep, d);
-  if (!ep.image && idx[0]?.image) ep.image = idx[0].image;
 
   await writeFile(`${dir}/latest.json`, JSON.stringify(ep, null, 2));
   await writeFile(`${dir}/${ep.id}.json`, JSON.stringify(ep, null, 2));
@@ -648,8 +763,8 @@ async function notifyPhone() {
   if (!published.length) return;
   const first = published[0];
   const title = published.length === 1
-    ? `zephyrAI · ${first.domain.name}`
-    : `zephyrAI · ${published.length} new briefings`;
+    ? `zephyrbrief · ${first.domain.name}`
+    : `zephyrbrief · ${published.length} new briefings`;
   const lines = published.slice(0, 8).map(({ domain: d, ep }) => `${d.name}: ${ep.headline}`).join("\n");
   const firstUrl = `https://zephyrbrief.com/?d=${first.domain.id}`;
 
@@ -666,7 +781,7 @@ async function notifyPhone() {
         }),
         signal: AbortSignal.timeout(15000),
       });
-      console.log("pushed zephyrAI Web Push:", r.status);
+      console.log("pushed zephyrbrief Web Push:", r.status);
     } catch (e) { console.warn("web push failed:", e.message); }
   }
 
@@ -683,7 +798,7 @@ async function notifyPhone() {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
-          username: "zephyrAI",
+          username: "zephyrbrief",
           content,
           embeds: [{ title, url: firstUrl, color: 0xc96442, description: desc }],
         }),

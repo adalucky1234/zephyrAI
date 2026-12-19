@@ -1,4 +1,4 @@
-// zephyrAI Service Worker v3: writes pending deep-link on BOTH push and notificationclick to beat iOS PWA wake race.
+// zephyrbrief Service Worker v4: writes pending deep-link on BOTH push and notificationclick to beat iOS PWA wake race.
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (e) => e.waitUntil(self.clients.claim()));
 
@@ -12,12 +12,12 @@ async function savePendingNav(url) {
 }
 
 self.addEventListener("push", (e) => {
-  let data = { title: "zephyrAI", body: "New hourly briefing available", url: "/index.html" };
+  let data = { title: "zephyrbrief", body: "New hourly briefing available", url: "/index.html" };
   try { if (e.data) data = { ...data, ...e.data.json() }; } catch {}
   const target = new URL(data.url || "/index.html", self.location.origin).href;
   e.waitUntil((async () => {
     await savePendingNav(target);
-    await self.registration.showNotification(data.title || "zephyrAI", {
+    await self.registration.showNotification(data.title || "zephyrbrief", {
       body: data.body || "",
       icon: "/logo.jpg",
       badge: "/icon.svg",
