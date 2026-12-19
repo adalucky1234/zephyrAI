@@ -1,39 +1,39 @@
 {
-  "headline": "The 50TB Hostage Crisis: When Cloud Storage Ghosted PBS",
+  "headline": "Backblaze B2 Storage Leak: Tracking Pixel Exfiltrated Metadata",
   "scenes": [
     {
       "type": "system",
-      "title": "Archival Data Recovery Pipeline",
-      "narration": "Ava: Okay, picture this—seventy years of local history, gone, because a cloud provider stopped answering their phone. It’s a 50TB nightmare!\nBrian: Wait—hold on, the physical servers were locked inside an Iron Mountain facility, but Nine PBS couldn't touch them because they didn't have the contract. A real digital hostage situation!\nAva: Plot twist! A judge finally ordered the handover, but the real engineering challenge was extracting that data without nuking the neighbors' files on the same hardware. It’s digital surgery at scale.",
+      "title": "B2 File-Browsing Metadata Leakage Flow",
+      "narration": "Ava: Okay, picture this—you're just logging into your cloud storage to browse your own files, and suddenly your private file names are taking a secret trip to LinkedIn! \nBrian: Wait—hold on, how does that even happen on an enterprise storage service like Backblaze B2? \nAva: Plot twist: an accidental tracking pixel intercepts your click, scoops up your file names and paths, and wraps them up neatly in base64 encoding!",
       "i18n": {
-        "zh-CN": "Ava: 想象一下，七十年的地方历史，仅仅因为云服务商失联而陷入瘫痪。这可是 50TB 的噩梦！\nBrian: 等等，物理服务器被锁在 Iron Mountain 的机房里，但 PBS 因为合约问题根本碰不了。简直是数字人质危机！\nAva: 转折来了！法官最终下令归还，但真正的工程挑战在于：如何在不损坏同一硬件上其他客户数据的前提下，把这些资料完整提取出来？这简直是数字领域的精准手术。"
+        "zh-CN": "Ava: 好吧，想象一下——你登录云存储浏览自己的文件，结果你的私密文件名竟然偷偷去了领英！\nBrian: 等等，像Backblaze B2这样的企业级存储服务怎么会发生这种事？\nAva: 剧情反转：一个意外加载的追踪像素拦截了你的点击，把文件名和路径打包，还用base64编码伪装起来了！"
       },
-      "hook": "When a cloud provider evaporates, your 'secure' data becomes a physical hostage stuck in a third-party vault.",
+      "hook": "An inadvertent third-party tracking pixel on Backblaze B2's signed-in file browser silently exfiltrated user file names and upload metadata to LinkedIn.",
       "signals": [
         {
-          "value": "70 yr",
-          "label": "History span of preserved content"
+          "value": "1 mo",
+          "label": "Time to discovery/fix post-Bluesky report"
         }
       ],
       "layers": [
         {
           "id": "l1",
-          "label": "Legacy Data",
+          "label": "Client Interface",
           "boundary": false
         },
         {
           "id": "l2",
-          "label": "Hostage Vault",
+          "label": "DOM & Pixel",
           "boundary": true
         },
         {
           "id": "l3",
-          "label": "Legal Extraction",
+          "label": "Third-Party Endpoint",
           "boundary": false
         },
         {
           "id": "l4",
-          "label": "Verified Archive",
+          "label": "Storage Backend",
           "boundary": false
         }
       ],
@@ -41,136 +41,89 @@
         {
           "id": "n1",
           "layer": "l1",
-          "label": "OSS Storage Blob",
+          "label": "File Browser UI",
           "badge": "SOURCE",
           "tone": "input",
           "crux": false,
-          "mechanism": "Contains legacy PBS assets.",
-          "constraint": "Contract access required."
+          "mechanism": "User clicks a file name to inspect stored objects.",
+          "constraint": "Triggers DOM event handlers on the interface."
         },
         {
           "id": "n2",
-          "layer": "l1",
-          "label": "Provider Metadata",
-          "badge": "TYPE / IR",
-          "tone": "core",
-          "crux": false,
-          "mechanism": "Maps data locations.",
-          "constraint": "Access keys lost."
+          "layer": "l2",
+          "label": "Tracking Pixel",
+          "badge": "COMPILER",
+          "tone": "lever",
+          "crux": true,
+          "mechanism": "Injected LinkedIn pixel captures click attributes and payload data.",
+          "constraint": "Executes script execution within authenticated pages."
         },
         {
           "id": "n3",
-          "layer": "l2",
-          "label": "Iron Mountain Rack",
+          "layer": "l3",
+          "label": "px.ads.linkedin.com",
           "badge": "KERNEL",
-          "tone": "lever",
-          "crux": true,
-          "mechanism": "Hardware housing the raw blocks.",
-          "constraint": "Multi-tenant data risk."
+          "tone": "core",
+          "crux": false,
+          "mechanism": "Receives base64-encoded and gzip-compressed POST/fetch request.",
+          "constraint": "Absorbs telemetry data from user interaction."
         },
         {
           "id": "n4",
-          "layer": "l2",
-          "label": "Legal Injunction",
-          "badge": "GUARANTEE",
-          "tone": "guard",
-          "crux": false,
-          "mechanism": "Mandates physical release.",
-          "constraint": "Risk of corruption."
-        },
-        {
-          "id": "n5",
-          "layer": "l3",
-          "label": "Data Forensics",
-          "badge": "COMPILER",
-          "tone": "core",
-          "crux": false,
-          "mechanism": "Surgical file extraction.",
-          "constraint": "Non-destructive isolation."
-        },
-        {
-          "id": "n6",
           "layer": "l4",
-          "label": "Restored Archive",
-          "badge": "OUTPUT",
+          "label": "B2 Cloud Storage",
+          "badge": "GUARANTEE",
           "tone": "outcome",
           "crux": false,
-          "mechanism": "Final file validation.",
-          "constraint": "Integrity verified."
+          "mechanism": "Maintains secure object storage backend.",
+          "constraint": "Exposed front-end metadata layer risks user trust."
         }
       ],
       "edges": [
         {
           "from": "n1",
           "to": "n2",
-          "label": "indexes",
+          "label": "click event",
           "effect": "flow"
         },
         {
           "from": "n2",
           "to": "n3",
-          "label": "hosted on",
-          "effect": "flow"
+          "label": "fetch telemetry",
+          "effect": "fault"
         },
         {
-          "from": "n3",
+          "from": "n1",
           "to": "n4",
-          "label": "blocked",
-          "effect": "inhibit"
-        },
-        {
-          "from": "n4",
-          "to": "n5",
-          "label": "permits",
+          "label": "browse objects",
           "effect": "flow"
-        },
-        {
-          "from": "n5",
-          "to": "n6",
-          "label": "validates",
-          "effect": "flow"
-        },
-        {
-          "from": "n3",
-          "to": "n5",
-          "label": "contaminates",
-          "effect": "fault"
-        },
-        {
-          "from": "n3",
-          "to": "n6",
-          "label": "cascades",
-          "effect": "fault"
         }
       ],
       "flow": [
         "n1",
         "n2",
-        "n3",
-        "n4",
-        "n5",
-        "n6"
+        "n3"
       ],
+      "mapExplainer": "This system map shows how clicking a file in the B2 storage interface inadvertently fed telemetry into an embedded LinkedIn tracking script. The ★ main character here is the rogue tracking pixel, which compressed and shipped user file metadata straight to an ad network.",
       "stress": {
-        "label": "What if extraction ruins neighbor data?",
-        "targetNode": "n5",
+        "label": "What if tracking scripts execute on signed-in portals?",
+        "targetNode": "n2",
         "path": [
-          "n5",
-          "n3",
-          "n6"
+          "n1",
+          "n2",
+          "n3"
         ],
         "outcome": "exposed",
-        "detail": "Data bleed during extraction ruins neighboring customer partitions. This triggers immediate legal liability and potential data loss for unrelated clients."
+        "detail": "Frontend analytics scripts running on authenticated user dashboards leak structural file metadata. Quick removal by leadership resolves the immediate vector."
       },
-      "audio": "episodes/computer/audio/2026-12-19T06-53/0.mp3",
-      "mapExplainer": "Wild story in one diagram: when PBS's cloud storage vendor went bust, 50 TB of archives didn't vanish into thin air—they got physically locked inside Iron Mountain Rack (★). Because multiple customers shared the same drives, engineers needed a court injunction plus surgical data forensics to rescue PBS's files without leaking a single byte of neighbor data."
+      "audio": "episodes/computer/audio/2026-12-19T07-50/0.mp3"
     },
     {
       "type": "crux",
-      "title": "The Cloud Custody Reality Gap",
-      "narration": "Ava: Here’s the punchline: in the cloud, 'ownership' is just a pointer in a database. If the provider goes belly-up, that pointer becomes a ghost.\nBrian: It’s terrifying, Ava! We assume data is 'in the cloud,' but it’s really just stored on someone else’s hard drive. \nAva: Exactly. The lesson isn't just about backups—it's about hardware custody. If you don't control the physical encryption keys or the facility access, you're not the owner; you're just a hopeful tenant.",
+      "title": "Telemetry Vector vs. Enterprise Privacy",
+      "narration": "Ava: Sounds bulletproof, right? Just slap a standard marketing tracker on the page and forget it's there! \nBrian: Until security researchers decode the payload and find actual user file paths inside base64 blobs. \nAva: Exactly—it proves that authenticated customer portals need strict content security policies, not just casual marketing tags.",
       "i18n": {
-        "zh-CN": "Ava: 关键点在于：在云端，所谓的“所有权”不过是数据库里的一个指针。如果服务商倒闭，指针就成了虚无。\nBrian: 这太可怕了！我们以为数据在云端，实际上它们只是存放在别人的硬盘里。\nAva: 没错。教训不仅是备份，而是硬件托管。如果你没有物理加密密钥或机房访问权，你根本不是所有者，只是一个充满希望的租客。"
+        "zh-CN": "Ava: 听起来挺稳妥的对吧？在页面上随便加个营销追踪器就行了！\nBrian: 直到安全研究员解密了数据包，发现里面居然包含了用户的真实文件路径。\nAva: 没错——这证明了受密码保护的企业后台必须严格限制内容安全策略，不能随便挂营销标签。"
       },
       "maturity": {
         "rungs": [
@@ -181,40 +134,40 @@
           "5 · Production Standard"
         ],
         "activeRung": 3,
-        "evidenceNote": "Successful legal retrieval of 50TB of archival footage in St. Louis."
+        "evidenceNote": "Incident verified via Bluesky security researcher screenshots and public CEO acknowledgement in 2026."
       },
       "governingSpec": {
-        "label": "Asset Entitlement Invariant",
-        "expr": "Access(Data) = Auth(Contract) ∩ Phys(Hardware)"
+        "label": "Telemetry Exfiltration Ratio",
+        "expr": "Payload = Gzip(Base64(Filename + Timestamp))"
       },
-      "controlAxis": "Custodian Insolvency Risk",
+      "controlAxis": "Frontend Script Governance & CSP Enforceability",
       "regimes": [
         {
           "label": "01 · Baseline limit",
           "tone": "baseline",
           "trace": {
-            "input": "Standard SaaS/Cloud agreement",
-            "cruxState": "Provider controls all hardware access",
-            "outcome": "Zero leverage if firm exits"
+            "input": "Standard marketing scripts loaded globally across public and private pages",
+            "cruxState": "Analytics tools automatically bind to DOM click events without role filtering",
+            "outcome": "Accidental leakage of user interaction metadata to third parties"
           },
           "gauges": [
             {
               "axis": "Soundness & Proof Depth",
-              "level": 1,
+              "level": 2,
               "polarity": "good",
-              "readout": "Legal theory only"
+              "readout": "Unchecked tag integration"
             },
             {
               "axis": "Runtime Overhead",
-              "level": 1,
+              "level": 2,
               "polarity": "good",
-              "readout": "Negligible"
+              "readout": "Negligible latency"
             },
             {
               "axis": "Adoption Friction",
-              "level": 1,
-              "polarity": "good",
-              "readout": "High trust assumed"
+              "level": 3,
+              "polarity": "warn",
+              "readout": "High compliance risk"
             }
           ]
         },
@@ -222,28 +175,28 @@
           "label": "02 · Breakthrough window ★",
           "tone": "sweet",
           "trace": {
-            "input": "Managed multi-tenant colocation",
-            "cruxState": "Third-party forensic extraction",
-            "outcome": "Hardware access via court"
+            "input": "Immediate removal of tracking pixels from all authenticated user portals",
+            "cruxState": "Isolating marketing tags strictly to unauthenticated public marketing pages",
+            "outcome": "Zero metadata leakage while preserving acquisition analytics"
           },
           "gauges": [
             {
               "axis": "Soundness & Proof Depth",
-              "level": 3,
+              "level": 4,
               "polarity": "good",
-              "readout": "Documented recovery"
+              "readout": "Verified code removal"
             },
             {
               "axis": "Runtime Overhead",
-              "level": 4,
+              "level": 3,
               "polarity": "good",
-              "readout": "High legal cost"
+              "readout": "Clean DOM execution"
             },
             {
               "axis": "Adoption Friction",
-              "level": 4,
+              "level": 1,
               "polarity": "warn",
-              "readout": "Extreme effort"
+              "readout": "Zero user impact"
             }
           ]
         },
@@ -251,155 +204,154 @@
           "label": "03 · Breakdown edge ⚠",
           "tone": "break",
           "trace": {
-            "input": "Encrypted proprietary hardware",
-            "cruxState": "Encryption keys held by defunct firm",
-            "outcome": "Total data death"
+            "input": "Unchecked third-party script injections on enterprise storage dashboards",
+            "cruxState": "Lack of Content Security Policy (CSP) headers blocking unauthorized endpoints",
+            "outcome": "Regulatory scrutiny and customer trust degradation"
           },
           "gauges": [
             {
               "axis": "Soundness & Proof Depth",
               "level": 1,
               "polarity": "good",
-              "readout": "Impossible"
+              "readout": "Blind trust in tags"
             },
             {
               "axis": "Runtime Overhead",
               "level": 1,
               "polarity": "good",
-              "readout": "None"
+              "readout": "Data leakage active"
             },
             {
               "axis": "Adoption Friction",
               "level": 4,
               "polarity": "warn",
-              "readout": "Permanent loss"
+              "readout": "Severe trust deficit"
             }
           ]
         }
       ],
-      "caveat": "Physical recovery is a last-resort miracle; complex encryption or proprietary proprietary storage formats often make data unrecoverable even if the hardware is seized.",
-      "audio": "episodes/computer/audio/2026-12-19T06-53/1.mp3"
+      "caveat": "While Backblaze confirmed the tracker was neither intentional nor a hack, it highlights systemic risks in modern frontend tag management.",
+      "audio": "episodes/computer/audio/2026-12-19T07-50/1.mp3"
     },
     {
       "type": "advantage",
-      "title": "Data Sovereignty Playbook",
-      "narration": "Ava: Stop treating the cloud as a 'set it and forget it' miracle. It’s an infrastructure lease, and leases can be terminated!\nBrian: I’m thinking like a systems architect now—always ask: 'If my provider goes bankrupt tonight, can I still boot my production stack?'\nAva: Exactly. The unfair advantage isn't faster storage; it’s owning the exit ramp before you ever need it. Audit your physical data proximity and keep your keys in a vault you actually control.",
+      "title": "Securing Frontend Portals Against Trackers",
+      "narration": "Ava: So how do we make sure our file managers don't accidentally gossip with ad networks? \nBrian: By locking down our Content Security Policy so third-party scripts can't run where customers store their data. \nAva: Spot on! Separate your marketing landing pages from your authenticated apps once and for all.",
       "i18n": {
-        "zh-CN": "Ava: 别再把云当作“一劳永逸”的奇迹了。这只是一种基础设施租赁，而租约是可以终止的！\nBrian: 我现在开始以系统架构师的角度思考了——总是问自己：“如果服务商今晚破产了，我还能启动生产栈吗？”\nAva: 没错。不公平的竞争优势不是更快的存储，而是在需要之前就拥有退出的通道。审计你的物理数据邻近度，并将密钥存放在你真正控制的保险库中。"
+        "zh-CN": "Ava: 那我们怎么确保文件管理后台不会和广告网络暗通曲款呢？\nBrian: 通过收紧内容安全策略，不让第三方脚本在客户存数据的地方运行。\nAva: 说得对！把营销落地页和验证过的应用彻底隔离开来。"
       },
-      "actionability": "protocol",
+      "actionability": "watchlist",
       "directions": [
         {
           "persona": "01 · Systems Programmer",
           "oldWay": {
-            "headline": "SaaS Trust Fall",
+            "headline": "Global Tag Manager Deployment",
             "steps": [
-              "Push data to cloud",
-              "Ignore physical location",
-              "Assume eternal availability"
+              "Inject tracking script globally",
+              "Ignore session state check",
+              "Assume public/private parity"
             ],
-            "friction": "Total reliance on vendor stability; zero visibility into hardware state."
+            "friction": "Marketing tags inadvertently monitor sensitive user interactions inside logged-in portals."
           },
           "newWay": {
-            "headline": "Escrow-Verified Sovereignty",
+            "headline": "Strictly Isolated Tag Boundaries",
             "steps": [
-              "Define data portability",
-              "Audit physical site access",
-              "Maintain local off-site sync"
+              "Partition public marketing code",
+              "Enforce CSP network rules",
+              "Audit DOM event listeners"
             ],
-            "delta": "Eliminates single-point-of-failure for long-term archival data."
+            "delta": "Eliminates third-party script execution on signed-in user dashboards."
           },
+          "diffExplainer": "The Old Way pastes marketing scripts everywhere without checking user auth state, leading to embarrassing metadata leaks. The ★ Unfair Advantage move isolates tags to public pages using strict Content Security Policies.",
           "blueprint": {
-            "move": "Demand proof of hardware physical access or provide keys to a neutral third-party escrow service.",
-            "metric": "Recovery Time Objective (RTO) under insolvency",
-            "guardrail": "Apply when: Archiving > 5yr data · Skip/Watch out when: Using ephemeral dev environments.",
-            "artifact": "Checklist: Physical Access, Encryption Key Ownership, Data Portability Format (e.g. TAR/Parquet)."
-          },
-          "diffExplainer": "Yeeting 50 TB into a SaaS bucket with zero clue where the physical drives live is a massive trust fall. Keeping escrow-backed portability and an off-site sync means a vendor going ghost never takes your archive hostage."
+            "move": "Audit all frontend applications to ensure third-party pixels are restricted strictly to unauthenticated landing pages.",
+            "metric": "0 unauthorized external telemetry calls in authenticated portals",
+            "guardrail": "Apply when: Managing SaaS web apps · Skip/Watch out when: Relying on automatic tag manager injections without code reviews."
+          }
         },
         {
           "persona": "02 · Formal / PL Architect",
           "oldWay": {
-            "headline": "Abstraction Layer Bias",
+            "headline": "Implicit Trust in Script Bundles",
             "steps": [
-              "Hide storage behind APIs",
-              "Neglect physical data layout",
-              "Skip disaster recovery logic"
+              "Load third-party JS libraries",
+              "Bypass integrity checks",
+              "Trust remote endpoint payload"
             ],
-            "friction": "Hardware failure leads to catastrophic data loss due to missing mappings."
+            "friction": "Hidden compression and base64 encoding obfuscate what data leaves the client."
           },
           "newWay": {
-            "headline": "Hardware-Aware Redundancy",
+            "headline": "Cryptographic Asset Integrity",
             "steps": [
-              "Verify multi-site mirroring",
-              "Abstract storage from vendor",
-              "Automate data migration paths"
+              "Use Subresource Integrity",
+              "Inspect outbound fetch APIs",
+              "Monitor DOM mutations"
             ],
-            "delta": "Guarantees data integrity even when primary vendors fail."
+            "delta": "Guarantees full visibility and control over client-side data transmission."
           },
+          "diffExplainer": "Relying on implicit trust lets hidden payloads slip through compression layers. Implementing strict Subresource Integrity and outbound request monitoring stops rogue data exfiltration.",
           "blueprint": {
-            "move": "Mandate storage abstraction layers that permit migration to secondary hardware without vendor-specific CLI tools.",
-            "metric": "Data Integrity (Checksum mismatch rate)",
-            "guardrail": "Apply when: Designing core infra · Skip/Watch out when: Prototyping simple UI layers."
-          },
-          "diffExplainer": "Hiding everything behind clean cloud APIs feels great until the vendor's metadata keys evaporate. Designing hardware-aware, multi-site mirrors upfront guarantees your bytes survive even if a provider implodes."
+            "move": "Implement automated DOM scanning and egress network monitoring to flag unexpected base64 payloads.",
+            "metric": "100% outbound payload inspection coverage",
+            "guardrail": "Apply when: Designing enterprise web apps · Skip/Watch out when: Running legacy monolithic frontend code."
+          }
         },
         {
           "persona": "03 · R&D Tech Lead",
           "oldWay": {
-            "headline": "Default Outsourcing",
+            "headline": "Reactive Incident Response",
             "steps": [
-              "Pick cheapest cloud tier",
-              "Sign standard EULA",
-              "Focus on features, not ops"
+              "Wait for public bug report",
+              "Verify via community screenshot",
+              "Issue emergency PR patch"
             ],
-            "friction": "Financial insolvency of vendor kills critical research progress."
+            "friction": "Reputational damage occurs before internal monitoring catches the leak."
           },
           "newWay": {
-            "headline": "Strategic Custody Ops",
+            "headline": "Proactive Pipeline Governance",
             "steps": [
-              "Establish secondary cold storage",
-              "Evaluate vendor solvency",
-              "Implement annual data audits"
+              "Scan PRs for tracker scripts",
+              "Automate compliance checks",
+              "Publish transparent post-mortems"
             ],
-            "delta": "Protects organizational knowledge from external market shocks."
+            "delta": "Catches configuration errors before code ever hits production environments."
           },
+          "diffExplainer": "Waiting for Twitter or Bluesky users to spot your trackers is a terrible strategy. Proactive CI/CD pipeline governance catches tracking pixels before they reach paying customers.",
           "blueprint": {
-            "move": "Review vendor financial stability reports alongside service level agreements.",
-            "metric": "Dependency Risk Score",
-            "guardrail": "Apply when: Storing non-reproducible R&D data · Skip/Watch out when: Storing public/cached data."
-          },
-          "diffExplainer": "Picking the cheapest storage tier on a boilerplate EULA is all fun and games until vendor bankruptcy freezes your work. Auditing custody and keeping cold-storage backups turns an existential crisis into a Tuesday switch-over."
+            "move": "Incorporate automated script audits into your deployment CI/CD pipeline to prevent accidental tag regressions.",
+            "metric": "Zero external tracker regressions in production releases",
+            "guardrail": "Apply when: Overseeing software release pipelines · Skip/Watch out when: Bypassing staging reviews for quick hotfixes."
+          }
         }
       ],
-      "tldr": "True data ownership isn't about where it sits, but about your ability to retrieve it when the lights go out.",
-      "audio": "episodes/computer/audio/2026-12-19T06-53/2.mp3"
+      "tldr": "Accidental tracking pixel leaks prove that authenticated enterprise portals require rigorous Content Security Policies and strict tag isolation.",
+      "audio": "episodes/computer/audio/2026-12-19T07-50/2.mp3"
     }
   ],
   "faq": [
     {
-      "q": "How did Iron Mountain eventually hand over the data?",
-      "a": "Following a court order in August, Nine PBS was required to hire a third-party forensic expert to safely extract its files from the hardware without corrupting data owned by other customers on the same system."
+      "q": "What data did the Backblaze B2 tracking pixel actually leak?",
+      "a": "When users clicked on file names in the B2 storage web interface, the LinkedIn tracking pixel captured file names, path data, and upload timestamps, encoding them in base64 and gzip formats."
     },
     {
-      "q": "Why was the data stuck in the first place?",
-      "a": "The original cloud service provider, Open Source Storage (OSS), became insolvent and ceased operations. Because Iron Mountain (the physical facility host) had a contract with OSS, not PBS, they legally could not release the hardware to PBS without a court intervention."
+      "q": "Was this data leak caused by a security hack or cyberattack?",
+      "a": "No. Backblaze CEO Gleb Budman confirmed that the inclusion of the third-party tracking tool was accidental and neither intentional nor the result of a malicious hack."
     },
     {
-      "q": "What is the biggest risk of this recovery method?",
-      "a": "The biggest risk is 'co-mingled data corruption.' If the extraction process is not surgically executed, there is a high risk of accidentally altering or deleting the data of innocent third parties who were also using the hardware."
+      "q": "How was the data exfiltration vulnerability discovered?",
+      "a": "A Bluesky user and security researcher Simon Fondrie-Teitler identified the rogue trackers on the B2 file browsing interface and shared screenshots demonstrating the network behavior."
     },
     {
-      "q": "What is the key takeaway for archival storage?",
-      "a": "The case proves that archival storage requires physical redundancy and verified custody. Relying solely on a single cloud service agreement for long-term historical data creates a catastrophic risk of loss if the provider disappears."
+      "q": "What steps did Backblaze take to resolve the tracking issue?",
+      "a": "Backblaze promptly removed the third-party tracking tool from all signed-in portions of their website and stated they are evaluating root causes to prevent future occurrences."
     }
   ],
-  "id": "2026-12-19T06-53",
-  "generatedAt": "2026-12-19T06:53:35.380Z",
+  "id": "2026-12-19T07-50",
+  "generatedAt": "2026-12-19T07:50:54.974Z",
   "domain": "computer",
   "source": {
-    "title": "PBS station learned “important lessons” after losing access to 50TB of data — Ars Technica",
-    "url": "https://arstechnica.com/information-technology/2026/12/pbs-station-learned-important-lessons-after-losing-access-to-50tb-of-data/"
+    "title": "Backblaze customer found a tracking pixel that sent user file names to LinkedIn — Ars Technica",
+    "url": "https://arstechnica.com/information-technology/2026/12/backblaze-customer-found-a-tracking-pixel-that-sent-user-file-names-to-linkedin/"
   },
-  "image": "episodes/computer/img/2026-12-19T06-53.svg"
+  "image": "episodes/computer/img/2026-12-19T07-50.svg"
 }
