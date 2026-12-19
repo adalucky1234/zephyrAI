@@ -10,10 +10,11 @@ import {
   renderProgressBadgeHtml,
   renderHeroRingSvg,
   mountSavedDrawer,
+  mountStreakChip,
 } from "./reading.js";
 
 let curDomain = domain;
-renderTabs("index.html");
+renderTabs("read.html");
 document.querySelector("#arch").href = `archive.html?d=${curDomain.id}`;
 
 const $ = (s) => document.querySelector(s);
@@ -1334,7 +1335,7 @@ function showJumpToast(text) {
 
 async function switchDomain(next, { push = true, toast = false } = {}) {
   curDomain = next;
-  setActiveDomain(next, "index.html");
+  setActiveDomain(next, "read.html");
   $("#arch").href = `archive.html?d=${curDomain.id}`;
   if (push) history.pushState({ d: curDomain.id }, "", `?d=${curDomain.id}`);
   if (toast) showJumpToast(`Up next · ${curDomain.name}`);
@@ -1402,11 +1403,11 @@ async function loadEpisode(want) {
     statBtn.onclick = () => {
       const { pct } = getProgress(curDomain.id, ep.id);
       if (pct >= 100) {
-        bumpReadingProgress(0.45, Math.round(((idx + 0.5) / Math.max(1, ep.scenes.length)) * 100));
         showJumpToast("Reading status reset to active chapter");
+        bumpReadingProgress(0.45, Math.round(((idx + 0.5) / Math.max(1, ep.scenes.length)) * 100));
       } else {
-        bumpReadingProgress(1, 100);
         showJumpToast("Marked 100% read ✓");
+        bumpReadingProgress(1, 100);
       }
     };
   }
@@ -1480,7 +1481,7 @@ async function renderMoreStories() {
     const { pct } = getProgress(dom.id, item.id);
     return (
       `<div class="story-card-wrap">` +
-        `<a class="story-card" href="index.html?d=${esc(dom.id)}&ep=${encodeURIComponent(item.id)}" data-ep="${esc(item.id)}">` +
+        `<a class="story-card" href="read.html?d=${esc(dom.id)}&ep=${encodeURIComponent(item.id)}" data-ep="${esc(item.id)}">` +
           `<div class="story-copy">` +
             `<div class="story-meta"><span class="t-dot" style="--c:${esc(dom.color)}"></span><b>${esc(formatEpTimestamp(item.id))}</b><span>· ${esc(pub)}</span></div>` +
             `<h3 class="story-h">${esc(item.headline)}</h3>` +
@@ -1539,7 +1540,7 @@ async function renderMoreStories() {
     const target = DOMAINS.find((d) => d.id === id) || DOMAINS[0];
     if (target.id !== curDomain.id) {
       curDomain = target;
-      setActiveDomain(target, "index.html");
+      setActiveDomain(target, "read.html");
       $("#arch").href = `archive.html?d=${curDomain.id}`;
     }
     await loadEpisode(wantEp);
@@ -1551,12 +1552,14 @@ async function renderMoreStories() {
       navigator.mediaSession.setActionHandler("nexttrack", () => advanceToNextDomain());
     } catch {}
   }
+  mountStreakChip();
+  window.addEventListener("zephyr:streak", (e) => { if (e.detail?.first) showJumpToast(`🔥 ${e.detail.streak}-day streak${e.detail.milestone ? " — milestone!" : ""} Come back tomorrow to keep it going`); });
   mountSavedDrawer({
     onSelectArticle: async (dId, epId) => {
       const target = DOMAINS.find((d) => d.id === dId) || curDomain;
       if (target.id !== curDomain.id) {
         curDomain = target;
-        setActiveDomain(target, "index.html");
+        setActiveDomain(target, "read.html");
         $("#arch").href = `archive.html?d=${curDomain.id}`;
       }
       history.pushState({ d: curDomain.id, ep: epId }, "", `?d=${encodeURIComponent(curDomain.id)}&ep=${encodeURIComponent(epId)}`);

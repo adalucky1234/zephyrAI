@@ -88,6 +88,7 @@ export function recordProgress(domainId, epId, { chapterIdx = 0, totalChapters =
     writeJson(PROG_KEY, map);
     window.dispatchEvent(new CustomEvent("zephyr:progress", { detail: { key: k, domainId, epId, pct } }));
   }
+  if (pct >= 33) markReadToday(k);
   const status = pct >= 100 ? "Completed" : pct > 0 ? "In progress" : "Unread";
   return { pct, chapters: chMap, status };
 }
@@ -141,7 +142,7 @@ export function mountSavedDrawer({ onSelectArticle } = {}) {
       ? `<div class="saved-grid">` +
           items.map((it) => {
             const { pct } = getProgress(it.domainId, it.epId);
-            const href = `index.html?d=${encodeURIComponent(it.domainId)}&ep=${encodeURIComponent(it.epId)}`;
+            const href = `read.html?d=${encodeURIComponent(it.domainId)}&ep=${encodeURIComponent(it.epId)}`;
             const thumb = it.image ? `<img class="saved-thumb" src="${esc(it.image)}" alt="" loading="lazy">` : "";
             return (
               `<div class="saved-item">` +
@@ -207,4 +208,122 @@ export function mountSavedDrawer({ onSelectArticle } = {}) {
   window.addEventListener("zephyr:pins", renderDrawer);
   window.addEventListener("zephyr:progress", () => { if (!drawer.hidden) renderDrawer(); });
   renderDrawer();
+}
+
+
+// ---- Reading Streak (a day counts once you read at least one chapter, i.e. reach 33% of any briefing) ----
+const STREAK_KEY = "zephyr_streak_v1";
+const MILESTONES = [3, 7, 14, 30, 60, 100, 365];
+const pad = (n) => String(n).padStart(2, "0");
+export const dayKey = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+function addDays(key, n) {
+  const [y, m, d] = key.split("-").map(Number);
+  return dayKey(new Date(y, m - 1, d + n));
+}
+function loadStreak() {
+  const st = readJson(STREAK_KEY);
+  st.days = st.days || {};
+  if (!st.seeded) {
+    // One-time backfill from past reading progress so existing readers don't start from zero.
+    for (const e of Object.values(readJson(PROG_KEY))) {
+      if (e && e.pct >= 33 && e.updatedAt) {
+        const k = dayKey(new Date(e.updatedAt));
+        st.days[k] = st.days[k] || ["legacy"];
+      }
+    }
+    st.seeded = true;
+    writeJson(STREAK_KEY, st);
+  }
+  return st;
+}
+function streakFrom(days, today) {
+  let cursor = days[today] ? today : addDays(today, -1);
+  let n = 0;
+  while (days[cursor]) { n++; cursor = addDays(cursor, -1); }
+  return n;
+}
+export function getStreakInfo() {
+  const st = loadStreak();
+  const today = dayKey();
+  const readToday = Boolean(st.days[today]);
+  const streak = streakFrom(st.days, today);
+  const best = Math.max(Number(st.best) || 0, streak);
+  const labels = ["S", "M", "T", "W", "T", "F", "S"];
+  const week = [];
+  for (let i = 6; i >= 0; i--) {
+    const key = addDays(today, -i);
+    const [y, m, d] = key.split("-").map(Number);
+    week.push({ key, label: labels[new Date(y, m - 1, d).getDay()], read: Boolean(st.days[key]), isToday: i === 0 });
+  }
+  const next = MILESTONES.find((m) => m > streak) || null;
+  return { streak, best, readToday, atRisk: streak > 0 && !readToday, week, totalDays: Object.keys(st.days).length, nextMilestone: next, toNext: next ? next - streak : 0 };
+}
+export function markReadToday(articleKey) {
+  const st = loadStreak();
+  const today = dayKey();
+  const list = Array.isArray(st.days[today]) ? st.days[today] : [];
+  if (list.includes(articleKey)) return;
+  const first = list.length === 0;
+  list.push(articleKey);
+  st.days[today] = list;
+  const streak = streakFrom(st.days, today);
+  st.best = Math.max(Number(st.best) || 0, streak);
+  // prune very old days
+  const cutoff = addDays(today, -500);
+  for (const k of Object.keys(st.days)) if (k < cutoff) delete st.days[k];
+  writeJson(STREAK_KEY, st);
+  window.dispatchEvent(new CustomEvent("zephyr:streak", { detail: { streak, first, milestone: first && MILESTONES.includes(streak) } }));
+}
+
+export function mountStreakChip() {
+  const chip = document.getElementById("streak-chip");
+  if (!chip) return;
+  const paint = () => {
+    const info = getStreakInfo();
+    chip.innerHTML = `<span class="streak-fl">🔥</span> <b>${info.streak}</b>`;
+    chip.classList.toggle("is-zero", info.streak === 0);
+    chip.classList.toggle("done", info.readToday && info.streak > 0);
+    chip.classList.toggle("at-risk", info.atRisk);
+    chip.title = info.streak === 0
+      ? "Read one chapter of any briefing to start your streak"
+      : info.readToday
+        ? `${info.streak}-day reading streak — today's chapter is done`
+        : `${info.streak}-day streak — read one chapter today to keep it alive`;
+  };
+  paint();
+  window.addEventListener("zephyr:streak", paint);
+  window.addEventListener("zephyr:progress", paint);
+}
+
+export function renderStreakCard(host) {
+  if (!host) return;
+  const paint = () => {
+    const i = getStreakInfo();
+    const msg = i.streak === 0
+      ? "Read one chapter of any briefing today to start your streak."
+      : i.readToday
+        ? `Today's chapter is done. Come back tomorrow to make it ${i.streak + 1} days.`
+        : `Read one chapter today to keep your ${i.streak}-day streak alive.`;
+    const pct = i.nextMilestone ? Math.min(100, Math.round((i.streak / i.nextMilestone) * 100)) : 100;
+    host.className = `streak-card${i.readToday ? " is-done" : ""}${i.atRisk ? " is-risk" : ""}`;
+    host.innerHTML =
+      `<div class="streak-main">` +
+        `<div class="streak-flame" aria-hidden="true">🔥</div>` +
+        `<div><div class="streak-num">${i.streak}</div><div class="streak-lbl">day streak</div></div>` +
+      `</div>` +
+      `<div class="streak-body">` +
+        `<div class="streak-week" role="list" aria-label="Last 7 days">${i.week.map((d) =>
+          `<div class="sw-day${d.read ? " read" : ""}${d.isToday ? " today" : ""}" role="listitem" title="${d.key}${d.read ? " — read" : ""}"><span class="sw-dot">${d.read ? "✓" : ""}</span><span class="sw-lbl">${d.label}</span></div>`
+        ).join("")}</div>` +
+        `<p class="streak-msg">${esc(msg)}</p>` +
+        `<div class="streak-meta">` +
+          `<span>Best <b>${i.best}</b></span><span>Days read <b>${i.totalDays}</b></span>` +
+          (i.nextMilestone ? `<span class="streak-next">${i.toNext} day${i.toNext === 1 ? "" : "s"} to the ${i.nextMilestone}-day badge</span>` : "") +
+        `</div>` +
+        (i.nextMilestone ? `<div class="streak-bar" aria-hidden="true"><span style="width:${pct}%"></span></div>` : "") +
+      `</div>`;
+  };
+  paint();
+  window.addEventListener("zephyr:streak", paint);
+  window.addEventListener("zephyr:progress", paint);
 }

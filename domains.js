@@ -9,7 +9,7 @@ export function nextDomain(cur = domain) {
   return DOMAINS[(i + 1) % DOMAINS.length];
 }
 
-export function setActiveDomain(next, page = "index.html") {
+export function setActiveDomain(next, page = "read.html") {
   domain = next;
   document.documentElement.style.setProperty("--accent", next.color);
   const old = document.getElementById("tabs");
@@ -17,7 +17,7 @@ export function setActiveDomain(next, page = "index.html") {
   renderTabs(page);
 }
 
-export function renderTabs(page) {
+export function renderTabs(page, { home = false } = {}) {
   const curIdx = DOMAINS.findIndex((d) => d.id === domain.id);
   const prev = DOMAINS[(curIdx - 1 + DOMAINS.length) % DOMAINS.length];
   const next = DOMAINS[(curIdx + 1) % DOMAINS.length];
@@ -28,24 +28,24 @@ export function renderTabs(page) {
   nav.innerHTML =
     `<div class="tabs-mobile-bar">` +
       `<button type="button" id="all-topics-btn" class="topics-trigger" aria-expanded="false" aria-controls="topics-drawer">` +
-        `<span class="t-dot" style="--c:${domain.color}"></span>` +
-        `<span class="topics-cur">${domain.name}</span>` +
+        (home ? `<span class="topics-cur"><span class="hm-ic">🏠</span>Home</span>` : `<span class="t-dot" style="--c:${domain.color}"></span><span class="topics-cur">${domain.name}</span>`) +
         `<span class="topics-meta">All ${DOMAINS.length} topics ▾</span>` +
       `</button>` +
-      `<div class="topics-step">` +
+      (home ? `` : `<div class="topics-step">` +
         `<a href="${page}?d=${prev.id}" aria-label="Previous topic: ${prev.name}" title="${prev.name}">‹</a>` +
         `<a href="${page}?d=${next.id}" aria-label="Next topic: ${next.name}" title="${next.name}">›</a>` +
-      `</div>` +
+      `</div>`) +
     `</div>` +
     `<div id="topics-drawer" class="topics-drawer" hidden>` +
+      `<a href="index.html" class="drawer-item${home ? " on" : ""}"><span class="hm-ic">🏠</span><span>Home</span></a>` +
       DOMAINS.map((d) =>
-        `<a href="${page}?d=${d.id}" class="drawer-item ${d.id === domain.id ? "on" : ""}" style="--c:${d.color}">` +
+        `<a href="${page}?d=${d.id}" class="drawer-item ${!home && d.id === domain.id ? "on" : ""}" style="--c:${d.color}">` +
           `<span class="t-dot"></span><span>${d.name}</span>` +
         `</a>`
       ).join("") +
     `</div>` +
-    `<div class="tabs-rail"><div class="tabs-inner">${DOMAINS.map((d) =>
-      `<a href="${page}?d=${d.id}" class="${d.id === domain.id ? "on" : ""}" style="--c:${d.color}"><span class="t-dot"></span>${d.name}</a>`
+    `<div class="tabs-rail"><div class="tabs-inner"><a href="index.html" class="tab-home${home ? " on" : ""}"><span class="hm-ic">🏠</span>Home</a>${DOMAINS.map((d) =>
+      `<a href="${page}?d=${d.id}" class="${!home && d.id === domain.id ? "on" : ""}" style="--c:${d.color}"><span class="t-dot"></span>${d.name}</a>`
     ).join("")}</div></div>`;
 
   document.querySelector("header").after(nav);
