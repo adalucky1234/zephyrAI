@@ -317,9 +317,10 @@ EXACT JSON SCHEMA (scenes[0].nodes MUST contain 6 to 8 distinct nodes across 3 t
         { "id": "n6", "layer": "l4", "label": "<=22 chars", "badge": "BADGE", "tone": "outcome", "crux": false, "mechanism": "1-2 sentences.", "constraint": "1 sentence." }
       ],
       "edges": [
-        { "from": "n1", "to": "n2", "label": "1-4 domain-authentic words (never blank)", "effect": "flow | inhibit | fault" }
+        { "from": "n1", "to": "n2", "label": "1-3 crisp words <=18 chars (never blank)", "effect": "flow | inhibit | fault" }
       ],
       "flow": ["6-8 node ids tracing the primary causal path; consecutive pairs MUST have an edge"],
+      "mapExplainer": "2-3 punchy, easy-to-understand sentences in an effortless Gen-Z reading vibe explaining how to read this System Map left-to-right, what the ★ main-character node is actually doing, and where the catch is—crystal clear to a smart non-specialist, witty, zero cringe.",
       "stress": {
         "label": "<=42 chars 'What if <concrete failure/shock>?'",
         "targetNode": "node id hit by shock",
@@ -396,6 +397,7 @@ EXACT JSON SCHEMA (scenes[0].nodes MUST contain 6 to 8 distinct nodes across 3 t
             "steps": ["<=30 chars smart entry", "<=30 chars structural lever", "<=30 chars compounding edge"],
             "delta": "<=85 chars source-grounded structural shift or verified metric improvement"
           },
+          "diffExplainer": "2 punchy, plain-English sentences in a sharp Gen-Z reading style explaining why the Old Way on the left gets cooked at its bottleneck and how the ★ Unfair Advantage move on the right bypasses the drag.",
           "blueprint": {
             "move": "1-2 concrete sentences: exact operational decision rule, audit check, clinical question, or watch trigger (NEVER give unapproved medical/drug self-dosing advice).",
             "metric": "<=44 chars real KPI, biomarker, or physical bound moved (NO fake tech stacks!)",

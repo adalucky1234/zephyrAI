@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=9">
+<link rel="stylesheet" href="styles.css?v=11">
 <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9488031212961563" crossorigin="anonymous"></script>
 </head>
 <body>
@@ -16,6 +16,7 @@
   <div class="header-inner">
     <a class="logo" href="index.html">zephyrbrief</a>
     <div class="header-right">
+      <button id="saved-btn" class="ghost-btn saved-trigger" type="button" aria-expanded="false">☆ Saved <span class="saved-cnt">0</span></button>
       <a class="nav-link back" href="index.html">← Latest briefing</a>
     </div>
   </div>
@@ -25,7 +26,10 @@
     <div class="eyebrow" id="arch-eyebrow">Archive</div>
     <h1>Briefing Archive</h1>
   </div>
-  <input id="q" class="search" type="search" placeholder="Filter by headline or source…">
+  <div class="archive-toolbar">
+    <input id="q" class="search" type="search" placeholder="Filter by headline or source…">
+    <button id="pin-filter" class="pin-filter-btn" type="button" aria-pressed="false">☆ Pinned only</button>
+  </div>
   <div id="list" class="archive-list">Loading…</div>
   <aside id="sponsor-slot" class="sponsor-slot" aria-label="Sponsored" hidden></aside>
   <nav class="site-meta-links" aria-label="Site info">
@@ -35,17 +39,22 @@
 <script type="module">
 import { domain, renderTabs } from "./domains.js";
 import { renderSponsorSlot } from "./ads.js";
+import { isPinned, togglePin, getProgress, renderProgressBadgeHtml, mountSavedDrawer } from "./reading.js";
 renderTabs("archive.html");
 renderSponsorSlot();
+mountSavedDrawer();
 const $ = (s) => document.querySelector(s);
 $("#arch-eyebrow").textContent = `${domain.name} · Archive`;
 $("h1").textContent = `${domain.name} Briefings`;
 $(".back").href = `index.html?d=${domain.id}`;
-const esc = (s) => String(s).replace(/[&<>"]/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[m]));
-let eps = [];
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[m]));
+let eps = [], onlyPinned = false;
 function render() {
   const f = $("#q").value.toLowerCase();
-  const rows = eps.filter((e) => (e.headline + e.source).toLowerCase().includes(f));
+  const rows = eps.filter((e) => {
+    if (onlyPinned && !isPinned(domain.id, e.id)) return false;
+    return (e.headline + e.source).toLowerCase().includes(f);
+  });
   let day = "", html = "";
   for (const e of rows) {
     const d = e.id.slice(0, 10);
@@ -53,10 +62,44 @@ function render() {
     const t = e.id.slice(11);
     const timeLabel = t.includes("-") ? t.replace("-", ":") : `${t}:00`;
     const thumb = e.image ? `<img class="ep-thumb" src="${esc(e.image)}" alt="" loading="lazy">` : "";
-    html += `<a class="ep" href="index.html?d=${domain.id}&ep=${encodeURIComponent(e.id)}">${thumb}<span class="ep-time">${timeLabel}</span><div class="ep-body"><b>${esc(e.headline)}</b><small>${esc(e.source)}</small></div><span class="ep-arr">→</span></a>`;
+    const pinned = isPinned(domain.id, e.id);
+    const { pct } = getProgress(domain.id, e.id);
+    html +=
+      `<div class="ep-row">` +
+        `<a class="ep" href="index.html?d=${domain.id}&ep=${encodeURIComponent(e.id)}">` +
+          `${thumb}<span class="ep-time">${timeLabel}</span>` +
+          `<div class="ep-body"><b>${esc(e.headline)}</b><small>${esc(e.source)}</small><div class="ep-stat-row">${renderProgressBadgeHtml(pct)}</div></div>` +
+          `<span class="ep-arr">→</span>` +
+        `</a>` +
+        `<button type="button" class="card-pin-btn${pinned ? " on" : ""}" data-id="${esc(e.id)}" aria-label="${pinned ? "Unpin article" : "Pin article"}" title="${pinned ? "Pinned" : "Pin to favorites"}">${pinned ? "★" : "☆"}</button>` +
+      `</div>`;
   }
-  $("#list").innerHTML = html || '<p class="empty">No briefings found.</p>';
+  $("#list").innerHTML = html || `<p class="empty">${onlyPinned ? "No pinned briefings in this domain yet." : "No briefings found."}</p>`;
+  $("#list").querySelectorAll(".card-pin-btn").forEach((btn) => {
+    btn.onclick = () => {
+      const hit = eps.find((x) => x.id === btn.dataset.id);
+      if (!hit) return;
+      togglePin({
+        domainId: domain.id,
+        domainName: domain.name,
+        domainColor: domain.color,
+        epId: hit.id,
+        headline: hit.headline,
+        source: hit.source,
+        image: hit.image || "",
+      });
+    };
+  });
 }
+$("#pin-filter").onclick = () => {
+  onlyPinned = !onlyPinned;
+  $("#pin-filter").classList.toggle("on", onlyPinned);
+  $("#pin-filter").setAttribute("aria-pressed", String(onlyPinned));
+  $("#pin-filter").textContent = onlyPinned ? "★ Pinned only" : "☆ Pinned only";
+  render();
+};
+window.addEventListener("zephyr:pins", render);
+window.addEventListener("zephyr:progress", render);
 fetch(`episodes/${domain.id}/index.json`, { cache: "no-store" }).then((r) => r.ok ? r.json() : []).then((d) => {
   const seen = new Set();
   eps = d.sort((a, b) => b.id.localeCompare(a.id)).filter((e) => {
