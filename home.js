@@ -5,7 +5,7 @@ import "./auth.js?v=27";
 import { renderSponsorSlot } from "./ads.js";
 import {
   isPinned, togglePin, getProgress, renderProgressBadgeHtml,
-  mountSavedDrawer, mountStreakChip, renderStreakCard,
+  mountSavedDrawer, mountStreakChip, renderStreakCard, renderRewardsCard,
 } from "./reading.js";
 
 const $ = (s) => document.querySelector(s);
@@ -15,6 +15,7 @@ renderTabs("read.html", { home: true });
 applyAccent("#c96442");
 mountStreakChip();
 renderStreakCard($("#streak"));
+renderRewardsCard($("#rewards"));
 mountSavedDrawer();
 renderSponsorSlot();
 

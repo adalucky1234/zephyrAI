@@ -271,6 +271,7 @@ AUDIO NARRATION STYLE (CRITICAL — MUST SOUND 100% HUMAN, SPARKLY, AND EXCITING
   Brian: ...
   Ava: ...
 - Write for the EAR, never like a dry academic paper! Always use natural contractions ("you're", "it's", "don't", "here's", "that's", "wouldn't"), playful curiosity hooks ("Okay, picture this...", "Wait—hold on...", "Plot twist!", "Sounds bulletproof, right?"), vivid everyday metaphors, and punchy varied sentence lengths.
+- Sound like two friends thinking out loud, not a script: Brian often opens with a 1-3 word reaction ("Huh.", "Wait, really?", "Okay, so..."), Ava can laugh it off ("Ha, exactly."), use sentence fragments and rhetorical questions, vary sentence length wildly, and allow AT MOST ONE exclamation mark per turn. Never read lists, never use emojis, markdown, parentheses or stage directions (this is read aloud by a voice engine). Spell out every number and unit the way a person says it ("ninety-eight percent", "two hundred milliseconds").
 - NEVER drone passive-voice jargon walls ("Passive mining of invariants serves as the dominant paradigm..."). Translate complex mechanisms into crisp, thrilling human storytelling while keeping real numbers and technical honesty intact!
 - "i18n.zh-CN" MUST preserve the exact 3-turn "Ava: ...\\nBrian: ...\\nAva: ..." format translated into lively, natural spoken Simplified Chinese!
 
@@ -330,6 +331,9 @@ EXACT JSON SCHEMA (scenes[0].nodes MUST contain 6 to 8 distinct nodes across 3 t
         ],
         "whyCare": "One sentence on why a regular person should care (<=28 words)"
       },
+      "glossary": [
+        { "term": "domain-specific technical term EXACTLY as it is written inside this scene's node 'deep' texts or explain.flowPhases[].detail (e.g. 'osmolyte', 'RAG', 'Kelvin-Helmholtz instability')", "def": "<=30 words, plain-English definition of the term in the sense used here (8-12 entries; NO generic words)" }
+      ],
       "stress": {
         "label": "<=42 chars 'What if <concrete failure/shock>?'",
         "targetNode": "node id hit by shock",
@@ -404,7 +408,7 @@ EXACT JSON SCHEMA (scenes[0].nodes MUST contain 6 to 8 distinct nodes across 3 t
   ]
 }
 RULES:
-- Every scenes[0] node MUST include plainName, plain and intuition written for the general public, plus a domain-expert 'deep' explanation (NEVER refer to nodes by raw id like 'n2' or say 'the provided data' / 'as the constraint states'); scenes[0].explain is required, and scenes[0].explain.flowPhases (3-4 phases) MUST partition every node id in scenes[0].nodes in causal left-to-right order with zero omissions or duplicates because the diagram columns and top phase timeline group directly by flowPhases. Keep technical terms only in label/mechanism/deep.
+- Every scenes[0] node MUST include plainName, plain and intuition written for the general public, plus a domain-expert 'deep' explanation (NEVER refer to nodes by raw id like 'n2' or say 'the provided data' / 'as the constraint states'); scenes[0].explain is required, scenes[0].glossary (8-12 terms that literally appear in the deep/flowPhases text) powers hover tooltips, and scenes[0].explain.flowPhases (3-4 phases) MUST partition every node id in scenes[0].nodes in causal left-to-right order with zero omissions or duplicates because the diagram columns and top phase timeline group directly by flowPhases. Keep technical terms only in label/mechanism/deep.
 - scenes[0] MUST have 3-4 layers, 6-9 nodes (mark exactly 1 node crux:true), and 6-12 edges (use effect:"inhibit" for gating/blockade/rejection, "fault" for leaks/exploits/decoherence, "flow" for normal drive). If source has NO real numbers, emit "signals": [].
 - scenes[1] is a plain-English HYPE CHECK: write verdict, claimCheck and watch for a smart non-specialist. Banned jargon: 'equilibrium', 'invariant', 'regime', 'operating axis', Greek letters, equations. Never invent numbers.
 - scenes[2].directions MUST have exactly 3 items using the 3 domain personas ${JSON.stringify(lens.personas)}, each with 3 oldWay.steps and 3 newWay.steps.
@@ -483,6 +487,18 @@ function validate(ep, d) {
     seenPhaseNodes.add(n.id);
   }
   sys.explain.flowPhases = sys.explain.flowPhases.filter((p) => p.nodeIds.length > 0);
+
+  // Hover glossary: keep only well-formed terms that really occur in this article's expert/phase text
+  const glCorpus = [
+    ...sys.nodes.flatMap((n) => [n.plain, n.intuition, n.deep, n.mechanism, n.constraint]),
+    sys.explain.flowSummary,
+    ...sys.explain.flowPhases.map((p) => p.detail),
+  ].join(" \n ").toLowerCase();
+  const glSeen = new Set();
+  sys.glossary = (Array.isArray(sys.glossary) ? sys.glossary : [])
+    .map((g) => ({ term: String(g?.term || "").trim().slice(0, 60), def: String(g?.def || "").trim().slice(0, 260) }))
+    .filter((g) => g.term.length >= 2 && g.def.length >= 12 && glCorpus.includes(g.term.toLowerCase()) && !glSeen.has(g.term.toLowerCase()) && glSeen.add(g.term.toLowerCase()))
+    .slice(0, 12);
   const validEffects = new Set(["flow", "inhibit", "fault"]);
   sys.edges = (sys.edges || []).filter((e) => nodeIds.has(e.from) && nodeIds.has(e.to) && e.from !== e.to).map((e) => ({
     from: e.from,
@@ -601,66 +617,17 @@ async function fetchFallbackTtsMp3(text, mp3Path) {
   await writeFile(mp3Path, Buffer.concat(bufs));
 }
 
-const EDGE_CHUNK_PY = `
-import asyncio, edge_tts, re, sys
-AVA_VOICES = [("en-US-AvaNeural", "+5%", "+2Hz"), ("en-US-EmmaNeural", "+5%", "+1Hz")]
-BRIAN_VOICES = [("en-US-BrianNeural", "+4%", "+0Hz"), ("en-US-AndrewNeural", "+4%", "+0Hz")]
-
-async def synth_one(text, pool):
-    last_err = None
-    for v, rate, pitch in pool:
-        for _ in range(2):
-            try:
-                buf = bytearray()
-                comm = edge_tts.Communicate(text, v, rate=rate, pitch=pitch)
-                async for msg in comm.stream():
-                    if msg["type"] == "audio": buf.extend(msg["data"])
-                if len(buf) > 512: return buf
-            except Exception as e:
-                last_err = e
-                await asyncio.sleep(0.8)
-    raise last_err or RuntimeError("tts failed")
-
-def split_short(text, limit=250):
-    sents = [s.strip() for s in re.findall(r"[^.!?]+[.!?]+(?:\\s+|$)|[^.!?]+$", text) if s.strip()]
-    chunks, cur = [], ""
-    for s in sents:
-        if len(cur) + len(s) + 1 <= limit: cur = f"{cur} {s}".strip()
-        else:
-            if cur: chunks.append(cur)
-            cur = s
-    if cur: chunks.append(cur)
-    return chunks or [text]
-
-async def main():
-    text, out = sys.argv[1], sys.argv[2]
-    lines = [l.strip() for l in text.splitlines() if l.strip()]
-    turns = []
-    for idx, line in enumerate(lines):
-        m = re.match(r"^(Ava|Brian)\\s*[:：]\\s*(.+)$", line, re.I)
-        if m:
-            is_ava = m.group(1).lower() == "ava"
-            turns.append((AVA_VOICES if is_ava else BRIAN_VOICES, m.group(2).strip()))
-        else:
-            turns.append((AVA_VOICES if idx % 2 == 0 else BRIAN_VOICES, line))
-    audio = bytearray()
-    for pool, body in turns:
-        for ch in split_short(body):
-            audio.extend(await synth_one(ch, pool))
-            await asyncio.sleep(0.25)
-    open(out, "wb").write(audio)
-asyncio.run(main())
-`;
+const TTS_SCRIPT = new URL("./tts_human.py", import.meta.url).pathname;
 
 async function addAudio(dir, ep, allowGeminiFallback) {
   await mkdir(`${dir}/audio/${ep.id}`, { recursive: true });
   for (const [i, s] of ep.scenes.entries()) {
-    const mp3 = `${dir}/audio/${ep.id}/${i}.mp3`;
+    const mp3 = `${dir}/audio/${ep.id}/${i}_v3.mp3`;
     if (hasEdgeTts) {
       let ok = false;
       for (let attempt = 0; attempt < 2 && !ok; attempt++) {
         try {
-          execFileSync("python3", ["-c", EDGE_CHUNK_PY, s.narration, mp3], { stdio: "ignore", timeout: 55000 });
+          execFileSync("python3", [TTS_SCRIPT, s.narration, mp3], { stdio: "ignore", timeout: 150000 });
           s.audio = mp3;
           ok = true;
         } catch (e) {

@@ -2,6 +2,8 @@
 // (1. System & Mechanism Map -> 2. Hype Check -> 3. What It Means).
 import { DOMAINS, domain, nextDomain, setActiveDomain, renderTabs } from "./domains.js?v=30";
 import { renderSponsorSlot } from "./ads.js";
+import { mountArticleBar } from "./social.js?v=33";
+import { loadGlossary, termify, mountGlossaryTips } from "./glossary.js?v=33";
 import "./auth.js?v=27";
 import {
   isPinned,
@@ -289,7 +291,7 @@ function smFlowOverviewHtml(s, plan) {
     `<div class="sm-flow-wrap">` +
       `<div class="sm-flow-head">` +
         `<span class="sm-k">Overall flow, phase by phase</span>` +
-        (summary ? `<p class="sm-flow-lead">${esc(summary)}</p>` : "") +
+        (summary ? `<p class="sm-flow-lead">${termify(summary)}</p>` : "") +
       `</div>` +
       `<div class="sm-phases" role="list">` +
         phases.map((ph, i) => (
@@ -304,7 +306,7 @@ function smFlowOverviewHtml(s, plan) {
                 `<h3 class="sm-ph-title">${esc(ph.title)}</h3>` +
                 (ph.stepTag ? `<span class="sm-ph-steps">${esc(ph.stepTag)}</span>` : "") +
               `</div>` +
-              `<p class="sm-ph-detail">${esc(ph.detail)}</p>` +
+              `<p class="sm-ph-detail">${termify(ph.detail)}</p>` +
             `</div>` +
           `</article>`
         )).join("") +
@@ -604,8 +606,8 @@ function wireSystem(s) {
       `</button>` +
       `<div id="np-deep" class="np-deep"${wantDeep ? "" : " hidden"}>` +
         `<span class="d-kicker">Expert view${sameName ? "" : ` · ${esc(n.label)}`}</span>` +
-        (deep ? `<p>${esc(deep)}</p>` : "") +
-        (tech && (!deep || !deep.includes(tech.slice(0, 30))) ? `<p class="np-src">${fromSourceLabel} ${esc(tech)}</p>` : "") +
+        (deep ? `<p class="np-deep-p">${termify(deep)}</p>` : "") +
+        (tech && (!deep || !deep.includes(tech.slice(0, 30))) ? `<p class="np-src">${fromSourceLabel} ${termify(tech)}</p>` : "") +
         sourceRow +
         aiNote +
       `</div>` +
@@ -1534,6 +1536,7 @@ function showJumpToast(text) {
   setTimeout(() => toast.classList.add("out"), 2400);
   setTimeout(() => toast.remove(), 2800);
 }
+window.__zbToast = showJumpToast;
 
 async function switchDomain(next, { push = true, toast = false } = {}) {
   curDomain = next;
@@ -1560,6 +1563,7 @@ async function loadEpisode(want) {
     return;
   }
   ep = normalizeEpisode(await r.json());
+  await loadGlossary(curDomain.id, ep.scenes?.[0]?.glossary);
   document.title = `${curDomain.name} — ${ep.headline} · zephyrbrief`;
   $("#headline").textContent = ep.headline;
   const srcLink = ep.source?.url ? `<a href="${esc(ep.source.url)}" target="_blank" rel="noopener">${esc(ep.source.title)}</a>` : esc(ep.source?.title || "");
@@ -1613,6 +1617,15 @@ async function loadEpisode(want) {
       }
     };
   }
+  const shareBtn = $("#share-btn");
+  if (shareBtn) {
+    shareBtn.onclick = () => {
+      const bar = $("#article-bar");
+      bar?.scrollIntoView({ behavior: "smooth", block: "center" });
+      setTimeout(() => bar?.querySelector(".ab-share")?.click(), 380);
+    };
+  }
+  mountArticleBar($("#article-bar"), { domain: curDomain, ep, hook: ep.scenes?.[0]?.explain?.oneLine || ep.scenes?.[0]?.hook || "" });
   show(0);
   renderMoreStories();
 }
@@ -1755,6 +1768,7 @@ async function renderMoreStories() {
     } catch {}
   }
   mountStreakChip();
+  mountGlossaryTips();
   window.addEventListener("zephyr:streak", (e) => { if (e.detail?.first) showJumpToast(`🔥 ${e.detail.streak}-day streak${e.detail.milestone ? " — milestone!" : ""} Come back tomorrow to keep it going`); });
   mountSavedDrawer({
     onSelectArticle: async (dId, epId) => {

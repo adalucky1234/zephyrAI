@@ -4,6 +4,7 @@ const FAV_TOMB_KEY = "zephyr_fav_tombstones_v1";
 const PROG_KEY = "zephyr_progress_v1";
 const STREAK_KEY = "zephyr_streak_v1";
 const MILESTONES = [3, 7, 14, 30, 60, 100, 365];
+const RW_KEY = "zephyr_rewards_v1";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[m]));
 
@@ -243,11 +244,13 @@ function loadStreak() {
   }
   return st;
 }
-function streakFrom(days, today) {
-  let cursor = days[today] ? today : addDays(today, -1);
+function streakFrom(days, today, frozen = {}) {
+  const real = (d) => Array.isArray(days[d]) && days[d].length > 0;
+  const cov = (d) => real(d) || Boolean(frozen[d]);
+  let cursor = cov(today) ? today : addDays(today, -1);
   let n = 0;
-  while (days[cursor] && Array.isArray(days[cursor]) && days[cursor].length > 0) {
-    n++;
+  while (cov(cursor)) {
+    if (real(cursor)) n++; // a frozen day keeps the chain alive but doesn't add to the count
     cursor = addDays(cursor, -1);
   }
   return n;
@@ -255,19 +258,21 @@ function streakFrom(days, today) {
 export function getStreakInfo() {
   const st = loadStreak();
   const today = dayKey();
+  const rw = loadRewards();
+  settleFreezes(st, rw);
   const readToday = Boolean(st.days[today]?.length);
-  const streak = streakFrom(st.days, today);
+  const streak = streakFrom(st.days, today, rw.fz.used);
   const best = Math.max(Number(st.best) || 0, streak);
   const labels = ["S", "M", "T", "W", "T", "F", "S"];
   const week = [];
   for (let i = 6; i >= 0; i--) {
     const key = addDays(today, -i);
     const [y, m, d] = key.split("-").map(Number);
-    week.push({ key, label: labels[new Date(y, m - 1, d).getDay()], read: Boolean(st.days[key]?.length), isToday: i === 0 });
+    week.push({ key, label: labels[new Date(y, m - 1, d).getDay()], read: Boolean(st.days[key]?.length), frozen: Boolean(rw.fz.used[key]) && !st.days[key]?.length, isToday: i === 0 });
   }
   const totalDays = Object.values(st.days).filter((v) => Array.isArray(v) && v.length > 0).length;
   const next = MILESTONES.find((m) => m > streak) || null;
-  return { streak, best, readToday, atRisk: streak > 0 && !readToday, week, totalDays, nextMilestone: next, toNext: next ? next - streak : 0 };
+  return { streak, best, readToday, atRisk: streak > 0 && !readToday, week, totalDays, nextMilestone: next, toNext: next ? next - streak : 0, freezes: freezeBank(rw) };
 }
 export function markReadToday(articleKey) {
   const st = loadStreak();
@@ -277,7 +282,7 @@ export function markReadToday(articleKey) {
   const first = list.length === 0;
   list.push(articleKey);
   st.days[today] = list;
-  const streak = streakFrom(st.days, today);
+  const streak = streakFrom(st.days, today, loadRewards().fz.used);
   st.best = Math.max(Number(st.best) || 0, streak);
   const cutoff = addDays(today, -500);
   for (const k of Object.keys(st.days)) if (k < cutoff) delete st.days[k];
@@ -290,7 +295,7 @@ export function mountStreakChip() {
   if (!chip) return;
   const paint = () => {
     const info = getStreakInfo();
-    chip.innerHTML = `<span class="streak-fl">🔥</span> <b>${info.streak}</b>`;
+    chip.innerHTML = `<span class="streak-fl">🔥</span> <b>${info.streak}</b>` + (info.freezes ? ` <span class="streak-fz" title="${info.freezes} streak freeze${info.freezes > 1 ? "s" : ""} banked">❄️${info.freezes > 1 ? info.freezes : ""}</span>` : "");
     chip.classList.toggle("is-zero", info.streak === 0);
     chip.classList.toggle("done", info.readToday && info.streak > 0);
     chip.classList.toggle("at-risk", info.atRisk);
@@ -299,8 +304,11 @@ export function mountStreakChip() {
       : info.readToday
         ? `${info.streak}-day reading streak — today's chapter is done`
         : `${info.streak}-day streak — read one chapter today to keep it alive`;
+    if (info.freezes) chip.title += ` · ❄️ ${info.freezes} freeze${info.freezes > 1 ? "s" : ""} will cover a missed day`;
   };
   paint();
+  initRewards();
+  window.addEventListener("zephyr:rewards", paint);
   window.addEventListener("zephyr:streak", paint);
   window.addEventListener("zephyr:progress", paint);
   window.addEventListener("zephyr:auth", paint);
@@ -328,7 +336,7 @@ export function renderStreakCard(host) {
       `</div>` +
       `<div class="streak-body">` +
         `<div class="streak-week" role="list" aria-label="Last 7 days">${i.week.map((d) =>
-          `<div class="sw-day${d.read ? " read" : ""}${d.isToday ? " today" : ""}" role="listitem" title="${d.key}${d.read ? " — read" : ""}"><span class="sw-dot">${d.read ? "✓" : ""}</span><span class="sw-lbl">${d.label}</span></div>`
+          `<div class="sw-day${d.read ? " read" : ""}${d.frozen ? " frozen" : ""}${d.isToday ? " today" : ""}" role="listitem" title="${d.key}${d.read ? " — read" : d.frozen ? " — covered by a streak freeze" : ""}"><span class="sw-dot">${d.read ? "✓" : ""}</span><span class="sw-lbl">${d.label}</span></div>`
         ).join("")}</div>` +
         `<p class="streak-msg">${esc(msg)}</p>` +
         `<div class="streak-meta">` +
@@ -353,7 +361,7 @@ export function exportReaderSnapshot() {
   const favItems = readJson(FAV_KEY);
   const tombs = readJson(FAV_TOMB_KEY);
   return {
-    streak: loadStreak(),
+    streak: { ...loadStreak(), rw: loadRewards() },
     favorites: { ...favItems, __tombstones: tombs },
     progress: readJson(PROG_KEY),
   };
@@ -362,7 +370,7 @@ export function exportReaderSnapshot() {
 export function applyMergedCloudState(remote = {}, { mergeLocal = true } = {}) {
   const localSnap = mergeLocal
     ? exportReaderSnapshot()
-    : { streak: { seeded: true, best: 0, days: {} }, favorites: { __tombstones: {} }, progress: {} };
+    : { streak: { seeded: true, best: 0, days: {}, rw: null }, favorites: { __tombstones: {} }, progress: {} };
 
   const rStreak = remote?.streak && typeof remote.streak === "object" ? remote.streak : {};
   const rDays = rStreak.days && typeof rStreak.days === "object" ? rStreak.days : {};
@@ -374,11 +382,13 @@ export function applyMergedCloudState(remote = {}, { mergeLocal = true } = {}) {
     if (union.length) mergedDays[k] = union;
   }
   const today = dayKey();
-  const curStreak = streakFrom(mergedDays, today);
+  const mergedRw = mergeRewards(localSnap.streak?.rw, rStreak.rw);
+  const curStreak = streakFrom(mergedDays, today, mergedRw.fz.used);
   const mergedStreak = {
     seeded: true,
     best: Math.max(Number(localSnap.streak?.best) || 0, Number(rStreak.best) || 0, curStreak),
     days: mergedDays,
+    rw: mergedRw,
   };
 
   // Merge favorites respecting latest pin vs unpin tombstone timestamp
@@ -423,7 +433,9 @@ export function applyMergedCloudState(remote = {}, { mergeLocal = true } = {}) {
     }
   }
 
-  writeJson(STREAK_KEY, mergedStreak);
+  const { rw: _rw, ...streakOnly } = mergedStreak;
+  writeJson(STREAK_KEY, streakOnly);
+  writeJson(RW_KEY, mergedRw);
   writeJson(FAV_KEY, mergedFavs);
   writeJson(FAV_TOMB_KEY, mergedTombs);
   writeJson(PROG_KEY, mergedProg);
@@ -441,10 +453,331 @@ export function applyMergedCloudState(remote = {}, { mergeLocal = true } = {}) {
 
 export function clearLocalReaderState() {
   writeJson(STREAK_KEY, { seeded: true, best: 0, days: {} });
+  writeJson(RW_KEY, {});
   writeJson(FAV_KEY, {});
   writeJson(FAV_TOMB_KEY, {});
   writeJson(PROG_KEY, {});
   window.dispatchEvent(new CustomEvent("zephyr:pins", { detail: { fromSync: true } }));
   window.dispatchEvent(new CustomEvent("zephyr:progress", { detail: { fromSync: true } }));
   window.dispatchEvent(new CustomEvent("zephyr:streak", { detail: { streak: 0, first: false, fromSync: true } }));
+}
+
+// ============================================================================
+// Rewards: XP & levels, badges, streak freezes and a weekly goal.
+// Everything is *derived* from facts (progress, read days) or stored as idempotent keyed awards, so it is
+// conflict-free to union-merge across devices (see mergeRewards) and can never double-pay.
+// ============================================================================
+const WEEK_GOAL = 5;
+const MAX_FREEZES = 2;
+export const LEVELS = [
+  { at: 0, name: "Curious Reader", icon: "🌱" },
+  { at: 100, name: "Regular", icon: "📖" },
+  { at: 250, name: "Explorer", icon: "🧭" },
+  { at: 500, name: "Insider", icon: "🔭" },
+  { at: 900, name: "Analyst", icon: "🧠" },
+  { at: 1500, name: "Strategist", icon: "♟️" },
+  { at: 2500, name: "Frontier Fellow", icon: "🚀" },
+  { at: 4000, name: "Sage", icon: "🦉" },
+];
+export const BADGES = [
+  { id: "s3", icon: "🔥", name: "Spark", hint: "Read 3 days in a row", test: (c) => c.best >= 3 },
+  { id: "s7", icon: "⚡", name: "On a roll", hint: "7-day streak", test: (c) => c.best >= 7 },
+  { id: "s14", icon: "🌙", name: "Two-week orbit", hint: "14-day streak", test: (c) => c.best >= 14 },
+  { id: "s30", icon: "🏅", name: "Habit formed", hint: "30-day streak", test: (c) => c.best >= 30 },
+  { id: "s60", icon: "🏆", name: "Unstoppable", hint: "60-day streak", test: (c) => c.best >= 60 },
+  { id: "s100", icon: "💎", name: "Centurion", hint: "100-day streak", test: (c) => c.best >= 100 },
+  { id: "s365", icon: "👑", name: "Year of the frontier", hint: "365-day streak", test: (c) => c.best >= 365 },
+  { id: "r1", icon: "📖", name: "First briefing", hint: "Read your first chapter", test: (c) => c.started >= 1 },
+  { id: "r10", icon: "📚", name: "Bookworm", hint: "Start 10 briefings", test: (c) => c.started >= 10 },
+  { id: "r50", icon: "🧠", name: "Deep reader", hint: "Start 50 briefings", test: (c) => c.started >= 50 },
+  { id: "c10", icon: "✅", name: "Finisher", hint: "Finish 10 briefings (100%)", test: (c) => c.completed >= 10 },
+  { id: "d5", icon: "🧭", name: "Explorer", hint: "Read in 5 different topics", test: (c) => c.domains >= 5 },
+  { id: "d10", icon: "🔭", name: "Polymath", hint: "Read in 10 different topics", test: (c) => c.domains >= 10 },
+  { id: "d18", icon: "🌍", name: "Whole frontier", hint: "Read in all 18 topics", test: (c) => c.domains >= 18 },
+  { id: "w1", icon: "🎯", name: "Goal getter", hint: `Read ${WEEK_GOAL} days in one week`, test: (c) => c.weeks >= 1 },
+  { id: "w4", icon: "🗓️", name: "Month of weeks", hint: "Hit the weekly goal 4 times", test: (c) => c.weeks >= 4 },
+  { id: "a1", icon: "👏", name: "First applause", hint: "Clap for a briefing", test: (c) => c.claps >= 1 },
+  { id: "sh1", icon: "📣", name: "Spread the word", hint: "Share a briefing", test: (c) => c.shares >= 1 },
+  { id: "p5", icon: "⭐", name: "Curator", hint: "Save 5 briefings", test: (c) => c.pins >= 5 },
+];
+
+function loadRewards() {
+  const rw = readJson(RW_KEY);
+  for (const k of ["xp", "badges"]) if (!rw[k] || typeof rw[k] !== "object") rw[k] = {};
+  rw.fz = rw.fz && typeof rw.fz === "object" ? rw.fz : {};
+  for (const k of ["earned", "used", "skip", "seen"]) if (!rw.fz[k] || typeof rw.fz[k] !== "object") rw.fz[k] = {};
+  return rw;
+}
+const saveRewards = (rw) => writeJson(RW_KEY, rw);
+const freezeBank = (rw) => Math.max(0, Object.keys(rw.fz.earned).length - Object.keys(rw.fz.used).length);
+const totalXp = (rw) => Object.values(rw.xp).reduce((a, b) => a + (Number(b) || 0), 0);
+function weekStart(key) {
+  const [y, m, d] = key.split("-").map(Number);
+  return addDays(key, -((new Date(y, m - 1, d).getDay() + 6) % 7));
+}
+export function levelFor(xp) {
+  let idx = 0;
+  LEVELS.forEach((l, i) => { if (xp >= l.at) idx = i; });
+  return idx;
+}
+
+export function mergeRewards(a, b) {
+  const out = { init: Boolean(a?.init || b?.init), xp: {}, badges: {}, fz: { earned: {}, used: {}, skip: {}, seen: {} } };
+  for (const src of [a, b]) {
+    if (!src || typeof src !== "object") continue;
+    for (const [k, v] of Object.entries(src.xp || {})) out.xp[k] = Math.max(Number(out.xp[k]) || 0, Number(v) || 0);
+    for (const [k, v] of Object.entries(src.badges || {})) if (!out.badges[k] || String(v) < out.badges[k]) out.badges[k] = String(v);
+    for (const part of ["earned", "used", "skip", "seen"]) Object.assign(out.fz[part], src.fz?.[part] || {});
+  }
+  return out;
+}
+
+// Auto-spend banked freezes on a missed stretch (only if the whole gap is coverable and a real streak existed).
+function settleFreezes(st, rw) {
+  const today = dayKey();
+  const real = (d) => Array.isArray(st.days[d]) && st.days[d].length > 0;
+  const uncovered = [];
+  let last = null;
+  for (let i = 1; i <= 400; i++) {
+    const d = addDays(today, -i);
+    if (real(d)) { last = d; break; }
+    if (!rw.fz.used[d]) uncovered.push(d);
+  }
+  if (!last || !uncovered.length) return 0;
+  const chain = streakFrom(st.days, last, rw.fz.used);
+  if (chain < 2 || uncovered.length > freezeBank(rw)) return 0;
+  for (const d of uncovered) rw.fz.used[d] = dayKey();
+  saveRewards(rw);
+  return uncovered.length;
+}
+
+function rewardCtx(st, prog, rw) {
+  const keys = Object.keys(rw.xp);
+  let started = 0, completed = 0;
+  const doms = new Set();
+  for (const [k, e] of Object.entries(prog)) {
+    const pct = Number(e?.pct) || 0;
+    if (pct >= 33) { started++; doms.add(k.split(":")[0]); }
+    if (pct >= 100) completed++;
+  }
+  return {
+    best: Math.max(Number(st.best) || 0, streakFrom(st.days, dayKey(), rw.fz.used)),
+    started, completed, domains: doms.size,
+    weeks: keys.filter((k) => k.startsWith("week:")).length,
+    claps: keys.filter((k) => k.startsWith("clap:")).length,
+    shares: keys.filter((k) => k.startsWith("share:")).length,
+    pins: keys.filter((k) => k.startsWith("pin:")).length,
+  };
+}
+
+let evalBusy = false;
+export function evaluateRewards(extraAwards = []) {
+  if (evalBusy) return null;
+  evalBusy = true;
+  try {
+    const st = loadStreak(), prog = readJson(PROG_KEY), rw = loadRewards();
+    const today = dayKey();
+    const silent = !rw.init;
+    const xpBefore = totalXp(rw), lvlBefore = levelFor(xpBefore);
+    const gained = [];
+    const award = (k, amt, label) => { if (rw.xp[k] == null) { rw.xp[k] = amt; gained.push({ k, amt, label }); } };
+
+    settleFreezes(st, rw);
+    const unseenUsed = Object.keys(rw.fz.used).filter((k) => !rw.fz.seen[k]);
+    for (const k of unseenUsed) rw.fz.seen[k] = 1;
+    const usedNow = silent ? 0 : unseenUsed.length;
+    for (const [k, e] of Object.entries(prog)) {
+      const pct = Number(e?.pct) || 0;
+      if (pct >= 33) award(`read:${k}`, 10, "Chapter read");
+      if (pct >= 100) award(`done:${k}`, 15, "Briefing finished");
+    }
+    const byWeek = {};
+    for (const [d, list] of Object.entries(st.days)) {
+      if (!Array.isArray(list) || !list.length) continue;
+      award(`day:${d}`, 10, "Daily read");
+      (byWeek[weekStart(d)] ||= []).push(d);
+    }
+    for (const x of extraAwards) award(x.k, x.amt, x.label);
+
+    // Streak freezes: earned only going forward (never retroactively), capped at MAX_FREEZES.
+    const tryFreeze = (id, qualifies, label) => {
+      if (!qualifies || rw.fz.earned[id] || rw.fz.skip[id]) return;
+      if (silent || freezeBank(rw) >= MAX_FREEZES) { rw.fz.skip[id] = 1; return; }
+      rw.fz.earned[id] = today;
+      gained.push({ k: `fz:${id}`, amt: 0, label, freeze: true });
+    };
+    const best = Math.max(Number(st.best) || 0, streakFrom(st.days, today, rw.fz.used));
+    for (const [ws, days] of Object.entries(byWeek)) {
+      if (days.length >= WEEK_GOAL) {
+        award(`week:${ws}`, 50, "Weekly goal hit");
+        tryFreeze(`w${ws}`, true, "Weekly goal reward");
+      }
+    }
+    for (const m of MILESTONES) {
+      if (best >= m) award(`ms:${m}`, m * 8, `${m}-day streak`);
+      if (m >= 7) tryFreeze(`s${m}`, best >= m, `${m}-day streak reward`);
+    }
+    if (silent && !rw.fz.earned.welcome) rw.fz.earned.welcome = today; // welcome gift
+
+    const ctx = rewardCtx(st, prog, rw);
+    const newBadges = [];
+    for (const b of BADGES) {
+      if (!rw.badges[b.id] && b.test(ctx)) {
+        rw.badges[b.id] = today;
+        if (!silent) newBadges.push(b);
+      }
+    }
+    const xpAfter = totalXp(rw), lvlAfter = levelFor(xpAfter);
+    const wasInit = rw.init;
+    rw.init = true;
+    saveRewards(rw);
+    const res = {
+      silent, xpGain: xpAfter - xpBefore, gained, newBadges,
+      levelUp: !silent && lvlAfter > lvlBefore ? LEVELS[lvlAfter] : null,
+      freezeEarned: gained.some((g) => g.freeze), freezeUsed: usedNow,
+    };
+    if (wasInit && (res.xpGain || res.newBadges.length || res.freezeEarned || res.freezeUsed)) {
+      window.dispatchEvent(new CustomEvent("zephyr:rewards", { detail: res }));
+    } else if (!wasInit) {
+      window.dispatchEvent(new CustomEvent("zephyr:rewards", { detail: { ...res, silent: true } }));
+    }
+    return res;
+  } finally { evalBusy = false; }
+}
+
+export function getRewardsInfo() {
+  const st = loadStreak(), rw = loadRewards();
+  settleFreezes(st, rw);
+  const xp = totalXp(rw), li = levelFor(xp);
+  const cur = LEVELS[li], next = LEVELS[li + 1] || null;
+  const today = dayKey(), ws = weekStart(today);
+  const weekDays = [];
+  const names = ["M", "T", "W", "T", "F", "S", "S"];
+  let weekCount = 0;
+  for (let i = 0; i < 7; i++) {
+    const k = addDays(ws, i), read = Boolean(st.days[k]?.length);
+    if (read) weekCount++;
+    weekDays.push({ key: k, label: names[i], read, frozen: !read && Boolean(rw.fz.used[k]), isToday: k === today, future: k > today });
+  }
+  const ctx = rewardCtx(st, readJson(PROG_KEY), rw);
+  return {
+    xp, level: cur, levelIdx: li, next,
+    pctToNext: next ? Math.min(100, Math.round(((xp - cur.at) / (next.at - cur.at)) * 100)) : 100,
+    toNext: next ? next.at - xp : 0,
+    freezes: freezeBank(rw), maxFreezes: MAX_FREEZES,
+    weekDays, weekCount, weekGoal: WEEK_GOAL,
+    badges: BADGES.map((b) => ({ ...b, got: rw.badges[b.id] || null })),
+    ctx,
+  };
+}
+
+// ---- Celebrations & XP pops ----
+let celebQ = [], celebBusy = false;
+function confetti() {
+  if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+  const wrap = document.createElement("div");
+  wrap.className = "rw-conf-wrap";
+  const colors = ["#c96442", "#d49b38", "#4d7f7e", "#8a5cc2", "#3d6b59", "#e3b7a4"];
+  for (let i = 0; i < 34; i++) {
+    const p = document.createElement("i");
+    p.className = "rw-conf";
+    p.style.cssText = `--x:${(Math.random() * 2 - 1) * 46}vw;--y:${40 + Math.random() * 46}vh;--r:${Math.round(Math.random() * 720 - 360)}deg;--d:${1100 + Math.random() * 900}ms;background:${colors[i % colors.length]};left:50%;`;
+    wrap.append(p);
+  }
+  document.body.append(wrap);
+  setTimeout(() => wrap.remove(), 2300);
+}
+function nextCeleb() {
+  const c = celebQ.shift();
+  if (!c) { celebBusy = false; return; }
+  celebBusy = true;
+  const el = document.createElement("div");
+  el.className = `rw-celeb ${c.kind || ""}`;
+  el.setAttribute("role", "status");
+  el.innerHTML = `<div class="rw-celeb-ic">${esc(c.icon)}</div><div class="rw-celeb-t"><span class="rw-celeb-k">${esc(c.kicker || "Unlocked")}</span><b>${esc(c.title)}</b><span>${esc(c.sub || "")}</span></div><button type="button" aria-label="Dismiss">✕</button>`;
+  document.body.append(el);
+  confetti();
+  const close = () => { el.classList.add("out"); setTimeout(() => { el.remove(); nextCeleb(); }, 280); };
+  el.querySelector("button").onclick = close;
+  setTimeout(close, 5400);
+}
+export function celebrate(c) { celebQ.push(c); if (!celebBusy) nextCeleb(); }
+function xpPop(text) {
+  document.querySelector(".rw-pop")?.remove();
+  const el = document.createElement("div");
+  el.className = "rw-pop";
+  el.textContent = text;
+  document.body.append(el);
+  setTimeout(() => el.classList.add("out"), 1900);
+  setTimeout(() => el.remove(), 2300);
+}
+
+let rwInit = false;
+function initRewards() {
+  if (rwInit) return;
+  rwInit = true;
+  let t = null;
+  const queue = (extra) => { clearTimeout(t); t = setTimeout(() => evaluateRewards(extra), 250); };
+  window.addEventListener("zephyr:progress", () => queue());
+  window.addEventListener("zephyr:streak", () => queue());
+  window.addEventListener("zephyr:pins", () => queue());
+  window.addEventListener("zephyr:action", (e) => {
+    const { type, key } = e.detail || {};
+    if (!key) return;
+    if (type === "clap") queue([{ k: `clap:${key}`, amt: 2, label: "Applause" }]);
+    else if (type === "share") queue([{ k: `share:${key}`, amt: 5, label: "Shared a briefing" }]);
+    else if (type === "pin") queue([{ k: `pin:${key}`, amt: 2, label: "Saved a briefing" }]);
+  });
+  window.addEventListener("zephyr:rewards", (e) => {
+    const r = e.detail || {};
+    if (r.silent) return;
+    if (r.freezeUsed) celebrate({ icon: "❄️", kind: "ice", kicker: "Streak saved", title: `A freeze covered ${r.freezeUsed} missed day${r.freezeUsed > 1 ? "s" : ""}`, sub: "Your streak is safe. Read today to keep it going." });
+    for (const b of r.newBadges || []) celebrate({ icon: b.icon, kicker: "Badge unlocked", title: b.name, sub: b.hint });
+    if (r.freezeEarned) celebrate({ icon: "❄️", kind: "ice", kicker: "Reward", title: "You earned a streak freeze", sub: `It auto-covers one missed day (you can hold ${MAX_FREEZES}).` });
+    if (r.levelUp) celebrate({ icon: r.levelUp.icon, kicker: "Level up", title: r.levelUp.name, sub: "Keep reading to unlock the next rank." });
+    const pts = (r.gained || []).filter((g) => g.amt > 0);
+    if (pts.length && !r.newBadges?.length && !r.levelUp) {
+      const total = pts.reduce((a, g) => a + g.amt, 0);
+      xpPop(`+${total} XP · ${pts[0].label}`);
+    }
+  });
+  evaluateRewards();
+}
+export function bootRewards() { initRewards(); }
+
+export function renderRewardsCard(host) {
+  if (!host) return;
+  initRewards();
+  const paint = () => {
+    const r = getRewardsInfo(), s = getStreakInfo();
+    const got = r.badges.filter((b) => b.got).length;
+    const goalLeft = Math.max(0, r.weekGoal - r.weekCount);
+    const freezeHtml = Array.from({ length: r.maxFreezes }, (_, i) => `<span class="rwd-fz${i < r.freezes ? " on" : ""}" title="${i < r.freezes ? "Banked streak freeze" : "Empty slot"}">❄️</span>`).join("");
+    host.className = "rewards-card";
+    host.innerHTML =
+      `<div class="rwd-top">` +
+        `<div class="rwd-level"><span class="rwd-lv-ic">${r.level.icon}</span><div><span class="rwd-k">Your rank</span><b>${esc(r.level.name)}</b><span class="rwd-xp">${r.xp} XP${r.next ? ` · ${r.toNext} to ${esc(r.next.name)}` : " · max rank"}</span></div></div>` +
+        `<button type="button" class="ghost-btn rwd-share" id="rwd-share-streak">Share my streak ↗</button>` +
+      `</div>` +
+      `<div class="rwd-bar" aria-hidden="true"><span style="width:${r.pctToNext}%"></span></div>` +
+      `<div class="rwd-grid">` +
+        `<div class="rwd-box"><span class="rwd-k">This week's goal</span>` +
+          `<div class="rwd-wk">${r.weekDays.map((d) => `<span class="rwd-wd${d.read ? " read" : ""}${d.frozen ? " frozen" : ""}${d.isToday ? " today" : ""}${d.future ? " future" : ""}"><i>${d.read ? "✓" : d.frozen ? "❄" : ""}</i>${d.label}</span>`).join("")}</div>` +
+          `<p>${goalLeft === 0 ? "Goal hit! +50 XP and a streak freeze earned 🎉" : `Read on <b>${goalLeft} more day${goalLeft > 1 ? "s" : ""}</b> this week for <b>+50 XP</b> and a free streak freeze.`}</p></div>` +
+        `<div class="rwd-box"><span class="rwd-k">Streak freezes</span><div class="rwd-fzs">${freezeHtml}</div>` +
+          `<p>${r.freezes ? "A freeze automatically covers one missed day so your streak survives." : "No freezes banked. Earn one with a 7-day streak or by hitting your weekly goal."}</p></div>` +
+        `<div class="rwd-box"><span class="rwd-k">How you earn XP</span>` +
+          `<ul class="rwd-ways"><li><b>+10</b> read a chapter</li><li><b>+15</b> finish a briefing</li><li><b>+10</b> first read each day</li><li><b>+2–5</b> clap, save or share</li></ul></div>` +
+      `</div>` +
+      `<div class="rwd-badges-h"><span class="rwd-k">Badges · ${got}/${r.badges.length}</span></div>` +
+      `<div class="rwd-badges">${r.badges.map((b) => `<div class="rwd-badge${b.got ? " got" : ""}" title="${esc(b.got ? `${b.name} — unlocked ${b.got}` : `${b.name} — ${b.hint}`)}"><span class="rwd-b-ic">${b.got ? b.icon : "🔒"}</span><b>${esc(b.name)}</b><span>${esc(b.got ? "Unlocked" : b.hint)}</span></div>`).join("")}</div>`;
+    host.querySelector("#rwd-share-streak").onclick = async () => {
+      const txt = s.streak > 0 ? `I'm on a ${s.streak}-day reading streak on zephyrbrief 🔥 — fresh frontier science & tech briefings, explained clearly.` : "I'm reading frontier science & tech briefings on zephyrbrief — explained clearly.";
+      const url = "https://zephyrbrief.com";
+      try { if (navigator.share) { await navigator.share({ title: "zephyrbrief", text: txt, url }); return; } } catch (e) { if (e?.name === "AbortError") return; }
+      try { await navigator.clipboard.writeText(`${txt} ${url}`); window.__zbToast?.("Streak message copied — paste it anywhere ✓"); } catch {}
+    };
+  };
+  paint();
+  for (const ev of ["zephyr:rewards", "zephyr:streak", "zephyr:progress", "zephyr:auth"]) window.addEventListener(ev, paint);
 }
