@@ -1,0 +1,416 @@
+{
+  "headline": "AMD Venice SoC Doubles Memory Bandwidth with Dual IO Dies",
+  "scenes": [
+    {
+      "type": "system",
+      "title": "Venice Dual IO Die System and Memory Pipeline",
+      "narration": "Ava: Okay, picture this—AMD is doubling down on memory bandwidth with their new Venice SoC, jumping to sixteen channels of MRDIMM twelve-hundred.\nBrian: Wait, sixteen channels? That sounds like an absolute traffic jam waiting to happen inside the socket.\nAva: Ha, exactly, which is why they split the entire workload across two separate IO dies instead of just one.",
+      "i18n": {
+        "zh-CN": "Ava: 好吧，想象一下——AMD的全新Venice SoC将内存带宽直接翻倍，升级到了十六通道的MRDIMM一千二百。\nBrian: 等等，十六通道？听起来就像是插槽里面在排着超级大塞车。\nAva: 哈，完全正确，这就是为什么他们把整个工作负载分摊到了两个独立的IO芯片上，而不是只有一个。"
+      },
+      "hook": "AMD Venice splits socket traffic across two IO dies to handle sixteen MRDIMM channels.",
+      "signals": [
+        {
+          "value": "1,638 GB/s",
+          "label": "socket memory bandwidth"
+        },
+        {
+          "value": "1,800 MHz",
+          "label": "fabric clock speed"
+        }
+      ],
+      "layers": [
+        {
+          "id": "l1",
+          "label": "Spec & RTL Spec",
+          "boundary": false
+        },
+        {
+          "id": "l2",
+          "label": "Core & Tensor Core",
+          "boundary": false
+        },
+        {
+          "id": "l3",
+          "label": "SRAM & HBM",
+          "boundary": true
+        },
+        {
+          "id": "l4",
+          "label": "Interconnect & Signoff",
+          "boundary": false
+        }
+      ],
+      "nodes": [
+        {
+          "id": "n1",
+          "layer": "l1",
+          "label": "MRDIMM-12800 Channels",
+          "badge": "RTL SPEC",
+          "tone": "input",
+          "crux": false,
+          "plainName": "Memory Channel Setup",
+          "plain": "Sixteen channels of MRDIMM memory pump massive data into the system.",
+          "intuition": "Think of it as adding sixteen multi-lane highways straight into a giant distribution center.",
+          "deep": "The system boots with sixteen channels of sixty-four gigabyte MRDIMM-12800 modules, yielding a massive theoretical memory bandwidth of one thousand six hundred thirty-eight gigabytes per second per socket. This triples the throughput of previous generations, creating a dense stream of memory requests that demands a completely redesigned IO architecture to avoid choking the compute cores.",
+          "mechanism": "Delivers sixteen parallel memory channels for high-throughput data ingestion.",
+          "constraint": "High pin counts and signal integrity demands limit physical layout options."
+        },
+        {
+          "id": "n2",
+          "layer": "l2",
+          "label": "Core CCD Link Matrix",
+          "badge": "CORE",
+          "tone": "core",
+          "crux": false,
+          "plainName": "CCD Link Matrix",
+          "plain": "Compute dies connect to IO dies using multiple dedicated data links.",
+          "intuition": "Imagine delivery trucks running on scheduled routes between factories and warehouses.",
+          "deep": "The twelve-core CCD features three links to the IO die, while the thirty-two-core CCD packs four links. Operating at a fabric clock of eighteen hundred megahertz, each link pushes thirty-byte reads and sixteen-byte writes per cycle, maintaining rapid communication between the execution units and memory controllers.",
+          "mechanism": "Transfers read and write packets between CCDs and IO dies at eighteen hundred megahertz.",
+          "constraint": "Link count scales with core density, complicating die-level routing."
+        },
+        {
+          "id": "n3",
+          "layer": "l3",
+          "label": "Dual IO Die Split",
+          "badge": "SRAM / HBM",
+          "tone": "lever",
+          "crux": true,
+          "plainName": "Dual IO Die Split",
+          "plain": "Two separate IO dies share the heavy memory load instead of one.",
+          "intuition": "It is like having two separate sorting warehouses that must constantly ship boxes to each other across a central bridge.",
+          "mechanism": "Venice uses two IO dies instead of a single die, splitting total memory bandwidth evenly so each die handles roughly eight hundred gigabytes per second.",
+          "constraint": "NPS1 mode forces half of the bandwidth across the inter-die link, adding latency.",
+          "deep": "Venice shifts from the single IO die design of previous EPYC generations to a dual IO die layout. Each IO die manages approximately eight hundred gigabytes per second of memory bandwidth. When operating in NPS1 mode, memory controllers on both dies are stitched together, meaning half the traffic must cross the die-to-die interconnect."
+        },
+        {
+          "id": "n4",
+          "layer": "l3",
+          "label": "Dual-Purpose Wires",
+          "badge": "SRAM / HBM",
+          "tone": "guard",
+          "crux": false,
+          "plainName": "Dual-Purpose Wires",
+          "plain": "Specialized wires boost write bandwidth beyond normal limits.",
+          "intuition": "Think of it as dynamically turning bidirectional hallways into wide freight corridors whenever a wave of outgoing cargo arrives.",
+          "mechanism": "Brings forward dual-purpose wires allowing writes to exceed twenty-five bytes per cycle.",
+          "constraint": "Requires careful electrical balancing to prevent signal interference on shared lines.",
+          "deep": "Venice introduces dual-purpose wiring schemes that elevate write throughput to approximately twenty-six byte writes per cycle per link. This optimization overcomes traditional write-bandwidth bottlenecks, ensuring that heavy store operations do not stall the fabric pipeline while read requests flood in from memory."
+        },
+        {
+          "id": "n5",
+          "layer": "l4",
+          "label": "Inter-Die Bridge",
+          "badge": "INTERCONNECT",
+          "tone": "core",
+          "crux": false,
+          "plainName": "Inter-Die Bridge",
+          "plain": "High-speed links connect the two IO dies together.",
+          "intuition": "It is the time lost driving across town to pick up a package from another depot.",
+          "mechanism": "The IO die interconnect moves four hundred gigabytes per second in each direction across the die boundary.",
+          "constraint": "Crossing between dies incurs a measurable seventeen to eighteen nanosecond latency penalty.",
+          "deep": "The die-to-die interconnect operates at the fabric clock of eighteen hundred megahertz with a two-hundred-fifty-six-byte transfer width per direction. While it successfully bridges the dual-die split, accessing memory residing on the opposite IO die adds seventeen to eighteen nanoseconds of latency compared to local access."
+        },
+        {
+          "id": "n6",
+          "layer": "l4",
+          "label": "Socket-Level Throughput",
+          "badge": "CHECKER",
+          "tone": "outcome",
+          "crux": false,
+          "plainName": "Socket Throughput",
+          "plain": "Total socket bandwidth more than doubles compared to previous generations.",
+          "intuition": "The entire system operates like a state-of-the-art logistics hub where bottlenecks are eliminated at every transfer point.",
+          "mechanism": "Delivers over one point six terabytes per second of total socket-level memory bandwidth.",
+          "constraint": "Platform power and thermal envelopes must absorb the increased high-speed IO activity.",
+          "deep": "The complete Venice SoC architecture successfully doubles socket-level read and write bandwidth over Turin. By combining sixteen MRDIMM channels, dual IO dies, and optimized link matrices, the processor delivers unprecedented memory subsystem performance for high-density server workloads."
+        }
+      ],
+      "edges": [
+        {
+          "from": "n1",
+          "to": "n2",
+          "label": "channels to links",
+          "effect": "flow"
+        },
+        {
+          "from": "n2",
+          "to": "n3",
+          "label": "ccd routing",
+          "effect": "flow"
+        },
+        {
+          "from": "n3",
+          "to": "n4",
+          "label": "write boost",
+          "effect": "flow"
+        },
+        {
+          "from": "n3",
+          "to": "n5",
+          "label": "inter-die traffic",
+          "effect": "flow"
+        },
+        {
+          "from": "n5",
+          "to": "n6",
+          "label": "unified output",
+          "effect": "flow"
+        },
+        {
+          "from": "n4",
+          "to": "n6",
+          "label": "write bandwidth",
+          "effect": "flow"
+        },
+        {
+          "from": "n4",
+          "to": "n5",
+          "label": "drives",
+          "effect": "flow"
+        }
+      ],
+      "flow": [
+        "n1",
+        "n2",
+        "n3",
+        "n4",
+        "n5",
+        "n6"
+      ],
+      "explain": {
+        "oneLine": "AMD Venice uses dual IO dies and sixteen MRDIMM channels to double socket memory bandwidth while managing cross-die latency.",
+        "analogy": "Think of it like a massive shipping port splitting cargo across two adjacent docks connected by an express bridge to handle twice the incoming freight.",
+        "flowSummary": "Sixteen MRDIMM channels feed data into core link matrices, which distribute workloads across dual IO dies. Specialized wiring boosts write speeds while inter-die bridges tie the system together, resulting in doubled socket bandwidth.",
+        "flowPhases": [
+          {
+            "title": "Ingestion and Core Link Routing",
+            "nodeIds": [
+              "n1",
+              "n2"
+            ],
+            "detail": "Sixteen MRDIMM channels ingest massive memory streams into the socket. These channels feed directly into compute die link matrices, where core groups push read and write packets across high-speed fabric links."
+          },
+          {
+            "title": "Dual Die Split and Write Boost",
+            "nodeIds": [
+              "n3",
+              "n4"
+            ],
+            "detail": "The workload splits across two separate IO dies to prevent congestion. Dual-purpose wires optimize write operations, pushing bandwidth higher per link while managing traffic distribution."
+          },
+          {
+            "title": "Inter-Die Bridging and Final Output",
+            "nodeIds": [
+              "n5",
+              "n6"
+            ],
+            "detail": "An inter-die bridge connects the two IO chips, handling cross-chip traffic despite a minor latency penalty. The resulting architecture more than doubles total socket-level memory throughput."
+          }
+        ],
+        "whyCare": "Higher memory bandwidth powers faster AI training and large-scale enterprise databases."
+      },
+      "glossary": [
+        {
+          "term": "MRDIMM-12800",
+          "def": "High-speed multiplexed ranked dual in-line memory modules delivering massive data rates."
+        },
+        {
+          "term": "IO die",
+          "def": "Silicon die handling input and output traffic, memory controllers, and inter-die communication."
+        },
+        {
+          "term": "CCD",
+          "def": "Core complex die containing processor cores and local cache."
+        },
+        {
+          "term": "NPS1",
+          "def": "Node-per-socket configuration mode treating all memory controllers as a single domain."
+        },
+        {
+          "term": "Interconnect",
+          "def": "High-speed physical wiring bridging separate silicon dies within a multi-chip package."
+        },
+        {
+          "term": "Latency",
+          "def": "Time delay required for data to travel from memory storage to the processor cores."
+        },
+        {
+          "term": "Bandwidth",
+          "def": "Total volume of data successfully transferred per second across the memory subsystem."
+        }
+      ],
+      "stress": {
+        "label": "What if NPS1 mode forces all traffic across the inter-die bridge?",
+        "targetNode": "n3",
+        "path": [
+          "n3",
+          "n5",
+          "n6"
+        ],
+        "outcome": "exposed",
+        "detail": "Forcing half of the memory bandwidth across the inter-die interconnect adds a seventeen to eighteen nanosecond latency penalty, exposing memory-bound workloads to slower access times."
+      },
+      "audio": "episodes/chips/audio/2026-12-20T00-54/0_v3.mp3"
+    },
+    {
+      "type": "crux",
+      "title": "Does splitting IO dies actually solve server bottlenecks?",
+      "narration": "Ava: Okay, let's do a quick reality check—does jumping to two IO dies actually fix the bandwidth wall, or just trade one problem for another?\nBrian: Well, it doubles the bandwidth to over one point six terabytes, but that inter-die latency penalty sounds tricky.\nAva: Right, you get massive throughput, but you pay a small toll in nanoseconds when cores talk across dies.",
+      "i18n": {
+        "zh-CN": "Ava: 好吧，我们来做一个快速的现实检验——转向两个IO芯片真的能打破带宽墙，还是只是换了个新麻烦？\nBrian: 嗯，它把带宽翻倍到了一点六太字节以上，但跨芯片的延迟代价听起来有点棘手。\nAva: 对的，你获得了巨大的吞吐量，但在核心跨芯片通信时得付出一点纳秒级的延迟代价。"
+      },
+      "verdict": {
+        "level": "promising",
+        "stage": 3,
+        "headline": "Real silicon hardware benchmarks show doubled bandwidth with minor latency trade-offs.",
+        "why": "Hardware analysis on SP7 systems confirms massive bandwidth gains, though single-die NPS modes incur latency penalties."
+      },
+      "maturity": {
+        "rungs": [
+          "1 · Arch / EDA Paper",
+          "2 · RTL / FPGA Sim",
+          "3 · Test-Chip Silicon",
+          "4 · Risk Production",
+          "5 · High-Volume Mfg"
+        ],
+        "activeRung": 3,
+        "evidenceNote": "Tested on actual SP7 systems equipped with MRDIMM memory modules."
+      },
+      "claimCheck": {
+        "claim": "AMD Venice doubles socket-level memory bandwidth using dual IO dies.",
+        "shown": "SP7 test systems demonstrate sixteen channels of MRDIMM-12800 reaching 1,638 GB/s.",
+        "missing": "Full production yield data and multi-socket scaling benchmarks under heavy enterprise loads."
+      },
+      "watch": {
+        "up": "Independent server benchmarks measuring cross-die latency impact on database workloads.",
+        "down": "Thermal or power throttling reports under sustained maximum memory bandwidth usage."
+      },
+      "caveat": "Operating in NPS1 mode forces half of the memory traffic across the inter-die link, adding measurable nanoseconds of latency.",
+      "audio": "episodes/chips/audio/2026-12-20T00-54/1_v3.mp3"
+    },
+    {
+      "type": "advantage",
+      "title": "Navigating Venice Architecture Changes",
+      "narration": "Ava: If you're designing systems around Venice, you can't just treat memory as a single flat pool anymore.\nBrian: Yeah, software needs to know about those two IO dies and how non-uniform memory access behaves.\nAva: Exactly, mapping your threads correctly is the difference between smooth scaling and hidden latency traps.",
+      "i18n": {
+        "zh-CN": "Ava: 如果你围绕Venice设计系统，你就不能再把内存当作一个单一的扁平内存池来看待了。\nBrian: 没错，软件必须了解那两个IO芯片以及非统一内存访问的行为方式。\nAva: 完全正确，正确映射线程就是平滑扩展与隐藏延迟陷阱之间的区别。"
+      },
+      "actionability": "engineering",
+      "directions": [
+        {
+          "persona": "01 · Silicon & Verification",
+          "oldWay": {
+            "headline": "Treating all socket memory as uniform",
+            "steps": [
+              "Assume flat latency",
+              "Ignore die boundaries",
+              "Overload single links"
+            ],
+            "friction": "Assuming uniform memory access ignores the seventeen nanosecond penalty when crossing between IO dies."
+          },
+          "newWay": {
+            "headline": "Topology-aware core assignment",
+            "steps": [
+              "Map thread affinity",
+              "Balance die traffic",
+              "Monitor link saturation"
+            ],
+            "delta": "Aligns thread execution with local IO die memory controllers to minimize cross-die latency."
+          },
+          "diffExplainer": "Treating multi-die sockets as flat memory gets cooked by cross-die latency penalties. Tuning thread placement keeps memory traffic local and avoids pipeline stalls.",
+          "blueprint": {
+            "move": "Pin high-priority threads to cores directly connected to the local IO die hosting their active memory channels.",
+            "metric": "Cross-die memory access latency in nanoseconds",
+            "guardrail": "Apply when: running latency-sensitive databases · Skip/Watch out when: throughput-bound streaming tasks.",
+            "artifact": "NUMA node affinity mask checklist for SP7 deployment."
+          }
+        },
+        {
+          "persona": "02 · AI Compute Buyer",
+          "oldWay": {
+            "headline": "Relying on legacy bandwidth specs",
+            "steps": [
+              "Buy core count only",
+              "Ignore channel count",
+              "Miss MRDIMM scaling"
+            ],
+            "friction": "Failing to account for MRDIMM channel configuration leaves massive memory throughput sitting idle."
+          },
+          "newWay": {
+            "headline": "MRDIMM-optimized procurement",
+            "steps": [
+              "Verify channel count",
+              "Check dual IO specs",
+              "Validate memory bandwidth"
+            ],
+            "delta": "Secures sixteen channels of MRDIMM-12800 to fully unlock the 1.6 terabyte socket limit."
+          },
+          "diffExplainer": "Buying servers on core counts alone leaves massive bandwidth on the table. Matching procurement to MRDIMM channel specs maximizes training throughput.",
+          "blueprint": {
+            "move": "Audit system quotes for full sixteen-channel MRDIMM population rather than partial population configs.",
+            "metric": "Socket-level memory bandwidth in GB/s",
+            "guardrail": "Apply when: purchasing high-density inference nodes · Skip/Watch out when: budget tier general servers.",
+            "artifact": "Procurement checklist for memory channel density."
+          }
+        },
+        {
+          "persona": "03 · Kernel & Compiler Eng",
+          "oldWay": {
+            "headline": "Standard memory allocator defaults",
+            "steps": [
+              "Use default malloc",
+              "Ignore NUMA domains",
+              "Ignore write wire limits"
+            ],
+            "friction": "Default allocators scatter pages across both IO dies indiscriminately, inflating memory access latency."
+          },
+          "newWay": {
+            "headline": "NUMA-aware memory allocation",
+            "steps": [
+              "Bind page allocation",
+              "Optimize write buffers",
+              "Leverage dual wires"
+            ],
+            "delta": "Keeps memory allocations tied to the originating IO die to exploit high write byte limits."
+          },
+          "diffExplainer": "Default allocators get cooked by cross-die penalties. Tuning memory allocators for dual IO topologies ensures peak write bandwidth utilization.",
+          "blueprint": {
+            "move": "Configure kernel memory policies to favor local node allocation and utilize dual-purpose write wires effectively.",
+            "metric": "Bytes written per cycle per link",
+            "guardrail": "Apply when: tuning high-throughput kernel drivers · Skip/Watch out when: single-threaded simple applications."
+          }
+        }
+      ],
+      "tldr": "AMD Venice doubles memory bandwidth via dual IO dies, requiring topology-aware software tuning to avoid cross-die latency traps.",
+      "audio": "episodes/chips/audio/2026-12-20T00-54/2_v3.mp3"
+    }
+  ],
+  "faq": [
+    {
+      "q": "What is the total socket-level memory bandwidth of AMD Venice?",
+      "a": "Venice achieves approximately 1,638 GB/s per socket using sixteen channels of MRDIMM-12800 memory."
+    },
+    {
+      "q": "Why does Venice use two IO dies instead of one?",
+      "a": "Using two IO dies splits the heavy memory workload so each die handles roughly 800 GB/s, enabling higher overall bandwidth."
+    },
+    {
+      "q": "What is the penalty for crossing between IO dies?",
+      "a": "Operating in NPS1 mode forces memory traffic across the inter-die interconnect, adding roughly seventeen to eighteen nanoseconds of latency."
+    },
+    {
+      "q": "How do write operations benefit from the Venice architecture?",
+      "a": "Dual-purpose wiring allows write bandwidth to exceed twenty-five bytes per cycle per link, preventing store bottlenecks."
+    }
+  ],
+  "id": "2026-12-20T00-54",
+  "generatedAt": "2026-12-20T00:54:24.253Z",
+  "domain": "chips",
+  "source": {
+    "title": "AMD’s Venice SoC: Navigating the Data Canals — Chips and Cheese",
+    "url": "https://chipsandcheese.com/p/amds-venice-soc-navigating-the-data"
+  },
+  "image": "episodes/chips/img/2026-12-20T00-54.svg"
+}
