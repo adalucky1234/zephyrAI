@@ -5,7 +5,7 @@
 import { writeFile, mkdir, readFile, readdir, rm } from "node:fs/promises";
 import { execFileSync } from "node:child_process";
 import { lintEpisode, loadSkillSection } from "./quality.mjs";
-import { reviseWithCritic } from "./critic.mjs";
+import { polishEpisode } from "./polish.mjs";
 
 const TEXT_MODELS = ["gemini-3.6-flash", "gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.8-flash", "gemini-3.7-flash"];
 const TTS_MODEL = "gemini-3.8-flash-tts";
@@ -729,13 +729,23 @@ function parseEpisodeJson(raw) {
   return JSON.parse(cleaned);
 }
 
+const QUALITY_MIN = Number(process.env.QUALITY_MIN ?? 90); // briefings below this lint score are not published (0 disables the gate)
+const MAX_SAMPLES = 3; // how many full generations we are willing to polish per domain per run
+
+async function genJsonRetry(prompt) {
+  const { res } = await genWithFallback(TEXT_MODELS, { contents: [{ parts: [{ text: prompt }] }], generationConfig: { responseMimeType: "application/json" } });
+  return parseEpisodeJson(res.candidates[0].content.parts[0].text);
+}
+
 async function genValidatedEpisode(d, candidates) {
   const body = {
     contents: [{ parts: [{ text: PROMPT(d, candidates) }] }],
     generationConfig: { responseMimeType: "application/json" },
   };
   let lastErr = "all models failed";
+  let best = null, samples = 0;
   for (const m of TEXT_MODELS) {
+    if (samples >= MAX_SAMPLES) break;
     try {
       const r = await gen(m, body);
       const raw = r.candidates?.[0]?.content?.parts?.[0]?.text;
@@ -744,27 +754,23 @@ async function genValidatedEpisode(d, candidates) {
       } else {
         let ep = parseEpisodeJson(raw);
         validate(ep, d);
+        samples++;
         const pick = Number.isInteger(ep.sourceIndex) && ep.sourceIndex >= 1 && ep.sourceIndex <= candidates.length ? candidates[ep.sourceIndex - 1] : candidates[0];
-        let report = lintEpisode(ep, d, pick);
-        const before = report.score;
-        let revised = false, applied = 0;
-        if (QUALITY_MODE !== "off" && (QUALITY_MODE === "always" || report.errors.length || report.score < 82)) {
-          const genJson = async (prompt) => {
-            const { res } = await genWithFallback(TEXT_MODELS, { contents: [{ parts: [{ text: prompt }] }], generationConfig: { responseMimeType: "application/json" } });
-            return parseEpisodeJson(res.candidates[0].content.parts[0].text);
-          };
-          const out = await reviseWithCritic({ ep, d, item: pick, report, genJson, validate, lint: lintEpisode });
-          ep = out.ep; report = out.report; revised = out.revised; applied = out.applied.length;
-          console.log(`  [${d.id}] quality ${before} -> ${report.score}${revised ? ` (editor applied ${applied} edits)` : out.error ? ` (editor skipped: ${out.error})` : " (no change)"}`);
-        } else console.log(`  [${d.id}] quality ${report.score}`);
-        ep.quality = { score: report.score, scoreBefore: before, revised, errors: report.errors.map((e) => e.id), warnings: report.warns.map((w) => w.id).slice(0, 12) };
-        return { model: m, ep };
+        const out = await polishEpisode({ ep, d, item: pick, genJson: genJsonRetry, validate, minScore: QUALITY_MIN, mode: QUALITY_MODE });
+        ep = out.ep;
+        const report = out.report;
+        ep.quality = { score: report.score, scoreBefore: out.startScore, revised: out.revised, steps: out.steps, errors: report.errors.map((e) => e.id), warnings: report.warns.map((w) => w.id).slice(0, 12) };
+        console.log(`  [${d.id}] sample ${samples} (${m}): quality ${out.startScore} -> ${report.score}${out.steps.length ? ` [${out.steps.join(", ")}]` : ""}`);
+        if (!best || report.score > best.score) best = { model: m, ep, score: report.score };
+        if (report.score >= QUALITY_MIN) return { model: m, ep };
       }
     } catch (e) {
       lastErr = `${m}: ${e.message}`;
     }
     await sleep(1200);
   }
+  if (best && QUALITY_MIN > 0 && best.score < QUALITY_MIN) throw new Error(`quality gate: best score ${best.score} < ${QUALITY_MIN} after ${samples} sample(s); not published, will retry next run`);
+  if (best) return { model: best.model, ep: best.ep };
   throw new Error(lastErr);
 }
 

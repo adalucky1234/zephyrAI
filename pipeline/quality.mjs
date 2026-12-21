@@ -197,9 +197,16 @@ export function lintEpisode(ep, d = {}, source = {}) {
   return finish(errors, warns);
 }
 
+// Severity: ERROR = factual/safety/structure breakage (−12). Major warning = weakens the briefing's idea (−3).
+// Minor warning = polish / style (−1). 90+ means: no errors, no more than a couple of major issues.
+export const MINOR = new Set(["map.label-len", "map.edge-len", "map.plainName", "map.phase-detail", "map.phase-title", "map.edges", "map.nodes", "map.badge-repeat",
+  "means.step-len", "means.metric", "exp.grade", "exp.oneLine-grade", "exp.oneLine-len", "exp.plain-len", "exp.intuition-len", "exp.analogy-len", "exp.acronyms",
+  "exp.buzz", "exp.gloss-len", "voice.grade", "voice.contractions", "voice.excited", "voice.symbols", "hype.headline-len", "hype.contrast", "faq.count"]);
 function finish(errors, warns) {
-  const score = Math.max(0, 100 - errors.length * 12 - warns.length * 3);
-  return { score, errors, warns };
+  const minor = warns.filter((w) => MINOR.has(w.id)).length;
+  const major = warns.length - minor;
+  const score = Math.max(0, 100 - errors.length * 12 - major * 3 - minor);
+  return { score, errors, warns, major, minor };
 }
 
 // Pull "## <heading>" sections out of the skill files so the prompt/critic always use the same rubric as the docs.

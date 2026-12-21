@@ -1,12 +1,12 @@
 // LLM "editor" pass: judges whether an episode conveys the source's real ideas and patches text-only fields.
 // Dependency-injected (genJson / validate / lint) so it can be unit-tested without network access.
-import { loadSkillSection } from "./quality.mjs";
+import { loadSkillSection, MINOR } from "./quality.mjs";
 
 const ALLOWED = [
   /^headline$/,
   /^scenes\.[012]\.(title|hook|narration)$/,
   /^scenes\.0\.nodes\.\d+\.(label|plainName|plain|intuition|deep|mechanism|constraint|badge)$/,
-  /^scenes\.0\.edges\.\d+\.label$/,
+  /^scenes\.0\.edges\.\d+\.(label|effect)$/,
   /^scenes\.0\.explain\.(oneLine|analogy|flowSummary|whyCare)$/,
   /^scenes\.0\.explain\.flowPhases\.\d+\.(title|detail)$/,
   /^scenes\.0\.glossary\.\d+\.def$/,
@@ -42,13 +42,15 @@ export function applyPatch(ep, patch, { maxEdits = 28 } = {}) {
     const cap = path.endsWith("narration") ? 900 : path === "headline" ? 58 : 620;
     if (!v || v.length > cap) continue;
     if (path.endsWith("verdict.level") && !LEVELS.has(v)) continue;
+    if (path.endsWith(".effect") && !["flow", "inhibit", "fault"].includes(v)) continue;
     cur[last] = v;
+    if (path.endsWith("narration")) { const sc = out.scenes[Number(keys[1])]; if (sc?.i18n) delete sc.i18n["zh-CN"]; }
     applied.push(path);
   }
   return { ep: out, applied };
 }
 
-export async function buildCriticPrompt(ep, item, report) {
+export async function buildCriticPrompt(ep, item, report, minScore = 90) {
   const slim = JSON.parse(JSON.stringify(ep));
   delete slim.sourceIndex;
   for (const s of slim.scenes || []) { delete s.i18n; delete s.audio; delete s.stress; }
@@ -68,8 +70,9 @@ Text: ${String(item?.text || "").slice(0, 3500)}
 EPISODE JSON (audio/translations removed):
 ${JSON.stringify(slim)}
 
-AUTOMATED LINT FINDINGS (fix every ERROR; fix warnings when it clearly improves the briefing):
-${[...report.errors.map((e) => `ERROR [${e.id}] ${e.msg}`), ...report.warns.map((w) => `warn [${w.id}] ${w.msg}`)].slice(0, 40).join("\n") || "none"}
+AUTOMATED LINT FINDINGS. GOAL: after your patch the lint score must be >= ${minScore} (errors cost 12 points, MAJOR warnings 3, minor 1). Fix every ERROR first, then every MAJOR warning, then cheap minor ones:
+${[...report.errors.map((e) => `ERROR [${e.id}] ${e.msg}`), ...report.warns.filter((w) => !MINOR.has(w.id)).map((w) => `MAJOR [${w.id}] ${w.msg}`), ...report.warns.filter((w) => MINOR.has(w.id)).map((w) => `minor [${w.id}] ${w.msg}`)].slice(0, 45).join("\n") || "none"}
+Hints: "map.no-limits" = set the effect of 1-2 edges that represent a limit/gate/failure to "inhibit" or "fault" (path scenes.0.edges.N.effect) and make their labels say what is limited; "exp.deep-thin" = rewrite that node's deep to 3-5 expert sentences (>=40 words); "voice.length" = rewrite narration to 75-92 words in 3 turns (Ava/Brian/Ava).
 
 RUBRICS (score each dimension 0-5):
 ${rub}
@@ -87,13 +90,14 @@ PATCH RULES
 - Max 24 edits. Prefer the smallest edits that fix real problems. Keep every length limit from the original schema (labels ≤22 chars, edge labels ≤18, plain ≤24 words, narration = 3 turns "Ava: ...\\nBrian: ...\\nAva: ..." of 70-95 words, spoken style, no digits/symbols).
 - NEVER add facts, numbers or names that are not in the source. If something cannot be supported, soften or remove it.
 - Do not change node ids, flow, layers, effects, counts or flowPhases.nodeIds.
+- Allowed structural tweak: scenes.0.edges.N.effect may be changed to flow|inhibit|fault.
 - If the briefing is already good, return an empty patch.`;
 }
 
 // returns { ep, revised, report, before, applied, critic } — never throws, never returns something worse than the input.
-export async function reviseWithCritic({ ep, d, item, report, genJson, validate, lint }) {
+export async function reviseWithCritic({ ep, d, item, report, genJson, validate, lint, minScore = 90 }) {
   try {
-    const prompt = await buildCriticPrompt(ep, item, report);
+    const prompt = await buildCriticPrompt(ep, item, report, minScore);
     const critic = await genJson(prompt);
     const { ep: patched, applied } = applyPatch(ep, critic?.patch);
     if (!applied.length) return { ep, revised: false, report, before: report.score, applied, critic };
