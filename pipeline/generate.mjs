@@ -4,6 +4,8 @@
 // Run: GEMINI_API_KEY=... node pipeline/generate.mjs [domainId|all] [--force]    (Node 20+, zero dependencies)
 import { writeFile, mkdir, readFile, readdir, rm } from "node:fs/promises";
 import { execFileSync } from "node:child_process";
+import { lintEpisode, loadSkillSection } from "./quality.mjs";
+import { reviseWithCritic } from "./critic.mjs";
 
 const TEXT_MODELS = ["gemini-3.6-flash", "gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.8-flash", "gemini-3.7-flash"];
 const TTS_MODEL = "gemini-3.8-flash-tts";
@@ -31,6 +33,12 @@ async function genWithFallback(models, body) {
   }
   throw new Error(lastErr);
 }
+
+// Quality skills (.agents/skills/*): their "Generation checklist" sections are injected into the prompt,
+// and their "Review rubric" sections drive the editor pass below — one source of truth for humans and the pipeline.
+const QUALITY_MODE = process.env.QUALITY_CRITIC || "auto"; // auto | always | off
+const SKILL_CHECKLISTS = (await Promise.all(["system-map-quality", "hype-check-quality", "what-it-means-quality", "explanation-quality"]
+  .map(async (n) => `[${n}]\n${await loadSkillSection(n, "Generation checklist")}`))).join("\n\n");
 
 const domains = JSON.parse(await readFile("domains.json", "utf8"));
 const arg = process.argv.slice(2).find((a) => !a.startsWith("--")) || "all";
@@ -284,7 +292,7 @@ Ground every factual claim strictly in the chosen source. Well-established domai
 
 DOMAIN LENS FOR ${d.name.toUpperCase()} (${d.id}):
 - Flowchart Swimlanes (MUST emit 3 or 4 lanes left-to-right): ${lens.lanes}
-- Authentic Node Badges (<=14 chars uppercase): ${lens.badges}
+- Node Badges (<=14 chars uppercase). The list is an optional MENU: use an entry only if it truly describes that node; otherwise coin an honest short role label. Menu: ${lens.badges}
 - 5-Rung Epistemic Maturity Track (use these EXACT 5 labels in scenes[1].maturity.rungs; activeRung must agree with verdict.stage): ${JSON.stringify(lens.rungs)}
 - 3 'What this means for you' Stakeholder Personas (use in scenes[2].directions[].persona): ${JSON.stringify(lens.personas)}
 
@@ -412,6 +420,9 @@ RULES:
 - scenes[0] MUST have 3-4 layers, 6-9 nodes (mark exactly 1 node crux:true), and 6-12 edges (use effect:"inhibit" for gating/blockade/rejection, "fault" for leaks/exploits/decoherence, "flow" for normal drive). If source has NO real numbers, emit "signals": [].
 - scenes[1] is a plain-English HYPE CHECK: write verdict, claimCheck and watch for a smart non-specialist. Banned jargon: 'equilibrium', 'invariant', 'regime', 'operating axis', Greek letters, equations. Never invent numbers.
 - scenes[2].directions MUST have exactly 3 items using the 3 domain personas ${JSON.stringify(lens.personas)}, each with 3 oldWay.steps and 3 newWay.steps.
+
+QUALITY SKILLS — every item below is checked automatically after generation; follow all of them:
+${SKILL_CHECKLISTS}
 
 CANDIDATES:
 ${candidates.map((c, i) => `[${i + 1}] (${c.sourceName}) ${c.title}\n    ${c.text}\n    URL: ${c.url}`).join("\n\n")}`;
@@ -731,8 +742,22 @@ async function genValidatedEpisode(d, candidates) {
       if (r.error || !raw) {
         lastErr = `${m}: ${r.error?.message || "empty response"}`;
       } else {
-        const ep = parseEpisodeJson(raw);
+        let ep = parseEpisodeJson(raw);
         validate(ep, d);
+        const pick = Number.isInteger(ep.sourceIndex) && ep.sourceIndex >= 1 && ep.sourceIndex <= candidates.length ? candidates[ep.sourceIndex - 1] : candidates[0];
+        let report = lintEpisode(ep, d, pick);
+        const before = report.score;
+        let revised = false, applied = 0;
+        if (QUALITY_MODE !== "off" && (QUALITY_MODE === "always" || report.errors.length || report.score < 82)) {
+          const genJson = async (prompt) => {
+            const { res } = await genWithFallback(TEXT_MODELS, { contents: [{ parts: [{ text: prompt }] }], generationConfig: { responseMimeType: "application/json" } });
+            return parseEpisodeJson(res.candidates[0].content.parts[0].text);
+          };
+          const out = await reviseWithCritic({ ep, d, item: pick, report, genJson, validate, lint: lintEpisode });
+          ep = out.ep; report = out.report; revised = out.revised; applied = out.applied.length;
+          console.log(`  [${d.id}] quality ${before} -> ${report.score}${revised ? ` (editor applied ${applied} edits)` : out.error ? ` (editor skipped: ${out.error})` : " (no change)"}`);
+        } else console.log(`  [${d.id}] quality ${report.score}`);
+        ep.quality = { score: report.score, scoreBefore: before, revised, errors: report.errors.map((e) => e.id), warnings: report.warns.map((w) => w.id).slice(0, 12) };
         return { model: m, ep };
       }
     } catch (e) {
