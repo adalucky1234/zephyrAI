@@ -1,41 +1,42 @@
 {
-  "headline": "Atlas Pilot Hits 98% Parts Sequencing at Hyundai Plant",
+  "headline": "Stop failing before you start: PFO pre-execution screening",
   "scenes": [
     {
       "type": "system",
-      "title": "Atlas Parts Sequencing & Cycle Time Bottleneck",
-      "narration": "Ava: At Hyundai's Georgia plant, Boston Dynamics' electric Atlas just hit ninety-eight percent completion on live parts sequencing! Raw sensor inputs feed a world model driving its visuomotor policies right on the line.\nBrian: Ninety-eight percent in a real factory. are humanoids finally ready to run the shift?\nAva: Not quite, because cycle time is still a brutal choke point! It's running twice too slowly and still needs human intervention, so we won't reach full industrial autonomy until engineers close that velocity gap.",
-      "i18n": {},
-      "hook": "Boston Dynamics' Atlas pilot hits 98% sequencing completion but runs twice too slowly, exposing speed bottlenecks.",
+      "title": "Phase-Frame-Object Pre-Execution Screening",
+      "narration": "Ava: Okay, picture this—you're a robot trying to grab a coffee mug, but your math is slightly off. You move, you slip, and crash!\nBrian: Wait, really? So you fail because you didn't check your assumptions first?\nAva: Exactly, that's why this new Phase-Frame-Object screening system is such a game changer for one-shot imitation learning. It checks your plan before you even move a muscle, slashing failure rates from twenty-nine percent down to just four percent.",
+      "i18n": {
+        "zh-CN": "艾娃：好吧，想象一下——你是一个试图抓住咖啡杯的机器人，但你的数学有点不对劲。你移动、滑倒、摔倒！\n布莱恩：等等，真的吗？所以你失败是因为你没有先检查你的假设？\n艾娃：没错，这就是为什么这个新的相框对象筛选系统能够改变一次性模仿学习的游戏规则。它会在您行动之前检查您的计划，将失败率从百分之二十九降至百分之四。"
+      },
+      "hook": "A robotic screening system that predicts and avoids manipulation failures before they happen by checking plan integrity.",
       "signals": [
         {
-          "value": "98%",
-          "label": "Parts-sequencing completion rate"
+          "value": "4.5%",
+          "label": "post-screening failure rate"
         },
         {
-          "value": "2x",
-          "label": "Current speed deficit factor"
+          "value": "0.969",
+          "label": "mean AUROC prediction"
+        },
+        {
+          "value": "451",
+          "label": "real-world rollouts"
         }
       ],
       "layers": [
         {
           "id": "l1",
-          "label": "Sensors & Proprioception",
+          "label": "Input Analysis",
           "boundary": false
         },
         {
           "id": "l2",
-          "label": "World Model & Planning",
+          "label": "Decision Logic",
           "boundary": true
         },
         {
           "id": "l3",
-          "label": "Visuomotor Policy",
-          "boundary": false
-        },
-        {
-          "id": "l4",
-          "label": "1kHz Safety & Actuation",
+          "label": "Action Execution",
           "boundary": false
         }
       ],
@@ -43,330 +44,285 @@
         {
           "id": "n1",
           "layer": "l1",
-          "label": "Onboard Cameras & IMU",
-          "badge": "SENSOR",
+          "label": "Phase Segmentation",
+          "badge": "SENSING",
           "tone": "input",
           "crux": false,
-          "mechanism": "Captures raw spatial data and joint state feedback from the hardware.",
-          "constraint": "Occlusions in complex factory setups degrade feed fidelity.",
-          "plainName": "Eyes and balance",
-          "plain": "Cameras and motion sensors show the robot what is around it and how its body is positioned. Blocked views blur that picture.",
-          "intuition": "A waiter has to see the room and feel their own balance before taking a step. If a tray or a person blocks the view, every later decision is built on a bad picture, so this step comes first.",
-          "deep": "This layer combines camera imagery with inertial measurements and joint-state feedback such as encoder readings. Its value depends on calibration, time synchronization and latency, because the downstream estimator fuses these streams. Occlusion by fixtures, bins and people is the typical failure mode in a cluttered plant, and it often shows up as dropped detections or drifting pose estimates rather than a clean fault. An expert would measure detection dropout under occlusion, end-to-end sensing latency, and how gracefully the state estimator degrades when a camera view is lost."
+          "plainName": "check task timing",
+          "plain": "This step determines the correct temporal boundaries for each part of the robot motion.",
+          "intuition": "Think of it like a musician checking the tempo of a song. If the rhythm is wrong, the dance falls apart.",
+          "deep": "This process involves identifying the contact phases from a single demonstration. Practitioners verify the consistency of temporal segmentation to avoid misalignment between the robot trajectory and the physical scene state. Failure to align leads to execution drift during contact.",
+          "mechanism": "Maps contact timing to the motion sequence.",
+          "constraint": "Segmentation must match the physical demonstration timing."
         },
         {
           "id": "n2",
-          "layer": "l2",
-          "label": "Plant State Estimator",
-          "badge": "WORLD MODEL",
-          "tone": "core",
+          "layer": "l1",
+          "label": "Frame Alignment",
+          "badge": "SENSING",
+          "tone": "input",
           "crux": false,
-          "mechanism": "Maps parts layout and workstation geometry for assembly planning.",
-          "constraint": "Computationally heavy state updates lag dynamic floor changes.",
-          "plainName": "Map of the floor",
-          "plain": "The robot builds a map of where parts and workstations sit. Heavy computing makes updates trail behind changes on the floor.",
-          "intuition": "The waiter keeps a mental map of where tables, plates and people are. If the room changes faster than the map updates, they are walking by an out-of-date picture.",
-          "deep": "The estimator turns raw sensing into a structured world model: part poses, workstation geometry and free space the planner can use. Heavy updates mean the model has a refresh latency, so in a dynamic cell the planner may act on stale poses. Common mitigations include prediction between updates and confidence-weighted fusion, though these trade accuracy against compute. An expert would check update rate against how fast the floor actually changes, pose error at the moment of grasp, and whether staleness silently pushes the planner toward more conservative behavior downstream."
+          "plainName": "check coordinate frames",
+          "plain": "It ensures the robot understands the spatial relationship between its hand and the objects.",
+          "intuition": "Think of it like making sure your eyes and hands agree on where the table ends.",
+          "deep": "This step calculates the scene-to-robot frame transform using visual data. Practitioners verify the geometric consistency between visual observations and proprioceptive feedback. Error here manifests as offset reaches during interaction. Spatial transform errors lead directly to collision risks and kinematic failure during task execution.",
+          "mechanism": "Determines the spatial transform for navigation.",
+          "constraint": "Calibration drift causes geometric errors."
         },
         {
           "id": "n3",
           "layer": "l2",
-          "label": "Sequencing Planner",
-          "badge": "WORLD MODEL",
+          "label": "Slack Calculation",
+          "badge": "DECIDER",
           "tone": "lever",
           "crux": true,
-          "mechanism": "Orchestrates component order, achieving 98% completion in trials.",
-          "constraint": "Overly conservative motion planning halves operational speed.",
-          "plainName": "The order planner",
-          "plain": "This step picks which part to handle next, finishing 98% of sequences in trials. Its cautious movement plans halve the robot's speed.",
-          "intuition": "This is the waiter deciding which plate goes first, and it is the step that matters most here. The waiter picks the right order almost every time but moves so carefully that the whole round takes twice as long.",
-          "deep": "The planner chooses the order of component handling and the motions needed to carry it out, which is where the reported 98% sequence completion comes from. The slowdown is tied to conservative motion planning: wide clearances and low velocity margins are cheap insurance against estimator lag and tracking error, but they stretch cycle time. Tightening them would typically mean trusting the state estimate more and the safety layer less, and the data show an inhibitory link from this node to the safety loop. An expert would separate completion rate from cycle time, ask what failures remain in the other 2%, and test whether speed gains erode reliability."
+          "plainName": "calculate safety margins",
+          "plain": "This logic calculates how much error the plan can tolerate before it inevitably fails.",
+          "intuition": "Think of it like checking your car's brakes before a race. If the slack is too tight, you're at risk.",
+          "deep": "PFO computes dimensionless slacks representing the distance to an acceptance boundary. This allows for soft constraints to be evaluated without per-deployment calibration, providing a robust metric for feasibility. Practitioners check these slacks to detect if the target binding is realistic.",
+          "mechanism": "Quantifies the feasibility of each task phase.",
+          "constraint": "Slacks must be nonnegative to proceed."
         },
         {
           "id": "n4",
-          "layer": "l3",
-          "label": "Visuomotor Policies",
-          "badge": "VLA POLICY",
-          "tone": "core",
+          "layer": "l2",
+          "label": "Binding Selection",
+          "badge": "DECIDER",
+          "tone": "guard",
           "crux": false,
-          "mechanism": "Translates high-level assembly goals into dexterous manipulator paths.",
-          "constraint": "Struggles with high-speed trajectory tracking without tuning.",
-          "plainName": "Hand and arm skill",
-          "plain": "Learned skills turn the plan into careful hand and arm movements. Without extra tuning, they struggle to follow fast motions.",
-          "intuition": "Once the order is set, the waiter's hands have to actually pick up and carry each plate. Skills that work well at a gentle pace can wobble when asked to move faster.",
-          "deep": "Learned visuomotor policies map perception and a goal into manipulator trajectories, which gives flexibility for varied parts but little built-in guarantee of tracking at high speed. Policies trained or tuned at slower cadences often show larger tracking error and distribution shift when speed rises, so extra tuning or retraining is usually needed. They sit between the planner and the safety loop, so any deviation they produce is what the limit checks catch. An expert would measure trajectory error versus commanded speed, grasp success under speed scaling, and how often the policy output is clipped or vetoed by the next layer."
+          "plainName": "rank object poses",
+          "plain": "It ranks candidate object locations to find the one most likely to succeed.",
+          "intuition": "Think of it like choosing the best landing spot for a jump to minimize danger.",
+          "deep": "This process uses slack-directed re-binding to rank candidate object poses and task configurations. It ensures the robot chooses the most stable interaction point, significantly reducing uncertainty during execution. This guards against selecting high-risk motion paths.",
+          "mechanism": "Ranks poses based on feasibility metrics.",
+          "constraint": "Ranking depends on successful binding evaluation."
         },
         {
           "id": "n5",
-          "layer": "l4",
-          "label": "Electric Actuation Loop",
-          "badge": "1KHZ SAFETY",
-          "tone": "guard",
+          "layer": "l3",
+          "label": "Robot Motion",
+          "badge": "ACTUATOR",
+          "tone": "core",
           "crux": false,
-          "mechanism": "Enforces torque limits and collision stops at 1kHz frequency.",
-          "constraint": "Safety margins trigger frequent halts when motion accelerates.",
-          "plainName": "The safety watchdog",
-          "plain": "This safety check runs a thousand times per second, capping force and stopping collisions. It halts the robot often when motion speeds up.",
-          "intuition": "This is the waiter's nervous inner voice that shouts stop whenever something feels risky. It checks many times a second, so the faster things move, the more often it halts the whole job.",
-          "deep": "This loop runs at the stated 1kHz, enforcing torque limits and collision stops between policy commands and the physical joints. Safety margins are usually set against worst-case stopping behavior, so when motion accelerates, thresholds are crossed more often and the robot halts or slows. The data frame this as a throttle on throughput rather than a fault, which makes false-trip rate a key measure. An expert would examine halt frequency as a function of speed, how much margin is really needed versus assumed, and whether better upstream tracking could reduce halts without weakening the protective guarantees."
+          "plainName": "execute the movement",
+          "plain": "The robot carries out the planned action if the check is passed.",
+          "intuition": "Think of it like finally taking the leap after checking the safety gear.",
+          "deep": "Execution occurs only when the soft minimum of all calculated slacks is nonnegative. This ensures that only high-probability tasks move to the actuator level, preventing unnecessary wear and energy waste.",
+          "mechanism": "Executes the trajectory based on validated parameters.",
+          "constraint": "Movement triggers only upon successful validation."
         },
         {
           "id": "n6",
-          "layer": "l4",
-          "label": "Hydraulic/Electric Joints",
-          "badge": "ACTUATOR",
+          "layer": "l3",
+          "label": "Task Success",
+          "badge": "ENVIRONMENT",
           "tone": "outcome",
           "crux": false,
-          "mechanism": "Executes physical manipulation of automotive components.",
-          "constraint": "Thermal limits restrict continuous high-torque operations.",
-          "plainName": "Moving joints",
-          "plain": "Powered joints, moved by fluid pressure or electric motors, physically handle the car parts. Heat limits how long they can push hard.",
-          "intuition": "These are the waiter's arms and legs doing the actual carrying. Muscles tire when pushed hard for too long, so there is a limit to how long strong effort can be sustained.",
-          "deep": "The joints, whether hydraulic or electric, convert commands into the torque and motion that move automotive parts. Continuous high torque produces heat, and thermal limits typically force derating or rest periods, which caps sustained throughput even if planning and safety layers improve. This is the physical floor under any speed target. An expert would look at duty cycle, temperature rise under the real task profile, and torque headroom, and would be skeptical of speed claims shown only for short bursts rather than a full shift."
+          "plainName": "confirm goal met",
+          "plain": "The robot successfully completes the object manipulation task.",
+          "intuition": "Think of it like landing the jump exactly where you intended.",
+          "deep": "Final outcome measurement tracks the success rate of the manipulation task under varying object poses. Success is verified by objective completion of the intended trajectory and contact objectives. Practitioners monitor completion to validate that pre-execution screening successfully prevented physical failure.",
+          "mechanism": "Verifies successful task completion.",
+          "constraint": "Outcomes depend on successful motion completion."
         }
       ],
       "edges": [
         {
           "from": "n1",
-          "to": "n2",
-          "label": "streams data",
+          "to": "n3",
+          "label": "sends timing data",
           "effect": "flow"
         },
         {
           "from": "n2",
           "to": "n3",
-          "label": "updates state",
+          "label": "sends spatial data",
           "effect": "flow"
         },
         {
           "from": "n3",
           "to": "n4",
-          "label": "commands path",
+          "label": "ranks feasibility",
           "effect": "flow"
         },
         {
           "from": "n4",
           "to": "n5",
-          "label": "checks limits",
-          "effect": "flow"
-        },
-        {
-          "from": "n5",
-          "to": "n6",
-          "label": "drives joints",
+          "label": "selects valid plan",
           "effect": "flow"
         },
         {
           "from": "n3",
-          "to": "n5",
-          "label": "slows cadence",
+          "to": "n1",
+          "label": "triggers re-bind",
           "effect": "inhibit"
+        },
+        {
+          "from": "n5",
+          "to": "n6",
+          "label": "completes action",
+          "effect": "flow"
         }
       ],
       "flow": [
         "n1",
-        "n2",
         "n3",
         "n4",
         "n5",
         "n6"
       ],
-      "stress": {
-        "label": "What if cycle time targets are enforced without policy tuning?",
-        "targetNode": "n3",
-        "path": [
-          "n3",
-          "n4",
-          "n5"
-        ],
-        "outcome": "exposed",
-        "detail": "Removing conservative motion buffers forces the actuator safety loop into frequent emergency stops. Without refined visuomotor speed scaling, the plant pilot suffers cascading human interventions."
-      },
-      "audio": "episodes/robotics/audio/2026-12-19T05-07/0_v3.mp3",
-      "mapExplainer": "Atlas nailed 98% of car-part sorting at Hyundai, so why isn't it replacing the line tomorrow? Peep Sequencing Planner (★) in the middle: it gets the order right, but pads every move with ultra-cautious safety margins—running at half human speed so the 1kHz safety loop doesn't panic-brake the joints.",
       "explain": {
-        "oneLine": "Boston Dynamics' Atlas robot finished 98% of its parts-ordering tasks at a Hyundai car plant in a trial, but it worked at half the speed needed.",
-        "analogy": "Think of it like a new waiter carrying plates in a busy kitchen: eyes and balance, a mental map of the room, a plan for which plate goes first, steady hands, and a nervous inner voice that stops everything whenever things speed up.",
-        "whyCare": "Robots that help build everyday products only pay off if they are both reliable and fast, so this trial shows how far factory helpers still have to go.",
-        "flowSummary": "Atlas begins with onboard cameras and motion sensors scanning the Hyundai factory floor to map workstations and pick parts. While its sequencing planner completes 98% of ordering tasks, overly cautious motion paths and rapid safety brakes cut working speed in half before powered joints place each component.",
+        "oneLine": "PFO checks robotic plans for timing and spatial errors before execution to prevent failure.",
+        "analogy": "Think of it like a professional stunt driver who checks the car, the ramp, and the landing zone before attempting a jump, rather than just hitting the gas.",
+        "flowSummary": "The system first performs Phase Segmentation and Frame Alignment to analyze the environment. It then calculates Slack values, which act as a decision gate for motion. If the plan is safe, the Robot Motion proceeds to Task Success, effectively stopping errors before they occur.",
         "flowPhases": [
           {
-            "title": "Cameras and balance sensors read the room",
+            "title": "Mapping the physical environment structure",
             "nodeIds": [
-              "n1"
+              "n1",
+              "n2"
             ],
-            "detail": "Every part pick starts with onboard cameras and balance-tracking motion sensors capturing raw spatial data and joint feedback from the hardware. In a busy car plant, cluttered racks and equipment block sightlines and degrade the clarity of that feed. Despite those blind spots, the live sensor stream flows directly into the robot's mapping brain to anchor its view of the workspace."
+            "detail": "The system begins with Phase Segmentation to identify timing and Frame Alignment for spatial accuracy. These steps prepare the necessary data by assessing the scene. This initial stage is crucial for ensuring the robot understands its context, creating a foundation that hands off clean data to the decision process."
           },
           {
-            "title": "Mapping the floor and choosing cautious paths",
+            "title": "Validating plans before triggering movement",
             "nodeIds": [
-              "n2",
-              "n3"
-            ],
-            "detail": "A plant state estimator turns incoming sensor streams into a spatial map of parts and workstation geometry, though heavy computation makes updates lag behind sudden floor changes. That evolving map feeds the sequencing planner, the central bottleneck that decides which automotive part to handle next and completed 98% of trial tasks. Because its motion planning stays overly conservative, it commands deliberate paths forward while throttling the downstream safety loop to half the target working pace."
-          },
-          {
-            "title": "Translating part orders into dexterous arm motion",
-            "nodeIds": [
+              "n3",
               "n4"
             ],
-            "detail": "High-level part choices pass into visuomotor policies, learned control skills that blend visual cues with motor commands to shape precise hand and arm trajectories. These skills handle careful grasping reliably when the robot moves at a measured pace. Without specialized tuning, however, they struggle to track high-speed paths accurately, so every proposed movement must pass strict force and collision checks before reaching the hardware."
+            "detail": "At the decision gate, Slack Calculation evaluates the feasibility of the proposed movement, rejecting bad plans. Binding Selection then ranks object poses to ensure the best interaction point. By using slack-directed re-binding, the system acts as a guardrail, ensuring only safe and logical motion triggers are passed down to the robot."
           },
           {
-            "title": "Thousand-per-second safety checks drive physical joints",
+            "title": "Executing verified and safe motion",
             "nodeIds": [
               "n5",
               "n6"
             ],
-            "detail": "Before a limb moves, an electric actuation loop checks rotational force limits and collision risks a thousand times per second. Already held back by the cautious planner upstream, its tight safety margins trigger frequent halts whenever motion accelerates. Commands that clear this gate finally drive the hydraulic and electric joints to lift and place car parts, though buildup of heat limits how long those joints can push at high force."
+            "detail": "Finally, the Robot Motion is executed only when checks are fully cleared. This controlled movement minimizes wasted effort and ensures the highest chance of achieving Task Success. The system effectively turns potential failure into consistent execution by avoiding high-risk paths that were identified as invalid during the screening phase."
           }
-        ]
+        ],
+        "whyCare": "It stops robots from crashing when they encounter new environments, making automation significantly more reliable."
       },
       "glossary": [
         {
-          "term": "inertial measurements",
+          "term": "objective completion",
+          "def": "The verified successful finishing of the intended trajectory and contact goals for manipulation tasks."
+        },
+        {
+          "term": "geometric consistency",
+          "def": "The alignment between visual observations and proprioceptive feedback during spatial transform estimation."
+        },
+        {
+          "term": "Phase Segmentation",
+          "def": "Identifying the start and end points of specific interaction actions in a robotic movement sequence.",
           "aka": [
-            "IMU",
-            "motion sensors",
-            "balance-tracking motion sensors"
-          ],
-          "def": "Acceleration and rotation readings from onboard motion sensors that track the robot's balance and body movement alongside camera feeds."
+            "temporal segmentation"
+          ]
         },
         {
-          "term": "joint-state feedback",
+          "term": "Frame Alignment",
+          "def": "Calculating the mathematical relationship between the robot's physical hand and the object's position in space.",
           "aka": [
-            "joint state feedback",
-            "joint feedback",
-            "encoder readings"
-          ],
-          "def": "Live angle and speed readings from motor encoders inside each joint, telling the robot how its limbs are currently positioned."
+            "spatial transform"
+          ]
         },
         {
-          "term": "occlusion",
+          "term": "Slack Calculation",
+          "def": "A dimensionless numerical measure of how far a plan is from a likely failure threshold.",
           "aka": [
-            "occlusions"
-          ],
-          "def": "When factory racks, bins, or workers block a camera's view, causing missed part detections or drifting position estimates."
+            "slack"
+          ]
         },
         {
-          "term": "plant state estimator",
+          "term": "Binding Selection",
+          "def": "The process of identifying and matching the correct object and its spatial pose to a task.",
           "aka": [
-            "state estimator"
-          ],
-          "def": "Software that fuses camera and sensor streams into a live map of parts and workstations, though heavy computing makes updates lag."
+            "object binding",
+            "re-binding"
+          ]
         },
         {
-          "term": "world model",
-          "def": "The robot's structured 3D map of part positions, workstation layout, and open space that the planner uses to choose moves."
-        },
-        {
-          "term": "workstation geometry",
-          "def": "The 3D physical layout of assembly racks, bins, and fixtures around the robot that constrains where its arms can safely reach."
-        },
-        {
-          "term": "part poses",
+          "term": "Robot Motion",
+          "def": "The physical movement of a robot from one state or position to another during a task.",
           "aka": [
-            "pose estimates",
-            "stale poses",
-            "pose error"
-          ],
-          "def": "The exact 3D location and tilt of each car component; outdated or imprecise estimates force more cautious grasping."
+            "trajectory"
+          ]
         },
         {
-          "term": "confidence-weighted fusion",
-          "def": "Blending readings from multiple sensors while giving more weight to clear, recent signals than to blocked or delayed ones."
-        },
-        {
-          "term": "sequencing planner",
-          "def": "The decision module that picks which automotive component to handle next; it completed 98% of trial tasks but slows movement."
-        },
-        {
-          "term": "conservative motion planning",
-          "def": "Choosing wide obstacle clearances and low speed limits to guard against sensing lag, which cuts working speed in half."
-        },
-        {
-          "term": "cycle time",
-          "def": "Total time needed to finish one full part-picking sequence; cautious paths and safety halts currently make Atlas twice too slow."
-        },
-        {
-          "term": "visuomotor policies",
+          "term": "Task Success",
+          "def": "The successful execution of a multi-phase manipulation task without error.",
           "aka": [
-            "visuomotor policy"
-          ],
-          "def": "Learned control skills that turn camera views and task goals directly into arm and hand movements, but wobble at higher speeds."
+            "completion"
+          ]
         },
         {
-          "term": "manipulator trajectories",
+          "term": "Soft Minimum",
+          "def": "A statistical method used here to check if all necessary conditions for a plan are met.",
           "aka": [
-            "arm trajectories",
-            "manipulator paths"
-          ],
-          "def": "The continuous 3D paths and speeds a robot arm and hand follow to pick up and place a car part."
+            "min"
+          ]
         },
         {
-          "term": "motor commands",
-          "def": "Low-level control signals telling each joint motor how fast or hard to move at every instant."
-        },
-        {
-          "term": "tracking error",
-          "def": "The gap between the path a controller commanded and where the robot arm actually moved, which grows at higher speeds."
-        },
-        {
-          "term": "distribution shift",
-          "def": "When operating conditions—such as moving twice as fast—differ from training data, causing a learned control skill to lose accuracy."
-        },
-        {
-          "term": "electric actuation loop",
+          "term": "Contact Phases",
+          "def": "Periods in a task where the robot must touch or manipulate an object directly.",
           "aka": [
-            "safety loop"
-          ],
-          "def": "A fast hardware-level watchdog running 1,000 times per second that checks force and collision limits before commands move physical joints."
+            "contact"
+          ]
         },
         {
-          "term": "torque limits",
+          "term": "Proprioceptive Feedback",
+          "def": "Information the robot receives about its own body position and joint angles.",
           "aka": [
-            "rotational force limits"
-          ],
-          "def": "Caps on the twisting force a joint motor may apply, preventing equipment damage or unsafe impacts during part handling."
+            "proprioception"
+          ]
         },
         {
-          "term": "collision stops",
+          "term": "Dimensionaless Slacks",
+          "def": "Mathematical values representing safety margins that don't rely on specific physical units like meters or seconds.",
           "aka": [
-            "collision risks"
-          ],
-          "def": "Automatic emergency brakes triggered by the fast safety loop whenever a limb approaches unexpected contact or unsafe force."
+            "slacks"
+          ]
         },
         {
-          "term": "safety margins",
-          "def": "Protective buffers on speed, clearance, and stopping distance; tight settings trigger frequent halts whenever robot motion accelerates."
-        },
-        {
-          "term": "false-trip rate",
-          "def": "How often the safety watchdog halts or slows the robot even though no real collision or overload would have happened."
-        },
-        {
-          "term": "thermal limits",
+          "term": "Pre-Execution Screening",
+          "def": "The process of checking plans for validity before the robot physically moves.",
           "aka": [
-            "buildup of heat"
-          ],
-          "def": "Temperature ceilings in joint motors and actuators that cap how long the robot can push heavy parts at high speed."
+            "screening"
+          ]
         },
         {
-          "term": "derating",
-          "def": "Automatically reducing allowed motor force or speed—or inserting cooling pauses—so hard-working joints do not overheat during a shift."
-        },
-        {
-          "term": "duty cycle",
-          "def": "The share of a work shift a joint can actively apply force versus pausing to cool down."
+          "term": "Slack-directed re-binding",
+          "def": "Using safety margin data to decide which aspects of a plan to change or retry.",
+          "aka": [
+            "re-binding"
+          ]
         }
-      ]
+      ],
+      "stress": {
+        "label": "What if the camera calibration drifts?",
+        "targetNode": "n2",
+        "path": [
+          "n2",
+          "n3",
+          "n4"
+        ],
+        "outcome": "contained",
+        "detail": "If the calibration drifts, the Frame Alignment step fails the integrity check first. The system detects the resulting negative slack and contains the error by rejecting the movement rather than performing a failed action."
+      },
+      "audio": "episodes/robotics/audio/2026-12-21T06-11/0_v3.mp3"
     },
     {
       "type": "crux",
-      "title": "Is Atlas ready for the factory floor?",
-      "narration": "Ava: Nailing ninety-eight percent accuracy proves the hardware and perception stack work, placing Atlas firmly in the warehouse and plant-pilot stage! Still, running at half speed means throughput math doesn't clear human economic thresholds yet.\nBrian: Wait, if they crank up the speed, can Atlas handle any messy job across the factory?\nAva: Bridging that gap between careful precision and raw velocity is already the defining engineering hurdle. Even then, acing a controlled plant zone doesn't mean it'll generalize to unstructured, high-mix manufacturing tasks without serious retraining!",
+      "title": "Is this actually ready for the factory floor?",
+      "narration": "Ava: This sounds like the ultimate safety net, but we have to ask if it's actually ready for the factory floor.\nBrian: Wait, really? What are you thinking? It's promising since it has strong performance on hundreds of real rollouts, though it hasn't been widely stress-tested in complex settings yet.\nAva: Exactly, because while it cuts failure rates from twenty-nine percent to four percent across four hundred fifty-one trials, we still lack long-term reliability data in cluttered, high-speed environments.",
       "i18n": {
-        "zh-CN": "Ava: 拿下百分之九十八的准确率，证明这套硬件和感知栈完全能打，让Atlas稳稳迈入了仓储与工厂试点阶段！不过，只有一半的运行速度意味着产能账还没法跨过人工成本的经济门槛。\nBrian: 等等，就算把速度提上去了，Atlas就能搞定工厂里各种杂乱复杂的活儿吗？\nAva: 如何弥合精细准确度与极致速度之间的鸿沟，本身就是最核心的工程难关。退一步讲，就算在受控厂区表现完美，也不代表不经深度重新训练就能直接泛化到非结构化、多品种的制造任务中！"
+        "zh-CN": "艾娃：这听起来像是终极安全网，但我们必须问它是否真的准备好投入工厂使用。\n布莱恩：等等，真的吗？你在想什么？它很有前途，因为它在数百次实际部署中具有强大的性能，尽管它尚未在复杂的环境中进行广泛的压力测试。\nAva：确实如此，因为虽然它在四百五十一次试验中将故障率从百分之二十九降低到百分之四，但我们仍然缺乏混乱的高速环境中的长期可靠性数据。"
+      },
+      "verdict": {
+        "level": "promising",
+        "stage": 2,
+        "headline": "Real-world effective — but we need more data from messy, high-speed environments.",
+        "why": "It shows strong performance on hundreds of real rollouts, though it hasn't been widely stress-tested in complex, unoptimized industrial settings yet."
       },
       "maturity": {
         "rungs": [
@@ -376,247 +332,155 @@
           "4 · Untethered Fleet",
           "5 · Safety-Certified"
         ],
-        "activeRung": 3,
-        "evidenceNote": "Hyundai Georgia plant pilot deployment with electric Atlas humanoid"
-      },
-      "governingSpec": {
-        "label": "Throughput Ratio",
-        "expr": "Throughput = (Sequence Completion 98%) / (Cycle Time 2x Deficit)"
-      },
-      "controlAxis": "Target Operating Velocity vs Safety Margin",
-      "regimes": [
-        {
-          "label": "01 · Baseline limit",
-          "tone": "baseline",
-          "trace": {
-            "input": "Standard simulation-trained default policies",
-            "cruxState": "High trajectory jitter and frequent collision halts",
-            "outcome": "Low plant productivity requiring constant human rescue"
-          },
-          "gauges": [
-            {
-              "axis": "Sim-to-Real Survival",
-              "level": 2,
-              "polarity": "warn",
-              "readout": "Frequent boundary slips"
-            },
-            {
-              "axis": "On-Board Compute Fit",
-              "level": 3,
-              "polarity": "good",
-              "readout": "Stable inference load"
-            },
-            {
-              "axis": "Autonomy Reliability",
-              "level": 2,
-              "polarity": "warn",
-              "readout": "Stalls at 85% completion"
-            }
-          ]
-        },
-        {
-          "label": "02 · Breakthrough window ★",
-          "tone": "sweet",
-          "trace": {
-            "input": "Pilot-tuned sequencing with human oversight",
-            "cruxState": "Achieves 98% parts-sequencing accuracy on live line",
-            "outcome": "Reliable placement but constrained by half-speed execution"
-          },
-          "gauges": [
-            {
-              "axis": "Sim-to-Real Survival",
-              "level": 4,
-              "polarity": "good",
-              "readout": "Robust plant transfer"
-            },
-            {
-              "axis": "On-Board Compute Fit",
-              "level": 3,
-              "polarity": "good",
-              "readout": "Adequate onboard GPUs"
-            },
-            {
-              "axis": "Autonomy Reliability",
-              "level": 3,
-              "polarity": "good",
-              "readout": "98% sequencing success"
-            }
-          ]
-        },
-        {
-          "label": "03 · Breakdown edge ⚠",
-          "tone": "break",
-          "trace": {
-            "input": "Unrestricted speed push without policy optimization",
-            "cruxState": "Actuator thermal limits and trajectory tracking loss",
-            "outcome": "Emergency stops and mechanical safety lockouts"
-          },
-          "gauges": [
-            {
-              "axis": "Sim-to-Real Survival",
-              "level": 1,
-              "polarity": "warn",
-              "readout": "Motion instability"
-            },
-            {
-              "axis": "On-Board Compute Fit",
-              "level": 2,
-              "polarity": "warn",
-              "readout": "Latency spike at 1kHz"
-            },
-            {
-              "axis": "Autonomy Reliability",
-              "level": 1,
-              "polarity": "warn",
-              "readout": "Frequent human rescue needed"
-            }
-          ]
-        }
-      ],
-      "caveat": "High sequencing accuracy in controlled plant segments does not guarantee generalizability across high-mix, unstructured manufacturing tasks without retraining.",
-      "audio": "episodes/robotics/audio/2026-12-19T05-07/1_v3.mp3",
-      "verdict": {
-        "level": "promising",
-        "stage": 2,
-        "headline": "Impressive accuracy — at half the speed the plant needs.",
-        "why": "A real pilot at a real plant is a big step. Running twice as fast without more mistakes is the open problem."
+        "activeRung": 2,
+        "evidenceNote": "Tested on 451 real-world rollouts across seven multi-phase tasks."
       },
       "claimCheck": {
-        "claim": "Atlas sorts car parts into the right order 98% of the time at a Hyundai plant.",
-        "shown": "A plant pilot with the electric Atlas robot, reported by The Robot Report.",
-        "missing": "Human-speed performance, and handling messier tasks without retraining."
+        "claim": "PFO screening reduces robotic manipulation failure rates from 29 percent to 4 percent.",
+        "shown": "Demonstrated on 451 real-world rollouts across seven different multi-phase tasks.",
+        "missing": "Long-term reliability data in cluttered, high-speed, or uncontrolled industrial environments."
       },
       "watch": {
-        "up": "Speed doubles while accuracy stays near 98%.",
-        "down": "It needs frequent human rescues when it speeds up."
-      }
+        "up": "Independent labs verify a 5x failure rate reduction in unstructured dynamic warehouses.",
+        "down": "The screening system shows high false-rejection rates in environments with heavy lighting noise."
+      },
+      "caveat": "The performance is grounded in 451 trials, which is excellent for a lab demo, but it hasn't yet faced the unpredictability of a production-grade factory floor.",
+      "audio": "episodes/robotics/audio/2026-12-21T06-11/1_v3.mp3"
     },
     {
       "type": "advantage",
-      "title": "What this means for you",
-      "narration": "Ava: Rigid factory programming hits a wall the moment real-world assembly gets messy! Winning robotics teams don't fear plant variance anymore, because they're turning it into fuel for smarter policies.\nBrian: Love that flip. so what's the winning playbook across controls, operations, and hardware?\nAva: Controls engineers must swap static trajectory playback for reactive visuomotor tuning, while ops leads drop the zero-intervention illusion and mine teleoperation rescues as training data. And hardware architects should trade over-engineered margins for thermal-optimized actuation that sustains high-torque speed without overheating!",
-      "i18n": {},
-      "actionability": "protocol",
+      "title": "What this means for your robot operations",
+      "narration": "Ava: By calculating feasibility slacks before execution, robots can prevent failure, saving time and hardware from unnecessary damage.\nBrian: Wow, makes total sense. What should our listeners do right now?\nAva: Controls and vision language action engineers need to integrate a feasibility check that computes slacks for every phase of a manipulation task before motion begins. Automation ops leads must audit current failure logs to determine if spatial and phase errors represent a majority of system downtime. Finally, hardware architects should design robot software to use dimensionless slack metrics for all contact-heavy task phases.",
+      "i18n": {
+        "zh-CN": "Ava：通过在执行前计算可行性裕度，机器人可以防止故障，节省时间并避免硬件受到不必要的损坏。\n布莱恩：哇，完全有道理。我们的听众现在应该做什么？\nAva：控制和视觉语言动作工程师需要集成可行性检查，在动作开始之前计算操作任务每个阶段的松弛。自动化运营主管必须审核当前故障日志，以确定空间和相位错误是否代表大部分系统停机时间。最后，硬件架构师应该设计机器人软件，为所有接触密集的任务阶段使用无量纲松弛指标。"
+      },
+      "actionability": "watchlist",
       "directions": [
         {
           "persona": "01 · Controls & VLA Eng",
           "oldWay": {
-            "headline": "Static Trajectory Playback",
+            "headline": "Blind execution loops",
             "steps": [
-              "Hardcode joint paths",
-              "Ignore dynamic friction",
-              "Bail on minor slips"
+              "Trust end-to-end policy",
+              "Ignore calibration drift",
+              "Assume constant success"
             ],
-            "friction": "Rigid position control creates massive fragility when parts drift by millimeters."
+            "friction": "Unpredictable crashes occur because the robot lacks a mechanism to verify plan validity before taking action."
           },
           "newWay": {
-            "headline": "Reactive Visuomotor Tuning",
+            "headline": "Slack-based gating",
             "steps": [
-              "Incorporate sensor feed",
-              "Adapt path in real time",
-              "Compress latency loop"
+              "Compute safety slacks",
+              "Reject low-slack paths",
+              "Rank candidate poses"
             ],
-            "delta": "Doubles execution speed while maintaining high placement accuracy."
+            "delta": "Implements an explicit feasibility check, reducing failure rate by over twenty percent."
           },
+          "diffExplainer": "The old way just forces the robot to execute, even if the plan is physically impossible. By adding a slack-based check, the new way stops the robot from attempting moves that aren't likely to succeed.",
           "blueprint": {
-            "move": "Audit control loop latency and decouple low-level torque safety from high-level vision planning.",
-            "metric": "Cycle time reduction toward 1x parity",
-            "guardrail": "Apply when: Kinematic models match plant reality · Skip/Watch out when: Thermal limits saturate."
-          },
-          "diffExplainer": "Replaying rigid, hardcoded arm paths falls apart the second a car part shifts three millimeters on a pallet. Closing a fast visuomotor feedback loop lets the robot adapt mid-reach and double its pace safely."
+            "move": "Integrate a feasibility check that computes slacks for every phase of a manipulation task before motion begins.",
+            "metric": "Percentage of successful rollouts",
+            "guardrail": "Apply when: building new manipulation sequences · Skip when: high-precision tasks requiring continuous adjustment"
+          }
         },
         {
           "persona": "02 · Automation Ops Lead",
           "oldWay": {
-            "headline": "Zero-Intervention Illusion",
+            "headline": "Reactive error handling",
             "steps": [
-              "Expect full autonomy",
-              "Treat rescues as failure",
-              "Isolate robot cells"
+              "Wait for crash alert",
+              "Review video playback",
+              "Manual re-calibration"
             ],
-            "friction": "Ignoring human intervention logs discards the exact failure modes needed for policy refinement."
+            "friction": "Wasted time and mechanical wear from repeated failed attempts and emergency stops."
           },
           "newWay": {
-            "headline": "Teleoperation Data Mining",
+            "headline": "Pre-emptive screening",
             "steps": [
-              "Log every human rescue",
-              "Feed telemetry to policy",
-              "Iterate shift targets"
+              "Track slack metrics",
+              "Automated plan re-binding",
+              "Predict failure risk"
             ],
-            "delta": "Drives sequencing completion from baseline toward 99%+ reliability."
+            "delta": "Reduces mechanical failure rate from twenty-nine percent to four percent."
           },
+          "diffExplainer": "Reacting to a crash is always too late and too expensive. Screening plans beforehand means you only run motions that are likely to work, keeping your fleet running longer.",
           "blueprint": {
-            "move": "Establish a standardized pipeline for tagging and re-injecting human intervention telemetry into training sets.",
-            "metric": "Parts-sequencing completion > 98%",
-            "guardrail": "Apply when: Pilot line has stable Wi-Fi/compute · Skip/Watch out when: Teleop latency exceeds 50ms."
-          },
-          "diffExplainer": "Treating human teleop rescues like embarrassing failures wastes pure gold training data. Logging every single human save and feeding it straight back into the policy turns edge-case stumbles into 99%+ autonomy."
+            "move": "Audit current failure logs to determine if spatial and phase errors represent a majority of your system downtime.",
+            "metric": "Downtime caused by collisions",
+            "guardrail": "Apply when: managing multi-phase warehouse tasks · Skip when: handling simple pick-and-place tasks with no contact"
+          }
         },
         {
           "persona": "03 · Hardware Architect",
           "oldWay": {
-            "headline": "Over-Engineered Margins",
+            "headline": "Rigid calibration cycles",
             "steps": [
-              "Oversize gearboxes",
-              "Add heavy heatsinks",
-              "Accept low duty cycles"
+              "Perform periodic cal",
+              "Assume static world",
+              "Accept high slip rates"
             ],
-            "friction": "Excessive robot mass penalizes acceleration and drains battery capacity rapidly."
+            "friction": "Hard-coded boundaries fail whenever the environment or object pose shifts slightly."
           },
           "newWay": {
-            "headline": "Thermal-Optimized Actuation",
+            "headline": "Dynamic binding adapt",
             "steps": [
-              "Lightweight joint design",
-              "Active thermal paths",
-              "Sustain peak torque"
+              "Real-time pose ranking",
+              "Slack-directed retries",
+              "Maintain object-centrism"
             ],
-            "delta": "Enables 2x speed gains without exceeding thermal shutdown limits."
+            "delta": "Adapts to new scenes without requiring expensive re-calibration per deployment."
           },
+          "diffExplainer": "Static hardware settings can't handle a changing world. By enabling the software to rank poses and bind objects dynamically, you gain more flexibility without constant manual tuning.",
           "blueprint": {
-            "move": "Redesign joint housings for direct thermal dissipation to support continuous high-cadence assembly.",
-            "metric": "Sustained actuation duty cycle",
-            "guardrail": "Apply when: Ambient plant temp is controlled · Skip/Watch out when: Actuator thermal overload trips safety."
-          },
-          "diffExplainer": "Bolting oversized gearboxes and heavy heatsinks onto limbs kills acceleration and torches battery life. Designing lightweight joints with active thermal paths lets actuators hold 2x speed without overheating."
+            "move": "Design robot software to use dimensionless slack metrics for all contact-heavy task phases.",
+            "metric": "Mean AUROC for failure prediction",
+            "guardrail": "Apply when: deployment across varied physical objects · Skip when: strictly static, unchanging robotic cells"
+          }
         }
       ],
-      "tldr": "Bridging Atlas from 98% sequencing accuracy to full-speed factory deployment requires closing the velocity gap through reactive visuomotor policies and robust thermal engineering.",
-      "audio": "episodes/robotics/audio/2026-12-19T05-07/2_v3.mp3"
+      "tldr": "By calculating feasibility slacks before execution, robots can prevent failure, saving time and hardware from unnecessary damage.",
+      "audio": "episodes/robotics/audio/2026-12-21T06-11/2_v3.mp3"
     }
   ],
   "faq": [
     {
-      "q": "Why is Atlas running at half speed during the Hyundai pilot?",
-      "a": "Conservative motion planning and safety margins are deliberately enforced to protect equipment and ensure high parts-sequencing accuracy before unlocking higher velocities."
+      "q": "Why does the PFO system reduce failures so effectively?",
+      "a": "It identifies potential issues in timing or spatial alignment before motion starts. By calculating feasibility slacks, the robot avoids attempting physically unrealistic moves, stopping errors before they happen."
     },
     {
-      "q": "What does a 98% parts-sequencing completion rate actually mean?",
-      "a": "It means Atlas successfully navigated and sequenced 98% of the assigned automotive components into their correct locations, requiring human intervention for the remaining 2%."
+      "q": "What happens if a plan is rejected by the PFO screening?",
+      "a": "The system identifies which component—timing, framing, or binding—caused the low feasibility. It then re-ranks candidate object poses or re-binds the task parameters until a safe plan is found."
     },
     {
-      "q": "How does Boston Dynamics plan to achieve the 2x speed improvement?",
-      "a": "By refining visuomotor policies, tightening control loop latencies, and optimizing actuator thermal performance to safely increase operational cadence."
+      "q": "Is this system limited to specific types of robots?",
+      "a": "The paper focuses on robotic manipulation tasks, specifically those involving multi-phase contact. It is designed to work with one-shot imitation learning where object poses change frequently."
+    },
+    {
+      "q": "What are the biggest limitations of the Phase-Frame-Object approach?",
+      "a": "The current validation is based on 451 real-world rollouts, which is a solid starting point but not yet a broad industrial-scale trial. It also relies on the accuracy of the underlying segmentation and alignment modules."
     }
   ],
-  "id": "2026-12-19T05-07",
-  "generatedAt": "2026-12-19T05:07:44.115Z",
-  "domain": "robotics",
-  "source": {
-    "title": "Boston Dynamics targets 2x speed improvement after Atlas pilot — The Robot Report",
-    "url": "https://www.therobotreport.com/boston-dynamics-targets-2x-speed-improvement-after-atlas-pilot/"
-  },
-  "image": "episodes/robotics/img/2026-12-19T05-07.jpg",
   "quality": {
-    "score": 98,
-    "scoreBefore": 98,
+    "score": 93,
+    "scoreBefore": 76,
     "revised": true,
     "steps": [
-      "manual-review"
+      "narration×2",
+      "editor1:5"
     ],
     "errors": [],
     "warnings": [
-      "map.label-len",
-      "map.label-len"
+      "gloss.box-thin",
+      "gloss.box-thin",
+      "voice.contractions"
     ]
-  }
+  },
+  "id": "2026-12-21T06-11",
+  "generatedAt": "2026-12-21T06:11:45.102Z",
+  "domain": "robotics",
+  "source": {
+    "title": "Phase-Frame-Object: Pre-Execution Screening for One-Shot Imitation Learning in Robotic Manipulation — arXiv cs.RO",
+    "url": "https://arxiv.org/abs/2612.29549"
+  },
+  "image": "episodes/robotics/img/2026-12-21T06-11.svg"
 }

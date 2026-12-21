@@ -1,0 +1,486 @@
+{
+  "headline": "Stop failing before you start: PFO pre-execution screening",
+  "scenes": [
+    {
+      "type": "system",
+      "title": "Phase-Frame-Object Pre-Execution Screening",
+      "narration": "Ava: Okay, picture this—you're a robot trying to grab a coffee mug, but your math is slightly off. You move, you slip, and crash!\nBrian: Wait, really? So you fail because you didn't check your assumptions first?\nAva: Exactly, that's why this new Phase-Frame-Object screening system is such a game changer for one-shot imitation learning. It checks your plan before you even move a muscle, slashing failure rates from twenty-nine percent down to just four percent.",
+      "i18n": {
+        "zh-CN": "艾娃：好吧，想象一下——你是一个试图抓住咖啡杯的机器人，但你的数学有点不对劲。你移动、滑倒、摔倒！\n布莱恩：等等，真的吗？所以你失败是因为你没有先检查你的假设？\n艾娃：没错，这就是为什么这个新的相框对象筛选系统能够改变一次性模仿学习的游戏规则。它会在您行动之前检查您的计划，将失败率从百分之二十九降至百分之四。"
+      },
+      "hook": "A robotic screening system that predicts and avoids manipulation failures before they happen by checking plan integrity.",
+      "signals": [
+        {
+          "value": "4.5%",
+          "label": "post-screening failure rate"
+        },
+        {
+          "value": "0.969",
+          "label": "mean AUROC prediction"
+        },
+        {
+          "value": "451",
+          "label": "real-world rollouts"
+        }
+      ],
+      "layers": [
+        {
+          "id": "l1",
+          "label": "Input Analysis",
+          "boundary": false
+        },
+        {
+          "id": "l2",
+          "label": "Decision Logic",
+          "boundary": true
+        },
+        {
+          "id": "l3",
+          "label": "Action Execution",
+          "boundary": false
+        }
+      ],
+      "nodes": [
+        {
+          "id": "n1",
+          "layer": "l1",
+          "label": "Phase Segmentation",
+          "badge": "SENSING",
+          "tone": "input",
+          "crux": false,
+          "plainName": "check task timing",
+          "plain": "This step determines the correct temporal boundaries for each part of the robot motion.",
+          "intuition": "Think of it like a musician checking the tempo of a song. If the rhythm is wrong, the dance falls apart.",
+          "deep": "This process involves identifying the contact phases from a single demonstration. Practitioners verify the consistency of temporal segmentation to avoid misalignment between the robot trajectory and the physical scene state. Failure to align leads to execution drift during contact.",
+          "mechanism": "Maps contact timing to the motion sequence.",
+          "constraint": "Segmentation must match the physical demonstration timing."
+        },
+        {
+          "id": "n2",
+          "layer": "l1",
+          "label": "Frame Alignment",
+          "badge": "SENSING",
+          "tone": "input",
+          "crux": false,
+          "plainName": "check coordinate frames",
+          "plain": "It ensures the robot understands the spatial relationship between its hand and the objects.",
+          "intuition": "Think of it like making sure your eyes and hands agree on where the table ends.",
+          "deep": "This step calculates the scene-to-robot frame transform using visual data. Practitioners verify the geometric consistency between visual observations and proprioceptive feedback. Error here manifests as offset reaches during interaction. Spatial transform errors lead directly to collision risks and kinematic failure during task execution.",
+          "mechanism": "Determines the spatial transform for navigation.",
+          "constraint": "Calibration drift causes geometric errors."
+        },
+        {
+          "id": "n3",
+          "layer": "l2",
+          "label": "Slack Calculation",
+          "badge": "DECIDER",
+          "tone": "lever",
+          "crux": true,
+          "plainName": "calculate safety margins",
+          "plain": "This logic calculates how much error the plan can tolerate before it inevitably fails.",
+          "intuition": "Think of it like checking your car's brakes before a race. If the slack is too tight, you're at risk.",
+          "deep": "PFO computes dimensionless slacks representing the distance to an acceptance boundary. This allows for soft constraints to be evaluated without per-deployment calibration, providing a robust metric for feasibility. Practitioners check these slacks to detect if the target binding is realistic.",
+          "mechanism": "Quantifies the feasibility of each task phase.",
+          "constraint": "Slacks must be nonnegative to proceed."
+        },
+        {
+          "id": "n4",
+          "layer": "l2",
+          "label": "Binding Selection",
+          "badge": "DECIDER",
+          "tone": "guard",
+          "crux": false,
+          "plainName": "rank object poses",
+          "plain": "It ranks candidate object locations to find the one most likely to succeed.",
+          "intuition": "Think of it like choosing the best landing spot for a jump to minimize danger.",
+          "deep": "This process uses slack-directed re-binding to rank candidate object poses and task configurations. It ensures the robot chooses the most stable interaction point, significantly reducing uncertainty during execution. This guards against selecting high-risk motion paths.",
+          "mechanism": "Ranks poses based on feasibility metrics.",
+          "constraint": "Ranking depends on successful binding evaluation."
+        },
+        {
+          "id": "n5",
+          "layer": "l3",
+          "label": "Robot Motion",
+          "badge": "ACTUATOR",
+          "tone": "core",
+          "crux": false,
+          "plainName": "execute the movement",
+          "plain": "The robot carries out the planned action if the check is passed.",
+          "intuition": "Think of it like finally taking the leap after checking the safety gear.",
+          "deep": "Execution occurs only when the soft minimum of all calculated slacks is nonnegative. This ensures that only high-probability tasks move to the actuator level, preventing unnecessary wear and energy waste.",
+          "mechanism": "Executes the trajectory based on validated parameters.",
+          "constraint": "Movement triggers only upon successful validation."
+        },
+        {
+          "id": "n6",
+          "layer": "l3",
+          "label": "Task Success",
+          "badge": "ENVIRONMENT",
+          "tone": "outcome",
+          "crux": false,
+          "plainName": "confirm goal met",
+          "plain": "The robot successfully completes the object manipulation task.",
+          "intuition": "Think of it like landing the jump exactly where you intended.",
+          "deep": "Final outcome measurement tracks the success rate of the manipulation task under varying object poses. Success is verified by objective completion of the intended trajectory and contact objectives. Practitioners monitor completion to validate that pre-execution screening successfully prevented physical failure.",
+          "mechanism": "Verifies successful task completion.",
+          "constraint": "Outcomes depend on successful motion completion."
+        }
+      ],
+      "edges": [
+        {
+          "from": "n1",
+          "to": "n3",
+          "label": "sends timing data",
+          "effect": "flow"
+        },
+        {
+          "from": "n2",
+          "to": "n3",
+          "label": "sends spatial data",
+          "effect": "flow"
+        },
+        {
+          "from": "n3",
+          "to": "n4",
+          "label": "ranks feasibility",
+          "effect": "flow"
+        },
+        {
+          "from": "n4",
+          "to": "n5",
+          "label": "selects valid plan",
+          "effect": "flow"
+        },
+        {
+          "from": "n3",
+          "to": "n1",
+          "label": "triggers re-bind",
+          "effect": "inhibit"
+        },
+        {
+          "from": "n5",
+          "to": "n6",
+          "label": "completes action",
+          "effect": "flow"
+        }
+      ],
+      "flow": [
+        "n1",
+        "n3",
+        "n4",
+        "n5",
+        "n6"
+      ],
+      "explain": {
+        "oneLine": "PFO checks robotic plans for timing and spatial errors before execution to prevent failure.",
+        "analogy": "Think of it like a professional stunt driver who checks the car, the ramp, and the landing zone before attempting a jump, rather than just hitting the gas.",
+        "flowSummary": "The system first performs Phase Segmentation and Frame Alignment to analyze the environment. It then calculates Slack values, which act as a decision gate for motion. If the plan is safe, the Robot Motion proceeds to Task Success, effectively stopping errors before they occur.",
+        "flowPhases": [
+          {
+            "title": "Mapping the physical environment structure",
+            "nodeIds": [
+              "n1",
+              "n2"
+            ],
+            "detail": "The system begins with Phase Segmentation to identify timing and Frame Alignment for spatial accuracy. These steps prepare the necessary data by assessing the scene. This initial stage is crucial for ensuring the robot understands its context, creating a foundation that hands off clean data to the decision process."
+          },
+          {
+            "title": "Validating plans before triggering movement",
+            "nodeIds": [
+              "n3",
+              "n4"
+            ],
+            "detail": "At the decision gate, Slack Calculation evaluates the feasibility of the proposed movement, rejecting bad plans. Binding Selection then ranks object poses to ensure the best interaction point. By using slack-directed re-binding, the system acts as a guardrail, ensuring only safe and logical motion triggers are passed down to the robot."
+          },
+          {
+            "title": "Executing verified and safe motion",
+            "nodeIds": [
+              "n5",
+              "n6"
+            ],
+            "detail": "Finally, the Robot Motion is executed only when checks are fully cleared. This controlled movement minimizes wasted effort and ensures the highest chance of achieving Task Success. The system effectively turns potential failure into consistent execution by avoiding high-risk paths that were identified as invalid during the screening phase."
+          }
+        ],
+        "whyCare": "It stops robots from crashing when they encounter new environments, making automation significantly more reliable."
+      },
+      "glossary": [
+        {
+          "term": "objective completion",
+          "def": "The verified successful finishing of the intended trajectory and contact goals for manipulation tasks."
+        },
+        {
+          "term": "geometric consistency",
+          "def": "The alignment between visual observations and proprioceptive feedback during spatial transform estimation."
+        },
+        {
+          "term": "Phase Segmentation",
+          "def": "Identifying the start and end points of specific interaction actions in a robotic movement sequence.",
+          "aka": [
+            "temporal segmentation"
+          ]
+        },
+        {
+          "term": "Frame Alignment",
+          "def": "Calculating the mathematical relationship between the robot's physical hand and the object's position in space.",
+          "aka": [
+            "spatial transform"
+          ]
+        },
+        {
+          "term": "Slack Calculation",
+          "def": "A dimensionless numerical measure of how far a plan is from a likely failure threshold.",
+          "aka": [
+            "slack"
+          ]
+        },
+        {
+          "term": "Binding Selection",
+          "def": "The process of identifying and matching the correct object and its spatial pose to a task.",
+          "aka": [
+            "object binding",
+            "re-binding"
+          ]
+        },
+        {
+          "term": "Robot Motion",
+          "def": "The physical movement of a robot from one state or position to another during a task.",
+          "aka": [
+            "trajectory"
+          ]
+        },
+        {
+          "term": "Task Success",
+          "def": "The successful execution of a multi-phase manipulation task without error.",
+          "aka": [
+            "completion"
+          ]
+        },
+        {
+          "term": "Soft Minimum",
+          "def": "A statistical method used here to check if all necessary conditions for a plan are met.",
+          "aka": [
+            "min"
+          ]
+        },
+        {
+          "term": "Contact Phases",
+          "def": "Periods in a task where the robot must touch or manipulate an object directly.",
+          "aka": [
+            "contact"
+          ]
+        },
+        {
+          "term": "Proprioceptive Feedback",
+          "def": "Information the robot receives about its own body position and joint angles.",
+          "aka": [
+            "proprioception"
+          ]
+        },
+        {
+          "term": "Dimensionaless Slacks",
+          "def": "Mathematical values representing safety margins that don't rely on specific physical units like meters or seconds.",
+          "aka": [
+            "slacks"
+          ]
+        },
+        {
+          "term": "Pre-Execution Screening",
+          "def": "The process of checking plans for validity before the robot physically moves.",
+          "aka": [
+            "screening"
+          ]
+        },
+        {
+          "term": "Slack-directed re-binding",
+          "def": "Using safety margin data to decide which aspects of a plan to change or retry.",
+          "aka": [
+            "re-binding"
+          ]
+        }
+      ],
+      "stress": {
+        "label": "What if the camera calibration drifts?",
+        "targetNode": "n2",
+        "path": [
+          "n2",
+          "n3",
+          "n4"
+        ],
+        "outcome": "contained",
+        "detail": "If the calibration drifts, the Frame Alignment step fails the integrity check first. The system detects the resulting negative slack and contains the error by rejecting the movement rather than performing a failed action."
+      },
+      "audio": "episodes/robotics/audio/2026-12-21T06-11/0_v3.mp3"
+    },
+    {
+      "type": "crux",
+      "title": "Is this actually ready for the factory floor?",
+      "narration": "Ava: This sounds like the ultimate safety net, but we have to ask if it's actually ready for the factory floor.\nBrian: Wait, really? What are you thinking? It's promising since it has strong performance on hundreds of real rollouts, though it hasn't been widely stress-tested in complex settings yet.\nAva: Exactly, because while it cuts failure rates from twenty-nine percent to four percent across four hundred fifty-one trials, we still lack long-term reliability data in cluttered, high-speed environments.",
+      "i18n": {
+        "zh-CN": "艾娃：这听起来像是终极安全网，但我们必须问它是否真的准备好投入工厂使用。\n布莱恩：等等，真的吗？你在想什么？它很有前途，因为它在数百次实际部署中具有强大的性能，尽管它尚未在复杂的环境中进行广泛的压力测试。\nAva：确实如此，因为虽然它在四百五十一次试验中将故障率从百分之二十九降低到百分之四，但我们仍然缺乏混乱的高速环境中的长期可靠性数据。"
+      },
+      "verdict": {
+        "level": "promising",
+        "stage": 2,
+        "headline": "Real-world effective — but we need more data from messy, high-speed environments.",
+        "why": "It shows strong performance on hundreds of real rollouts, though it hasn't been widely stress-tested in complex, unoptimized industrial settings yet."
+      },
+      "maturity": {
+        "rungs": [
+          "1 · Physics Sim Only",
+          "2 · Lab Demo",
+          "3 · Warehouse Pilot",
+          "4 · Untethered Fleet",
+          "5 · Safety-Certified"
+        ],
+        "activeRung": 2,
+        "evidenceNote": "Tested on 451 real-world rollouts across seven multi-phase tasks."
+      },
+      "claimCheck": {
+        "claim": "PFO screening reduces robotic manipulation failure rates from 29 percent to 4 percent.",
+        "shown": "Demonstrated on 451 real-world rollouts across seven different multi-phase tasks.",
+        "missing": "Long-term reliability data in cluttered, high-speed, or uncontrolled industrial environments."
+      },
+      "watch": {
+        "up": "Independent labs verify a 5x failure rate reduction in unstructured dynamic warehouses.",
+        "down": "The screening system shows high false-rejection rates in environments with heavy lighting noise."
+      },
+      "caveat": "The performance is grounded in 451 trials, which is excellent for a lab demo, but it hasn't yet faced the unpredictability of a production-grade factory floor.",
+      "audio": "episodes/robotics/audio/2026-12-21T06-11/1_v3.mp3"
+    },
+    {
+      "type": "advantage",
+      "title": "What this means for your robot operations",
+      "narration": "Ava: By calculating feasibility slacks before execution, robots can prevent failure, saving time and hardware from unnecessary damage.\nBrian: Wow, makes total sense. What should our listeners do right now?\nAva: Controls and vision language action engineers need to integrate a feasibility check that computes slacks for every phase of a manipulation task before motion begins. Automation ops leads must audit current failure logs to determine if spatial and phase errors represent a majority of system downtime. Finally, hardware architects should design robot software to use dimensionless slack metrics for all contact-heavy task phases.",
+      "i18n": {
+        "zh-CN": "Ava：通过在执行前计算可行性裕度，机器人可以防止故障，节省时间并避免硬件受到不必要的损坏。\n布莱恩：哇，完全有道理。我们的听众现在应该做什么？\nAva：控制和视觉语言动作工程师需要集成可行性检查，在动作开始之前计算操作任务每个阶段的松弛。自动化运营主管必须审核当前故障日志，以确定空间和相位错误是否代表大部分系统停机时间。最后，硬件架构师应该设计机器人软件，为所有接触密集的任务阶段使用无量纲松弛指标。"
+      },
+      "actionability": "watchlist",
+      "directions": [
+        {
+          "persona": "01 · Controls & VLA Eng",
+          "oldWay": {
+            "headline": "Blind execution loops",
+            "steps": [
+              "Trust end-to-end policy",
+              "Ignore calibration drift",
+              "Assume constant success"
+            ],
+            "friction": "Unpredictable crashes occur because the robot lacks a mechanism to verify plan validity before taking action."
+          },
+          "newWay": {
+            "headline": "Slack-based gating",
+            "steps": [
+              "Compute safety slacks",
+              "Reject low-slack paths",
+              "Rank candidate poses"
+            ],
+            "delta": "Implements an explicit feasibility check, reducing failure rate by over twenty percent."
+          },
+          "diffExplainer": "The old way just forces the robot to execute, even if the plan is physically impossible. By adding a slack-based check, the new way stops the robot from attempting moves that aren't likely to succeed.",
+          "blueprint": {
+            "move": "Integrate a feasibility check that computes slacks for every phase of a manipulation task before motion begins.",
+            "metric": "Percentage of successful rollouts",
+            "guardrail": "Apply when: building new manipulation sequences · Skip when: high-precision tasks requiring continuous adjustment"
+          }
+        },
+        {
+          "persona": "02 · Automation Ops Lead",
+          "oldWay": {
+            "headline": "Reactive error handling",
+            "steps": [
+              "Wait for crash alert",
+              "Review video playback",
+              "Manual re-calibration"
+            ],
+            "friction": "Wasted time and mechanical wear from repeated failed attempts and emergency stops."
+          },
+          "newWay": {
+            "headline": "Pre-emptive screening",
+            "steps": [
+              "Track slack metrics",
+              "Automated plan re-binding",
+              "Predict failure risk"
+            ],
+            "delta": "Reduces mechanical failure rate from twenty-nine percent to four percent."
+          },
+          "diffExplainer": "Reacting to a crash is always too late and too expensive. Screening plans beforehand means you only run motions that are likely to work, keeping your fleet running longer.",
+          "blueprint": {
+            "move": "Audit current failure logs to determine if spatial and phase errors represent a majority of your system downtime.",
+            "metric": "Downtime caused by collisions",
+            "guardrail": "Apply when: managing multi-phase warehouse tasks · Skip when: handling simple pick-and-place tasks with no contact"
+          }
+        },
+        {
+          "persona": "03 · Hardware Architect",
+          "oldWay": {
+            "headline": "Rigid calibration cycles",
+            "steps": [
+              "Perform periodic cal",
+              "Assume static world",
+              "Accept high slip rates"
+            ],
+            "friction": "Hard-coded boundaries fail whenever the environment or object pose shifts slightly."
+          },
+          "newWay": {
+            "headline": "Dynamic binding adapt",
+            "steps": [
+              "Real-time pose ranking",
+              "Slack-directed retries",
+              "Maintain object-centrism"
+            ],
+            "delta": "Adapts to new scenes without requiring expensive re-calibration per deployment."
+          },
+          "diffExplainer": "Static hardware settings can't handle a changing world. By enabling the software to rank poses and bind objects dynamically, you gain more flexibility without constant manual tuning.",
+          "blueprint": {
+            "move": "Design robot software to use dimensionless slack metrics for all contact-heavy task phases.",
+            "metric": "Mean AUROC for failure prediction",
+            "guardrail": "Apply when: deployment across varied physical objects · Skip when: strictly static, unchanging robotic cells"
+          }
+        }
+      ],
+      "tldr": "By calculating feasibility slacks before execution, robots can prevent failure, saving time and hardware from unnecessary damage.",
+      "audio": "episodes/robotics/audio/2026-12-21T06-11/2_v3.mp3"
+    }
+  ],
+  "faq": [
+    {
+      "q": "Why does the PFO system reduce failures so effectively?",
+      "a": "It identifies potential issues in timing or spatial alignment before motion starts. By calculating feasibility slacks, the robot avoids attempting physically unrealistic moves, stopping errors before they happen."
+    },
+    {
+      "q": "What happens if a plan is rejected by the PFO screening?",
+      "a": "The system identifies which component—timing, framing, or binding—caused the low feasibility. It then re-ranks candidate object poses or re-binds the task parameters until a safe plan is found."
+    },
+    {
+      "q": "Is this system limited to specific types of robots?",
+      "a": "The paper focuses on robotic manipulation tasks, specifically those involving multi-phase contact. It is designed to work with one-shot imitation learning where object poses change frequently."
+    },
+    {
+      "q": "What are the biggest limitations of the Phase-Frame-Object approach?",
+      "a": "The current validation is based on 451 real-world rollouts, which is a solid starting point but not yet a broad industrial-scale trial. It also relies on the accuracy of the underlying segmentation and alignment modules."
+    }
+  ],
+  "quality": {
+    "score": 93,
+    "scoreBefore": 76,
+    "revised": true,
+    "steps": [
+      "narration×2",
+      "editor1:5"
+    ],
+    "errors": [],
+    "warnings": [
+      "gloss.box-thin",
+      "gloss.box-thin",
+      "voice.contractions"
+    ]
+  },
+  "id": "2026-12-21T06-11",
+  "generatedAt": "2026-12-21T06:11:45.102Z",
+  "domain": "robotics",
+  "source": {
+    "title": "Phase-Frame-Object: Pre-Execution Screening for One-Shot Imitation Learning in Robotic Manipulation — arXiv cs.RO",
+    "url": "https://arxiv.org/abs/2612.29549"
+  },
+  "image": "episodes/robotics/img/2026-12-21T06-11.svg"
+}
