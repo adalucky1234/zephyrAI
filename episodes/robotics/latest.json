@@ -1,13 +1,20 @@
 {
-  "headline": "STAGE-WAM: Fixing Catastrophic Forgetting in Robot Learning",
+  "headline": "ShadowMimic: Making Humanoids Think and Move Smarter",
   "scenes": [
     {
       "type": "system",
-      "title": "Hierarchical Generative Replay Architecture",
-      "narration": "Ava: Imagine your robot learns to brew coffee, but the moment it learns to fold laundry, it completely forgets how to hold a mug. Frustrating, right?\nBrian: Wait, so it suffers from total digital amnesia? How do researchers stop that without storing terabytes of old video files?\nAva: That's where STAGE-WAM steps in! Instead of rolling out full episodes from scratch and letting errors snowball, it uses task instructions and stage descriptions to synthesize key anchors, letting replay start right in the middle of action.",
-      "i18n": {},
-      "hook": "Robots forget old skills when learning new tasks because error accumulates during full-episode generative replay.",
-      "signals": [],
+      "title": "Proprioceptive Dynamics and Motion Tracking",
+      "narration": "Ava: Brian, did you see this? ShadowMimic lets humanoids adapt to hardware wear without needing fancy motion capture gear!\nBrian: Wait, really? It just uses simple onboard logs to figure out its own physical health?\nAva: Exactly, it pairs a whole-body tracker with a frozen proprioceptive dynamics predictor to handle things like unexpected payloads or leg-gain degradation on the fly. It's like giving a robot the ability to self-diagnose its own joints without needing to be hooked up to a simulator all day long.",
+      "i18n": {
+        "zh-CN": "艾娃：布莱恩，你看到这个了吗？ ShadowMimic 让类人机器人能够适应硬件磨损，而无需花哨的动作捕捉设备！\n布莱恩：等等，真的吗？它只是通过简单的机载日志来计算出自己的身体健康状况？\nAva：没错，它将全身跟踪器与冻结的本体感受动力学预测器配对，以处理意外的有效负载或动态腿部增益退化等问题。这就像让机器人能够自我诊断自己的关节，而无需整天连接模拟器。"
+      },
+      "hook": "A frozen proprioceptive dynamics predictor allows robots to identify physical wear from onboard logs without simulator rollouts.",
+      "signals": [
+        {
+          "value": "1 GPU",
+          "label": "Training compute hardware"
+        }
+      ],
       "layers": [
         {
           "id": "l1",
@@ -34,124 +41,124 @@
         {
           "id": "n1",
           "layer": "l1",
-          "label": "Task Description Input",
+          "label": "Onboard Log Buffer",
           "badge": "SENSOR",
           "tone": "input",
           "crux": false,
-          "plainName": "Task Instruction Feed",
-          "plain": "The system receives high-level text instructions and stage descriptions for the desired robot behavior.",
-          "intuition": "Think of it like giving a chef a recipe card and a specific step number instead of reading the whole cookbook from page one.",
-          "deep": "Natural language instructions paired with discrete stage descriptions define the conditioning context for generative replay. By avoiding raw trajectory logging, memory footprint shrinks to lightweight instruction strings while serving vision-language-action models during continuous skill acquisition and task instruction parsing.",
-          "mechanism": "Parses incoming text instructions to condition downstream generative models.",
-          "constraint": "Relying solely on text descriptions requires precise language structuring."
+          "plainName": "Robot logs",
+          "plain": "The robot collects raw sensor logs of its movements during everyday tasks.",
+          "intuition": "Think of it like a pilot recording their flight data to review later, but here, the robot logs its internal joint states. It captures how the hardware is actually behaving.",
+          "deep": "The system utilizes raw proprioceptive motion tracking logs to feed into a frozen proprioceptive dynamics predictor. Practitioners verify the log fidelity to ensure no dropout occurs during high-speed movements. These logs contain the essential signal for blind actuator identification, bypassing the need for motion capture systems. Success hinges on log temporal consistency.",
+          "mechanism": "Records internal joint status to provide input for dynamics prediction.",
+          "constraint": "Logs must remain high-fidelity without sensor noise corruption."
         },
         {
           "id": "n2",
-          "layer": "l2",
-          "label": "Anchor Synthesis",
+          "layer": "l1",
+          "label": "Frozen Predictor",
           "badge": "WORLD MODEL",
           "tone": "core",
           "crux": false,
-          "plainName": "Initial State Anchor",
-          "plain": "The model synthesizes a multi-view image anchor and proprioceptive state from text.",
-          "intuition": "It is like snapping a precise snapshot of how the robotic arm and tabletop should look right before starting a critical subtask.",
-          "deep": "Generative world models translate textual stage prompts directly into synchronized multi-view images and proprioceptive states. This bypasses the need to simulate hundreds of prior time steps where error typically compounds. Multi-view images capture spatial configurations, while the proprioceptive state provides joint telemetry.",
-          "mechanism": "Synthesizes multi-view images and robot state vectors directly from text prompts.",
-          "constraint": "Anchor quality depends entirely on the generative accuracy of the underlying world model."
+          "plainName": "Fixed logic model",
+          "plain": "A pre-trained predictor guesses how the robot's limbs should move.",
+          "intuition": "Think of it like a baseline model that understands how robots move generally, staying fixed so it can detect changes in specific hardware.",
+          "deep": "This frozen proprioceptive dynamics predictor maintains a consistent internal representation across various timescales. By keeping the dynamics model static, the architecture facilitates accurate online delay compensation. Engineers check that this frozen block does not overfit to specific training environments. The model acts as the grounding point for identifying unmodeled hardware traits.",
+          "mechanism": "Provides a consistent baseline for motion and dynamics comparison.",
+          "constraint": "Must generalize well enough to be useful across diverse plant types."
         },
         {
           "id": "n3",
           "layer": "l2",
-          "label": "Frozen Rollout Engine",
+          "label": "Blind ID Engine",
           "badge": "WORLD MODEL",
           "tone": "lever",
           "crux": true,
-          "plainName": "Short Rollout Generator",
-          "plain": "A frozen copy of the model generates short trajectory rollouts starting from the anchor.",
-          "intuition": "Imagine practicing only the tennis swing rehearsal from the exact moment the ball crosses the net rather than running the whole match.",
-          "deep": "By utilizing a frozen copy of the model, short-horizon rollouts are generated starting instantly from the synthetic anchor. This hierarchical decoupling prevents long-horizon compounding error from destabilizing the replay distribution during multi-view image generation and state estimation loops.",
-          "mechanism": "Produces short action-observation rollouts without executing full-episode generation.",
-          "constraint": "The frozen model must faithfully represent past operational distributions."
+          "plainName": "Hardware self-diagnoser",
+          "plain": "The system identifies physical changes like wear by comparing current movements to the baseline.",
+          "intuition": "Think of it like a doctor comparing a patient's movement to a healthy template to pinpoint exactly what part is hurt.",
+          "deep": "This process performs blind actuator identification, allowing the system to determine physical parameters like joint tracking error without external feedback. It uses structured physical surrogates rather than simple learned residual MLPs to improve generalization. Analysts check the identification accuracy against known hardware benchmarks. This step provides the vital adaptation parameter for downstream policy adjustments.",
+          "mechanism": "Uses logs and a frozen model to isolate physical hardware deviations.",
+          "constraint": "Requires sufficient data variety in the logs for identification."
         },
         {
           "id": "n4",
           "layer": "l2",
-          "label": "Action Divergence Filter",
-          "badge": "WORLD MODEL",
+          "label": "Adaptation Logic",
+          "badge": "VLA POLICY",
           "tone": "guard",
           "crux": false,
-          "plainName": "Divergence Filter",
-          "plain": "The system prioritizes replay stages where current action predictions diverge from the frozen model.",
-          "intuition": "It acts like an automated tutor focusing extra study time on the exact homework problems where the student makes the most mistakes.",
-          "deep": "Training prioritization relies on measuring the mathematical divergence between current policy actions and frozen reference actions. High-divergence stages receive increased sampling weight during gradient updates, ensuring the policy focuses rehearsal effort where errors accumulate most during replay.",
-          "mechanism": "Weights replay batches toward states with maximum predictive discrepancy.",
-          "constraint": "Computing divergence metrics adds computational overhead during training loops."
+          "plainName": "Policy updater",
+          "plain": "The control logic updates itself to handle detected hardware issues.",
+          "intuition": "Think of it like a car's computer adjusting its timing because it detects a clogged engine filter.",
+          "deep": "The adaptation logic uses the identified actuator profile to tune the policy for specific inertial mismatch conditions. Practitioners evaluate if this adaptation recovers the oracle completion gap across varying loads. The architecture prioritizes structured adaptation to avoid instability. Verifying the recovery of stance-slip management is critical for robust deployment.",
+          "mechanism": "Adjusts control policies based on diagnosed hardware performance profiles.",
+          "constraint": "Must not over-correct leading to oscillatory behavior."
         },
         {
           "id": "n5",
           "layer": "l3",
-          "label": "Policy Training Loop",
+          "label": "Control Policy",
           "badge": "VLA POLICY",
           "tone": "core",
           "crux": false,
-          "plainName": "Joint Policy Updater",
-          "plain": "The policy trains on synthesized rollouts combined with fresh demonstrations.",
-          "intuition": "The robot practices old skills using generated rehearsal tapes while simultaneously learning brand-new maneuvers in parallel.",
-          "deep": "Vision-language-action policies ingest mixed batches containing synthetic replay rollouts and new physical demonstrations. This dual-stream optimization stabilizes policy weights against catastrophic forgetting across complex manipulation suites without requiring full-episode trajectory storage.",
-          "mechanism": "Updates neural network weights using combined rehearsal and new task data.",
-          "constraint": "Balancing synthetic data ratio against real demonstrations requires careful hyperparameter tuning."
+          "plainName": "Movement controller",
+          "plain": "The main policy executes movements while accounting for the recent updates.",
+          "intuition": "Think of it like a runner adjusting their gait because their shoes feel a bit heavy today.",
+          "deep": "The adapted control policy receives the updated physical parameters to execute tasks like loaded kicks. It integrates the training-time world model conditioning to improve performance. Engineers confirm that the policy retains baseline execution while managing heavy chest payloads. Proper conditioning prevents the policy from forgetting original safety constraints.",
+          "mechanism": "Executes robot movements using refined parameters derived from blind actuator identification.",
+          "constraint": "Performance is limited by the adaptation speed of the controller."
         },
         {
           "id": "n6",
           "layer": "l4",
-          "label": "Real Robot Execution",
-          "badge": "ACTUATOR",
+          "label": "Safe Execution",
+          "badge": "1KHZ SAFETY",
           "tone": "outcome",
           "crux": false,
-          "plainName": "Physical Execution",
-          "plain": "The updated policy successfully executes complex manipulation tasks on physical hardware.",
-          "intuition": "The robotic arm smoothly picks up and places objects in the real world without forgetting its previous training.",
-          "deep": "Final deployment on robotic hardware validates that hierarchical generative replay transfers seamlessly from simulation to physical manipulators like Franka arms, confirming robust skill retention and safe execution in unconstrained physical workspaces.",
-          "mechanism": "Commands motor actuators to execute learned manipulation behaviors.",
-          "constraint": "Sim-to-real transfer gaps can occasionally introduce minor execution discrepancies."
+          "plainName": "Successful physical move",
+          "plain": "The robot successfully finishes its task without stopping.",
+          "intuition": "Think of it like a worker finishing a shift safely even though they were using a slightly worn tool.",
+          "deep": "The final execution ensures task completion without triggering emergency safety stops. This outcome is verified through physical trials, such as leg-gain degradation tests on a physical Unitree G1 robot. Successful results confirm that the system handles unmodeled hardware traits effectively. The final check involves measuring the joint tracking error under loaded and unloaded conditions.",
+          "mechanism": "Delivers the movement while meeting safety criteria.",
+          "constraint": "Dependent on the accuracy of the preceding identification steps."
         }
       ],
       "edges": [
         {
           "from": "n1",
           "to": "n2",
-          "label": "conditions",
+          "label": "provides logs",
           "effect": "flow"
         },
         {
           "from": "n2",
           "to": "n3",
-          "label": "seeds anchor",
+          "label": "baseline comp",
           "effect": "flow"
         },
         {
           "from": "n3",
           "to": "n4",
-          "label": "evaluates error",
+          "label": "identifies wear",
           "effect": "flow"
         },
         {
           "from": "n4",
           "to": "n5",
-          "label": "limits drift",
-          "effect": "inhibit"
+          "label": "updates policy",
+          "effect": "flow"
         },
         {
           "from": "n5",
           "to": "n6",
-          "label": "halts forgetting",
-          "effect": "fault"
+          "label": "drives motion",
+          "effect": "flow"
         },
         {
-          "from": "n3",
-          "to": "n5",
-          "label": "feeds rollouts",
-          "effect": "flow"
+          "from": "n2",
+          "to": "n4",
+          "label": "friction failure",
+          "effect": "inhibit"
         }
       ],
       "flow": [
@@ -163,155 +170,148 @@
         "n6"
       ],
       "explain": {
-        "oneLine": "Hierarchical generative replay stops robots from forgetting old skills by synthesizing anchors and running short rollouts.",
-        "analogy": "Think of it like studying for an exam by jumping straight to difficult practice questions instead of rereading every textbook chapter from page one.",
-        "flowSummary": "The process begins with task instructions that synthesize initial state anchors. A frozen world model generates short rollouts from these anchors, filtering for high divergence, which trains the policy to retain old skills while learning new ones.",
+        "oneLine": "ShadowMimic enables robots to self-diagnose hardware wear and adapt their movement policies using simple logs instead of complex simulators.",
+        "analogy": "Think of it like a marathon runner who uses a heart-rate monitor and personal logs to adjust their pacing when they notice their shoes are worn out, ensuring they still reach the finish line safely.",
+        "flowSummary": "The process begins with collecting onboard logs which feed into a fixed dynamics model. This identifies specific hardware changes as the central turning point. Finally, the controller updates itself to successfully execute physical tasks even when the hardware has degraded.",
         "flowPhases": [
           {
-            "title": "Synthesizing Anchors from Task Descriptions",
+            "title": "Gathering and establishing baseline data",
             "nodeIds": [
               "n1",
               "n2"
             ],
-            "detail": "The pipeline starts when text instructions and stage descriptions enter the system. The generative model immediately processes this linguistic context to synthesize multi-view image observations and robot proprioceptive states. This initial anchor establishment bypasses traditional full-episode simulation entirely, ensuring clean starting conditions for the learning loop without accumulating early trajectory drift."
+            "detail": "The robot records internal logs while performing tasks, capturing critical proprioceptive data. A frozen predictor acts as the source of truth, providing a stable baseline. By contrasting real log data with this stable baseline, the system creates a foundation for recognizing when hardware behavior shifts due to fatigue or payload, handing off to the identification engine."
           },
           {
-            "title": "Executing Short Rollouts and Filtering Divergence",
+            "title": "Identifying physical hardware wear",
             "nodeIds": [
               "n3",
               "n4"
             ],
-            "detail": "A frozen copy of the world model takes over, generating short-horizon rollouts straight from the synthesized anchor. By focusing only on local segments, the system prevents compounding errors. The action divergence filter then evaluates where current policy predictions stray farthest from the frozen model, flagging those specific stages for prioritized rehearsal."
+            "detail": "The system performs blind actuator identification, isolating deviations in joint performance. This turning point leverages structured physical surrogates rather than basic models. By pinpointing the exact level of hardware degradation or inertial mismatch, the logic triggers an adaptation phase that prepares the robot to handle the current state safely and accurately."
           },
           {
-            "title": "Updating Policies and Executing on Hardware",
+            "title": "Executing task with adapted policy",
             "nodeIds": [
               "n5",
               "n6"
             ],
-            "detail": "The vision-language-action policy trains on these prioritized rehearsal rollouts alongside brand-new demonstrations. This dual optimization protects previously acquired behaviors from catastrophic forgetting. Finally, the refined neural policy deploys directly onto robotic hardware like Franka arms for real-world execution."
+            "detail": "The controller integrates the updated parameters, refining its movement patterns to accommodate the identified wear through blind actuator identification. This final phase ensures the robot maintains smooth execution, such as completing kicks despite leg-gain degradation. The outcome is a robot that successfully performs its mission without safety stops, having effectively learned from its internal physical performance."
           }
         ],
-        "whyCare": "Stopping robots from forgetting past skills makes multi-task automation practical in dynamic home and industrial environments."
+        "whyCare": "Robots that can self-repair their software behavior in response to physical wear will last longer and work more reliably in real-world settings."
       },
       "glossary": [
         {
-          "term": "hierarchical decoupling",
-          "def": "Separating full-episode trajectory simulation into localized anchor synthesis and short-horizon rollouts to stop error accumulation.",
+          "term": "actuator profile",
+          "def": "A set of parameters describing the performance characteristics and wear state of a robot's motors.",
           "aka": [
-            "decoupling"
+            "motor profile"
           ]
         },
         {
-          "term": "generative replay",
-          "def": "A technique where a model rehearses synthetic data from previous tasks to prevent forgetting when learning new behaviors.",
+          "term": "proprioceptive dynamics predictor",
+          "def": "A model that estimates how a robot's joints and body will react to forces and motion.",
           "aka": [
-            "generative replays"
+            "dynamics predictor"
           ]
         },
         {
-          "term": "proprioceptive state",
-          "def": "Internal sensor data measuring joint angles, velocities, and motor torques of the robotic manipulator.",
+          "term": "blind actuator identification",
+          "def": "The process of determining internal motor and joint characteristics without sensors attached to those specific parts.",
           "aka": [
-            "proprioceptive states"
+            "blind id"
           ]
         },
         {
-          "term": "multi-view images",
-          "def": "Visual frames captured simultaneously from multiple camera angles surrounding the robot workspace.",
+          "term": "structured physical surrogates",
+          "def": "Mathematical representations of physical hardware that follow real-world physics laws rather than generic neural network shapes.",
           "aka": [
-            "multi-view image"
+            "physical surrogates"
           ]
         },
         {
-          "term": "short rollouts",
-          "def": "Brief trajectory sequences generated over a limited time horizon to avoid accumulating long-term prediction errors.",
+          "term": "frozen proprioceptive dynamics predictor",
+          "def": "A dynamics model that is locked and does not change during the identification phase.",
           "aka": [
-            "short rollout"
+            "frozen predictor"
           ]
         },
         {
-          "term": "action divergence",
-          "def": "The mathematical discrepancy between action predictions made by an updated policy versus a frozen reference model.",
+          "term": "online delay compensation",
+          "def": "Techniques to account for the lag between a robot's perception and its physical action.",
           "aka": [
-            "action divergences"
+            "delay compensation"
           ]
         },
         {
-          "term": "catastrophic forgetting",
-          "def": "The phenomenon where a neural network abruptly loses previously learned capabilities upon acquiring new ones.",
+          "term": "inertial mismatch",
+          "def": "The difference between the expected weight distribution of a robot and its actual physical loading.",
           "aka": [
-            "catastrophic forgettings"
+            "payload mismatch"
           ]
         },
         {
-          "term": "vision-language-action",
-          "def": "Multimodal neural architectures that map visual inputs and language instructions directly to robot motor actions.",
+          "term": "leg-gain degradation",
+          "def": "A reduction in the responsiveness or force output of a robot's leg actuators due to wear or damage.",
           "aka": [
-            "vla",
-            "vision-language-action models"
+            "gain loss"
           ]
         },
         {
-          "term": "synthetic anchor",
-          "def": "A generated starting state comprising images and proprioception that allows execution to begin mid-task.",
+          "term": "joint tracking error",
+          "def": "The gap between where a robot's joint is commanded to be and its actual physical position.",
           "aka": [
-            "synthetic anchors"
+            "tracking error"
           ]
         },
         {
-          "term": "frozen copy",
-          "def": "An immobilized version of a neural network whose weights are locked to serve as a stable reference baseline.",
+          "term": "oracle completion gap",
+          "def": "The difference in success rates between a standard policy and an ideal policy that knows all physical parameters.",
           "aka": [
-            "frozen copies"
+            "completion gap"
           ]
         },
         {
-          "term": "gradient updates",
-          "def": "The iterative process of adjusting neural network parameters to minimize task prediction error.",
+          "term": "unmodeled chest payload",
+          "def": "An object carried by the robot that was not included in its original design simulations.",
           "aka": [
-            "gradient update"
+            "chest payload"
           ]
         },
         {
-          "term": "sim-to-real",
-          "def": "The transfer of policies trained in computer simulation directly onto physical robotic hardware systems.",
+          "term": "proprioceptive",
+          "def": "Sensory information gathered from inside the robot's own joints, motors, and IMU, rather than external vision.",
           "aka": [
-            "simulation to real"
-          ]
-        },
-        {
-          "term": "trajectory rollout",
-          "def": "A sequenced series of predicted states and actions unfolding over time in an environment.",
-          "aka": [
-            "trajectory rollouts"
+            "proprioception"
           ]
         }
       ],
       "stress": {
-        "label": "What if world model hallucination corrupts anchor generation?",
-        "targetNode": "n2",
+        "label": "What if ground friction is too low?",
+        "targetNode": "n3",
         "path": [
-          "n2",
           "n3",
           "n4",
           "n5"
         ],
-        "outcome": "contained",
-        "detail": "If the world model synthesizes an inaccurate anchor, the action divergence filter detects a massive discrepancy against the frozen reference model. This high divergence rating prompts the training loop to down-weight or discard the corrupted rollout before it can poison policy weights."
+        "outcome": "exposed",
+        "detail": "The system fails to recover performance because the identification engine cannot distinguish low friction from other issues. The robot remains stuck in an unadapted state."
       },
-      "audio": "episodes/robotics/audio/2026-12-21T11-11/0_v3.mp3"
+      "audio": "episodes/robotics/audio/2026-12-21T12-05/0_v3.mp3"
     },
     {
       "type": "crux",
-      "title": "Does hierarchical replay actually stop robots from forgetting?",
-      "narration": "Ava: Okay Brian, time for the hype check. The paper claims massive gains in skill retention across standard benchmark suites.\nBrian: Right, jumping from under nine percent up to over seventy percent on LIBERO-Long sounds almost too good to be true. Is it legit?\nAva: It's backed by rigorous multi-suite benchmarks and real Franka arm experiments, though success still depends on how clean your initial task descriptions are!",
-      "i18n": {},
+      "title": "Is this robot actually fixing itself?",
+      "narration": "Ava: This ShadowMimic system claims it can identify its own hardware issues just by recording logs. Is it really that magical?\nBrian: Well, the researchers proved it works on a Unitree Gone robot with extra weight, but they admit it struggles when the floor is super slippery.\nAva: So it’s a promising step for maintenance, but maybe don’t expect it to fix a broken leg on an icy sidewalk just yet. It's essentially a smart way to tune control policies without constant retraining.",
+      "i18n": {
+        "zh-CN": "Ava：这个 ShadowMimic 系统声称它可以通过记录日志来识别自己的硬件问题。真的有那么神奇吗？\n布莱恩：嗯，研究人员证明它可以在具有额外重量的 Unitree Gone 机器人上工作，但他们承认当地板超级滑时它会很困难。\n艾娃：所以这是一个很有希望的维护步骤，但也许目前还不能指望它能修复冰冷人行道上的断腿。从本质上讲，这是一种调整控制策略的明智方法，无需不断进行再培训。"
+      },
       "verdict": {
-        "level": "solid",
-        "stage": 3,
-        "headline": "Rigorously benchmarked and hardware-tested — hierarchical replay solves forgetting.",
-        "why": "Extensive evaluations across four LIBERO suites and physical Franka robots confirm substantial retention improvements over full-episode baselines."
+        "level": "promising",
+        "stage": 2,
+        "headline": "Real hardware adaptation — but limited on very slippery surfaces.",
+        "why": "Successful demonstrations on physical robots with added weight, yet struggles with ground friction scenarios."
       },
       "maturity": {
         "rungs": [
@@ -321,158 +321,160 @@
           "4 · Untethered Fleet",
           "5 · Safety-Certified"
         ],
-        "activeRung": 3,
-        "evidenceNote": "Evaluated across four LIBERO benchmark suites and validated on physical Franka robotic hardware."
+        "activeRung": 2,
+        "evidenceNote": "Validated on Unitree G1 physical hardware with unmodeled payload."
       },
       "claimCheck": {
-        "claim": "STAGE-WAM eliminates catastrophic forgetting in vision-language-action models while maintaining new task performance.",
-        "shown": "Demonstrated across four LIBERO benchmark suites, raising LIBERO-Long success from eight point nine percent to seventy point four percent, with physical Franka robot validation.",
-        "missing": "Long-term deployment data across unconstrained open-world environments with highly variable lighting and objects."
+        "claim": "ShadowMimic allows robots to identify wear and adapt to it without simulators.",
+        "shown": "Demonstrated on a Unitree G1 robot carrying unmodeled chest payloads using blind identification from dance logs.",
+        "missing": "Does not recover performance under low-ground-friction conditions or severe terrain instability."
       },
       "watch": {
-        "up": "An independent research lab replicates the seventy percent success rate on LIBERO-Long using a different robotic platform.",
-        "down": "Real-world deployment reveals that synthesized anchors drift severely under unscripted lighting changes."
+        "up": "Independent labs reproduce adaptation success on different legged robots like Spot.",
+        "down": "Tests show the system fails to adapt when hardware degradation exceeds twenty percent."
       },
-      "caveat": "While benchmarks show remarkable improvements, synthetic anchor quality relies heavily on the fidelity of the underlying generative world model.",
-      "audio": "episodes/robotics/audio/2026-12-21T11-11/1_v3.mp3"
+      "caveat": "The method relies on the robot's ability to maintain a baseline; if the environment itself changes too drastically, the robot may misdiagnose the cause of its movement error.",
+      "audio": "episodes/robotics/audio/2026-12-21T12-05/1_v3.mp3"
     },
     {
       "type": "advantage",
-      "title": "What this means for your robotics pipeline",
-      "narration": "Ava: So how should teams actually use this? Stop hoarding massive raw video archives of every old training run.\nBrian: Instead, use hierarchical generation to synthesize anchors and rehearse smartly right where the model struggles most.\nAva: Exactly! Controls engineers, automation leads, and hardware architects all get a concrete playbook to keep robots learning without losing their minds.",
-      "i18n": {},
-      "actionability": "engineering",
+      "title": "What this means for your robot fleet",
+      "narration": "Ava: Most teams today rely on massive simulations to guess how hardware might wear out, which is honestly exhausting.\nBrian: Right, they spend weeks building models that are always slightly wrong. This new approach just lets the robot learn its own body by doing.\nAva: Exactly, so whether you're building the hardware or managing the fleet, it’s time to stop over-relying on simulators and start leveraging those onboard logs for real-time adjustments.",
+      "i18n": {
+        "zh-CN": "Ava：如今，大多数团队都依靠大规模模拟来猜测硬件可能会如何磨损，这确实让人筋疲力尽。\n布莱恩：是的，他们花了数周的时间建立模型，但总是略有错误。这种新方法只是让机器人通过实践来学习自己的身体。\nAva：没错，所以无论您是构建硬件还是管理车队，都应该停止过度依赖模拟器并开始利用这些机载日志进行实时调整。"
+      },
+      "actionability": "watchlist",
       "directions": [
         {
           "persona": "01 · Controls & VLA Eng",
           "oldWay": {
-            "headline": "Full-Episode Replay Storage",
+            "headline": "Simulator-heavy tuning",
             "steps": [
-              "Record every video",
-              "Store raw trajectories",
-              "Compute full rollouts"
+              "Run massive sims",
+              "Guess hardware wear",
+              "Apply blind patches"
             ],
-            "friction": "Storing and rolling out full episodes wastes immense compute and lets trajectory errors snowball exponentially."
+            "friction": "Hours of simulator compute spent on models that don't match the actual robot's current condition."
           },
           "newWay": {
-            "headline": "Hierarchical Anchor Rehearsal",
+            "headline": "Log-based adaptation",
             "steps": [
-              "Parse task text",
-              "Synthesize mid anchors",
-              "Prioritize divergence"
+              "Collect onboard logs",
+              "Identify physical gaps",
+              "Adapt control policy"
             ],
-            "delta": "Reduces catastrophic forgetting and lifts multi-task success rates dramatically under the same training budget."
+            "delta": "Uses structured physical surrogates to update parameters from real data instead of simulated guesses."
           },
-          "diffExplainer": "The old way of replaying entire episodes from start to finish gets completely cooked by compounding error. By switching to synthetic anchors and targeted short rollouts, you bypass the drift and keep past skills razor-sharp.",
+          "diffExplainer": "The old way is basically guessing inside a digital box, while this new move lets the robot talk about its actual physical problems. You stop fighting the simulator gap and start responding to what the joints are telling you.",
           "blueprint": {
-            "move": "Implement hierarchical generative replay by decoupling task instructions from full-episode trajectory logging.",
-            "metric": "LIBERO-Long success rate improvement",
-            "guardrail": "Apply when training multi-task vision-language-action policies · Skip when world model generation quality is unverified."
+            "move": "Implement a blind identification layer in your control loop to detect joint tracking error differences.",
+            "metric": "Percent recovery of task success after payload change",
+            "guardrail": "Apply when: hardware has known moderate wear. Skip: when ground friction is unknown or highly variable.",
+            "artifact": "checklist: [log data fidelity, baseline predictor stability, adaptation rate limit]"
           }
         },
         {
           "persona": "02 · Automation Ops Lead",
           "oldWay": {
-            "headline": "Sequential Retraining Trap",
+            "headline": "Manual maintenance checks",
             "steps": [
-              "Train new skill",
-              "Observe old skill loss",
-              "Recollect old data"
+              "Scheduled downtime",
+              "Physical inspections",
+              "Guess-based upgrades"
             ],
-            "friction": "Constantly recollecting and retraining on old physical demonstration data halts deployment pipelines and inflates costs."
+            "friction": "Wasted hours and downtime because you replace parts before they are actually broken."
           },
           "newWay": {
-            "headline": "Synthetic Task Rehearsal",
+            "headline": "Condition-based lifecycle",
             "steps": [
-              "Retain text prompts",
-              "Generate replay batches",
-              "Update policy jointly"
+              "Monitor log trends",
+              "Predict wear locally",
+              "Perform targeted fixes"
             ],
-            "delta": "Retains prior task competence without requiring massive archives of historical demonstration footage."
+            "delta": "Moves from rigid schedules to data-driven maintenance based on actual actuator degradation."
           },
-          "diffExplainer": "Manually collecting legacy data every time a robot learns a new trick is an operational bottleneck. Keeping lightweight text descriptions lets your fleet rehearse effortlessly in the background.",
+          "diffExplainer": "Scheduled checkups are a total guessing game that shuts down productivity. With this, your fleet tells you exactly when it needs help so you fix the right joint at the right time.",
           "blueprint": {
-            "move": "Archive task instructions and stage descriptions instead of raw demonstration video datasets.",
-            "metric": "Fleet retraining time reduction",
-            "guardrail": "Apply when managing multi-step robotic workflows · Skip when task descriptions lack semantic clarity."
+            "move": "Audit existing log databases to identify current baseline joint performance across your fleet.",
+            "metric": "Mean time between hardware-based failure events",
+            "guardrail": "Apply when: you have historical logs of healthy operation. Watch out when: sensor drift is high.",
+            "artifact": "tracking-template: [actuator-id, wear-indicator-trend, estimated-remaining-cycles]"
           }
         },
         {
           "persona": "03 · Hardware Architect",
           "oldWay": {
-            "headline": "Over-Provisioned Onboard Memory",
+            "headline": "Over-engineered tolerances",
             "steps": [
-              "Mount large drives",
-              "Buffer raw streams",
-              "Suffer latency hits"
+              "Design for worst-case",
+              "Add heavy sensors",
+              "Accept low utilization"
             ],
-            "friction": "Carrying heavy onboard storage for historical episode buffers increases power consumption and payload limits."
+            "friction": "Excessive cost and weight added to handle edge cases that might never happen in practice."
           },
           "newWay": {
-            "headline": "Lightweight Text Retention",
+            "headline": "Software-defined durability",
             "steps": [
-              "Store text strings",
-              "Offload synthesis",
-              "Stream concise anchors"
+              "Enable adaptive control",
+              "Simplify sensor needs",
+              "Maximize duty cycles"
             ],
-            "delta": "Minimizes onboard hardware requirements while ensuring seamless sim-to-real transfer on physical arms."
+            "delta": "Allows for lighter hardware since software can compensate for moderate wear and payloads."
           },
-          "diffExplainer": "Wasting payload capacity on massive onboard video buffers weighs down your manipulator. Storing compact text prompts keeps your hardware agile and responsive.",
+          "diffExplainer": "You're currently over-building every joint just to play it safe, which is a massive drain on efficiency. This software lever lets your hardware run smarter by actively compensating for its own limitations.",
           "blueprint": {
-            "move": "Design edge compute pipelines to store lightweight task descriptions rather than high-bandwidth video buffers.",
-            "metric": "Onboard memory footprint reduction",
-            "guardrail": "Apply when designing resource-constrained robotic manipulators · Skip when edge compute cannot support world model inference."
+            "move": "Verify that your current actuator designs produce clean, loggable proprioceptive signals for diagnostics.",
+            "metric": "Weight reduction per robot unit",
+            "guardrail": "Apply when: using high-performance actuators. Skip: if hardware lacks basic proprioception data.",
+            "artifact": "design-spec: [proprioceptive-bandwidth, actuator-response-latency, diagnostic-log-capacity]"
           }
         }
       ],
-      "tldr": "STAGE-WAM solves robotic forgetting by replacing full-episode video replay with hierarchical anchor synthesis and targeted short rollouts.",
-      "audio": "episodes/robotics/audio/2026-12-21T11-11/2_v3.mp3"
+      "tldr": "ShadowMimic transforms how robots manage their physical life cycle by replacing simulator-heavy workflows with lean, log-based self-diagnosis.",
+      "audio": "episodes/robotics/audio/2026-12-21T12-05/2_v3.mp3"
     }
   ],
   "faq": [
     {
-      "q": "What is the core cause of catastrophic forgetting in vision-language-action models?",
-      "a": "Models tend to overwrite previously learned neural weights when optimized on new task demonstrations without access to prior training distributions."
+      "q": "How does ShadowMimic diagnose hardware wear without a simulator?",
+      "a": "It uses a frozen dynamics model as a stable reference. By comparing the robot's actual movement logs to this reference, it can identify deviations caused by wear or extra weight."
     },
     {
-      "q": "Why do full-episode generative rollouts fail for continual learning?",
-      "a": "Prediction errors accumulate exponentially over long-horizon rollouts, degrading the quality of rehearsal data and corrupting policy training."
+      "q": "Why is the frozen predictor central to this method?",
+      "a": "Keeping the predictor frozen provides a consistent baseline for comparison, preventing the system from incorrectly learning that wear is actually the 'correct' behavior for the robot."
     },
     {
-      "q": "How does STAGE-WAM avoid accumulating trajectory errors?",
-      "a": "It uses task instructions and stage descriptions to synthesize mid-task anchors, allowing short rollouts to start immediately without simulating prior steps."
+      "q": "What is the biggest limitation of this approach?",
+      "a": "The current research shows the system struggles significantly with low-friction surfaces, as it cannot easily differentiate between a slippery floor and mechanical hardware degradation."
     },
     {
-      "q": "What real-world hardware was used to validate STAGE-WAM?",
-      "a": "Researchers validated the framework using physical Franka robotic arms, confirming successful transfer from simulation to real-world tasks."
+      "q": "Can I use this on any robot?",
+      "a": "It is designed for robots with proprioceptive feedback like the Unitree G1. Success requires high-fidelity logs and hardware that provides readable joint performance data."
     }
   ],
   "quality": {
-    "score": 90,
-    "scoreBefore": 63,
+    "score": 94,
+    "scoreBefore": 77,
     "revised": true,
     "steps": [
-      "editor1:14",
-      "editor2:3"
+      "editor1:8"
     ],
     "errors": [],
     "warnings": [
-      "map.label-len",
-      "map.badge-repeat",
-      "exp.grade",
       "exp.oneLine-grade",
-      "gloss.box-thin",
+      "gloss.lead-empty",
+      "gloss.phase-thin",
       "voice.contractions",
       "voice.contractions",
       "voice.contractions"
     ]
   },
-  "id": "2026-12-21T11-11",
-  "generatedAt": "2026-12-21T11:11:23.227Z",
+  "id": "2026-12-21T12-05",
+  "generatedAt": "2026-12-21T12:05:57.300Z",
   "domain": "robotics",
   "source": {
-    "title": "STAGE-WAM: Hierarchical Generative Replay for Continual Robot Learning with World Action Models — arXiv cs.RO",
-    "url": "https://arxiv.org/abs/2612.29539"
+    "title": "ShadowMimic: Frozen Proprioceptive Dynamics for Humanoid Motion Tracking and Structured Hardware Adaptation — arXiv cs.RO",
+    "url": "https://arxiv.org/abs/2612.29589"
   },
-  "image": "episodes/robotics/img/2026-12-21T11-11.svg"
+  "image": "episodes/robotics/img/2026-12-21T12-05.svg"
 }

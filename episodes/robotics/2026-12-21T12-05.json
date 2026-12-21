@@ -1,0 +1,480 @@
+{
+  "headline": "ShadowMimic: Making Humanoids Think and Move Smarter",
+  "scenes": [
+    {
+      "type": "system",
+      "title": "Proprioceptive Dynamics and Motion Tracking",
+      "narration": "Ava: Brian, did you see this? ShadowMimic lets humanoids adapt to hardware wear without needing fancy motion capture gear!\nBrian: Wait, really? It just uses simple onboard logs to figure out its own physical health?\nAva: Exactly, it pairs a whole-body tracker with a frozen proprioceptive dynamics predictor to handle things like unexpected payloads or leg-gain degradation on the fly. It's like giving a robot the ability to self-diagnose its own joints without needing to be hooked up to a simulator all day long.",
+      "i18n": {
+        "zh-CN": "艾娃：布莱恩，你看到这个了吗？ ShadowMimic 让类人机器人能够适应硬件磨损，而无需花哨的动作捕捉设备！\n布莱恩：等等，真的吗？它只是通过简单的机载日志来计算出自己的身体健康状况？\nAva：没错，它将全身跟踪器与冻结的本体感受动力学预测器配对，以处理意外的有效负载或动态腿部增益退化等问题。这就像让机器人能够自我诊断自己的关节，而无需整天连接模拟器。"
+      },
+      "hook": "A frozen proprioceptive dynamics predictor allows robots to identify physical wear from onboard logs without simulator rollouts.",
+      "signals": [
+        {
+          "value": "1 GPU",
+          "label": "Training compute hardware"
+        }
+      ],
+      "layers": [
+        {
+          "id": "l1",
+          "label": "Sensors & Proprioception",
+          "boundary": false
+        },
+        {
+          "id": "l2",
+          "label": "World Model & Planning",
+          "boundary": true
+        },
+        {
+          "id": "l3",
+          "label": "Visuomotor Policy",
+          "boundary": false
+        },
+        {
+          "id": "l4",
+          "label": "1kHz Safety & Actuation",
+          "boundary": false
+        }
+      ],
+      "nodes": [
+        {
+          "id": "n1",
+          "layer": "l1",
+          "label": "Onboard Log Buffer",
+          "badge": "SENSOR",
+          "tone": "input",
+          "crux": false,
+          "plainName": "Robot logs",
+          "plain": "The robot collects raw sensor logs of its movements during everyday tasks.",
+          "intuition": "Think of it like a pilot recording their flight data to review later, but here, the robot logs its internal joint states. It captures how the hardware is actually behaving.",
+          "deep": "The system utilizes raw proprioceptive motion tracking logs to feed into a frozen proprioceptive dynamics predictor. Practitioners verify the log fidelity to ensure no dropout occurs during high-speed movements. These logs contain the essential signal for blind actuator identification, bypassing the need for motion capture systems. Success hinges on log temporal consistency.",
+          "mechanism": "Records internal joint status to provide input for dynamics prediction.",
+          "constraint": "Logs must remain high-fidelity without sensor noise corruption."
+        },
+        {
+          "id": "n2",
+          "layer": "l1",
+          "label": "Frozen Predictor",
+          "badge": "WORLD MODEL",
+          "tone": "core",
+          "crux": false,
+          "plainName": "Fixed logic model",
+          "plain": "A pre-trained predictor guesses how the robot's limbs should move.",
+          "intuition": "Think of it like a baseline model that understands how robots move generally, staying fixed so it can detect changes in specific hardware.",
+          "deep": "This frozen proprioceptive dynamics predictor maintains a consistent internal representation across various timescales. By keeping the dynamics model static, the architecture facilitates accurate online delay compensation. Engineers check that this frozen block does not overfit to specific training environments. The model acts as the grounding point for identifying unmodeled hardware traits.",
+          "mechanism": "Provides a consistent baseline for motion and dynamics comparison.",
+          "constraint": "Must generalize well enough to be useful across diverse plant types."
+        },
+        {
+          "id": "n3",
+          "layer": "l2",
+          "label": "Blind ID Engine",
+          "badge": "WORLD MODEL",
+          "tone": "lever",
+          "crux": true,
+          "plainName": "Hardware self-diagnoser",
+          "plain": "The system identifies physical changes like wear by comparing current movements to the baseline.",
+          "intuition": "Think of it like a doctor comparing a patient's movement to a healthy template to pinpoint exactly what part is hurt.",
+          "deep": "This process performs blind actuator identification, allowing the system to determine physical parameters like joint tracking error without external feedback. It uses structured physical surrogates rather than simple learned residual MLPs to improve generalization. Analysts check the identification accuracy against known hardware benchmarks. This step provides the vital adaptation parameter for downstream policy adjustments.",
+          "mechanism": "Uses logs and a frozen model to isolate physical hardware deviations.",
+          "constraint": "Requires sufficient data variety in the logs for identification."
+        },
+        {
+          "id": "n4",
+          "layer": "l2",
+          "label": "Adaptation Logic",
+          "badge": "VLA POLICY",
+          "tone": "guard",
+          "crux": false,
+          "plainName": "Policy updater",
+          "plain": "The control logic updates itself to handle detected hardware issues.",
+          "intuition": "Think of it like a car's computer adjusting its timing because it detects a clogged engine filter.",
+          "deep": "The adaptation logic uses the identified actuator profile to tune the policy for specific inertial mismatch conditions. Practitioners evaluate if this adaptation recovers the oracle completion gap across varying loads. The architecture prioritizes structured adaptation to avoid instability. Verifying the recovery of stance-slip management is critical for robust deployment.",
+          "mechanism": "Adjusts control policies based on diagnosed hardware performance profiles.",
+          "constraint": "Must not over-correct leading to oscillatory behavior."
+        },
+        {
+          "id": "n5",
+          "layer": "l3",
+          "label": "Control Policy",
+          "badge": "VLA POLICY",
+          "tone": "core",
+          "crux": false,
+          "plainName": "Movement controller",
+          "plain": "The main policy executes movements while accounting for the recent updates.",
+          "intuition": "Think of it like a runner adjusting their gait because their shoes feel a bit heavy today.",
+          "deep": "The adapted control policy receives the updated physical parameters to execute tasks like loaded kicks. It integrates the training-time world model conditioning to improve performance. Engineers confirm that the policy retains baseline execution while managing heavy chest payloads. Proper conditioning prevents the policy from forgetting original safety constraints.",
+          "mechanism": "Executes robot movements using refined parameters derived from blind actuator identification.",
+          "constraint": "Performance is limited by the adaptation speed of the controller."
+        },
+        {
+          "id": "n6",
+          "layer": "l4",
+          "label": "Safe Execution",
+          "badge": "1KHZ SAFETY",
+          "tone": "outcome",
+          "crux": false,
+          "plainName": "Successful physical move",
+          "plain": "The robot successfully finishes its task without stopping.",
+          "intuition": "Think of it like a worker finishing a shift safely even though they were using a slightly worn tool.",
+          "deep": "The final execution ensures task completion without triggering emergency safety stops. This outcome is verified through physical trials, such as leg-gain degradation tests on a physical Unitree G1 robot. Successful results confirm that the system handles unmodeled hardware traits effectively. The final check involves measuring the joint tracking error under loaded and unloaded conditions.",
+          "mechanism": "Delivers the movement while meeting safety criteria.",
+          "constraint": "Dependent on the accuracy of the preceding identification steps."
+        }
+      ],
+      "edges": [
+        {
+          "from": "n1",
+          "to": "n2",
+          "label": "provides logs",
+          "effect": "flow"
+        },
+        {
+          "from": "n2",
+          "to": "n3",
+          "label": "baseline comp",
+          "effect": "flow"
+        },
+        {
+          "from": "n3",
+          "to": "n4",
+          "label": "identifies wear",
+          "effect": "flow"
+        },
+        {
+          "from": "n4",
+          "to": "n5",
+          "label": "updates policy",
+          "effect": "flow"
+        },
+        {
+          "from": "n5",
+          "to": "n6",
+          "label": "drives motion",
+          "effect": "flow"
+        },
+        {
+          "from": "n2",
+          "to": "n4",
+          "label": "friction failure",
+          "effect": "inhibit"
+        }
+      ],
+      "flow": [
+        "n1",
+        "n2",
+        "n3",
+        "n4",
+        "n5",
+        "n6"
+      ],
+      "explain": {
+        "oneLine": "ShadowMimic enables robots to self-diagnose hardware wear and adapt their movement policies using simple logs instead of complex simulators.",
+        "analogy": "Think of it like a marathon runner who uses a heart-rate monitor and personal logs to adjust their pacing when they notice their shoes are worn out, ensuring they still reach the finish line safely.",
+        "flowSummary": "The process begins with collecting onboard logs which feed into a fixed dynamics model. This identifies specific hardware changes as the central turning point. Finally, the controller updates itself to successfully execute physical tasks even when the hardware has degraded.",
+        "flowPhases": [
+          {
+            "title": "Gathering and establishing baseline data",
+            "nodeIds": [
+              "n1",
+              "n2"
+            ],
+            "detail": "The robot records internal logs while performing tasks, capturing critical proprioceptive data. A frozen predictor acts as the source of truth, providing a stable baseline. By contrasting real log data with this stable baseline, the system creates a foundation for recognizing when hardware behavior shifts due to fatigue or payload, handing off to the identification engine."
+          },
+          {
+            "title": "Identifying physical hardware wear",
+            "nodeIds": [
+              "n3",
+              "n4"
+            ],
+            "detail": "The system performs blind actuator identification, isolating deviations in joint performance. This turning point leverages structured physical surrogates rather than basic models. By pinpointing the exact level of hardware degradation or inertial mismatch, the logic triggers an adaptation phase that prepares the robot to handle the current state safely and accurately."
+          },
+          {
+            "title": "Executing task with adapted policy",
+            "nodeIds": [
+              "n5",
+              "n6"
+            ],
+            "detail": "The controller integrates the updated parameters, refining its movement patterns to accommodate the identified wear through blind actuator identification. This final phase ensures the robot maintains smooth execution, such as completing kicks despite leg-gain degradation. The outcome is a robot that successfully performs its mission without safety stops, having effectively learned from its internal physical performance."
+          }
+        ],
+        "whyCare": "Robots that can self-repair their software behavior in response to physical wear will last longer and work more reliably in real-world settings."
+      },
+      "glossary": [
+        {
+          "term": "actuator profile",
+          "def": "A set of parameters describing the performance characteristics and wear state of a robot's motors.",
+          "aka": [
+            "motor profile"
+          ]
+        },
+        {
+          "term": "proprioceptive dynamics predictor",
+          "def": "A model that estimates how a robot's joints and body will react to forces and motion.",
+          "aka": [
+            "dynamics predictor"
+          ]
+        },
+        {
+          "term": "blind actuator identification",
+          "def": "The process of determining internal motor and joint characteristics without sensors attached to those specific parts.",
+          "aka": [
+            "blind id"
+          ]
+        },
+        {
+          "term": "structured physical surrogates",
+          "def": "Mathematical representations of physical hardware that follow real-world physics laws rather than generic neural network shapes.",
+          "aka": [
+            "physical surrogates"
+          ]
+        },
+        {
+          "term": "frozen proprioceptive dynamics predictor",
+          "def": "A dynamics model that is locked and does not change during the identification phase.",
+          "aka": [
+            "frozen predictor"
+          ]
+        },
+        {
+          "term": "online delay compensation",
+          "def": "Techniques to account for the lag between a robot's perception and its physical action.",
+          "aka": [
+            "delay compensation"
+          ]
+        },
+        {
+          "term": "inertial mismatch",
+          "def": "The difference between the expected weight distribution of a robot and its actual physical loading.",
+          "aka": [
+            "payload mismatch"
+          ]
+        },
+        {
+          "term": "leg-gain degradation",
+          "def": "A reduction in the responsiveness or force output of a robot's leg actuators due to wear or damage.",
+          "aka": [
+            "gain loss"
+          ]
+        },
+        {
+          "term": "joint tracking error",
+          "def": "The gap between where a robot's joint is commanded to be and its actual physical position.",
+          "aka": [
+            "tracking error"
+          ]
+        },
+        {
+          "term": "oracle completion gap",
+          "def": "The difference in success rates between a standard policy and an ideal policy that knows all physical parameters.",
+          "aka": [
+            "completion gap"
+          ]
+        },
+        {
+          "term": "unmodeled chest payload",
+          "def": "An object carried by the robot that was not included in its original design simulations.",
+          "aka": [
+            "chest payload"
+          ]
+        },
+        {
+          "term": "proprioceptive",
+          "def": "Sensory information gathered from inside the robot's own joints, motors, and IMU, rather than external vision.",
+          "aka": [
+            "proprioception"
+          ]
+        }
+      ],
+      "stress": {
+        "label": "What if ground friction is too low?",
+        "targetNode": "n3",
+        "path": [
+          "n3",
+          "n4",
+          "n5"
+        ],
+        "outcome": "exposed",
+        "detail": "The system fails to recover performance because the identification engine cannot distinguish low friction from other issues. The robot remains stuck in an unadapted state."
+      },
+      "audio": "episodes/robotics/audio/2026-12-21T12-05/0_v3.mp3"
+    },
+    {
+      "type": "crux",
+      "title": "Is this robot actually fixing itself?",
+      "narration": "Ava: This ShadowMimic system claims it can identify its own hardware issues just by recording logs. Is it really that magical?\nBrian: Well, the researchers proved it works on a Unitree Gone robot with extra weight, but they admit it struggles when the floor is super slippery.\nAva: So it’s a promising step for maintenance, but maybe don’t expect it to fix a broken leg on an icy sidewalk just yet. It's essentially a smart way to tune control policies without constant retraining.",
+      "i18n": {
+        "zh-CN": "Ava：这个 ShadowMimic 系统声称它可以通过记录日志来识别自己的硬件问题。真的有那么神奇吗？\n布莱恩：嗯，研究人员证明它可以在具有额外重量的 Unitree Gone 机器人上工作，但他们承认当地板超级滑时它会很困难。\n艾娃：所以这是一个很有希望的维护步骤，但也许目前还不能指望它能修复冰冷人行道上的断腿。从本质上讲，这是一种调整控制策略的明智方法，无需不断进行再培训。"
+      },
+      "verdict": {
+        "level": "promising",
+        "stage": 2,
+        "headline": "Real hardware adaptation — but limited on very slippery surfaces.",
+        "why": "Successful demonstrations on physical robots with added weight, yet struggles with ground friction scenarios."
+      },
+      "maturity": {
+        "rungs": [
+          "1 · Physics Sim Only",
+          "2 · Lab Demo",
+          "3 · Warehouse Pilot",
+          "4 · Untethered Fleet",
+          "5 · Safety-Certified"
+        ],
+        "activeRung": 2,
+        "evidenceNote": "Validated on Unitree G1 physical hardware with unmodeled payload."
+      },
+      "claimCheck": {
+        "claim": "ShadowMimic allows robots to identify wear and adapt to it without simulators.",
+        "shown": "Demonstrated on a Unitree G1 robot carrying unmodeled chest payloads using blind identification from dance logs.",
+        "missing": "Does not recover performance under low-ground-friction conditions or severe terrain instability."
+      },
+      "watch": {
+        "up": "Independent labs reproduce adaptation success on different legged robots like Spot.",
+        "down": "Tests show the system fails to adapt when hardware degradation exceeds twenty percent."
+      },
+      "caveat": "The method relies on the robot's ability to maintain a baseline; if the environment itself changes too drastically, the robot may misdiagnose the cause of its movement error.",
+      "audio": "episodes/robotics/audio/2026-12-21T12-05/1_v3.mp3"
+    },
+    {
+      "type": "advantage",
+      "title": "What this means for your robot fleet",
+      "narration": "Ava: Most teams today rely on massive simulations to guess how hardware might wear out, which is honestly exhausting.\nBrian: Right, they spend weeks building models that are always slightly wrong. This new approach just lets the robot learn its own body by doing.\nAva: Exactly, so whether you're building the hardware or managing the fleet, it’s time to stop over-relying on simulators and start leveraging those onboard logs for real-time adjustments.",
+      "i18n": {
+        "zh-CN": "Ava：如今，大多数团队都依靠大规模模拟来猜测硬件可能会如何磨损，这确实让人筋疲力尽。\n布莱恩：是的，他们花了数周的时间建立模型，但总是略有错误。这种新方法只是让机器人通过实践来学习自己的身体。\nAva：没错，所以无论您是构建硬件还是管理车队，都应该停止过度依赖模拟器并开始利用这些机载日志进行实时调整。"
+      },
+      "actionability": "watchlist",
+      "directions": [
+        {
+          "persona": "01 · Controls & VLA Eng",
+          "oldWay": {
+            "headline": "Simulator-heavy tuning",
+            "steps": [
+              "Run massive sims",
+              "Guess hardware wear",
+              "Apply blind patches"
+            ],
+            "friction": "Hours of simulator compute spent on models that don't match the actual robot's current condition."
+          },
+          "newWay": {
+            "headline": "Log-based adaptation",
+            "steps": [
+              "Collect onboard logs",
+              "Identify physical gaps",
+              "Adapt control policy"
+            ],
+            "delta": "Uses structured physical surrogates to update parameters from real data instead of simulated guesses."
+          },
+          "diffExplainer": "The old way is basically guessing inside a digital box, while this new move lets the robot talk about its actual physical problems. You stop fighting the simulator gap and start responding to what the joints are telling you.",
+          "blueprint": {
+            "move": "Implement a blind identification layer in your control loop to detect joint tracking error differences.",
+            "metric": "Percent recovery of task success after payload change",
+            "guardrail": "Apply when: hardware has known moderate wear. Skip: when ground friction is unknown or highly variable.",
+            "artifact": "checklist: [log data fidelity, baseline predictor stability, adaptation rate limit]"
+          }
+        },
+        {
+          "persona": "02 · Automation Ops Lead",
+          "oldWay": {
+            "headline": "Manual maintenance checks",
+            "steps": [
+              "Scheduled downtime",
+              "Physical inspections",
+              "Guess-based upgrades"
+            ],
+            "friction": "Wasted hours and downtime because you replace parts before they are actually broken."
+          },
+          "newWay": {
+            "headline": "Condition-based lifecycle",
+            "steps": [
+              "Monitor log trends",
+              "Predict wear locally",
+              "Perform targeted fixes"
+            ],
+            "delta": "Moves from rigid schedules to data-driven maintenance based on actual actuator degradation."
+          },
+          "diffExplainer": "Scheduled checkups are a total guessing game that shuts down productivity. With this, your fleet tells you exactly when it needs help so you fix the right joint at the right time.",
+          "blueprint": {
+            "move": "Audit existing log databases to identify current baseline joint performance across your fleet.",
+            "metric": "Mean time between hardware-based failure events",
+            "guardrail": "Apply when: you have historical logs of healthy operation. Watch out when: sensor drift is high.",
+            "artifact": "tracking-template: [actuator-id, wear-indicator-trend, estimated-remaining-cycles]"
+          }
+        },
+        {
+          "persona": "03 · Hardware Architect",
+          "oldWay": {
+            "headline": "Over-engineered tolerances",
+            "steps": [
+              "Design for worst-case",
+              "Add heavy sensors",
+              "Accept low utilization"
+            ],
+            "friction": "Excessive cost and weight added to handle edge cases that might never happen in practice."
+          },
+          "newWay": {
+            "headline": "Software-defined durability",
+            "steps": [
+              "Enable adaptive control",
+              "Simplify sensor needs",
+              "Maximize duty cycles"
+            ],
+            "delta": "Allows for lighter hardware since software can compensate for moderate wear and payloads."
+          },
+          "diffExplainer": "You're currently over-building every joint just to play it safe, which is a massive drain on efficiency. This software lever lets your hardware run smarter by actively compensating for its own limitations.",
+          "blueprint": {
+            "move": "Verify that your current actuator designs produce clean, loggable proprioceptive signals for diagnostics.",
+            "metric": "Weight reduction per robot unit",
+            "guardrail": "Apply when: using high-performance actuators. Skip: if hardware lacks basic proprioception data.",
+            "artifact": "design-spec: [proprioceptive-bandwidth, actuator-response-latency, diagnostic-log-capacity]"
+          }
+        }
+      ],
+      "tldr": "ShadowMimic transforms how robots manage their physical life cycle by replacing simulator-heavy workflows with lean, log-based self-diagnosis.",
+      "audio": "episodes/robotics/audio/2026-12-21T12-05/2_v3.mp3"
+    }
+  ],
+  "faq": [
+    {
+      "q": "How does ShadowMimic diagnose hardware wear without a simulator?",
+      "a": "It uses a frozen dynamics model as a stable reference. By comparing the robot's actual movement logs to this reference, it can identify deviations caused by wear or extra weight."
+    },
+    {
+      "q": "Why is the frozen predictor central to this method?",
+      "a": "Keeping the predictor frozen provides a consistent baseline for comparison, preventing the system from incorrectly learning that wear is actually the 'correct' behavior for the robot."
+    },
+    {
+      "q": "What is the biggest limitation of this approach?",
+      "a": "The current research shows the system struggles significantly with low-friction surfaces, as it cannot easily differentiate between a slippery floor and mechanical hardware degradation."
+    },
+    {
+      "q": "Can I use this on any robot?",
+      "a": "It is designed for robots with proprioceptive feedback like the Unitree G1. Success requires high-fidelity logs and hardware that provides readable joint performance data."
+    }
+  ],
+  "quality": {
+    "score": 94,
+    "scoreBefore": 77,
+    "revised": true,
+    "steps": [
+      "editor1:8"
+    ],
+    "errors": [],
+    "warnings": [
+      "exp.oneLine-grade",
+      "gloss.lead-empty",
+      "gloss.phase-thin",
+      "voice.contractions",
+      "voice.contractions",
+      "voice.contractions"
+    ]
+  },
+  "id": "2026-12-21T12-05",
+  "generatedAt": "2026-12-21T12:05:57.300Z",
+  "domain": "robotics",
+  "source": {
+    "title": "ShadowMimic: Frozen Proprioceptive Dynamics for Humanoid Motion Tracking and Structured Hardware Adaptation — arXiv cs.RO",
+    "url": "https://arxiv.org/abs/2612.29589"
+  },
+  "image": "episodes/robotics/img/2026-12-21T12-05.svg"
+}

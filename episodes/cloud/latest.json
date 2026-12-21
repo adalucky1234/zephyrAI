@@ -1,22 +1,15 @@
 {
-  "headline": "SCHEMA: Smarter Scheduling for Contested Compute Clouds",
+  "headline": "How Dyson Serverless Over-Bills Users on Provisioning",
   "scenes": [
     {
       "type": "system",
-      "title": "SCHEMA Hierarchical Task Scheduler Map",
-      "narration": "Ava: Okay, picture this, you're trying to schedule thousands of jobs on a tiny pool of machines, but the network keeps getting slammed.\nBrian: Wait, doesn't every scheduler just look at the machine load?\nAva: They do, but they treat communication like it's free, which leads to total gridlock as contention spikes—that's where SCHEMA comes in with a hierarchical reinforcement learning approach that actually predicts communication costs before moving a single byte.",
-      "i18n": {},
-      "hook": "Traditional schedulers assume static communication costs, but as data contention rises, these models fail to predict actual job makespan.",
-      "signals": [
-        {
-          "value": "18%",
-          "label": "improvement on largest workload"
-        },
-        {
-          "value": "16,208",
-          "label": "task count in test workload"
-        }
-      ],
+      "title": "Dyson Serverless Settlement and Metering Flow",
+      "narration": "Ava: Picture this when you run a serverless job you expect to pay only for actual execution time. But wait what if your bill includes time the container is just sitting there provisioning.\nBrian: Wait what. How does that happen.\nAva: Dyson serverless workloads reserve a credit ceiling and bind a private identity to the execution. But it hits a crucial turning point at the schedule anchor where billing begins prematurely before running the python job and freezing an immutable intent for ledger settlement. That's wild.",
+      "i18n": {
+        "zh-CN": "Ava：想象一下，当您运行无服务器作业时，您希望只为实际执行时间付费。但是等等，如果您的账单包括容器只是坐在那里配置的时间怎么办？\n布莱恩：等等。怎么会这样呢。\nAva：戴森无服务器工作负载保留信用上限并将私有身份绑定到执行。但它在时间表锚点遇到了一个关键的转折点，即在运行 python 作业之前过早地开始计费，并冻结了账本结算的不可变意图。那太疯狂了。"
+      },
+      "hook": "Dyson serverless jobs settle safely against credit ledgers, but anchor billing on schedule time rather than start time, over-billing users for provisioning.",
+      "signals": [],
       "layers": [
         {
           "id": "l1",
@@ -25,7 +18,7 @@
         },
         {
           "id": "l2",
-          "label": "Control & Routing",
+          "label": "Control & Routing Plane",
           "boundary": true
         },
         {
@@ -35,7 +28,7 @@
         },
         {
           "id": "l4",
-          "label": "State & Consensus",
+          "label": "State, WAL & Consensus",
           "boundary": false
         }
       ],
@@ -43,288 +36,298 @@
         {
           "id": "n1",
           "layer": "l1",
-          "label": "Graph Task Frontier",
+          "label": "Credit Reserve",
           "badge": "CLIENT",
           "tone": "input",
           "crux": false,
-          "plainName": "pending job list",
-          "plain": "This node holds the incoming queue of all tasks waiting to be processed.",
-          "intuition": "Think of this as the restaurant order board where hundreds of tickets are waiting for a chef. It tracks which tasks depend on others before they can start.",
-          "deep": "The frontier represents the current dependency graph state, where tasks are pending execution. Practitioners verify this by ensuring the graph is acyclic and that dependency constraints are correctly mapped. Failure here creates deadlocks within the scheduling logic.",
-          "mechanism": "Initial state ingestion.",
-          "constraint": "Task count must remain tractable."
+          "plainName": "Reserve Credit Ceiling",
+          "plain": "The service reserves a credit ceiling before launching any workload.",
+          "intuition": "Think of putting a deposit down at a restaurant before they let you order dinner.",
+          "deep": "Before execution starts, Dyson talks to an external credit ledger to reserve a credit ceiling, ensuring that jobs cannot run without backing funds. This credit reserve prevents runaway cloud bills by bounding maximum potential spending upfront. Engineers verify that network partitions between the controller and the credit ledger correctly fail-safe the launch sequence. If the reserve fails, the job aborts before any compute resources get allocated.",
+          "mechanism": "Reserves a spending ceiling against an external credit ledger prior to workload launch.",
+          "constraint": "Fails closed if the credit ceiling reservation network call times out."
         },
         {
           "id": "n2",
-          "layer": "l1",
-          "label": "Communication Tiers",
-          "badge": "EDGE",
+          "layer": "l2",
+          "label": "Private Identity",
+          "badge": "ROUTER",
           "tone": "core",
           "crux": false,
-          "plainName": "network paths",
-          "plain": "This layer models the available network paths and their current capacity limits.",
-          "intuition": "Like traffic lanes, these represent the different ways data can move between machines, with some being much more crowded than others.",
-          "deep": "These tiers provide a capacity-limited model of the interconnect, which is dynamic rather than static. Practitioners should monitor tier occupancy to prevent bottlenecking. It shifts scheduling from simple CPU placement to network-aware optimization.",
-          "mechanism": "Models path congestion.",
-          "constraint": "Tier capacity is finite."
+          "plainName": "Bind Private Identity",
+          "plain": "A private identity binds one provider execution securely to the specific job.",
+          "intuition": "Like handing a tamper-proof VIP wristband to a single specific delivery driver.",
+          "deep": "The control plane assigns a unique private identity that cryptographically links the provider execution to the job request. This prevents replay attacks or stray worker executions from mutating job state or claiming incorrect task records. Practitioners verify that identity tokens expire promptly and remain opaque to untrusted container runtimes. Any mismatch in identity tokens triggers an immediate abort in the execution loop.",
+          "mechanism": "Cryptographically links a single provider execution to the job request via a private token.",
+          "constraint": "Tokens must remain strictly opaque to prevent container-side token leakage."
         },
         {
           "id": "n3",
           "layer": "l2",
-          "label": "Pointer Networks",
-          "badge": "ROUTER",
+          "label": "Schedule Anchor",
+          "badge": "CONSENSUS",
           "tone": "lever",
           "crux": true,
-          "plainName": "task machine mapper",
-          "plain": "This router maps specific pending tasks to the best available compute nodes.",
-          "intuition": "Think of this as a smart dispatcher who knows exactly which chef has the right ingredients ready and is the least busy right now.",
-          "deep": "This acts as a hierarchical Markov decision process, using pointer networks to attend over the task frontier and machine availability. The core pivot is training this policy to account for congestion, avoiding the common failure mode of placing tasks on remote nodes that saturate links. Success is measured by lower makespan under high contention.",
-          "mechanism": "Selects tasks then machines.",
-          "constraint": "Inference must be fast."
+          "plainName": "Anchor Metering Time",
+          "plain": "The system anchors metering on schedule time rather than actual start time.",
+          "intuition": "Like starting the parking meter the second you request a valet, even before they arrive.",
+          "deep": "Dyson anchors its billing timer on the moment a task was scheduled rather than when the container actually started executing workload code. This introduces a structural over-billing bug because users pay for sixty to eighty-eight seconds of provisioning overhead per job. Engineers must recognize that eventual consistency in provider APIs hides this provisioning latency from naive local unit tests. Fixing this requires shifting the billing anchor to the exact container start timestamp recorded by runtime telemetry.",
+          "mechanism": "Anchors billing metrics to task scheduling time rather than actual execution start time.",
+          "constraint": "Forces users to pay for provisioning delays and unexecuted cancellations."
         },
         {
           "id": "n4",
-          "layer": "l2",
-          "label": "Congestion Policy",
-          "badge": "ROUTER",
-          "tone": "guard",
+          "layer": "l3",
+          "label": "Cloud Run Job",
+          "badge": "WORKER",
+          "tone": "core",
           "crux": false,
-          "plainName": "congestion control rules",
-          "plain": "These rules check if a proposed route would overload the communication tiers.",
-          "intuition": "Like a traffic light that prevents cars from entering a blocked intersection even if it's the shortest path.",
-          "deep": "The policy incorporates structural graph features alongside tier state, preventing saturation. It relies on PPO for training against simulated network contention. If this guard fails, the system suffers from cascading latency spikes.",
-          "mechanism": "Gating placements.",
-          "constraint": "Policy must remain stable."
+          "plainName": "Run Bounded Python",
+          "plain": "The system runs bounded Python workloads on fixed CPU and NVIDIA L4 profiles.",
+          "intuition": "Like running a single pre-scripted recipe inside a dedicated automated kitchen appliance.",
+          "deep": "Bounded Python workloads execute as single Cloud Run Jobs configured with fixed CPU and NVIDIA L4 hardware profiles. The container handles the compute payload while reporting telemetry back to the controller over managed channels. Practitioners must verify that container memory limits prevent out-of-memory crashes during heavy deep learning inference steps. If the worker crashes, exception signals propagate back to trigger clean state reconciliation.",
+          "mechanism": "Executes bounded Python workloads on fixed CPU and GPU hardware profiles.",
+          "constraint": "Relies on fixed hardware configurations that limit dynamic workload scaling."
         },
         {
           "id": "n5",
           "layer": "l3",
-          "label": "Compute Workers",
-          "badge": "WORKER",
-          "tone": "core",
+          "label": "Settlement Intent",
+          "badge": "STORAGE",
+          "tone": "guard",
           "crux": false,
-          "plainName": "processing machines",
-          "plain": "These are the actual machines where the scheduled tasks run.",
-          "intuition": "These are the kitchen stations where the cooking happens; the faster they finish, the sooner the queue clears.",
-          "deep": "Workers execute tasks allocated by the controller, often interacting with local state. They must report completion and status to maintain a consistent graph view. The trade-off is between local computation time and remote communication time.",
-          "mechanism": "Task execution.",
-          "constraint": "Worker availability fluctuates."
+          "plainName": "Freeze Settlement Intent",
+          "plain": "An immutable settlement intent is frozen from provider timing before money moves.",
+          "intuition": "Like locking in the final restaurant bill on paper before handing over your credit card.",
+          "deep": "Before any financial transaction occurs, Dyson freezes an immutable settlement intent derived from verified provider timing records. This freezing step ensures that transient network hiccups or eventual consistency delays cannot alter the charged amount mid-flight. Engineers verify that settlement intents are written with write-once semantics to prevent double-charging. Once frozen, the intent acts as the single source of truth for the external credit ledger settlement.",
+          "mechanism": "Freezes an immutable intent record from provider timing prior to financial settlement.",
+          "constraint": "Depends on accurate provider timing records to prevent intent skew."
         },
         {
           "id": "n6",
           "layer": "l4",
-          "label": "Makespan Monitor",
-          "badge": "CONSENSUS",
+          "label": "Credit Ledger",
+          "badge": "STORAGE",
           "tone": "outcome",
           "crux": false,
-          "plainName": "final timing tracker",
-          "plain": "This tracker logs the total time taken for the entire batch to finish.",
-          "intuition": "The final stopwatch that marks when every single dish has left the kitchen.",
-          "deep": "This tracks the actual makespan achieved compared to the predicted cost. It serves as the feedback signal for training the reinforcement model. Failure to record correctly misleads future scheduler optimization.",
-          "mechanism": "Measures performance.",
-          "constraint": "Must avoid clock drift."
+          "plainName": "Settle Credit Ledger",
+          "plain": "Measured usage is settled against an external credit ledger completing the billing loop.",
+          "intuition": "Like the bank finally clearing the final transaction on your monthly credit card statement.",
+          "deep": "The frozen settlement intent executes against an external credit ledger to deduct funds and release the reserved credit ceiling. This final accounting step ensures exactly-once metering across crashed controllers and lost network responses. Practitioners verify that ledger reconciliation handles idempotent retries gracefully without duplicating deductions. Successful settlement completes the job lifecycle and frees all associated control plane references.",
+          "mechanism": "Deducts final charges against the external credit ledger and releases reservations.",
+          "constraint": "External ledger downtime can queue settlement transactions and block refunds."
         }
       ],
       "edges": [
         {
           "from": "n1",
-          "to": "n3",
-          "label": "feeds task queue",
+          "to": "n2",
+          "label": "reserves ceiling",
           "effect": "flow"
         },
         {
           "from": "n2",
           "to": "n3",
-          "label": "provides state",
+          "label": "binds execution",
           "effect": "flow"
         },
         {
           "from": "n3",
           "to": "n4",
-          "label": "proposes route",
-          "effect": "flow"
+          "label": "saturates time",
+          "effect": "inhibit"
         },
         {
           "from": "n4",
           "to": "n5",
-          "label": "schedules task",
+          "label": "yields timing",
           "effect": "flow"
         },
         {
           "from": "n5",
           "to": "n6",
-          "label": "updates state",
+          "label": "settles intent",
           "effect": "flow"
         },
         {
-          "from": "n4",
-          "to": "n2",
-          "label": "saturates links",
+          "from": "n3",
+          "to": "n5",
+          "label": "cascades",
           "effect": "inhibit"
         }
       ],
       "flow": [
         "n1",
+        "n2",
         "n3",
         "n4",
         "n5",
         "n6"
       ],
       "explain": {
-        "oneLine": "SCHEMA uses reinforcement learning to predict network contention, allowing it to schedule tasks faster than static systems on large cloud jobs.",
-        "analogy": "Think of it like a restaurant dispatcher who doesn't just send orders to the closest chef, but checks which hallways to the kitchen are currently packed with waiters to avoid bottlenecks.",
-        "flowSummary": "The process begins at the task frontier and selects machine placements via pointer networks. The congestion policy then guards against link saturation before tasks reach workers. This pivot to network-aware placement ensures the makespan monitor records the fastest possible completion time.",
+        "oneLine": "Dyson serverless workloads reserve credit and freeze settlement intents, but anchor billing to schedule time rather than start time, causing hidden over-billing.",
+        "analogy": "Think of renting a specialized workshop where the timer starts ticking the moment you book the room, even if the lights take a full minute to turn on.",
+        "flowSummary": "The lifecycle begins by reserving a credit ceiling and binding a private identity to the execution. It hits a crucial turning point at the schedule anchor where billing begins prematurely, before running the Python job and freezing an immutable intent for ledger settlement.",
         "flowPhases": [
           {
-            "title": "Mapping tasks to available compute",
+            "title": "Reserving credit and binding execution identity",
             "nodeIds": [
               "n1",
-              "n3"
+              "n2"
             ],
-            "detail": "The flow starts by ingesting the pending graph tasks from the frontier. A pointer network then intelligently maps these tasks to specific machines. By attending to the current workload, it avoids naive placement strategies that often ignore network costs, ensuring tasks are routed to efficient compute tiers."
+            "detail": "The workflow starts when the client requests a credit reserve from the external ledger to prevent runaway costs. Next, the control plane assigns a private identity token to bind the execution securely to the request. These initial steps ensure that unauthorized workloads cannot consume resources or bypass funding checks, handing off cleanly to the scheduling layer."
           },
           {
-            "title": "Guarding against network gridlock",
+            "title": "Scheduling jobs and anchoring billing time",
             "nodeIds": [
-              "n2",
+              "n3",
               "n4"
             ],
-            "detail": "This phase acts as the central bottleneck guard. The congestion policy evaluates communication tiers to ensure routes don't saturate paths. By using a model of available capacity, it prevents placement decisions that would create long-term congestion, effectively trading off immediate machine speed for overall system throughput."
+            "detail": "The system schedules the task and launches the Cloud Run Job on fixed hardware profiles. Here lies the critical bottleneck where metering anchors on schedule time rather than actual container start time. This mismatch forces users to pay for provisioning overhead and cancelled runs, before the workload hands execution metrics over to the settlement phase."
           },
           {
-            "title": "Executing tasks and tracking performance",
+            "title": "Freezing intent and settling ledger accounts",
             "nodeIds": [
               "n5",
               "n6"
             ],
-            "detail": "Finally, compute workers execute the assigned tasks while the makespan monitor collects final timing results. This feedback loop informs the reinforcement learning model about the accuracy of its network cost predictions. It ensures the system continuously learns to optimize for future execution cycles under varying load."
+            "detail": "Once execution completes, Dyson freezes an immutable settlement intent derived from provider timing records. This frozen intent ensures that network hiccups cannot alter final charges. Finally, the system executes the deduction against the external credit ledger, reconciling the reserved ceiling and completing the exact-once billing cycle."
           }
         ],
-        "whyCare": "Faster task scheduling means your cloud jobs finish earlier and cost less by avoiding network congestion delays."
+        "whyCare": "Understanding serverless billing flaws prevents cloud architects from accidentally paying for idle container provisioning time and unexecuted task cancellations."
       },
       "glossary": [
         {
-          "term": "makespan",
-          "def": "The total time required to complete an entire batch of dependent tasks from start to finish.",
+          "term": "freezing step",
+          "def": "The process of locking in provider timing data into an immutable settlement record.",
           "aka": [
-            "makespans"
+            "freezing intent"
           ]
         },
         {
-          "term": "pointer networks",
-          "def": "A machine learning architecture that selects items from an input sequence, ideal for mapping tasks to machines.",
+          "term": "credit reserve",
+          "def": "A credit ceiling reserved against an external credit ledger before launch.",
           "aka": [
-            "pointer network"
+            "credit ceiling"
           ]
         },
         {
-          "term": "hierarchical markov decision process",
-          "def": "A multi-level decision model where higher-level agents break down goals for lower-level agents to execute.",
+          "term": "frozen intent",
+          "def": "An immutable settlement intent recorded from provider timing before money moves.",
           "aka": [
-            "hierarchical mdp"
+            "settlement intent"
           ]
         },
         {
-          "term": "ppo",
-          "def": "A reinforcement learning algorithm used to train policies by balancing exploration and exploitation.",
+          "term": "credit ceiling",
+          "def": "A maximum spending limit reserved against an external credit ledger prior to workload launch to prevent runaway cloud bills.",
           "aka": [
-            "proximal policy optimization"
+            "credit reserves"
           ]
         },
         {
-          "term": "communication tiers",
-          "def": "Groupings of network paths with defined capacity limits used to model contention.",
+          "term": "private identity",
+          "def": "A cryptographic token that securely binds a single provider container execution to a specific job request.",
           "aka": [
-            "tier"
+            "private token"
           ]
         },
         {
-          "term": "task frontier",
-          "def": "The set of available tasks in a dependency graph that are ready to be scheduled.",
+          "term": "schedule anchor",
+          "def": "The timestamp mechanism that initiates billing when a task is scheduled rather than when it actually starts.",
           "aka": [
-            "frontier"
+            "scheduling anchors"
           ]
         },
         {
-          "term": "congestion policy",
-          "def": "A learned set of rules that decides whether a task assignment is network-safe.",
+          "term": "provisioning overhead",
+          "def": "The unexecuted time window spent allocating container infrastructure before workload code begins execution.",
           "aka": [
-            "policy"
+            "provisioning delay"
           ]
         },
         {
-          "term": "dependency graph",
-          "def": "A representation of tasks showing which jobs must complete before others can begin.",
+          "term": "settlement intent",
+          "def": "An immutable record frozen from provider timing data before financial ledger deductions occur.",
           "aka": [
-            "graph"
+            "settlement intents"
           ]
         },
         {
-          "term": "saturation",
-          "def": "When a network link or tier reaches its maximum capacity, causing delays and contention.",
+          "term": "external credit ledger",
+          "def": "An independent financial ledger service that records final usage charges and releases reserved funds.",
           "aka": [
-            "saturate"
+            "credit ledger"
           ]
         },
         {
-          "term": "contention",
-          "def": "The competition between tasks for limited network resources during data transfer.",
+          "term": "Cloud Run Job",
+          "def": "A managed serverless container execution environment running bounded Python workloads on fixed hardware.",
           "aka": [
-            "contending"
+            "Cloud Run Jobs"
           ]
         },
         {
-          "term": "structural graph features",
-          "def": "Information about the task dependencies that helps the scheduler understand the execution pattern.",
+          "term": "hardware profiles",
+          "def": "Fixed configurations of CPU and GPU resources allocated to containerized serverless workloads.",
           "aka": [
-            "graph features"
+            "CPU and NVIDIA L4 profiles"
           ]
         },
         {
-          "term": "makespan monitor",
-          "def": "The component that measures the actual completion time of jobs to validate predictions.",
+          "term": "eventual consistency",
+          "def": "A distributed systems property where provider state updates propagate asynchronously across APIs.",
           "aka": [
-            "monitor"
+            "eventual provider APIs"
           ]
         },
         {
-          "term": "compute workers",
-          "def": "The physical or virtual machines that process tasks assigned by the scheduler.",
+          "term": "idempotent retries",
+          "def": "Execution safety guarantees ensuring repeated retry operations produce identical state changes without duplication.",
           "aka": [
-            "workers"
+            "idempotency"
           ]
         },
         {
-          "term": "inference",
-          "def": "The process of using a trained model to make real-time decisions about task placement.",
+          "term": "task records",
+          "def": "Telemetry logs generated by cloud providers detailing container scheduling and runtime duration.",
           "aka": [
-            "inferring"
+            "execution records"
+          ]
+        },
+        {
+          "term": "out-of-memory crashes",
+          "def": "Process terminations caused by containers exceeding their allocated memory limits during execution.",
+          "aka": [
+            "OOM crashes"
           ]
         }
       ],
       "stress": {
-        "label": "What if network links fail suddenly?",
-        "targetNode": "n2",
+        "label": "What if provider APIs exhibit delayed eventual consistency?",
+        "targetNode": "n3",
         "path": [
-          "n2",
-          "n4",
-          "n5"
+          "n3",
+          "n5",
+          "n6"
         ],
-        "outcome": "exposed",
-        "detail": "If a communication tier link drops, the congestion policy will initially try to route through it. The system must re-train or update tier occupancy, otherwise latency spikes until the policy adapts."
+        "outcome": "contained",
+        "detail": "Delayed provider responses could stall status updates, but freezing an immutable settlement intent before moving money contains the blast radius and prevents incorrect ledger charges."
       },
-      "audio": "episodes/cloud/audio/2026-12-21T10-58/0_v3.mp3"
+      "audio": "episodes/cloud/audio/2026-12-21T11-52/0_v3.mp3"
     },
     {
       "type": "crux",
-      "title": "Does this actually work in production?",
-      "narration": "Ava: SCHEMA is showing real promise, especially as the task graphs get massive.\nBrian: Right, but is it just good at theory or does it really handle the mess of a live cloud?\nAva: It's currently proven on large workloads up to sixteen thousand tasks, though independent verification in production environments is the next step to confirm these margin gains at scale.",
-      "i18n": {},
+      "title": "Is Dyson's serverless billing actually accurate?",
+      "narration": "Ava: Okay Brian, let's do a hype check on this serverless billing paper. Is it bulletproof?\nBrian: Well, they formally verified seven thousand states in TLA plus, which sounds rock solid.\nAva: True, but production data revealed they're still over-billing users on startup time!",
+      "i18n": {
+        "zh-CN": "Ava: 好吧，Brian，我们来对这篇关于无服务器计费的论文进行一次热度检查。它真的无懈可击吗？\nBrian: 唔，他们在TLA plus中形式化验证了七千多个状态，听起来相当稳固。\nAva: 确实，但生产数据表明他们在启动时间上仍然有多收费的问题！"
+      },
       "verdict": {
-        "level": "promising",
+        "level": "solid",
         "stage": 2,
-        "headline": "Shows significant scaling gains, but awaiting wider production verification.",
-        "why": "The system outperforms static baselines in simulation but needs broad adoption to confirm real-world robustness."
+        "headline": "Formally verified and production tested — but anchor billing over-bills.",
+        "why": "The protocol is rigorously verified via TLA plus and tested in production, yet metering anchors reveal a real over-billing bug."
       },
       "maturity": {
         "rungs": [
@@ -335,153 +338,156 @@
           "5 · Battle-Tested Scale"
         ],
         "activeRung": 3,
-        "evidenceNote": "Evaluated on four workloads with up to 16,208 tasks against nine baselines."
+        "evidenceNote": "Analyzed from production Dyson telemetry joined with provider task records."
       },
       "claimCheck": {
-        "claim": "SCHEMA consistently beats static schedulers on task makespan at scale.",
-        "shown": "Demonstrated 18% improvement on largest workloads compared to nine standard scheduling baselines.",
-        "missing": "Long-term reliability data under heterogeneous, unpredictable cloud hardware failures."
+        "claim": "Metered serverless compute bills accurately for exact job consumption.",
+        "shown": "Formal verification and production telemetry proved exact-once settlement safety, but exposed a sixty to eighty-eight second provisioning over-billing flaw.",
+        "missing": "Independent verification across multi-cloud provider environments beyond Cloud Run."
       },
       "watch": {
-        "up": "Integration into a mainstream Kubernetes or HPC scheduler codebase.",
-        "down": "High overhead in inference time negating the makespan benefits on smaller graphs."
+        "up": "Dyson updates its billing anchor to trigger on actual container start time.",
+        "down": "Cloud providers alter their task scheduling APIs, breaking the frozen intent model."
       },
-      "caveat": "Results are based on simulated workloads; real-world interconnect instability might affect the model's predictive accuracy.",
-      "audio": "episodes/cloud/audio/2026-12-21T10-58/1_v3.mp3"
+      "caveat": "While formal model checking guarantees safety invariants under stated assumptions, real-world cloud API eventual consistency can still introduce subtle timing discrepancies.",
+      "audio": "episodes/cloud/audio/2026-12-21T11-52/1_v3.mp3"
     },
     {
       "type": "advantage",
-      "title": "What this means for you",
-      "narration": "Ava: Most teams just set their scheduling to 'first-come-first-serve' and hope for the best.\nBrian: Which explains why my jobs always lag when the network gets busy.\nAva: Exactly, so if you're a distributed systems engineer, it's time to start looking at network-aware scheduling instead of just assuming your bandwidth is always infinite.",
-      "i18n": {},
-      "actionability": "protocol",
+      "title": "What this means for your serverless architecture",
+      "narration": "Ava: Rigorous formal verification guarantees settlement safety, but metering must anchor on container start time to eliminate hidden provisioning over-billing.\nBrian: Oof, what now? Are you thinking about our architecture right now?\nAva: Distributed systems engineers should audit job logs to isolate scheduling latency, Site Reliability Engineers must formally verify critical state transition protocols using model checkers, and platform FinOps teams need to implement strict credit reservation and immutable intent freezing before triggering financial ledger debits.",
+      "i18n": {
+        "zh-CN": "Ava：严格的形式验证保证了结算安全，但计量必须锚定容器启动时间，以消除隐藏的供应超额计费。\n布莱恩：哦，现在怎么办？您现在在考虑我们的架构吗？\nAva：分布式系统工程师应该审核作业日志以隔离调度延迟，站点可靠性工程师必须使用模型检查器正式验证关键状态转换协议，平台 FinOps 团队需要在触发财务分类账借记之前实施严格的信用预留和不可变的意图冻结。"
+      },
+      "actionability": "engineering",
       "directions": [
         {
           "persona": "01 · Distributed Sys Eng",
           "oldWay": {
-            "headline": "Static Heuristic Scheduling",
+            "headline": "Trusting Cloud Billing Timers",
             "steps": [
-              "Static cost table usage",
-              "Ignores current contention",
-              "Blind placement decisions"
+              "Deploy serverless job",
+              "Assume provider metering is exact",
+              "Accept monthly invoices blindly"
             ],
-            "friction": "Schedulers assume consistent bandwidth, causing massive queuing delays when links are saturated."
+            "friction": "Wastes engineering cycles debugging unexplained cost spikes driven by hidden container provisioning delays."
           },
           "newWay": {
-            "headline": "Network-Aware Placement",
+            "headline": "Auditing Container Start Anchors",
             "steps": [
-              "Dynamic tier monitoring",
-              "Contention-aware policies",
-              "Predictive job placement"
+              "Extract raw task records",
+              "Compare schedule vs start time",
+              "Fix billing anchor logic"
             ],
-            "delta": "Reduced makespan by 18% on large workloads by anticipating congestion before placement."
+            "delta": "Eliminates sixty to eighty-eight seconds of unjustified provisioning charges per job run."
           },
-          "diffExplainer": "The old way treats your network like a pipe that never clogs, but the ★ smarter move treats it like a real-time traffic system. By knowing the congestion before you push data, you stop fighting the network and start dancing with it.",
+          "diffExplainer": "Blindly trusting cloud billing timers gets your budget cooked by hidden provisioning overhead. Shifting to runtime container start telemetry ensures you only pay for actual computation.",
           "blueprint": {
-            "move": "Instrument your task scheduler to report real-time link occupancy to your placement logic.",
-            "metric": "Makespan duration per workload",
-            "guardrail": "Apply when: your workload involves high inter-task data volume · Skip: if tasks are compute-bound with zero network dependency.",
-            "artifact": "{\"step\": \"Monitor tier occupancy\", \"action\": \"Re-weight placement based on congestion\"}"
+            "move": "Audit serverless job logs to isolate scheduling latency from actual container execution time.",
+            "metric": "Provisioning overhead time per job run",
+            "guardrail": "Apply when auditing cloud invoices · Skip when using fixed pre-warmed container pools."
           }
         },
         {
           "persona": "02 · SRE & On-Call Lead",
           "oldWay": {
-            "headline": "Static Capacity Buffering",
+            "headline": "Relying Solely on Unit Tests",
             "steps": [
-              "Over-provisioning hardware",
-              "Reacting to queue growth",
-              "Manual intervention"
+              "Write standard unit tests",
+              "Ignore eventual consistency",
+              "Miss rare concurrency bugs"
             ],
-            "friction": "SREs spend hours debugging tail latency caused by unpredictable job interference."
+            "friction": "Leaves blind spots where asynchronous cloud provider API delays cause silent state drift and retry failures."
           },
           "newWay": {
-            "headline": "Congestion-Adaptive Guardrails",
+            "headline": "Exhaustive Protocol Model Checking",
             "steps": [
-              "Automated tier gating",
-              "Real-time load shedding",
-              "Predictive throughput tracking"
+              "Formalize state machines",
+              "Run TLA plus state checks",
+              "Verify liveness invariants"
             ],
-            "delta": "Shift from reactive fire-fighting to proactive scheduling policies that auto-limit congestion."
+            "delta": "Uncovers subtle state bugs that hundreds of conventional unit tests completely miss."
           },
-          "diffExplainer": "You're tired of alerts going off because one job hogged the network. The smarter move is automating the gatekeeper, so the scheduler does the heavy lifting instead of your pager.",
+          "diffExplainer": "Relying on basic unit tests leaves your control plane exposed to complex distributed failure modes. Formal model checking catches race conditions before they hit production.",
           "blueprint": {
-            "move": "Set up alerts for communication tier saturation rather than just CPU utilization.",
-            "metric": "Network link saturation rate",
-            "guardrail": "Apply when: seeing frequent tail latency spikes · Skip: during low-traffic maintenance periods.",
-            "artifact": "{\"check\": \"Is link usage > 80%?\", \"action\": \"Throttle secondary batch jobs\"}"
+            "move": "Formally verify critical state transition protocols using model checkers like TLA plus.",
+            "metric": "Uncovered invariant violation states",
+            "guardrail": "Apply when designing critical state machines · Skip for trivial CRUD microservices."
           }
         },
         {
-          "persona": "02 · Platform FinOps",
+          "persona": "03 · Platform FinOps",
           "oldWay": {
-            "headline": "Fixed Cost Forecasting",
+            "headline": "Absorbing Unexecuted Job Costs",
             "steps": [
-              "Linear cost estimation",
-              "Billing based on provision",
-              "Ignoring network overhead"
+              "Pay for cancelled job runs",
+              "Absorb infrastructure spikes",
+              "Track monthly aggregates only"
             ],
-            "friction": "Underestimating compute costs because network contention extends runtime, ballooning cloud bills."
+            "friction": "Drains cloud capital on cancelled executions and idle scheduling delays that never actually ran user code."
           },
           "newWay": {
-            "headline": "Network-Efficient Billing",
+            "headline": "Enforcing Immutable Settlements",
             "steps": [
-              "Time-to-finish audit",
-              "Congestion penalty tracking",
-              "Optimized node usage"
+              "Reserve credit ceilings",
+              "Freeze immutable intents",
+              "Reconcile against ledger"
             ],
-            "delta": "Direct correlation between scheduling efficiency and actual cloud runtime costs."
+            "delta": "Guarantees exactly-once charging and prevents double-billing across crashed controllers."
           },
-          "diffExplainer": "You're paying for idle compute cycles while your tasks wait for data. The smarter move is shrinking the total runtime, which cuts the bill at its root.",
+          "diffExplainer": "Absorbing unexecuted job costs destroys cloud cost efficiency at scale. Freezing immutable settlement intents locks in financial safety and stops cash leaks.",
           "blueprint": {
-            "move": "Audit task duration against network contention metrics to identify expensive, network-heavy jobs.",
-            "metric": "Cloud runtime cost per task",
-            "guardrail": "Apply when: billing metrics indicate drift from planned costs · Skip: for static, long-running base services.",
-            "artifact": "{\"audit\": \"Cost vs Network contention correlation\"}"
+            "move": "Implement strict credit reservation and immutable intent freezing before triggering financial ledger debits.",
+            "metric": "Control-plane settlement work time",
+            "guardrail": "Apply when managing metered usage platforms · Skip for flat-rate subscription services."
           }
         }
       ],
-      "tldr": "Moving from static to network-aware scheduling using reinforcement learning unlocks significant performance gains by proactively managing contention.",
-      "audio": "episodes/cloud/audio/2026-12-21T10-58/2_v3.mp3"
+      "tldr": "Rigorous formal verification guarantees settlement safety, but metering must anchor on container start time to eliminate hidden provisioning over-billing.",
+      "audio": "episodes/cloud/audio/2026-12-21T11-52/2_v3.mp3"
     }
   ],
   "faq": [
     {
-      "q": "Why do traditional schedulers fail under contention?",
-      "a": "Traditional schedulers rely on static cost tables that don't account for how earlier task placements impact future network throughput. When contention increases, the scheduler's predictions become inaccurate."
+      "q": "What core service does the Dyson paper analyze for serverless compute?",
+      "a": "The paper analyzes Dyson, a production service running bounded Python workloads as single Cloud Run Jobs on fixed CPU and NVIDIA L4 profiles."
     },
     {
-      "q": "How does SCHEMA make scheduling decisions?",
-      "a": "SCHEMA uses a hierarchical Markov decision process powered by pointer networks to attend over task frontiers. It predicts communication tier occupancy to select machines that minimize potential network congestion."
+      "q": "How does Dyson prevent runaway cloud bills before launching jobs?",
+      "a": "Dyson reserves a credit ceiling against an external credit ledger before launch and binds a private identity token to the execution."
     },
     {
-      "q": "What is the biggest limitation of this approach?",
-      "a": "The current results are based on simulated workloads and environments. Independent validation in highly heterogeneous production cloud environments is needed to confirm the model's reliability at true scale."
+      "q": "What major billing bug did the production analysis uncover?",
+      "a": "The analysis discovered that Dyson anchors billing on task scheduling time rather than start time, over-billing users for sixty to eighty-eight seconds of provisioning overhead."
     },
     {
-      "q": "How can teams get started with this?",
-      "a": "Teams should move toward instrumentation that monitors network tier occupancy in real-time. This data can inform existing scheduling logic to become network-aware, effectively reducing makespan."
+      "q": "How were the settlement protocol invariants verified?",
+      "a": "The protocol was formalized in TLA+ and an executable model, exhaustively verifying nine invariant families and liveness across all seven thousand three hundred thirty-three reachable states."
     }
   ],
   "quality": {
-    "score": 92,
-    "scoreBefore": 92,
-    "revised": false,
-    "steps": [],
+    "score": 93,
+    "scoreBefore": 82,
+    "revised": true,
+    "steps": [
+      "narration×2",
+      "editor1:4"
+    ],
     "errors": [],
     "warnings": [
       "exp.oneLine-grade",
-      "gloss.box-thin",
       "voice.contractions",
-      "voice.length"
+      "voice.length",
+      "voice.contractions",
+      "voice.grade"
     ]
   },
-  "id": "2026-12-21T10-58",
-  "generatedAt": "2026-12-21T10:58:45.702Z",
+  "id": "2026-12-21T11-52",
+  "generatedAt": "2026-12-21T11:52:00.114Z",
   "domain": "cloud",
   "source": {
-    "title": "SCHEMA: Hierarchical Reinforcement Learning for Scheduling Under Communication Contention — arXiv cs.DC",
-    "url": "https://arxiv.org/abs/2612.29590"
+    "title": "Settlement-Safe Serverless Compute: Verifying Exactly-Once Metering in Dyson, and Where It Still Over-Bills — arXiv cs.DC",
+    "url": "https://arxiv.org/abs/2612.29598"
   },
-  "image": "episodes/cloud/img/2026-12-21T10-58.svg"
+  "image": "episodes/cloud/img/2026-12-21T11-52.svg"
 }
