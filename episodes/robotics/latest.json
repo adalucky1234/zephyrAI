@@ -1,18 +1,26 @@
 {
-  "headline": "ShadowMimic: Making Humanoids Think and Move Smarter",
+  "headline": "Open-Loop Metrics Measure Sensitivity, Not Driving Robustness",
   "scenes": [
     {
       "type": "system",
-      "title": "Proprioceptive Dynamics and Motion Tracking",
-      "narration": "Ava: Brian, did you see this? ShadowMimic lets humanoids adapt to hardware wear without needing fancy motion capture gear!\nBrian: Wait, really? It just uses simple onboard logs to figure out its own physical health?\nAva: Exactly, it pairs a whole-body tracker with a frozen proprioceptive dynamics predictor to handle things like unexpected payloads or leg-gain degradation on the fly. It's like giving a robot the ability to self-diagnose its own joints without needing to be hooked up to a simulator all day long.",
+      "title": "Camera Corruption and VLA Evaluation Pipeline",
+      "narration": "Ava: Okay, picture this. Everyone tests vision-language-action models open loop by corrupting a frame and watching the prediction drift. But does that drift actually predict a crash in closed loop?\nBrian: Wait, really? Isn't a bigger drift obvious proof that the robot is failing the driving task?\nAva: Plot twist! When researchers ran one hundred thirty runs in simulation, waypoint displacement stayed tiny while the driving score barely budged. It measures model sensitivity, not actual driving error.",
       "i18n": {
-        "zh-CN": "艾娃：布莱恩，你看到这个了吗？ ShadowMimic 让类人机器人能够适应硬件磨损，而无需花哨的动作捕捉设备！\n布莱恩：等等，真的吗？它只是通过简单的机载日志来计算出自己的身体健康状况？\nAva：没错，它将全身跟踪器与冻结的本体感受动力学预测器配对，以处理意外的有效负载或动态腿部增益退化等问题。这就像让机器人能够自我诊断自己的关节，而无需整天连接模拟器。"
+        "zh-CN": "Ava: 好吧，想象一下这个画面。大家通常在开环状态下通过损坏图像帧来测试视觉语言动作模型，并观察预测偏移。但这种偏移真的能预测闭环中的撞车吗？\nBrian: 等等，真的吗？难道更大的偏移不是机器人驾驶失败的明显证据吗？\nAva: 剧情大反转！当研究人员在模拟器中运行了一百三十次后，航点位移依然极小，而驾驶得分几乎没有变动。这衡量的是模型的敏感度，而不是实际的驾驶误差。"
       },
-      "hook": "A frozen proprioceptive dynamics predictor allows robots to identify physical wear from onboard logs without simulator rollouts.",
+      "hook": "Open-loop sensitivity metrics measure model waypoint drift under frame corruption rather than true closed-loop driving task error.",
       "signals": [
         {
-          "value": "1 GPU",
-          "label": "Training compute hardware"
+          "value": "130 runs",
+          "label": "closed-loop carla simulations"
+        },
+        {
+          "value": "6298 frames",
+          "label": "open-loop frame evaluations"
+        },
+        {
+          "value": "0.7 to 5.2 cm",
+          "label": "average waypoint displacement"
         }
       ],
       "layers": [
@@ -41,123 +49,129 @@
         {
           "id": "n1",
           "layer": "l1",
-          "label": "Onboard Log Buffer",
+          "label": "Camera Feed",
           "badge": "SENSOR",
           "tone": "input",
           "crux": false,
-          "plainName": "Robot logs",
-          "plain": "The robot collects raw sensor logs of its movements during everyday tasks.",
-          "intuition": "Think of it like a pilot recording their flight data to review later, but here, the robot logs its internal joint states. It captures how the hardware is actually behaving.",
-          "deep": "The system utilizes raw proprioceptive motion tracking logs to feed into a frozen proprioceptive dynamics predictor. Practitioners verify the log fidelity to ensure no dropout occurs during high-speed movements. These logs contain the essential signal for blind actuator identification, bypassing the need for motion capture systems. Success hinges on log temporal consistency.",
-          "mechanism": "Records internal joint status to provide input for dynamics prediction.",
-          "constraint": "Logs must remain high-fidelity without sensor noise corruption."
+          "plainName": "raw camera video stream",
+          "plain": "Clean video frames capture the virtual road environment during ten test routes.",
+          "intuition": "Think of it like the eyes of the vehicle scanning the road ahead before any visual disturbance hits.",
+          "deep": "The visual pipeline ingests high-resolution RGB frames from CARLA cameras during ten standardized benchmark routes. Each frame serves as the baseline input for subsequent corruption seed application and waypoint generation. Practitioners must verify camera calibration and timestamp synchronization to ensure clean baseline reliability.",
+          "mechanism": "Captures raw RGB frames from simulated road environments for downstream evaluation.",
+          "constraint": "Requires precise frame synchronization across paired evaluation runs."
         },
         {
           "id": "n2",
           "layer": "l1",
-          "label": "Frozen Predictor",
-          "badge": "WORLD MODEL",
+          "label": "Frame Corruption",
+          "badge": "ENVIRONMENT",
           "tone": "core",
           "crux": false,
-          "plainName": "Fixed logic model",
-          "plain": "A pre-trained predictor guesses how the robot's limbs should move.",
-          "intuition": "Think of it like a baseline model that understands how robots move generally, staying fixed so it can detect changes in specific hardware.",
-          "deep": "This frozen proprioceptive dynamics predictor maintains a consistent internal representation across various timescales. By keeping the dynamics model static, the architecture facilitates accurate online delay compensation. Engineers check that this frozen block does not overfit to specific training environments. The model acts as the grounding point for identifying unmodeled hardware traits.",
-          "mechanism": "Provides a consistent baseline for motion and dynamics comparison.",
-          "constraint": "Must generalize well enough to be useful across diverse plant types."
+          "plainName": "artificial visual noise",
+          "plain": "Four camera corruption types are injected at three distinct severity levels.",
+          "intuition": "Think of it like smearing mud on the windshield or driving through a sudden blinding snowstorm.",
+          "deep": "Synthetic degradation operators apply four distinct camera corruptions across three increasing severity levels to test robustness. Identical per-frame corruption seeds are preserved between open-loop and closed-loop trials to ensure exact experimental parity. Engineers must inspect the pixel-level transformation matrices to prevent unintended bias.",
+          "mechanism": "Injects controlled pixel-level visual degradation into captured video frames.",
+          "constraint": "Degradation severity must match identically between open-loop and closed-loop pipelines."
         },
         {
           "id": "n3",
           "layer": "l2",
-          "label": "Blind ID Engine",
-          "badge": "WORLD MODEL",
+          "label": "DriveMoE Policy",
+          "badge": "VLA POLICY",
           "tone": "lever",
           "crux": true,
-          "plainName": "Hardware self-diagnoser",
-          "plain": "The system identifies physical changes like wear by comparing current movements to the baseline.",
-          "intuition": "Think of it like a doctor comparing a patient's movement to a healthy template to pinpoint exactly what part is hurt.",
-          "deep": "This process performs blind actuator identification, allowing the system to determine physical parameters like joint tracking error without external feedback. It uses structured physical surrogates rather than simple learned residual MLPs to improve generalization. Analysts check the identification accuracy against known hardware benchmarks. This step provides the vital adaptation parameter for downstream policy adjustments.",
-          "mechanism": "Uses logs and a frozen model to isolate physical hardware deviations.",
-          "constraint": "Requires sufficient data variety in the logs for identification."
+          "plainName": "mixture of experts",
+          "plain": "A mixture-of-experts vision-language-action model predicts future vehicle waypoints.",
+          "intuition": "Think of it like a specialist committee of drivers debating the safest steering angle for the next turn.",
+          "deep": "The mixture-of-experts vision-language-action architecture processes degraded visual inputs to output trajectory waypoints. Because the model routes tokens through specialized expert sub-networks, visual corruption alters activation paths without necessarily causing task-level steering failure. Researchers analyze output sensitivity by comparing corrupted waypoints against clean baseline predictions.",
+          "mechanism": "Maps visual inputs to spatial trajectories via sparse mixture-of-experts routing.",
+          "constraint": "Expert routing volatility can amplify minor input perturbations into measurable waypoint scatter."
         },
         {
           "id": "n4",
           "layer": "l2",
-          "label": "Adaptation Logic",
-          "badge": "VLA POLICY",
+          "label": "Open-Loop Replay",
+          "badge": "WORLD MODEL",
           "tone": "guard",
           "crux": false,
-          "plainName": "Policy updater",
-          "plain": "The control logic updates itself to handle detected hardware issues.",
-          "intuition": "Think of it like a car's computer adjusting its timing because it detects a clogged engine filter.",
-          "deep": "The adaptation logic uses the identified actuator profile to tune the policy for specific inertial mismatch conditions. Practitioners evaluate if this adaptation recovers the oracle completion gap across varying loads. The architecture prioritizes structured adaptation to avoid instability. Verifying the recovery of stance-slip management is critical for robust deployment.",
-          "mechanism": "Adjusts control policies based on diagnosed hardware performance profiles.",
-          "constraint": "Must not over-correct leading to oscillatory behavior."
+          "plainName": "offline frame playback",
+          "plain": "Captured clean frames are replayed through the model with identical corruption seeds.",
+          "intuition": "Think of it like replaying a dashcam video in a lab to see how much the computer's guess wobbles.",
+          "deep": "Clean recorded frames undergo identical per-frame corruption seeds during offline replay to measure spatial displacement against clean predictions. This open-loop evaluation quantifies sensitivity by calculating Euclidean waypoint distance without executing vehicle control. Practitioners must ensure state divergence does not invalidate offline trajectory comparisons.",
+          "mechanism": "Measures predicted waypoint displacement offline under static camera corruption.",
+          "constraint": "Fails to capture compounding vehicle dynamics or corrective closed-loop steering feedback."
         },
         {
           "id": "n5",
           "layer": "l3",
-          "label": "Control Policy",
+          "label": "Closed-Loop Sim",
           "badge": "VLA POLICY",
           "tone": "core",
           "crux": false,
-          "plainName": "Movement controller",
-          "plain": "The main policy executes movements while accounting for the recent updates.",
-          "intuition": "Think of it like a runner adjusting their gait because their shoes feel a bit heavy today.",
-          "deep": "The adapted control policy receives the updated physical parameters to execute tasks like loaded kicks. It integrates the training-time world model conditioning to improve performance. Engineers confirm that the policy retains baseline execution while managing heavy chest payloads. Proper conditioning prevents the policy from forgetting original safety constraints.",
-          "mechanism": "Executes robot movements using refined parameters derived from blind actuator identification.",
-          "constraint": "Performance is limited by the adaptation speed of the controller."
+          "plainName": "active driving simulation",
+          "plain": "The vehicle actively drives through CARLA routes under corrupted camera conditions.",
+          "intuition": "Think of it like putting the driver back behind the wheel on a live test track to see if they crash.",
+          "deep": "Active closed-loop evaluation executes one hundred thirty CARLA simulation runs across ten routes to measure final driving score degradation. Unlike open-loop playback, closed-loop execution allows the vehicle to correct minor trajectory errors in real time. Engineers monitor route completion percentages and collision rates to assess actual operational robustness.",
+          "mechanism": "Executes active driving control loops in simulation to measure task performance.",
+          "constraint": "Computationally expensive and exhibits high baseline route variance across trials."
         },
         {
           "id": "n6",
           "layer": "l4",
-          "label": "Safe Execution",
+          "label": "Waypoint Actuation",
           "badge": "1KHZ SAFETY",
           "tone": "outcome",
           "crux": false,
-          "plainName": "Successful physical move",
-          "plain": "The robot successfully finishes its task without stopping.",
-          "intuition": "Think of it like a worker finishing a shift safely even though they were using a slightly worn tool.",
-          "deep": "The final execution ensures task completion without triggering emergency safety stops. This outcome is verified through physical trials, such as leg-gain degradation tests on a physical Unitree G1 robot. Successful results confirm that the system handles unmodeled hardware traits effectively. The final check involves measuring the joint tracking error under loaded and unloaded conditions.",
-          "mechanism": "Delivers the movement while meeting safety criteria.",
-          "constraint": "Dependent on the accuracy of the preceding identification steps."
+          "plainName": "steering and throttle control",
+          "plain": "Predicted waypoints are translated into steering commands at high control frequencies.",
+          "intuition": "Think of it like the car pedals and steering wheel turning the computer's plan into physical motion.",
+          "deep": "The actuation subsystem translates trajectory waypoints into steering and acceleration commands for the vehicle controller. While open-loop displacement metrics show clear sensitivity increases, actuation stability dampens minor waypoint scatter before it impacts safety. Practitioners verify actuator response latency and command smoothing limits during safety audits.",
+          "mechanism": "Converts planned spatial waypoints into physical vehicle control commands.",
+          "constraint": "Actuator smoothing masks small upstream waypoint jitter from affecting vehicle stability."
         }
       ],
       "edges": [
         {
           "from": "n1",
           "to": "n2",
-          "label": "provides logs",
+          "label": "streams frames",
           "effect": "flow"
         },
         {
           "from": "n2",
           "to": "n3",
-          "label": "baseline comp",
-          "effect": "flow"
+          "label": "corrupts input",
+          "effect": "fault"
         },
         {
           "from": "n3",
           "to": "n4",
-          "label": "identifies wear",
+          "label": "generates offline",
+          "effect": "flow"
+        },
+        {
+          "from": "n3",
+          "to": "n5",
+          "label": "drives online",
           "effect": "flow"
         },
         {
           "from": "n4",
-          "to": "n5",
-          "label": "updates policy",
-          "effect": "flow"
+          "to": "n3",
+          "label": "yields drift",
+          "effect": "inhibit"
         },
         {
           "from": "n5",
           "to": "n6",
-          "label": "drives motion",
+          "label": "executes control",
           "effect": "flow"
         },
         {
-          "from": "n2",
-          "to": "n4",
-          "label": "friction failure",
+          "from": "n4",
+          "to": "n6",
+          "label": "cascades",
           "effect": "inhibit"
         }
       ],
@@ -166,152 +180,161 @@
         "n2",
         "n3",
         "n4",
+        "n3",
         "n5",
         "n6"
       ],
       "explain": {
-        "oneLine": "ShadowMimic enables robots to self-diagnose hardware wear and adapt their movement policies using simple logs instead of complex simulators.",
-        "analogy": "Think of it like a marathon runner who uses a heart-rate monitor and personal logs to adjust their pacing when they notice their shoes are worn out, ensuring they still reach the finish line safely.",
-        "flowSummary": "The process begins with collecting onboard logs which feed into a fixed dynamics model. This identifies specific hardware changes as the central turning point. Finally, the controller updates itself to successfully execute physical tasks even when the hardware has degraded.",
+        "oneLine": "Open-loop camera corruption tests measure model sensitivity and waypoint drift rather than true closed-loop driving task robustness.",
+        "analogy": "Think of it like watching a student's handwriting wobble when someone bumps their elbow, compared to whether they still finish writing the correct sentence on the page.",
+        "flowSummary": "The evaluation pipeline starts by capturing clean camera frames and applying controlled corruption seeds. The model processes these degraded inputs to generate waypoints, which are evaluated both offline for open-loop sensitivity and online for closed-loop driving performance.",
         "flowPhases": [
           {
-            "title": "Gathering and establishing baseline data",
+            "title": "Injecting camera corruption into captured frames",
             "nodeIds": [
               "n1",
               "n2"
             ],
-            "detail": "The robot records internal logs while performing tasks, capturing critical proprioceptive data. A frozen predictor acts as the source of truth, providing a stable baseline. By contrasting real log data with this stable baseline, the system creates a foundation for recognizing when hardware behavior shifts due to fatigue or payload, handing off to the identification engine."
+            "detail": "The raw camera video stream captures clean road environments from standardized benchmark routes. Controlled camera corruption operators then inject synthetic degradation across multiple severity levels. These corruption seeds are locked identically between open-loop replay and closed-loop driving simulations to maintain rigorous experimental control."
           },
           {
-            "title": "Identifying physical hardware wear",
+            "title": "Routing degraded inputs through mixture of experts",
             "nodeIds": [
               "n3",
               "n4"
             ],
-            "detail": "The system performs blind actuator identification, isolating deviations in joint performance. This turning point leverages structured physical surrogates rather than basic models. By pinpointing the exact level of hardware degradation or inertial mismatch, the logic triggers an adaptation phase that prepares the robot to handle the current state safely and accurately."
+            "detail": "The mixture-of-experts model processes the corrupted visual frames to predict future trajectory waypoints. During offline open-loop replay, researchers measure predicted waypoint displacement against clean baseline predictions to quantify model sensitivity. This spatial divergence increases reliably with corruption severity but lacks feedback correction."
           },
           {
-            "title": "Executing task with adapted policy",
+            "title": "Executing active closed loop driving control",
             "nodeIds": [
               "n5",
               "n6"
             ],
-            "detail": "The controller integrates the updated parameters, refining its movement patterns to accommodate the identified wear through blind actuator identification. This final phase ensures the robot maintains smooth execution, such as completing kicks despite leg-gain degradation. The outcome is a robot that successfully performs its mission without safety stops, having effectively learned from its internal physical performance."
+            "detail": "Active closed-loop simulation allows the vehicle to navigate full benchmark routes under corrupted visual conditions. The final driving score changes remain statistically indistinguishable from zero across tested conditions. Waypoint actuation dampens minor upstream scatter, proving that open-loop sensitivity does not equal driving failure."
           }
         ],
-        "whyCare": "Robots that can self-repair their software behavior in response to physical wear will last longer and work more reliably in real-world settings."
+        "whyCare": "Understanding whether lab metrics predict real-world crashes prevents engineers from wasting capital on flawed safety benchmarks."
       },
       "glossary": [
         {
-          "term": "actuator profile",
-          "def": "A set of parameters describing the performance characteristics and wear state of a robot's motors.",
+          "term": "camera corruption",
+          "def": "Synthetic pixel-level noise applied to video frames to test robotic perception resilience.",
           "aka": [
-            "motor profile"
+            "visual degradation",
+            "corruption severity"
           ]
         },
         {
-          "term": "proprioceptive dynamics predictor",
-          "def": "A model that estimates how a robot's joints and body will react to forces and motion.",
+          "term": "mixture-of-experts",
+          "def": "A neural network architecture that routes input tokens to specialized sub-networks for processing.",
           "aka": [
-            "dynamics predictor"
+            "moe",
+            "mixture-of-experts vision-language-action model"
           ]
         },
         {
-          "term": "blind actuator identification",
-          "def": "The process of determining internal motor and joint characteristics without sensors attached to those specific parts.",
+          "term": "waypoint displacement",
+          "def": "The spatial Euclidean distance between predicted trajectory coordinates under corrupted versus clean conditions.",
           "aka": [
-            "blind id"
+            "predicted waypoints",
+            "waypoint scatter"
           ]
         },
         {
-          "term": "structured physical surrogates",
-          "def": "Mathematical representations of physical hardware that follow real-world physics laws rather than generic neural network shapes.",
+          "term": "open-loop replay",
+          "def": "Evaluating a model on static recorded frames without interactive vehicle control feedback.",
           "aka": [
-            "physical surrogates"
+            "open-loop evaluation",
+            "open-loop quantity"
           ]
         },
         {
-          "term": "frozen proprioceptive dynamics predictor",
-          "def": "A dynamics model that is locked and does not change during the identification phase.",
+          "term": "closed-loop simulation",
+          "def": "Testing driving policies in an interactive simulation environment where actions alter future states.",
           "aka": [
-            "frozen predictor"
+            "closed-loop evaluation",
+            "carla runs"
           ]
         },
         {
-          "term": "online delay compensation",
-          "def": "Techniques to account for the lag between a robot's perception and its physical action.",
+          "term": "driving score",
+          "def": "A quantitative benchmark metric measuring route completion and collision avoidance in simulation.",
           "aka": [
-            "delay compensation"
+            "paired change in driving score"
           ]
         },
         {
-          "term": "inertial mismatch",
-          "def": "The difference between the expected weight distribution of a robot and its actual physical loading.",
+          "term": "corruption seed",
+          "def": "A pseudorandom initialization value ensuring identical pixel noise is applied across paired runs.",
           "aka": [
-            "payload mismatch"
+            "per-frame corruption seeds"
           ]
         },
         {
-          "term": "leg-gain degradation",
-          "def": "A reduction in the responsiveness or force output of a robot's leg actuators due to wear or damage.",
+          "term": "actuation subsystem",
+          "def": "The physical control layer converting planned spatial trajectories into steering and throttle commands.",
           "aka": [
-            "gain loss"
+            "waypoint actuation",
+            "vehicle controller"
           ]
         },
         {
-          "term": "joint tracking error",
-          "def": "The gap between where a robot's joint is commanded to be and its actual physical position.",
+          "term": "baseline prediction",
+          "def": "Model output generated under uncorrupted reference conditions against which errors are measured.",
           "aka": [
-            "tracking error"
+            "clean prediction"
           ]
         },
         {
-          "term": "oracle completion gap",
-          "def": "The difference in success rates between a standard policy and an ideal policy that knows all physical parameters.",
+          "term": "route variance",
+          "def": "Performance differences across varying virtual test tracks that influence statistical confidence.",
           "aka": [
-            "completion gap"
+            "route completion",
+            "benchmark routes"
           ]
         },
         {
-          "term": "unmodeled chest payload",
-          "def": "An object carried by the robot that was not included in its original design simulations.",
+          "term": "trajectory prediction",
+          "def": "The sequence of future coordinates computed by the vision model to guide vehicle movement.",
           "aka": [
-            "chest payload"
+            "spatial waypoints"
           ]
         },
         {
-          "term": "proprioceptive",
-          "def": "Sensory information gathered from inside the robot's own joints, motors, and IMU, rather than external vision.",
+          "term": "control latency",
+          "def": "The time delay between generating a planning command and executing physical motion.",
           "aka": [
-            "proprioception"
+            "actuator smoothing"
           ]
         }
       ],
       "stress": {
-        "label": "What if ground friction is too low?",
+        "label": "What if severe sensor blur triggers massive waypoint drift?",
         "targetNode": "n3",
         "path": [
+          "n2",
           "n3",
           "n4",
-          "n5"
+          "n6"
         ],
-        "outcome": "exposed",
-        "detail": "The system fails to recover performance because the identification engine cannot distinguish low friction from other issues. The robot remains stuck in an unadapted state."
+        "outcome": "contained",
+        "detail": "Heavy camera degradation causes significant open-loop waypoint displacement inside the model. However, closed-loop actuation damping and real-time vehicle correction absorb the jitter, preventing catastrophic task failure."
       },
-      "audio": "episodes/robotics/audio/2026-12-21T12-05/0_v3.mp3"
+      "audio": "episodes/robotics/audio/2026-12-21T14-07/0_v3.mp3"
     },
     {
       "type": "crux",
-      "title": "Is this robot actually fixing itself?",
-      "narration": "Ava: This ShadowMimic system claims it can identify its own hardware issues just by recording logs. Is it really that magical?\nBrian: Well, the researchers proved it works on a Unitree Gone robot with extra weight, but they admit it struggles when the floor is super slippery.\nAva: So it’s a promising step for maintenance, but maybe don’t expect it to fix a broken leg on an icy sidewalk just yet. It's essentially a smart way to tune control policies without constant retraining.",
+      "title": "Does open-loop testing actually predict real autonomous driving safety?",
+      "narration": "Ava: Time for our hype check. The paper title asks a bold question: do open-loop metrics actually predict closed-loop driving safety under camera corruption?\nBrian: And what's the verdict? Everyone loves quick open-loop benchmarks because simulation crashes are expensive.\nAva: Early and nuanced. Open-loop tests measure model sensitivity and waypoint jitter, but they don't prove that the policy is robust on the road.",
       "i18n": {
-        "zh-CN": "Ava：这个 ShadowMimic 系统声称它可以通过记录日志来识别自己的硬件问题。真的有那么神奇吗？\n布莱恩：嗯，研究人员证明它可以在具有额外重量的 Unitree Gone 机器人上工作，但他们承认当地板超级滑时它会很困难。\n艾娃：所以这是一个很有希望的维护步骤，但也许目前还不能指望它能修复冰冷人行道上的断腿。从本质上讲，这是一种调整控制策略的明智方法，无需不断进行再培训。"
+        "zh-CN": "Ava：是时候进行我们的炒作检查了。论文标题提出了一个大胆的问题：开环指标是否真的可以预测摄像头损坏情况下的闭环驾驶安全？\n布莱恩：那么结论是什么？每个人都喜欢快速开环基准测试，因为模拟崩溃的代价很高。\nAva：早期且细致。开环测试测量模型灵敏度和航路点抖动，但它们并不能证明该策略在道路上是稳健的。"
       },
       "verdict": {
-        "level": "promising",
-        "stage": 2,
-        "headline": "Real hardware adaptation — but limited on very slippery surfaces.",
-        "why": "Successful demonstrations on physical robots with added weight, yet struggles with ground friction scenarios."
+        "level": "early",
+        "stage": 1,
+        "headline": "Open-loop drift measures model sensitivity, not real driving failure.",
+        "why": "Controlled CARLA simulations show waypoint displacement increases with corruption, but closed-loop driving scores show no statistically significant drop due to high baseline route variance."
       },
       "maturity": {
         "rungs": [
@@ -321,160 +344,151 @@
           "4 · Untethered Fleet",
           "5 · Safety-Certified"
         ],
-        "activeRung": 2,
-        "evidenceNote": "Validated on Unitree G1 physical hardware with unmodeled payload."
+        "activeRung": 1,
+        "evidenceNote": "Evaluated via one hundred thirty CARLA simulation runs and six thousand frame evaluations."
       },
       "claimCheck": {
-        "claim": "ShadowMimic allows robots to identify wear and adapt to it without simulators.",
-        "shown": "Demonstrated on a Unitree G1 robot carrying unmodeled chest payloads using blind identification from dance logs.",
-        "missing": "Does not recover performance under low-ground-friction conditions or severe terrain instability."
+        "claim": "Open-loop metrics reliably predict closed-loop driving robustness under camera corruptions.",
+        "shown": "Open-loop waypoint displacement increases with severity, while closed-loop driving scores show confidence intervals containing zero across twelve conditions.",
+        "missing": "Large-scale physical fleet testing across diverse real-world weather conditions and statistical power to resolve minor score shifts."
       },
       "watch": {
-        "up": "Independent labs reproduce adaptation success on different legged robots like Spot.",
-        "down": "Tests show the system fails to adapt when hardware degradation exceeds twenty percent."
+        "up": "An independent research lab reproduces closed-loop score divergence on physical hardware test tracks.",
+        "down": "Further simulation scaling reveals that open-loop displacement correlates with sudden collision spikes in complex urban routes."
       },
-      "caveat": "The method relies on the robot's ability to maintain a baseline; if the environment itself changes too drastically, the robot may misdiagnose the cause of its movement error.",
-      "audio": "episodes/robotics/audio/2026-12-21T12-05/1_v3.mp3"
+      "caveat": "High baseline route variance in simulation and low statistical power mean the current design only resolves mean changes of about twenty-three points, leaving subtle safety drops undetected.",
+      "audio": "episodes/robotics/audio/2026-12-21T14-07/1_v3.mp3"
     },
     {
       "type": "advantage",
-      "title": "What this means for your robot fleet",
-      "narration": "Ava: Most teams today rely on massive simulations to guess how hardware might wear out, which is honestly exhausting.\nBrian: Right, they spend weeks building models that are always slightly wrong. This new approach just lets the robot learn its own body by doing.\nAva: Exactly, so whether you're building the hardware or managing the fleet, it’s time to stop over-relying on simulators and start leveraging those onboard logs for real-time adjustments.",
+      "title": "What this means for your robotics workflow",
+      "narration": "Ava: Let's break down what this means for your engineering stack. Instead of relying purely on open-loop frame drift, teams need paired closed-loop validation.\nBrian: Because treating waypoint scatter as an automatic crash report is just burning engineering hours on false alarms.\nAva: Exactly right. Here's how controls engineers, ops leads, and hardware architects should adapt their pipelines starting today.",
       "i18n": {
-        "zh-CN": "Ava：如今，大多数团队都依靠大规模模拟来猜测硬件可能会如何磨损，这确实让人筋疲力尽。\n布莱恩：是的，他们花了数周的时间建立模型，但总是略有错误。这种新方法只是让机器人通过实践来学习自己的身体。\nAva：没错，所以无论您是构建硬件还是管理车队，都应该停止过度依赖模拟器并开始利用这些机载日志进行实时调整。"
+        "zh-CN": "Ava：让我们来分析一下这对您的工程堆栈意味着什么。团队需要配对闭环验证，而不是纯粹依赖开环帧漂移。\nBrian：因为将航路点分散视为自动崩溃报告只会在错误警报上浪费工程时间。\n艾娃：完全正确。从今天开始，控制工程师、运营主管和硬件架构师应如何调整他们的管道。"
       },
       "actionability": "watchlist",
       "directions": [
         {
           "persona": "01 · Controls & VLA Eng",
           "oldWay": {
-            "headline": "Simulator-heavy tuning",
+            "headline": "Assuming open-loop drift equals crashes",
             "steps": [
-              "Run massive sims",
-              "Guess hardware wear",
-              "Apply blind patches"
+              "Corrupt single video frames",
+              "Measure waypoint displacement",
+              "Scrap model on high jitter"
             ],
-            "friction": "Hours of simulator compute spent on models that don't match the actual robot's current condition."
+            "friction": "Wasting engineering sprints tuning models against harmless open-loop sensitivity metrics that do not affect task success."
           },
           "newWay": {
-            "headline": "Log-based adaptation",
+            "headline": "Validating closed-loop task performance",
             "steps": [
-              "Collect onboard logs",
-              "Identify physical gaps",
-              "Adapt control policy"
+              "Lock per-frame corruption seeds",
+              "Execute paired simulation runs",
+              "Measure true task score delta"
             ],
-            "delta": "Uses structured physical surrogates to update parameters from real data instead of simulated guesses."
+            "delta": "Separates harmless model sensitivity from actual closed-loop driving degradation."
           },
-          "diffExplainer": "The old way is basically guessing inside a digital box, while this new move lets the robot talk about its actual physical problems. You stop fighting the simulator gap and start responding to what the joints are telling you.",
+          "diffExplainer": "Testing models open loop is like grading a student by how much their hand shakes while writing. You need to check if the final answer on the paper is still correct.",
           "blueprint": {
-            "move": "Implement a blind identification layer in your control loop to detect joint tracking error differences.",
-            "metric": "Percent recovery of task success after payload change",
-            "guardrail": "Apply when: hardware has known moderate wear. Skip: when ground friction is unknown or highly variable.",
-            "artifact": "checklist: [log data fidelity, baseline predictor stability, adaptation rate limit]"
+            "move": "Audit existing vision-language-action evaluation pipelines to separate open-loop sensitivity from closed-loop task error.",
+            "metric": "Driving score confidence interval delta",
+            "guardrail": "Apply when: evaluating perception robustness · Skip/Watch out when: relying solely on static dataset regression."
           }
         },
         {
           "persona": "02 · Automation Ops Lead",
           "oldWay": {
-            "headline": "Manual maintenance checks",
+            "headline": "Relying on synthetic image benchmarks",
             "steps": [
-              "Scheduled downtime",
-              "Physical inspections",
-              "Guess-based upgrades"
+              "Apply generic pixel noise",
+              "Track average pixel error",
+              "Report inflated robustness"
             ],
-            "friction": "Wasted hours and downtime because you replace parts before they are actually broken."
+            "friction": "Deploying perception models based on synthetic benchmarks that fail to reflect real closed-loop vehicle damping."
           },
           "newWay": {
-            "headline": "Condition-based lifecycle",
+            "headline": "Benchmarking active simulation runs",
             "steps": [
-              "Monitor log trends",
-              "Predict wear locally",
-              "Perform targeted fixes"
+              "Run multi-route CARLA tests",
+              "Track route completion rates",
+              "Account for route variance"
             ],
-            "delta": "Moves from rigid schedules to data-driven maintenance based on actual actuator degradation."
+            "delta": "Establishes rigorous safety bounds grounded in interactive simulation rather than marketing claims."
           },
-          "diffExplainer": "Scheduled checkups are a total guessing game that shuts down productivity. With this, your fleet tells you exactly when it needs help so you fix the right joint at the right time.",
+          "diffExplainer": "Ops teams get burned when slide deck metrics don't survive real track dynamics. Grounding tests in active simulation prevents nasty deployment surprises.",
           "blueprint": {
-            "move": "Audit existing log databases to identify current baseline joint performance across your fleet.",
-            "metric": "Mean time between hardware-based failure events",
-            "guardrail": "Apply when: you have historical logs of healthy operation. Watch out when: sensor drift is high.",
-            "artifact": "tracking-template: [actuator-id, wear-indicator-trend, estimated-remaining-cycles]"
+            "move": "Establish multi-route simulation baselines before signing off on perception model robustness upgrades.",
+            "metric": "Route completion and collision rate",
+            "guardrail": "Apply when: qualifying new autonomy software releases · Skip/Watch out when: sample size lacks statistical power."
           }
         },
         {
           "persona": "03 · Hardware Architect",
           "oldWay": {
-            "headline": "Over-engineered tolerances",
+            "headline": "Over-specifying sensor compute",
             "steps": [
-              "Design for worst-case",
-              "Add heavy sensors",
-              "Accept low utilization"
+              "Panic over frame corruption",
+              "Add redundant camera streams",
+              "Inflate onboard power draw"
             ],
-            "friction": "Excessive cost and weight added to handle edge cases that might never happen in practice."
+            "friction": "Overspending on hardware redundancy to fix perception jitter that the vehicle actuation layer naturally dampens."
           },
           "newWay": {
-            "headline": "Software-defined durability",
+            "headline": "Balancing actuation and perception",
             "steps": [
-              "Enable adaptive control",
-              "Simplify sensor needs",
-              "Maximize duty cycles"
+              "Measure control loop damping",
+              "Optimize actuator latency",
+              "Validate end-to-end stability"
             ],
-            "delta": "Allows for lighter hardware since software can compensate for moderate wear and payloads."
+            "delta": "Optimizes hardware compute budgets by accounting for downstream control resilience."
           },
-          "diffExplainer": "You're currently over-building every joint just to play it safe, which is a massive drain on efficiency. This software lever lets your hardware run smarter by actively compensating for its own limitations.",
+          "diffExplainer": "Throwing more silicon at a jittery camera feed is a rookie move. Let the vehicle control loop absorb minor scatter instead of beefing up sensors blindly.",
           "blueprint": {
-            "move": "Verify that your current actuator designs produce clean, loggable proprioceptive signals for diagnostics.",
-            "metric": "Weight reduction per robot unit",
-            "guardrail": "Apply when: using high-performance actuators. Skip: if hardware lacks basic proprioception data.",
-            "artifact": "design-spec: [proprioceptive-bandwidth, actuator-response-latency, diagnostic-log-capacity]"
+            "move": "Verify actuation smoothing limits and control latency before approving expensive camera sensor upgrades.",
+            "metric": "Actuator response latency in milliseconds",
+            "guardrail": "Apply when: designing perception-action compute stacks · Skip/Watch out when: actuation loop is uncalibrated."
           }
         }
       ],
-      "tldr": "ShadowMimic transforms how robots manage their physical life cycle by replacing simulator-heavy workflows with lean, log-based self-diagnosis.",
-      "audio": "episodes/robotics/audio/2026-12-21T12-05/2_v3.mp3"
+      "tldr": "Open-loop metrics measure model sensitivity to corruption, but closed-loop evaluation is essential to prove true driving robustness.",
+      "audio": "episodes/robotics/audio/2026-12-21T14-07/2_v3.mp3"
     }
   ],
   "faq": [
     {
-      "q": "How does ShadowMimic diagnose hardware wear without a simulator?",
-      "a": "It uses a frozen dynamics model as a stable reference. By comparing the robot's actual movement logs to this reference, it can identify deviations caused by wear or extra weight."
+      "q": "What is the primary difference between open-loop and closed-loop evaluation for vision-language-action driving models?",
+      "a": "Open-loop evaluation replays recorded frames through a model offline to measure predicted waypoint displacement. Closed-loop evaluation runs active simulation trials where model actions influence vehicle movement and trajectory correction."
     },
     {
-      "q": "Why is the frozen predictor central to this method?",
-      "a": "Keeping the predictor frozen provides a consistent baseline for comparison, preventing the system from incorrectly learning that wear is actually the 'correct' behavior for the robot."
+      "q": "Why do open-loop corruption scores increase while closed-loop driving scores remain stable?",
+      "a": "Open-loop metrics measure model internal sensitivity and waypoint scatter under pixel degradation. Closed-loop driving actuation and real-time steering corrections dampen minor trajectory jitter before it causes task failure."
     },
     {
-      "q": "What is the biggest limitation of this approach?",
-      "a": "The current research shows the system struggles significantly with low-friction surfaces, as it cannot easily differentiate between a slippery floor and mechanical hardware degradation."
+      "q": "What is the main limitation of the current CARLA simulation study?",
+      "a": "The study exhibits high baseline route variance and limited statistical power, resolving only mean changes of about twenty-three points and leaving subtle safety score drops difficult to isolate."
     },
     {
-      "q": "Can I use this on any robot?",
-      "a": "It is designed for robots with proprioceptive feedback like the Unitree G1. Success requires high-fidelity logs and hardware that provides readable joint performance data."
+      "q": "How should robotics teams evaluate perception model robustness moving forward?",
+      "a": "Teams should pair open-loop sensitivity tests with active closed-loop simulation runs using identical corruption seeds to ensure that model jitter actually correlates with real task degradation."
     }
   ],
   "quality": {
-    "score": 94,
-    "scoreBefore": 77,
-    "revised": true,
-    "steps": [
-      "editor1:8"
-    ],
+    "score": 95,
+    "scoreBefore": 95,
+    "revised": false,
+    "steps": [],
     "errors": [],
     "warnings": [
       "exp.oneLine-grade",
-      "gloss.lead-empty",
-      "gloss.phase-thin",
-      "voice.contractions",
-      "voice.contractions",
+      "gloss.missing-concept",
       "voice.contractions"
     ]
   },
-  "id": "2026-12-21T12-05",
-  "generatedAt": "2026-12-21T12:05:57.300Z",
+  "id": "2026-12-21T14-07",
+  "generatedAt": "2026-12-21T14:07:48.412Z",
   "domain": "robotics",
   "source": {
-    "title": "ShadowMimic: Frozen Proprioceptive Dynamics for Humanoid Motion Tracking and Structured Hardware Adaptation — arXiv cs.RO",
-    "url": "https://arxiv.org/abs/2612.29589"
-  },
-  "image": "episodes/robotics/img/2026-12-21T12-05.svg"
+    "title": "Measuring the Model, Not the Drive: How Well Do Open-Loop Metrics Predict Closed-Loop Driving Robustness under Visual Degradations? — arXiv cs.RO",
+    "url": "https://arxiv.org/abs/2612.29585"
+  }
 }
