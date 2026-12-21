@@ -235,6 +235,10 @@ async function fetchOneFeed(name, url) {
   return parseFeed(await r.text(), name);
 }
 
+// Dedupe keys: tolerant to trailing slashes, query strings, "www.", and " - Publisher" title suffixes
+const normTitle = (t) => String(t || "").toLowerCase().replace(/\s+[—–|-]\s+[^—–|-]{2,40}$/, "").replace(/[^a-z0-9]+/g, " ").trim();
+const normUrl = (u) => { try { const x = new URL(u); return (x.hostname.replace(/^www\./, "") + x.pathname).replace(/\/+$/, "").toLowerCase(); } catch { return String(u || "").toLowerCase(); } };
+
 async function fetchCandidates(d, seen, allowSeenFallback) {
   const feeds = [...(d.feeds || [])];
   const results = await Promise.allSettled(feeds.map((f) => fetchOneFeed(f.name, f.url)));
@@ -256,7 +260,7 @@ async function fetchCandidates(d, seen, allowSeenFallback) {
         if (!it) continue;
         const key = it.title.toLowerCase();
         if (usedTitles.has(key)) continue;
-        if (!ignoreSeen && (seen.has(it.title) || seen.has(it.url))) continue;
+        if (!ignoreSeen && (seen.has(it.title) || seen.has(it.url) || seen.has(normTitle(it.title)) || seen.has(normUrl(it.url)))) continue;
         usedTitles.add(key);
         out.push(it);
         if (out.length >= 8) break;
@@ -789,7 +793,7 @@ async function run(d) {
     latestIsLegacy = curLatest?.scenes?.[0]?.type !== "system";
   } catch {}
 
-  const seen = new Set(idx.flatMap((e) => [e.source, e.url].filter(Boolean)));
+  const seen = new Set(idx.flatMap((e) => [e.source, e.url, normTitle(String(e.source || "").split(" — ")[0]), normUrl(e.url)].filter(Boolean)));
   const candidates = await fetchCandidates(d, seen, FORCE || latestIsLegacy);
   if (!candidates.length) return console.log(`[${d.id}] no new items, skipped`);
 
