@@ -1,0 +1,478 @@
+{
+  "headline": "STAGE-WAM: Fixing Catastrophic Forgetting in Robot Learning",
+  "scenes": [
+    {
+      "type": "system",
+      "title": "Hierarchical Generative Replay Architecture",
+      "narration": "Ava: Imagine your robot learns to brew coffee, but the moment it learns to fold laundry, it completely forgets how to hold a mug. Frustrating, right?\nBrian: Wait, so it suffers from total digital amnesia? How do researchers stop that without storing terabytes of old video files?\nAva: That's where STAGE-WAM steps in! Instead of rolling out full episodes from scratch and letting errors snowball, it uses task instructions and stage descriptions to synthesize key anchors, letting replay start right in the middle of action.",
+      "i18n": {},
+      "hook": "Robots forget old skills when learning new tasks because error accumulates during full-episode generative replay.",
+      "signals": [],
+      "layers": [
+        {
+          "id": "l1",
+          "label": "Sensors & Proprioception",
+          "boundary": false
+        },
+        {
+          "id": "l2",
+          "label": "World Model & Planning",
+          "boundary": true
+        },
+        {
+          "id": "l3",
+          "label": "Visuomotor Policy",
+          "boundary": false
+        },
+        {
+          "id": "l4",
+          "label": "1kHz Safety & Actuation",
+          "boundary": false
+        }
+      ],
+      "nodes": [
+        {
+          "id": "n1",
+          "layer": "l1",
+          "label": "Task Description Input",
+          "badge": "SENSOR",
+          "tone": "input",
+          "crux": false,
+          "plainName": "Task Instruction Feed",
+          "plain": "The system receives high-level text instructions and stage descriptions for the desired robot behavior.",
+          "intuition": "Think of it like giving a chef a recipe card and a specific step number instead of reading the whole cookbook from page one.",
+          "deep": "Natural language instructions paired with discrete stage descriptions define the conditioning context for generative replay. By avoiding raw trajectory logging, memory footprint shrinks to lightweight instruction strings while serving vision-language-action models during continuous skill acquisition and task instruction parsing.",
+          "mechanism": "Parses incoming text instructions to condition downstream generative models.",
+          "constraint": "Relying solely on text descriptions requires precise language structuring."
+        },
+        {
+          "id": "n2",
+          "layer": "l2",
+          "label": "Anchor Synthesis",
+          "badge": "WORLD MODEL",
+          "tone": "core",
+          "crux": false,
+          "plainName": "Initial State Anchor",
+          "plain": "The model synthesizes a multi-view image anchor and proprioceptive state from text.",
+          "intuition": "It is like snapping a precise snapshot of how the robotic arm and tabletop should look right before starting a critical subtask.",
+          "deep": "Generative world models translate textual stage prompts directly into synchronized multi-view images and proprioceptive states. This bypasses the need to simulate hundreds of prior time steps where error typically compounds. Multi-view images capture spatial configurations, while the proprioceptive state provides joint telemetry.",
+          "mechanism": "Synthesizes multi-view images and robot state vectors directly from text prompts.",
+          "constraint": "Anchor quality depends entirely on the generative accuracy of the underlying world model."
+        },
+        {
+          "id": "n3",
+          "layer": "l2",
+          "label": "Frozen Rollout Engine",
+          "badge": "WORLD MODEL",
+          "tone": "lever",
+          "crux": true,
+          "plainName": "Short Rollout Generator",
+          "plain": "A frozen copy of the model generates short trajectory rollouts starting from the anchor.",
+          "intuition": "Imagine practicing only the tennis swing rehearsal from the exact moment the ball crosses the net rather than running the whole match.",
+          "deep": "By utilizing a frozen copy of the model, short-horizon rollouts are generated starting instantly from the synthetic anchor. This hierarchical decoupling prevents long-horizon compounding error from destabilizing the replay distribution during multi-view image generation and state estimation loops.",
+          "mechanism": "Produces short action-observation rollouts without executing full-episode generation.",
+          "constraint": "The frozen model must faithfully represent past operational distributions."
+        },
+        {
+          "id": "n4",
+          "layer": "l2",
+          "label": "Action Divergence Filter",
+          "badge": "WORLD MODEL",
+          "tone": "guard",
+          "crux": false,
+          "plainName": "Divergence Filter",
+          "plain": "The system prioritizes replay stages where current action predictions diverge from the frozen model.",
+          "intuition": "It acts like an automated tutor focusing extra study time on the exact homework problems where the student makes the most mistakes.",
+          "deep": "Training prioritization relies on measuring the mathematical divergence between current policy actions and frozen reference actions. High-divergence stages receive increased sampling weight during gradient updates, ensuring the policy focuses rehearsal effort where errors accumulate most during replay.",
+          "mechanism": "Weights replay batches toward states with maximum predictive discrepancy.",
+          "constraint": "Computing divergence metrics adds computational overhead during training loops."
+        },
+        {
+          "id": "n5",
+          "layer": "l3",
+          "label": "Policy Training Loop",
+          "badge": "VLA POLICY",
+          "tone": "core",
+          "crux": false,
+          "plainName": "Joint Policy Updater",
+          "plain": "The policy trains on synthesized rollouts combined with fresh demonstrations.",
+          "intuition": "The robot practices old skills using generated rehearsal tapes while simultaneously learning brand-new maneuvers in parallel.",
+          "deep": "Vision-language-action policies ingest mixed batches containing synthetic replay rollouts and new physical demonstrations. This dual-stream optimization stabilizes policy weights against catastrophic forgetting across complex manipulation suites without requiring full-episode trajectory storage.",
+          "mechanism": "Updates neural network weights using combined rehearsal and new task data.",
+          "constraint": "Balancing synthetic data ratio against real demonstrations requires careful hyperparameter tuning."
+        },
+        {
+          "id": "n6",
+          "layer": "l4",
+          "label": "Real Robot Execution",
+          "badge": "ACTUATOR",
+          "tone": "outcome",
+          "crux": false,
+          "plainName": "Physical Execution",
+          "plain": "The updated policy successfully executes complex manipulation tasks on physical hardware.",
+          "intuition": "The robotic arm smoothly picks up and places objects in the real world without forgetting its previous training.",
+          "deep": "Final deployment on robotic hardware validates that hierarchical generative replay transfers seamlessly from simulation to physical manipulators like Franka arms, confirming robust skill retention and safe execution in unconstrained physical workspaces.",
+          "mechanism": "Commands motor actuators to execute learned manipulation behaviors.",
+          "constraint": "Sim-to-real transfer gaps can occasionally introduce minor execution discrepancies."
+        }
+      ],
+      "edges": [
+        {
+          "from": "n1",
+          "to": "n2",
+          "label": "conditions",
+          "effect": "flow"
+        },
+        {
+          "from": "n2",
+          "to": "n3",
+          "label": "seeds anchor",
+          "effect": "flow"
+        },
+        {
+          "from": "n3",
+          "to": "n4",
+          "label": "evaluates error",
+          "effect": "flow"
+        },
+        {
+          "from": "n4",
+          "to": "n5",
+          "label": "limits drift",
+          "effect": "inhibit"
+        },
+        {
+          "from": "n5",
+          "to": "n6",
+          "label": "halts forgetting",
+          "effect": "fault"
+        },
+        {
+          "from": "n3",
+          "to": "n5",
+          "label": "feeds rollouts",
+          "effect": "flow"
+        }
+      ],
+      "flow": [
+        "n1",
+        "n2",
+        "n3",
+        "n4",
+        "n5",
+        "n6"
+      ],
+      "explain": {
+        "oneLine": "Hierarchical generative replay stops robots from forgetting old skills by synthesizing anchors and running short rollouts.",
+        "analogy": "Think of it like studying for an exam by jumping straight to difficult practice questions instead of rereading every textbook chapter from page one.",
+        "flowSummary": "The process begins with task instructions that synthesize initial state anchors. A frozen world model generates short rollouts from these anchors, filtering for high divergence, which trains the policy to retain old skills while learning new ones.",
+        "flowPhases": [
+          {
+            "title": "Synthesizing Anchors from Task Descriptions",
+            "nodeIds": [
+              "n1",
+              "n2"
+            ],
+            "detail": "The pipeline starts when text instructions and stage descriptions enter the system. The generative model immediately processes this linguistic context to synthesize multi-view image observations and robot proprioceptive states. This initial anchor establishment bypasses traditional full-episode simulation entirely, ensuring clean starting conditions for the learning loop without accumulating early trajectory drift."
+          },
+          {
+            "title": "Executing Short Rollouts and Filtering Divergence",
+            "nodeIds": [
+              "n3",
+              "n4"
+            ],
+            "detail": "A frozen copy of the world model takes over, generating short-horizon rollouts straight from the synthesized anchor. By focusing only on local segments, the system prevents compounding errors. The action divergence filter then evaluates where current policy predictions stray farthest from the frozen model, flagging those specific stages for prioritized rehearsal."
+          },
+          {
+            "title": "Updating Policies and Executing on Hardware",
+            "nodeIds": [
+              "n5",
+              "n6"
+            ],
+            "detail": "The vision-language-action policy trains on these prioritized rehearsal rollouts alongside brand-new demonstrations. This dual optimization protects previously acquired behaviors from catastrophic forgetting. Finally, the refined neural policy deploys directly onto robotic hardware like Franka arms for real-world execution."
+          }
+        ],
+        "whyCare": "Stopping robots from forgetting past skills makes multi-task automation practical in dynamic home and industrial environments."
+      },
+      "glossary": [
+        {
+          "term": "hierarchical decoupling",
+          "def": "Separating full-episode trajectory simulation into localized anchor synthesis and short-horizon rollouts to stop error accumulation.",
+          "aka": [
+            "decoupling"
+          ]
+        },
+        {
+          "term": "generative replay",
+          "def": "A technique where a model rehearses synthetic data from previous tasks to prevent forgetting when learning new behaviors.",
+          "aka": [
+            "generative replays"
+          ]
+        },
+        {
+          "term": "proprioceptive state",
+          "def": "Internal sensor data measuring joint angles, velocities, and motor torques of the robotic manipulator.",
+          "aka": [
+            "proprioceptive states"
+          ]
+        },
+        {
+          "term": "multi-view images",
+          "def": "Visual frames captured simultaneously from multiple camera angles surrounding the robot workspace.",
+          "aka": [
+            "multi-view image"
+          ]
+        },
+        {
+          "term": "short rollouts",
+          "def": "Brief trajectory sequences generated over a limited time horizon to avoid accumulating long-term prediction errors.",
+          "aka": [
+            "short rollout"
+          ]
+        },
+        {
+          "term": "action divergence",
+          "def": "The mathematical discrepancy between action predictions made by an updated policy versus a frozen reference model.",
+          "aka": [
+            "action divergences"
+          ]
+        },
+        {
+          "term": "catastrophic forgetting",
+          "def": "The phenomenon where a neural network abruptly loses previously learned capabilities upon acquiring new ones.",
+          "aka": [
+            "catastrophic forgettings"
+          ]
+        },
+        {
+          "term": "vision-language-action",
+          "def": "Multimodal neural architectures that map visual inputs and language instructions directly to robot motor actions.",
+          "aka": [
+            "vla",
+            "vision-language-action models"
+          ]
+        },
+        {
+          "term": "synthetic anchor",
+          "def": "A generated starting state comprising images and proprioception that allows execution to begin mid-task.",
+          "aka": [
+            "synthetic anchors"
+          ]
+        },
+        {
+          "term": "frozen copy",
+          "def": "An immobilized version of a neural network whose weights are locked to serve as a stable reference baseline.",
+          "aka": [
+            "frozen copies"
+          ]
+        },
+        {
+          "term": "gradient updates",
+          "def": "The iterative process of adjusting neural network parameters to minimize task prediction error.",
+          "aka": [
+            "gradient update"
+          ]
+        },
+        {
+          "term": "sim-to-real",
+          "def": "The transfer of policies trained in computer simulation directly onto physical robotic hardware systems.",
+          "aka": [
+            "simulation to real"
+          ]
+        },
+        {
+          "term": "trajectory rollout",
+          "def": "A sequenced series of predicted states and actions unfolding over time in an environment.",
+          "aka": [
+            "trajectory rollouts"
+          ]
+        }
+      ],
+      "stress": {
+        "label": "What if world model hallucination corrupts anchor generation?",
+        "targetNode": "n2",
+        "path": [
+          "n2",
+          "n3",
+          "n4",
+          "n5"
+        ],
+        "outcome": "contained",
+        "detail": "If the world model synthesizes an inaccurate anchor, the action divergence filter detects a massive discrepancy against the frozen reference model. This high divergence rating prompts the training loop to down-weight or discard the corrupted rollout before it can poison policy weights."
+      },
+      "audio": "episodes/robotics/audio/2026-12-21T11-11/0_v3.mp3"
+    },
+    {
+      "type": "crux",
+      "title": "Does hierarchical replay actually stop robots from forgetting?",
+      "narration": "Ava: Okay Brian, time for the hype check. The paper claims massive gains in skill retention across standard benchmark suites.\nBrian: Right, jumping from under nine percent up to over seventy percent on LIBERO-Long sounds almost too good to be true. Is it legit?\nAva: It's backed by rigorous multi-suite benchmarks and real Franka arm experiments, though success still depends on how clean your initial task descriptions are!",
+      "i18n": {},
+      "verdict": {
+        "level": "solid",
+        "stage": 3,
+        "headline": "Rigorously benchmarked and hardware-tested — hierarchical replay solves forgetting.",
+        "why": "Extensive evaluations across four LIBERO suites and physical Franka robots confirm substantial retention improvements over full-episode baselines."
+      },
+      "maturity": {
+        "rungs": [
+          "1 · Physics Sim Only",
+          "2 · Lab Demo",
+          "3 · Warehouse Pilot",
+          "4 · Untethered Fleet",
+          "5 · Safety-Certified"
+        ],
+        "activeRung": 3,
+        "evidenceNote": "Evaluated across four LIBERO benchmark suites and validated on physical Franka robotic hardware."
+      },
+      "claimCheck": {
+        "claim": "STAGE-WAM eliminates catastrophic forgetting in vision-language-action models while maintaining new task performance.",
+        "shown": "Demonstrated across four LIBERO benchmark suites, raising LIBERO-Long success from eight point nine percent to seventy point four percent, with physical Franka robot validation.",
+        "missing": "Long-term deployment data across unconstrained open-world environments with highly variable lighting and objects."
+      },
+      "watch": {
+        "up": "An independent research lab replicates the seventy percent success rate on LIBERO-Long using a different robotic platform.",
+        "down": "Real-world deployment reveals that synthesized anchors drift severely under unscripted lighting changes."
+      },
+      "caveat": "While benchmarks show remarkable improvements, synthetic anchor quality relies heavily on the fidelity of the underlying generative world model.",
+      "audio": "episodes/robotics/audio/2026-12-21T11-11/1_v3.mp3"
+    },
+    {
+      "type": "advantage",
+      "title": "What this means for your robotics pipeline",
+      "narration": "Ava: So how should teams actually use this? Stop hoarding massive raw video archives of every old training run.\nBrian: Instead, use hierarchical generation to synthesize anchors and rehearse smartly right where the model struggles most.\nAva: Exactly! Controls engineers, automation leads, and hardware architects all get a concrete playbook to keep robots learning without losing their minds.",
+      "i18n": {},
+      "actionability": "engineering",
+      "directions": [
+        {
+          "persona": "01 · Controls & VLA Eng",
+          "oldWay": {
+            "headline": "Full-Episode Replay Storage",
+            "steps": [
+              "Record every video",
+              "Store raw trajectories",
+              "Compute full rollouts"
+            ],
+            "friction": "Storing and rolling out full episodes wastes immense compute and lets trajectory errors snowball exponentially."
+          },
+          "newWay": {
+            "headline": "Hierarchical Anchor Rehearsal",
+            "steps": [
+              "Parse task text",
+              "Synthesize mid anchors",
+              "Prioritize divergence"
+            ],
+            "delta": "Reduces catastrophic forgetting and lifts multi-task success rates dramatically under the same training budget."
+          },
+          "diffExplainer": "The old way of replaying entire episodes from start to finish gets completely cooked by compounding error. By switching to synthetic anchors and targeted short rollouts, you bypass the drift and keep past skills razor-sharp.",
+          "blueprint": {
+            "move": "Implement hierarchical generative replay by decoupling task instructions from full-episode trajectory logging.",
+            "metric": "LIBERO-Long success rate improvement",
+            "guardrail": "Apply when training multi-task vision-language-action policies · Skip when world model generation quality is unverified."
+          }
+        },
+        {
+          "persona": "02 · Automation Ops Lead",
+          "oldWay": {
+            "headline": "Sequential Retraining Trap",
+            "steps": [
+              "Train new skill",
+              "Observe old skill loss",
+              "Recollect old data"
+            ],
+            "friction": "Constantly recollecting and retraining on old physical demonstration data halts deployment pipelines and inflates costs."
+          },
+          "newWay": {
+            "headline": "Synthetic Task Rehearsal",
+            "steps": [
+              "Retain text prompts",
+              "Generate replay batches",
+              "Update policy jointly"
+            ],
+            "delta": "Retains prior task competence without requiring massive archives of historical demonstration footage."
+          },
+          "diffExplainer": "Manually collecting legacy data every time a robot learns a new trick is an operational bottleneck. Keeping lightweight text descriptions lets your fleet rehearse effortlessly in the background.",
+          "blueprint": {
+            "move": "Archive task instructions and stage descriptions instead of raw demonstration video datasets.",
+            "metric": "Fleet retraining time reduction",
+            "guardrail": "Apply when managing multi-step robotic workflows · Skip when task descriptions lack semantic clarity."
+          }
+        },
+        {
+          "persona": "03 · Hardware Architect",
+          "oldWay": {
+            "headline": "Over-Provisioned Onboard Memory",
+            "steps": [
+              "Mount large drives",
+              "Buffer raw streams",
+              "Suffer latency hits"
+            ],
+            "friction": "Carrying heavy onboard storage for historical episode buffers increases power consumption and payload limits."
+          },
+          "newWay": {
+            "headline": "Lightweight Text Retention",
+            "steps": [
+              "Store text strings",
+              "Offload synthesis",
+              "Stream concise anchors"
+            ],
+            "delta": "Minimizes onboard hardware requirements while ensuring seamless sim-to-real transfer on physical arms."
+          },
+          "diffExplainer": "Wasting payload capacity on massive onboard video buffers weighs down your manipulator. Storing compact text prompts keeps your hardware agile and responsive.",
+          "blueprint": {
+            "move": "Design edge compute pipelines to store lightweight task descriptions rather than high-bandwidth video buffers.",
+            "metric": "Onboard memory footprint reduction",
+            "guardrail": "Apply when designing resource-constrained robotic manipulators · Skip when edge compute cannot support world model inference."
+          }
+        }
+      ],
+      "tldr": "STAGE-WAM solves robotic forgetting by replacing full-episode video replay with hierarchical anchor synthesis and targeted short rollouts.",
+      "audio": "episodes/robotics/audio/2026-12-21T11-11/2_v3.mp3"
+    }
+  ],
+  "faq": [
+    {
+      "q": "What is the core cause of catastrophic forgetting in vision-language-action models?",
+      "a": "Models tend to overwrite previously learned neural weights when optimized on new task demonstrations without access to prior training distributions."
+    },
+    {
+      "q": "Why do full-episode generative rollouts fail for continual learning?",
+      "a": "Prediction errors accumulate exponentially over long-horizon rollouts, degrading the quality of rehearsal data and corrupting policy training."
+    },
+    {
+      "q": "How does STAGE-WAM avoid accumulating trajectory errors?",
+      "a": "It uses task instructions and stage descriptions to synthesize mid-task anchors, allowing short rollouts to start immediately without simulating prior steps."
+    },
+    {
+      "q": "What real-world hardware was used to validate STAGE-WAM?",
+      "a": "Researchers validated the framework using physical Franka robotic arms, confirming successful transfer from simulation to real-world tasks."
+    }
+  ],
+  "quality": {
+    "score": 90,
+    "scoreBefore": 63,
+    "revised": true,
+    "steps": [
+      "editor1:14",
+      "editor2:3"
+    ],
+    "errors": [],
+    "warnings": [
+      "map.label-len",
+      "map.badge-repeat",
+      "exp.grade",
+      "exp.oneLine-grade",
+      "gloss.box-thin",
+      "voice.contractions",
+      "voice.contractions",
+      "voice.contractions"
+    ]
+  },
+  "id": "2026-12-21T11-11",
+  "generatedAt": "2026-12-21T11:11:23.227Z",
+  "domain": "robotics",
+  "source": {
+    "title": "STAGE-WAM: Hierarchical Generative Replay for Continual Robot Learning with World Action Models — arXiv cs.RO",
+    "url": "https://arxiv.org/abs/2612.29539"
+  },
+  "image": "episodes/robotics/img/2026-12-21T11-11.svg"
+}
