@@ -1,0 +1,50 @@
+name: daily-shorts
+on:
+  schedule:
+    - cron: "35 14 * * *"
+  workflow_dispatch:
+    inputs:
+      count:
+        description: "Number of top Shorts to render (1-5)"
+        default: "3"
+        required: false
+      domain:
+        description: "Optional single domain ID (e.g. robotics, ai, physical-therapy); leave blank for top N"
+        default: ""
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: daily-shorts
+  cancel-in-progress: false
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install ffmpeg & python dependencies
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-liberation fonts-dejavu-core
+          pip install -q "pillow>=11" edge-tts
+      - name: Render 1080x1920 vertical MP4 Shorts
+        run: |
+          mkdir -p out/shorts
+          if [ -n "${{ github.event.inputs.domain }}" ]; then
+            python3 tools/render_short.py "${{ github.event.inputs.domain }}" --outdir out/shorts
+          else
+            python3 tools/render_short.py --top "${{ github.event.inputs.count || '3' }}" --outdir out/shorts
+          fi
+          ls -lh out/shorts
+      - name: Upload rendered MP4 Shorts artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: zephyrbrief-shorts-${{ github.run_number }}
+          path: out/shorts/*
+          retention-days: 14
