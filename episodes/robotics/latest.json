@@ -1,42 +1,45 @@
 {
-  "headline": "Stop failing before you start: PFO pre-execution screening",
+  "headline": "Catching Fast Objects Without Human Demos",
   "scenes": [
     {
       "type": "system",
-      "title": "Phase-Frame-Object Pre-Execution Screening",
-      "narration": "Ava: Okay, picture this—you're a robot trying to grab a coffee mug, but your math is slightly off. You move, you slip, and crash!\nBrian: Wait, really? So you fail because you didn't check your assumptions first?\nAva: Exactly, that's why this new Phase-Frame-Object screening system is such a game changer for one-shot imitation learning. It checks your plan before you even move a muscle, slashing failure rates from twenty-nine percent down to just four percent.",
-      "i18n": {
-        "zh-CN": "艾娃：好吧，想象一下——你是一个试图抓住咖啡杯的机器人，但你的数学有点不对劲。你移动、滑倒、摔倒！\n布莱恩：等等，真的吗？所以你失败是因为你没有先检查你的假设？\n艾娃：没错，这就是为什么这个新的相框对象筛选系统能够改变一次性模仿学习的游戏规则。它会在您行动之前检查您的计划，将失败率从百分之二十九降至百分之四。"
-      },
-      "hook": "A robotic screening system that predicts and avoids manipulation failures before they happen by checking plan integrity.",
+      "title": "Decoupled Hyper-Dynamic Manipulation",
+      "narration": "Ava: Picture trying to catch a fast object when human teachers can't even demonstrate the move at that speed.\nBrian: Oh wow, are you wondering how robots ever learn this?\nAva: They train scene dynamics and motor control separately by first predicting movement from vision and then using reinforcement learning in simulation, leading right to the ExoDyn policy that turns predictions into motor commands without needing human demonstrations and achieving real world success so robots can work safely in fast paced human environments.",
+      "i18n": {},
+      "hook": "By decoupling vision from motor learning, robots achieve superhuman success in dynamic tasks without needing a single human demonstration.",
       "signals": [
         {
-          "value": "4.5%",
-          "label": "post-screening failure rate"
+          "value": "65%",
+          "label": "Catch success for thrown balls"
         },
         {
-          "value": "0.969",
-          "label": "mean AUROC prediction"
+          "value": "80%",
+          "label": "Lightsaber block success rate"
         },
         {
-          "value": "451",
-          "label": "real-world rollouts"
+          "value": "94%",
+          "label": "Humanoid handover completion"
         }
       ],
       "layers": [
         {
           "id": "l1",
-          "label": "Input Analysis",
+          "label": "Sensors & Proprioception",
           "boundary": false
         },
         {
           "id": "l2",
-          "label": "Decision Logic",
+          "label": "World Model & Planning",
           "boundary": true
         },
         {
           "id": "l3",
-          "label": "Action Execution",
+          "label": "Visuomotor Policy",
+          "boundary": false
+        },
+        {
+          "id": "l4",
+          "label": "1kHz Safety & Actuation",
           "boundary": false
         }
       ],
@@ -44,285 +47,304 @@
         {
           "id": "n1",
           "layer": "l1",
-          "label": "Phase Segmentation",
-          "badge": "SENSING",
+          "label": "Passive Vision",
+          "badge": "SENSOR",
           "tone": "input",
           "crux": false,
-          "plainName": "check task timing",
-          "plain": "This step determines the correct temporal boundaries for each part of the robot motion.",
-          "intuition": "Think of it like a musician checking the tempo of a song. If the rhythm is wrong, the dance falls apart.",
-          "deep": "This process involves identifying the contact phases from a single demonstration. Practitioners verify the consistency of temporal segmentation to avoid misalignment between the robot trajectory and the physical scene state. Failure to align leads to execution drift during contact.",
-          "mechanism": "Maps contact timing to the motion sequence.",
-          "constraint": "Segmentation must match the physical demonstration timing."
+          "plainName": "Passive visual observation",
+          "plain": "The robot watches the object move to understand its trajectory without influencing it.",
+          "intuition": "Think of a student watching a bird fly to learn how wings flap. By just observing, the robot builds a mental map of natural scene dynamics.",
+          "deep": "This stage builds the scene dynamics model using passive observation. It relies on the independence of object motion from the robot before contact occurs. Practitioners verify the visual frame rate and occlusion handling to ensure tracking stability across high-speed trajectories.",
+          "mechanism": "Captures raw motion data to feed into the dynamics model.",
+          "constraint": "Input must be clear of ego-motion feedback until contact."
         },
         {
           "id": "n2",
-          "layer": "l1",
-          "label": "Frame Alignment",
-          "badge": "SENSING",
-          "tone": "input",
+          "layer": "l2",
+          "label": "Scene Dynamics",
+          "badge": "WORLD MODEL",
+          "tone": "core",
           "crux": false,
-          "plainName": "check coordinate frames",
-          "plain": "It ensures the robot understands the spatial relationship between its hand and the objects.",
-          "intuition": "Think of it like making sure your eyes and hands agree on where the table ends.",
-          "deep": "This step calculates the scene-to-robot frame transform using visual data. Practitioners verify the geometric consistency between visual observations and proprioceptive feedback. Error here manifests as offset reaches during interaction. Spatial transform errors lead directly to collision risks and kinematic failure during task execution.",
-          "mechanism": "Determines the spatial transform for navigation.",
-          "constraint": "Calibration drift causes geometric errors."
+          "plainName": "Predicting object motion",
+          "plain": "The system forecasts where the object will go based on its current speed.",
+          "intuition": "It is like a goalie predicting where the ball lands. The world model creates a trajectory forecast that tells the motor system exactly where to be.",
+          "deep": "The world model leverages learned physics priors to predict the next state of the target object. It maps visual streams into a latent space where future positions are mapped. Practitioners should check for accumulation of prediction errors over longer windows.",
+          "mechanism": "Maps raw observations into a spatial prediction state.",
+          "constraint": "Model accuracy drops if object motion is non-ballistic."
         },
         {
           "id": "n3",
-          "layer": "l2",
-          "label": "Slack Calculation",
-          "badge": "DECIDER",
+          "layer": "l3",
+          "label": "ExoDyn Policy",
+          "badge": "VLA POLICY",
           "tone": "lever",
           "crux": true,
-          "plainName": "calculate safety margins",
-          "plain": "This logic calculates how much error the plan can tolerate before it inevitably fails.",
-          "intuition": "Think of it like checking your car's brakes before a race. If the slack is too tight, you're at risk.",
-          "deep": "PFO computes dimensionless slacks representing the distance to an acceptance boundary. This allows for soft constraints to be evaluated without per-deployment calibration, providing a robust metric for feasibility. Practitioners check these slacks to detect if the target binding is realistic.",
-          "mechanism": "Quantifies the feasibility of each task phase.",
-          "constraint": "Slacks must be nonnegative to proceed."
+          "plainName": "Reinforced motor control",
+          "plain": "The robot practices moving its limbs in a simulator to meet the predicted trajectory.",
+          "intuition": "Think of a athlete practicing in front of a mirror. Since the robot knows the ball's path, it uses reinforcement learning to map its body to the object's interception point.",
+          "deep": "The ExoDyn policy learns actor dynamics via reinforcement learning in a high-fidelity simulator. It decouples policy training from demonstration, avoiding the bottleneck of human teleoperation lag. Practitioners must tune the reward function for precision against varied object speeds.",
+          "mechanism": "Transforms object prediction into precise limb interception commands.",
+          "constraint": "Requires high-fidelity physics simulation for policy convergence."
         },
         {
           "id": "n4",
-          "layer": "l2",
-          "label": "Binding Selection",
-          "badge": "DECIDER",
+          "layer": "l4",
+          "label": "Real-time Loop",
+          "badge": "1KHZ SAFETY",
           "tone": "guard",
           "crux": false,
-          "plainName": "rank object poses",
-          "plain": "It ranks candidate object locations to find the one most likely to succeed.",
-          "intuition": "Think of it like choosing the best landing spot for a jump to minimize danger.",
-          "deep": "This process uses slack-directed re-binding to rank candidate object poses and task configurations. It ensures the robot chooses the most stable interaction point, significantly reducing uncertainty during execution. This guards against selecting high-risk motion paths.",
-          "mechanism": "Ranks poses based on feasibility metrics.",
-          "constraint": "Ranking depends on successful binding evaluation."
+          "plainName": "Reactive limb movement",
+          "plain": "The hardware executes the motor plan at high speed to secure the object.",
+          "intuition": "This is the final jump. Once the plan is set, the robot moves instantly to catch or block, operating at the speed of real physical interaction.",
+          "deep": "Actuation occurs at 1 kilohertz to maintain control authority under high-velocity impacts. It integrates the learned interception policy with raw motor commands. Failure modes include latency in joint feedback or mechanical overshoot during rapid deceleration.",
+          "mechanism": "Executes rapid motor trajectories based on policy inputs.",
+          "constraint": "Hardware latency must be under ten milliseconds."
         },
         {
           "id": "n5",
-          "layer": "l3",
-          "label": "Robot Motion",
+          "layer": "l4",
+          "label": "Physical Contact",
           "badge": "ACTUATOR",
-          "tone": "core",
+          "tone": "outcome",
           "crux": false,
-          "plainName": "execute the movement",
-          "plain": "The robot carries out the planned action if the check is passed.",
-          "intuition": "Think of it like finally taking the leap after checking the safety gear.",
-          "deep": "Execution occurs only when the soft minimum of all calculated slacks is nonnegative. This ensures that only high-probability tasks move to the actuator level, preventing unnecessary wear and energy waste.",
-          "mechanism": "Executes the trajectory based on validated parameters.",
-          "constraint": "Movement triggers only upon successful validation."
+          "plainName": "Successful interaction",
+          "plain": "The robot successfully secures or interacts with the moving target object.",
+          "intuition": "This is the moment of contact, like catching a pass. It completes the loop where observation meets physical action in the real world.",
+          "deep": "Contact mechanics are managed by the adapted actuator policy to maintain structural integrity. Practitioners verify success rates against varying target speeds and trajectories. The state relies on successful collision handling between the end-effector and the object.",
+          "mechanism": "Physical outcome of successful manipulation.",
+          "constraint": "Stance slip or impact force may trigger aborts."
         },
         {
           "id": "n6",
-          "layer": "l3",
-          "label": "Task Success",
+          "layer": "l4",
+          "label": "Offline Tuning",
           "badge": "ENVIRONMENT",
-          "tone": "outcome",
+          "tone": "core",
           "crux": false,
-          "plainName": "confirm goal met",
-          "plain": "The robot successfully completes the object manipulation task.",
-          "intuition": "Think of it like landing the jump exactly where you intended.",
-          "deep": "Final outcome measurement tracks the success rate of the manipulation task under varying object poses. Success is verified by objective completion of the intended trajectory and contact objectives. Practitioners monitor completion to validate that pre-execution screening successfully prevented physical failure.",
-          "mechanism": "Verifies successful task completion.",
-          "constraint": "Outcomes depend on successful motion completion."
+          "plainName": "Refining future performance",
+          "plain": "The system learns from interaction logs to improve future catch accuracy.",
+          "intuition": "After each game, the player reviews tape. The robot uses logs from its physical runs to update the simulator and make its policies even sharper.",
+          "deep": "Offline tuning updates the simulation environment parameters based on physical interaction data. It reduces the reality gap by closing the loop between real-world contact events and simulator physics. This step is critical for continuous performance improvement in dynamic scenarios.",
+          "mechanism": "Iterative parameter refinement based on physical feedback.",
+          "constraint": "Requires stable log collection from physical runs."
         }
       ],
       "edges": [
         {
           "from": "n1",
-          "to": "n3",
-          "label": "sends timing data",
+          "to": "n2",
+          "label": "Extracts Motion",
           "effect": "flow"
         },
         {
           "from": "n2",
           "to": "n3",
-          "label": "sends spatial data",
+          "label": "Predicts Target",
           "effect": "flow"
         },
         {
           "from": "n3",
           "to": "n4",
-          "label": "ranks feasibility",
+          "label": "Commands Motor",
           "effect": "flow"
         },
         {
           "from": "n4",
           "to": "n5",
-          "label": "selects valid plan",
+          "label": "Executes Catch",
           "effect": "flow"
-        },
-        {
-          "from": "n3",
-          "to": "n1",
-          "label": "triggers re-bind",
-          "effect": "inhibit"
         },
         {
           "from": "n5",
           "to": "n6",
-          "label": "completes action",
+          "label": "Slip Risk Limit",
+          "effect": "inhibit"
+        },
+        {
+          "from": "n6",
+          "to": "n3",
+          "label": "Updates Policy",
           "effect": "flow"
         }
       ],
       "flow": [
         "n1",
+        "n2",
         "n3",
         "n4",
         "n5",
-        "n6"
+        "n6",
+        "n3"
       ],
       "explain": {
-        "oneLine": "PFO checks robotic plans for timing and spatial errors before execution to prevent failure.",
-        "analogy": "Think of it like a professional stunt driver who checks the car, the ramp, and the landing zone before attempting a jump, rather than just hitting the gas.",
-        "flowSummary": "The system first performs Phase Segmentation and Frame Alignment to analyze the environment. It then calculates Slack values, which act as a decision gate for motion. If the plan is safe, the Robot Motion proceeds to Task Success, effectively stopping errors before they occur.",
+        "oneLine": "By training scene dynamics and motor control separately, robots catch fast objects better than human-teleoperated systems ever could.",
+        "analogy": "Think of it like a goalie learning the game. First, the goalie watches hundreds of free kicks to understand ball flight, then spends thousands of hours in a simulator practicing the jump, finally hitting the pitch to catch the real balls.",
+        "flowSummary": "The system first learns to predict fast moving objects from raw vision, then uses reinforcement learning to practice interception in simulation. The central turning point occurs at the ExoDyn policy, which converts physical predictions into motor commands without needing human demonstrations, leading to high-speed real-world success.",
         "flowPhases": [
           {
-            "title": "Mapping the physical environment structure",
+            "title": "Learning Scene Physics Independently",
             "nodeIds": [
               "n1",
               "n2"
             ],
-            "detail": "The system begins with Phase Segmentation to identify timing and Frame Alignment for spatial accuracy. These steps prepare the necessary data by assessing the scene. This initial stage is crucial for ensuring the robot understands its context, creating a foundation that hands off clean data to the decision process."
+            "detail": "The robot starts by utilizing passive observation of moving objects. By watching scene dynamics without attempting to intervene, the system builds an internal model of how targets behave. This avoids the noise of robot ego-motion during the initial learning phase, handing off a clean trajectory model to the control policy."
           },
           {
-            "title": "Validating plans before triggering movement",
+            "title": "Synthesizing Motor Control Policies",
             "nodeIds": [
               "n3",
               "n4"
             ],
-            "detail": "At the decision gate, Slack Calculation evaluates the feasibility of the proposed movement, rejecting bad plans. Binding Selection then ranks object poses to ensure the best interaction point. By using slack-directed re-binding, the system acts as a guardrail, ensuring only safe and logical motion triggers are passed down to the robot."
+            "detail": "This is the core turning point where the ExoDyn policy uses the world model to practice interception in simulation. By iterating on actor dynamics, the robot generates commands for the real-time loop. It avoids the bottleneck of slow human input, ensuring that the motor controller reacts in under ten milliseconds."
           },
           {
-            "title": "Executing verified and safe motion",
+            "title": "Executing And Refining Performance",
             "nodeIds": [
               "n5",
               "n6"
             ],
-            "detail": "Finally, the Robot Motion is executed only when checks are fully cleared. This controlled movement minimizes wasted effort and ensures the highest chance of achieving Task Success. The system effectively turns potential failure into consistent execution by avoiding high-risk paths that were identified as invalid during the screening phase."
+            "detail": "The robot executes physical contact, translating the policy into real-world success, though slip or impact force may trigger aborts. Data logs from these interactions are sent for offline tuning of simulator parameters."
           }
         ],
-        "whyCare": "It stops robots from crashing when they encounter new environments, making automation significantly more reliable."
+        "whyCare": "This enables robots to work in fast-paced human environments like kitchens or warehouses, moving safely at human speed."
       },
       "glossary": [
         {
-          "term": "objective completion",
-          "def": "The verified successful finishing of the intended trajectory and contact goals for manipulation tasks."
-        },
-        {
-          "term": "geometric consistency",
-          "def": "The alignment between visual observations and proprioceptive feedback during spatial transform estimation."
-        },
-        {
-          "term": "Phase Segmentation",
-          "def": "Identifying the start and end points of specific interaction actions in a robotic movement sequence.",
+          "term": "impact force",
+          "def": "The physical shock sustained when the robot end-effector strikes a fast-moving target.",
           "aka": [
-            "temporal segmentation"
+            "collision load"
           ]
         },
         {
-          "term": "Frame Alignment",
-          "def": "Calculating the mathematical relationship between the robot's physical hand and the object's position in space.",
+          "term": "joint feedback",
+          "def": "Real-time telemetry reported by actuators regarding position and torque.",
           "aka": [
-            "spatial transform"
+            "motor telemetry"
           ]
         },
         {
-          "term": "Slack Calculation",
-          "def": "A dimensionless numerical measure of how far a plan is from a likely failure threshold.",
+          "term": "occlusion handling",
+          "def": "Managing visual data when moving objects are temporarily blocked from camera view.",
           "aka": [
-            "slack"
+            "vision occlusion"
           ]
         },
         {
-          "term": "Binding Selection",
-          "def": "The process of identifying and matching the correct object and its spatial pose to a task.",
+          "term": "scene dynamics",
+          "def": "The physical laws governing how objects move through space independent of robot actions.",
           "aka": [
-            "object binding",
-            "re-binding"
+            "object motion model"
           ]
         },
         {
-          "term": "Robot Motion",
-          "def": "The physical movement of a robot from one state or position to another during a task.",
+          "term": "ExoDyn",
+          "def": "The specialized control policy that decouples vision from motor learning for high-speed object manipulation.",
           "aka": [
-            "trajectory"
+            "ExoDyn policy"
           ]
         },
         {
-          "term": "Task Success",
-          "def": "The successful execution of a multi-phase manipulation task without error.",
+          "term": "actor dynamics",
+          "def": "The internal understanding of how the robot's own limbs and joints move in space.",
           "aka": [
-            "completion"
+            "robot body model"
           ]
         },
         {
-          "term": "Soft Minimum",
-          "def": "A statistical method used here to check if all necessary conditions for a plan are met.",
+          "term": "ego-motion",
+          "def": "The visual displacement caused by the robot's own movement through its environment.",
           "aka": [
-            "min"
+            "camera movement"
           ]
         },
         {
-          "term": "Contact Phases",
-          "def": "Periods in a task where the robot must touch or manipulate an object directly.",
+          "term": "latent space",
+          "def": "A compressed mathematical representation of visual or physical data used by the robot to make predictions.",
           "aka": [
-            "contact"
+            "embedding space"
           ]
         },
         {
-          "term": "Proprioceptive Feedback",
-          "def": "Information the robot receives about its own body position and joint angles.",
+          "term": "teleoperation",
+          "def": "The process of a human operator controlling a robot remotely, often creating a speed bottleneck.",
           "aka": [
-            "proprioception"
+            "human demonstration"
           ]
         },
         {
-          "term": "Dimensionaless Slacks",
-          "def": "Mathematical values representing safety margins that don't rely on specific physical units like meters or seconds.",
+          "term": "interception point",
+          "def": "The predicted spatial coordinate where the robot's end-effector will successfully connect with the object.",
           "aka": [
-            "slacks"
+            "target meeting location"
           ]
         },
         {
-          "term": "Pre-Execution Screening",
-          "def": "The process of checking plans for validity before the robot physically moves.",
+          "term": "offline tuning",
+          "def": "Updating simulator physics parameters using data gathered from real-world physical robot runs.",
           "aka": [
-            "screening"
+            "parameter refinement"
           ]
         },
         {
-          "term": "Slack-directed re-binding",
-          "def": "Using safety margin data to decide which aspects of a plan to change or retry.",
+          "term": "end-effector",
+          "def": "The part of the robotic arm that makes contact with and manipulates objects.",
           "aka": [
-            "re-binding"
+            "robot hand"
+          ]
+        },
+        {
+          "term": "control authority",
+          "def": "The ability of the robot to override or maintain its intended path under external physical disturbances.",
+          "aka": [
+            "command bandwidth"
+          ]
+        },
+        {
+          "term": "collision handling",
+          "def": "The system processes for managing the physical interaction forces during the contact event.",
+          "aka": [
+            "impact management"
+          ]
+        },
+        {
+          "term": "reality gap",
+          "def": "The discrepancy between how physics behaves in a simulator versus the actual physical world.",
+          "aka": [
+            "simulation-to-real gap"
+          ]
+        },
+        {
+          "term": "physics priors",
+          "def": "Pre-existing knowledge of gravity, inertia, and momentum used by the model to predict trajectories.",
+          "aka": [
+            "base physics assumptions"
           ]
         }
       ],
       "stress": {
-        "label": "What if the camera calibration drifts?",
+        "label": "What if target speed is too extreme?",
         "targetNode": "n2",
         "path": [
+          "n1",
           "n2",
-          "n3",
-          "n4"
+          "n3"
         ],
-        "outcome": "contained",
-        "detail": "If the calibration drifts, the Frame Alignment step fails the integrity check first. The system detects the resulting negative slack and contains the error by rejecting the movement rather than performing a failed action."
+        "outcome": "exposed",
+        "detail": "If the object exceeds the robot's mechanical speed limit, the prediction loop fails to map a reachable interception point. The policy will default to its last known safe pose, potentially resulting in a missed catch."
       },
-      "audio": "episodes/robotics/audio/2026-12-21T06-11/0_v3.mp3"
+      "audio": "episodes/robotics/audio/2026-12-21T07-33/0_v3.mp3"
     },
     {
       "type": "crux",
-      "title": "Is this actually ready for the factory floor?",
-      "narration": "Ava: This sounds like the ultimate safety net, but we have to ask if it's actually ready for the factory floor.\nBrian: Wait, really? What are you thinking? It's promising since it has strong performance on hundreds of real rollouts, though it hasn't been widely stress-tested in complex settings yet.\nAva: Exactly, because while it cuts failure rates from twenty-nine percent to four percent across four hundred fifty-one trials, we still lack long-term reliability data in cluttered, high-speed environments.",
-      "i18n": {
-        "zh-CN": "艾娃：这听起来像是终极安全网，但我们必须问它是否真的准备好投入工厂使用。\n布莱恩：等等，真的吗？你在想什么？它很有前途，因为它在数百次实际部署中具有强大的性能，尽管它尚未在复杂的环境中进行广泛的压力测试。\nAva：确实如此，因为虽然它在四百五十一次试验中将故障率从百分之二十九降低到百分之四，但我们仍然缺乏混乱的高速环境中的长期可靠性数据。"
-      },
+      "title": "Is this actually better than human skill?",
+      "narration": "Ava: The headline claims this is better than human demonstration, which is a massive leap. Brian: Wait, really? Ava: Yes, because humans are slow when teleoperating robots, missing the nuances of high-speed motion. The paper shows consistent success rates above eighty percent, which is impressive. But, the real test is whether this works on objects it hasn't seen before. It's promising, but we need to see it in a chaotic home environment to be totally sold.",
+      "i18n": {},
       "verdict": {
         "level": "promising",
         "stage": 2,
-        "headline": "Real-world effective — but we need more data from messy, high-speed environments.",
-        "why": "It shows strong performance on hundreds of real rollouts, though it hasn't been widely stress-tested in complex, unoptimized industrial settings yet."
+        "headline": "Real and high-performing — but still limited to specific high-speed tasks.",
+        "why": "The system achieves impressive success in controlled settings, but we need broader real-world validation."
       },
       "maturity": {
         "rungs": [
@@ -333,154 +355,158 @@
           "5 · Safety-Certified"
         ],
         "activeRung": 2,
-        "evidenceNote": "Tested on 451 real-world rollouts across seven multi-phase tasks."
+        "evidenceNote": "Success rates of 65% to 94% across three distinct high-speed dynamic tasks."
       },
       "claimCheck": {
-        "claim": "PFO screening reduces robotic manipulation failure rates from 29 percent to 4 percent.",
-        "shown": "Demonstrated on 451 real-world rollouts across seven different multi-phase tasks.",
-        "missing": "Long-term reliability data in cluttered, high-speed, or uncontrolled industrial environments."
+        "claim": "Decoupled learning enables superhuman catch and handover speeds.",
+        "shown": "ExoDyn policy achieved 65% catch, 80% block, and 94% handover success in simulated and lab experiments.",
+        "missing": "Performance on highly irregular objects or in environments with unpredictable lighting and background motion."
       },
       "watch": {
-        "up": "Independent labs verify a 5x failure rate reduction in unstructured dynamic warehouses.",
-        "down": "The screening system shows high false-rejection rates in environments with heavy lighting noise."
+        "up": "The researchers release a video of the robot catching soft or deformable objects at human speed.",
+        "down": "The system fails to adapt to standard lighting changes in a non-lab environment."
       },
-      "caveat": "The performance is grounded in 451 trials, which is excellent for a lab demo, but it hasn't yet faced the unpredictability of a production-grade factory floor.",
-      "audio": "episodes/robotics/audio/2026-12-21T06-11/1_v3.mp3"
+      "caveat": "The lab-to-real gap remains a concern, as the simulation environment might be significantly cleaner than a real room.",
+      "audio": "episodes/robotics/audio/2026-12-21T07-33/1_v3.mp3"
     },
     {
       "type": "advantage",
-      "title": "What this means for your robot operations",
-      "narration": "Ava: By calculating feasibility slacks before execution, robots can prevent failure, saving time and hardware from unnecessary damage.\nBrian: Wow, makes total sense. What should our listeners do right now?\nAva: Controls and vision language action engineers need to integrate a feasibility check that computes slacks for every phase of a manipulation task before motion begins. Automation ops leads must audit current failure logs to determine if spatial and phase errors represent a majority of system downtime. Finally, hardware architects should design robot software to use dimensionless slack metrics for all contact-heavy task phases.",
-      "i18n": {
-        "zh-CN": "Ava：通过在执行前计算可行性裕度，机器人可以防止故障，节省时间并避免硬件受到不必要的损坏。\n布莱恩：哇，完全有道理。我们的听众现在应该做什么？\nAva：控制和视觉语言动作工程师需要集成可行性检查，在动作开始之前计算操作任务每个阶段的松弛。自动化运营主管必须审核当前故障日志，以确定空间和相位错误是否代表大部分系统停机时间。最后，硬件架构师应该设计机器人软件，为所有接触密集的任务阶段使用无量纲松弛指标。"
-      },
+      "title": "What this means for you",
+      "narration": "Ava: By letting robots practice physics in simulation and observation in the real world, you can achieve superhuman manipulation speeds.\nBrian: Whoa, seriously? So what should you be thinking about right now?\nAva: Controls and vision language action engineers need to stop relying on human teleoperation for dynamic tasks and switch to offline simulation based reinforcement learning. Automation ops leads must establish a feedback loop that saves interaction logs for simulator tuning instead of recoding individual paths. Finally, hardware architects should ensure control boards and vision pipelines can sustain at least one kilohertz of throughput for reactive motor commands.",
+      "i18n": {},
       "actionability": "watchlist",
       "directions": [
         {
           "persona": "01 · Controls & VLA Eng",
           "oldWay": {
-            "headline": "Blind execution loops",
+            "headline": "Human Teleoperation",
             "steps": [
-              "Trust end-to-end policy",
-              "Ignore calibration drift",
-              "Assume constant success"
+              "Manual demonstration",
+              "High latency loop",
+              "Bottleneck in accuracy"
             ],
-            "friction": "Unpredictable crashes occur because the robot lacks a mechanism to verify plan validity before taking action."
+            "friction": "Teleoperation adds human delay which makes it impossible to capture true high-speed movement nuances."
           },
           "newWay": {
-            "headline": "Slack-based gating",
+            "headline": "Decoupled Dynamics Learning",
             "steps": [
-              "Compute safety slacks",
-              "Reject low-slack paths",
-              "Rank candidate poses"
+              "Passive visual observation",
+              "Physics-based prediction",
+              "★ Simulated motor practice"
             ],
-            "delta": "Implements an explicit feasibility check, reducing failure rate by over twenty percent."
+            "delta": "Removes human speed limits by using simulation to learn actor dynamics independently."
           },
-          "diffExplainer": "The old way just forces the robot to execute, even if the plan is physically impossible. By adding a slack-based check, the new way stops the robot from attempting moves that aren't likely to succeed.",
+          "diffExplainer": "The old way relies on slow human hands to show the robot what to do, which gets cooked by latency. The ★ smarter approach lets the robot study the physics and practice on its own, avoiding the human bottleneck entirely.",
           "blueprint": {
-            "move": "Integrate a feasibility check that computes slacks for every phase of a manipulation task before motion begins.",
-            "metric": "Percentage of successful rollouts",
-            "guardrail": "Apply when: building new manipulation sequences · Skip when: high-precision tasks requiring continuous adjustment"
+            "move": "Stop relying on human teleoperation for dynamic tasks and switch to offline simulation-based reinforcement learning.",
+            "metric": "Success rate in high-speed trajectory interception.",
+            "guardrail": "Apply when: Object follows consistent physical laws · Skip when: Task involves complex, non-physical social intuition.",
+            "artifact": "Trajectory prediction model and simulation-to-real policy evaluation matrix."
           }
         },
         {
           "persona": "02 · Automation Ops Lead",
           "oldWay": {
-            "headline": "Reactive error handling",
+            "headline": "Manual Skill Programming",
             "steps": [
-              "Wait for crash alert",
-              "Review video playback",
-              "Manual re-calibration"
+              "Scripting paths",
+              "Hard-coding reflexes",
+              "Brittle against change"
             ],
-            "friction": "Wasted time and mechanical wear from repeated failed attempts and emergency stops."
+            "friction": "Manually coding every catch scenario requires massive dev time and breaks when the object speed changes."
           },
           "newWay": {
-            "headline": "Pre-emptive screening",
+            "headline": "Automated Skill Scaling",
             "steps": [
-              "Track slack metrics",
-              "Automated plan re-binding",
-              "Predict failure risk"
+              "Log real-world failures",
+              "Update simulator physics",
+              "★ Iterate policy offline"
             ],
-            "delta": "Reduces mechanical failure rate from twenty-nine percent to four percent."
+            "delta": "Enables the robot to improve its skills from every real-world interaction log without manual recoding."
           },
-          "diffExplainer": "Reacting to a crash is always too late and too expensive. Screening plans beforehand means you only run motions that are likely to work, keeping your fleet running longer.",
+          "diffExplainer": "Manual paths are just too brittle for changing objects. The ★ smarter way lets your system refine its own policies by reviewing interaction logs automatically, making the robot sharper after every run.",
           "blueprint": {
-            "move": "Audit current failure logs to determine if spatial and phase errors represent a majority of your system downtime.",
-            "metric": "Downtime caused by collisions",
-            "guardrail": "Apply when: managing multi-phase warehouse tasks · Skip when: handling simple pick-and-place tasks with no contact"
+            "move": "Establish a feedback loop that saves interaction logs for simulator tuning instead of re-coding individual paths.",
+            "metric": "Policy improvement frequency per log entry.",
+            "guardrail": "Apply when: You have high-fidelity sensor logs · Skip when: The environment is highly non-stationary or unmeasured.",
+            "artifact": "Automated log ingestion pipeline and simulator update trigger."
           }
         },
         {
           "persona": "03 · Hardware Architect",
           "oldWay": {
-            "headline": "Rigid calibration cycles",
+            "headline": "Static Sensing Architecture",
             "steps": [
-              "Perform periodic cal",
-              "Assume static world",
-              "Accept high slip rates"
+              "Limited sensor range",
+              "Slow frame rate",
+              "Fixed-path reliance"
             ],
-            "friction": "Hard-coded boundaries fail whenever the environment or object pose shifts slightly."
+            "friction": "Current hardware often lacks the frame rate and control loop speed needed for dynamic reactions."
           },
           "newWay": {
-            "headline": "Dynamic binding adapt",
+            "headline": "Dynamic-Ready Hardware",
             "steps": [
-              "Real-time pose ranking",
-              "Slack-directed retries",
-              "Maintain object-centrism"
+              "High-rate vision stream",
+              "Low-latency comms",
+              "★ 1kHz actuation loops"
             ],
-            "delta": "Adapts to new scenes without requiring expensive re-calibration per deployment."
+            "delta": "Enables millisecond-level reaction times needed for catching fast-moving objects."
           },
-          "diffExplainer": "Static hardware settings can't handle a changing world. By enabling the software to rank poses and bind objects dynamically, you gain more flexibility without constant manual tuning.",
+          "diffExplainer": "Your hardware currently waits too long to see the world. The ★ smarter architecture moves to a one kilohertz cycle, giving your robot the reaction time it needs to actually handle dynamic targets.",
           "blueprint": {
-            "move": "Design robot software to use dimensionless slack metrics for all contact-heavy task phases.",
-            "metric": "Mean AUROC for failure prediction",
-            "guardrail": "Apply when: deployment across varied physical objects · Skip when: strictly static, unchanging robotic cells"
+            "move": "Ensure control boards and vision pipelines can sustain at least one kilohertz of throughput for reactive motor commands.",
+            "metric": "Total end-to-end system latency.",
+            "guardrail": "Apply when: You require real-time dynamic response · Skip when: The task is strictly static or pick-and-place only.",
+            "artifact": "Latency budget audit checklist for all control subsystems."
           }
         }
       ],
-      "tldr": "By calculating feasibility slacks before execution, robots can prevent failure, saving time and hardware from unnecessary damage.",
-      "audio": "episodes/robotics/audio/2026-12-21T06-11/2_v3.mp3"
+      "tldr": "By letting robots practice physics in simulation and observation in the real world, you can achieve superhuman manipulation speeds.",
+      "audio": "episodes/robotics/audio/2026-12-21T07-33/2_v3.mp3"
     }
   ],
   "faq": [
     {
-      "q": "Why does the PFO system reduce failures so effectively?",
-      "a": "It identifies potential issues in timing or spatial alignment before motion starts. By calculating feasibility slacks, the robot avoids attempting physically unrealistic moves, stopping errors before they happen."
+      "q": "Why is human teleoperation a bottleneck for dynamic tasks?",
+      "a": "Humans cannot react quickly enough to control robots for high-speed dynamic tasks, leading to loss of critical motion detail in recorded demonstrations."
     },
     {
-      "q": "What happens if a plan is rejected by the PFO screening?",
-      "a": "The system identifies which component—timing, framing, or binding—caused the low feasibility. It then re-ranks candidate object poses or re-binds the task parameters until a safe plan is found."
+      "q": "How does decoupling vision from motor learning improve performance?",
+      "a": "Decoupling allows the robot to build a robust model of scene physics using passive observation before it ever tries to act, which significantly reduces the training burden in the simulator."
     },
     {
-      "q": "Is this system limited to specific types of robots?",
-      "a": "The paper focuses on robotic manipulation tasks, specifically those involving multi-phase contact. It is designed to work with one-shot imitation learning where object poses change frequently."
+      "q": "What is the biggest limitation of this approach?",
+      "a": "The current results are based on lab-controlled tests; the system's ability to handle high-variance real-world objects or non-stationary environments remains unproven."
     },
     {
-      "q": "What are the biggest limitations of the Phase-Frame-Object approach?",
-      "a": "The current validation is based on 451 real-world rollouts, which is a solid starting point but not yet a broad industrial-scale trial. It also relies on the accuracy of the underlying segmentation and alignment modules."
+      "q": "What is the next practical milestone for this technology?",
+      "a": "The team needs to demonstrate consistent success with varied, unpredictable household objects and demonstrate stable performance across different physical locations."
     }
   ],
   "quality": {
-    "score": 93,
-    "scoreBefore": 76,
+    "score": 90,
+    "scoreBefore": 77,
     "revised": true,
     "steps": [
       "narration×2",
-      "editor1:5"
+      "editor1:9"
     ],
     "errors": [],
     "warnings": [
-      "gloss.box-thin",
-      "gloss.box-thin",
+      "exp.oneLine-grade",
+      "idea.coverage",
+      "voice.contractions",
+      "voice.grade",
+      "voice.turns",
       "voice.contractions"
     ]
   },
-  "id": "2026-12-21T06-11",
-  "generatedAt": "2026-12-21T06:11:45.102Z",
+  "id": "2026-12-21T07-33",
+  "generatedAt": "2026-12-21T07:33:21.536Z",
   "domain": "robotics",
   "source": {
-    "title": "Phase-Frame-Object: Pre-Execution Screening for One-Shot Imitation Learning in Robotic Manipulation — arXiv cs.RO",
-    "url": "https://arxiv.org/abs/2612.29549"
+    "title": "Hyper-Dynamic Robot Manipulation — arXiv cs.RO",
+    "url": "https://arxiv.org/abs/2612.29536"
   },
-  "image": "episodes/robotics/img/2026-12-21T06-11.svg"
+  "image": "episodes/robotics/img/2026-12-21T07-33.svg"
 }

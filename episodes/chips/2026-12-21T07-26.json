@@ -1,0 +1,480 @@
+{
+  "headline": "SuperFloat: A Parameter-Aware Numeric Format for Efficient Deep Learning Inference",
+  "scenes": [
+    {
+      "type": "system",
+      "title": "SuperFloat Scale Absorption Pipeline",
+      "narration": "Ava: What if we dropped the exponent field entirely from our weights?\nBrian: Wait, how do you even do math without an exponent?\nAva: We use SuperFloat, pairing a sign bit with significand bits, and absorb the quantization scale straight into the preceding normalization layer so values hit compute arrays as exact grid points. It's wild how well it works once you test it.",
+      "i18n": {},
+      "hook": "SuperFloat eliminates the exponent field in deep learning weights and absorbs quantization scales into preceding normalization layers to achieve exact grid alignment.",
+      "signals": [
+        {
+          "value": "1 sign bit",
+          "label": "numeric schema sign bit"
+        }
+      ],
+      "layers": [
+        {
+          "id": "l1",
+          "label": "RTL SPEC",
+          "boundary": false
+        },
+        {
+          "id": "l2",
+          "label": "CORE",
+          "boundary": true
+        },
+        {
+          "id": "l3",
+          "label": "SRAM / HBM",
+          "boundary": false
+        },
+        {
+          "id": "l4",
+          "label": "INTERCONNECT",
+          "boundary": false
+        }
+      ],
+      "nodes": [
+        {
+          "id": "n1",
+          "layer": "l1",
+          "label": "Weight tensor input",
+          "badge": "RTL SPEC",
+          "tone": "input",
+          "crux": false,
+          "plainName": "raw weight tensor",
+          "plain": "Neural network weights are extracted and inspected to reveal that they are strongly concentrated around zero.",
+          "intuition": "Think of it like inspecting a crowd where everyone stands tightly clustered around a single central flagpole rather than wandering across a massive field.",
+          "deep": "The weight distribution of trained neural networks naturally concentrates in a narrow bounded range around zero, rendering traditional scientific floating-point dynamic range redundant for inference tasks. Practitioners must verify that quantization schemas properly capture this zero-centered variance without clipping critical outlier parameters.",
+          "mechanism": "Extracts dense weight tensors from trained model layers.",
+          "constraint": "Dynamic range outside the narrow bound around zero is entirely discarded."
+        },
+        {
+          "id": "n2",
+          "layer": "l1",
+          "label": "SuperFloat schema",
+          "badge": "FETCH",
+          "tone": "core",
+          "crux": false,
+          "plainName": "exponent-free format",
+          "plain": "Every SuperFloat member pairs one sign bit directly with significand bits and completely drops the exponent field.",
+          "intuition": "Think of replacing a complicated ruler that has marks for miles and nanometers with a simple ruler scaled precisely to the exact inches you actually need.",
+          "deep": "By eliminating the exponent field entirely, SuperFloat maximizes precision bits within a tight bitwidth budget. The format structure pairs one sign bit with x minus one significand bits, aligning the numeric representation directly with the parameter-aware constraints of deep learning weights.",
+          "mechanism": "Constructs parameter-aware numeric representations using only sign and significand.",
+          "constraint": "Lacks general scientific dynamic range required for arbitrary floating-point arithmetic."
+        },
+        {
+          "id": "n3",
+          "layer": "l2",
+          "label": "Scale absorption",
+          "badge": "CORE",
+          "tone": "lever",
+          "crux": true,
+          "plainName": "folding quantization scale",
+          "plain": "SuperFloat pairs one sign bit with significand bits and drops the exponent field.",
+          "intuition": "Think of pre-multiplying a recipe's scaling factor right into the ingredient measurements so every cup you scoop is already the final correct amount.",
+          "deep": "Unlike calibrated formats such as AWQ, GPTQ, and SmoothQuant that require runtime scale multiplications, scale absorption integrates the quantization scale directly into preceding normalization layer parameters. This eliminates runtime scale multiply overhead and ensures values reaching the compute array hit exact grid points.",
+          "mechanism": "Folds layer quantization scale into normalization weights.",
+          "constraint": "Requires precise mathematical alignment between normalization layers and quantization parameters."
+        },
+        {
+          "id": "n4",
+          "layer": "l2",
+          "label": "Precision inversion",
+          "badge": "CHECKER",
+          "tone": "guard",
+          "crux": false,
+          "plainName": "coarser precision win",
+          "plain": "Coarser SuperFloat members unexpectedly outperform finer ones.",
+          "intuition": "Think of how broader paintbrush strokes sometimes capture an image's essence cleaner than jittery, over-detailed micro-stitching.",
+          "deep": "Empirical evaluation across architecture, hardware, and token budgets reveals a counter-intuitive precision inversion where coarser SuperFloat members outperform finer counterparts. Engineers must validate that simplified bit allocations do not introduce truncation artifacts in sensitive layers.",
+          "mechanism": "Exhibits superior performance with coarser bitwidth allocations under scale absorption.",
+          "constraint": "Counter-intuitive behavior requires thorough empirical validation per architecture."
+        },
+        {
+          "id": "n5",
+          "layer": "l3",
+          "label": "Zero-dead fix",
+          "badge": "SRAM / HBM",
+          "tone": "core",
+          "crux": false,
+          "plainName": "preventing dead layers",
+          "plain": "Scale absorption isolates and fixes a failure mode where wide layers are quantized fully dead at initialization.",
+          "intuition": "Think of jump-starting a stalled engine so it doesn't sit completely frozen on the starting grid.",
+          "deep": "Wide layers in deep networks frequently suffer from initialization scaling issues that cause quantization to render them entirely dead with zero active gradients. Scale absorption corrects this failure mode by normalizing tensor magnitudes correctly before they encounter the quantization grid.",
+          "mechanism": "Rescues wide layers from zero-activation quantization failure during initialization.",
+          "constraint": "Initialization variance must be strictly controlled across layer boundaries."
+        },
+        {
+          "id": "n6",
+          "layer": "l4",
+          "label": "Hardened ASIC datapath",
+          "badge": "INTERCONNECT",
+          "tone": "outcome",
+          "crux": false,
+          "plainName": "silicon signoff metrics",
+          "plain": "Hardened ASIC datapaths quantify area, timing, and power savings.",
+          "intuition": "Think of taking a brilliant blueprint from paper and stamping it into solid silicon silicon wafers ready for high-speed manufacturing.",
+          "deep": "Physical implementation in a hardened ASIC datapath allows precise quantification of area, timing, and power savings achieved by omitting the exponent multiplier logic. Post-place-and-route signoff results confirm that the exponent-free datapath delivers substantial hardware efficiency without sacrificing inference accuracy.",
+          "mechanism": "Quantifies physical area, timing, and power in a synthesized ASIC design.",
+          "constraint": "Physical layout requires careful routing of simplified datapath arithmetic blocks."
+        }
+      ],
+      "edges": [
+        {
+          "from": "n1",
+          "to": "n2",
+          "label": "formats",
+          "effect": "flow"
+        },
+        {
+          "from": "n2",
+          "to": "n3",
+          "label": "absorbs scale",
+          "effect": "flow"
+        },
+        {
+          "from": "n3",
+          "to": "n4",
+          "label": "triggers",
+          "effect": "flow"
+        },
+        {
+          "from": "n3",
+          "to": "n5",
+          "label": "rescues",
+          "effect": "flow"
+        },
+        {
+          "from": "n4",
+          "to": "n6",
+          "label": "compiles",
+          "effect": "inhibit"
+        },
+        {
+          "from": "n5",
+          "to": "n6",
+          "label": "stabilizes",
+          "effect": "fault"
+        },
+        {
+          "from": "n4",
+          "to": "n5",
+          "label": "drives",
+          "effect": "flow"
+        }
+      ],
+      "flow": [
+        "n1",
+        "n2",
+        "n3",
+        "n4",
+        "n5",
+        "n6"
+      ],
+      "explain": {
+        "oneLine": "SuperFloat drops exponents and absorbs scales into norms to boost efficiency.",
+        "analogy": "Think of tailoring a custom suit to exact body measurements instead of wearing a bulky, adjustable-size spacesuit designed for general exploration.",
+        "flowSummary": "Neural network weight tensors are formatted into exponent-free SuperFloat representations. Scale absorption folds layer scales into normalization layers, resolving zero-dead initialization failures and unlocking unexpected precision inversions before ASIC hardware signoff.",
+        "flowPhases": [
+          {
+            "title": "Formatting raw weight tensors",
+            "nodeIds": [
+              "n1",
+              "n2"
+            ],
+            "detail": "Raw weight tensors are extracted and analyzed to verify their narrow concentration around zero. The SuperFloat schema maps these parameters by pairing a single sign bit with significand bits, entirely discarding the redundant exponent field to optimize bitwidth allocation for neural network inference workloads."
+          },
+          {
+            "title": "Absorbing scales and fixing dead layers",
+            "nodeIds": [
+              "n3",
+              "n4",
+              "n5"
+            ],
+            "detail": "Scale absorption folds quantization scales directly into preceding normalization layers, eliminating runtime scale multiply overhead. This crucial intervention rescues wide layers from being quantized completely dead at initialization while triggering an unexpected precision inversion where coarser SuperFloat members outperform finer ones."
+          },
+          {
+            "title": "Implementing hardened ASIC datapath",
+            "nodeIds": [
+              "n6"
+            ],
+            "detail": "The optimized numeric format and scale absorption techniques are synthesized into a hardened ASIC datapath. Post-place-and-route signoff results validate the physical area, timing, and power benefits of removing exponent multiplier logic from custom hardware accelerators."
+          }
+        ],
+        "whyCare": "Eliminating floating-point exponent hardware drastically shrinks chip area and power consumption while making AI inference noticeably faster."
+      },
+      "glossary": [
+        {
+          "term": "SuperFloat",
+          "def": "A parameter-aware numeric schema pairing one sign bit with significand bits and no exponent field.",
+          "aka": [
+            "SF",
+            "SFx"
+          ]
+        },
+        {
+          "term": "scale absorption",
+          "def": "Folds a layer quantization scale into the normalization layer feeding it to avoid runtime scale multiplication.",
+          "aka": [
+            "scale folding"
+          ]
+        },
+        {
+          "term": "precision inversion",
+          "def": "An architectural phenomenon where coarser SuperFloat members unexpectedly outperform finer ones.",
+          "aka": [
+            "precision reversal"
+          ]
+        },
+        {
+          "term": "hardened ASIC datapath",
+          "def": "A physical silicon implementation quantifying area, timing, and power for custom arithmetic logic.",
+          "aka": [
+            "ASIC implementation"
+          ]
+        },
+        {
+          "term": "significand bits",
+          "def": "Bits representing the precision magnitude of a floating-point or custom numeric value.",
+          "aka": [
+            "fraction bits"
+          ]
+        },
+        {
+          "term": "quantization scale",
+          "def": "A multiplier mapping floating-point ranges to discrete integer or fixed-point grid values.",
+          "aka": [
+            "scale factor"
+          ]
+        },
+        {
+          "term": "normalization layer",
+          "def": "A neural network layer that stabilizes activations by normalizing mean and variance across channels.",
+          "aka": [
+            "norm layer"
+          ]
+        },
+        {
+          "term": "post-place-and-route",
+          "def": "Physical design validation verifying timing closure, cell placement, and power consumption on silicon.",
+          "aka": [
+            "signoff results"
+          ]
+        },
+        {
+          "term": "weight tensor",
+          "def": "Multi-dimensional arrays of numeric parameters learned during neural network training.",
+          "aka": [
+            "model weights"
+          ]
+        },
+        {
+          "term": "dynamic range",
+          "def": "The span between the smallest and largest representable numbers in a floating-point format.",
+          "aka": [
+            "numeric range"
+          ]
+        },
+        {
+          "term": "exponent field",
+          "def": "Bits in a floating-point number representing the scaling magnitude for scientific computation.",
+          "aka": [
+            "exponent bits"
+          ]
+        },
+        {
+          "term": "inference workload",
+          "def": "The computational phase where a trained neural network processes new input data.",
+          "aka": [
+            "model execution"
+          ]
+        }
+      ],
+      "stress": {
+        "label": "What if normalization scaling parameters drift during training?",
+        "targetNode": "n3",
+        "path": [
+          "n3",
+          "n5",
+          "n6"
+        ],
+        "outcome": "contained",
+        "detail": "If normalization scaling parameters drift, scale absorption could misalign grid points. The hardened ASIC datapath contains this by maintaining strict bounds on normalization layer variance."
+      },
+      "audio": "episodes/chips/audio/2026-12-21T07-26/0_v3.mp3"
+    },
+    {
+      "type": "crux",
+      "title": "Does dropping exponents actually work in silicon?",
+      "narration": "Ava: So what does this actually mean for your daily workflow? By dropping the exponent and absorbing scales into normalization layers, SuperFloat delivers hardened ASIC efficiency without sacrificing AI inference accuracy.\nBrian: Wow, what a game changer. But what should everyone listening right now actually do about it?\nAva: Silicon teams can audit their datapath to remove redundant multiplier circuits, buyers can evaluate specialized accelerators, and compiler engineers must incorporate scale absorption passes into their builds.",
+      "i18n": {},
+      "verdict": {
+        "level": "promising",
+        "stage": 3,
+        "headline": "Hardened silicon signoff proves exponent-free math works.",
+        "why": "The research provides concrete ASIC place-and-route signoff results demonstrating real hardware efficiency."
+      },
+      "maturity": {
+        "rungs": [
+          "1 · Arch / EDA Paper",
+          "2 · RTL / FPGA Sim",
+          "3 · Test-Chip Silicon",
+          "4 · Risk Production",
+          "5 · High-Volume Mfg"
+        ],
+        "activeRung": 3,
+        "evidenceNote": "Evaluated across convolutional, detection, and video transformer architectures with ASIC signoff."
+      },
+      "claimCheck": {
+        "claim": "SuperFloat eliminates exponents and absorbs scales to improve deep learning inference efficiency.",
+        "shown": "Implemented in a hardened ASIC datapath with post-place-and-route signoff and multi-architecture model evaluations.",
+        "missing": "Large-scale commercial data center deployment metrics across diverse proprietary workloads."
+      },
+      "watch": {
+        "up": "An independent chip manufacturer integrates SuperFloat into a commercial AI accelerator.",
+        "down": "Edge cases in extreme multi-modal models reveal unexpected accuracy degradation from exponent omission."
+      },
+      "caveat": "While ASIC signoff confirms area and power savings, broader deployment requires verifying behavior across extremely heterogeneous model architectures.",
+      "audio": "episodes/chips/audio/2026-12-21T07-26/1_v3.mp3"
+    },
+    {
+      "type": "advantage",
+      "title": "What this means for your workflow",
+      "narration": "Ava: So what does this actually mean for your daily workflow? By dropping the exponent and absorbing scales into normalization layers, SuperFloat delivers hardened ASIC efficiency without sacrificing AI inference accuracy.\nBrian: Wow, what a game changer. But what should everyone listening right now actually do about it?\nAva: Silicon and verification teams can audit their accelerator datapath to remove redundant multiplier circuits, while AI buyers should evaluate upcoming procurements for native support, and compiler engineers must incorporate scale absorption passes.",
+      "i18n": {},
+      "actionability": "engineering",
+      "directions": [
+        {
+          "persona": "01 · Silicon & Verification",
+          "oldWay": {
+            "headline": "Relying on runtime scale multiplier logic",
+            "steps": [
+              "Deploy calibrated formats",
+              "Compute runtime scales",
+              "Incur multiplier overhead"
+            ],
+            "friction": "Wastes valuable silicon area and dynamic power on redundant floating-point exponent multiplier circuits."
+          },
+          "newWay": {
+            "headline": "Adopting exponent-free SuperFloat ASICs",
+            "steps": [
+              "Strip exponent fields",
+              "Absorb scale into norm",
+              "Synthesize hardened datapath"
+            ],
+            "delta": "Achieves significant area, timing, and power improvements in custom hardware accelerators."
+          },
+          "diffExplainer": "Clinging to legacy exponent multiplier logic gets totally cooked by mounting area and power overhead. Baking scale absorption right into the silicon datapath skips the penalty entirely.",
+          "blueprint": {
+            "move": "Audit your accelerator datapath to identify and remove redundant exponent multiplier circuits in low-precision inference blocks.",
+            "metric": "Post-place-and-route chip area and power reduction",
+            "guardrail": "Apply when designing custom low-precision AI accelerators · Skip/Watch out when general scientific floating-point range is strictly required."
+          }
+        },
+        {
+          "persona": "02 · AI Compute Buyer",
+          "oldWay": {
+            "headline": "Buying oversized general-purpose GPUs",
+            "steps": [
+              "Provision standard floats",
+              "Suffer memory bandwidth limits",
+              "Overpay for dynamic range"
+            ],
+            "friction": "Drains capital budgets on massive hardware clusters that calculate unneeded exponent bits."
+          },
+          "newWay": {
+            "headline": "Sourcing parameter-aware accelerators",
+            "steps": [
+              "Target specialized ASICs",
+              "Leverage grid-aligned weights",
+              "Maximize inference throughput"
+            ],
+            "delta": "Delivers superior inference tokens per watt by matching numeric formats to neural weight distributions."
+          },
+          "diffExplainer": "Buying bloated general-purpose hardware for narrow weight distributions is a massive waste of capital. Sourcing parameter-aware accelerators unlocks maximum efficiency.",
+          "blueprint": {
+            "move": "Evaluate upcoming AI accelerator procurements for native support of parameter-aware numeric schemas and scale absorption.",
+            "metric": "Inference tokens per watt and total cost of ownership",
+            "guardrail": "Apply when scaling enterprise LLM inference deployments · Skip/Watch out when hardware lacks native parameter-aware format support."
+          }
+        },
+        {
+          "persona": "03 · Kernel & Compiler Eng",
+          "oldWay": {
+            "headline": "Writing complex runtime calibration passes",
+            "steps": [
+              "Execute calibration algorithms",
+              "Insert runtime scaling ops",
+              "Struggle with zero-dead bugs"
+            ],
+            "friction": "Burns engineering cycles debugging calibration drift and handling initialization dead zones in wide layers."
+          },
+          "newWay": {
+            "headline": "Integrating scale absorption compilation",
+            "steps": [
+              "Fold scales into norm layers",
+              "Eliminate runtime scale math",
+              "Bypass zero-dead failure"
+            ],
+            "delta": "Eliminates runtime scaling overhead and ensures exact grid point alignment for all model weights."
+          },
+          "diffExplainer": "Hand-tuning runtime calibration passes is a bottomless pit of wasted engineering hours. Folding scales directly into normalization layers cleans up the compilation pipeline.",
+          "blueprint": {
+            "move": "Incorporate scale absorption passes into your model compiler to fold quantization parameters directly into preceding normalization weights.",
+            "metric": "Kernel compilation execution time and accuracy retention",
+            "guardrail": "Apply when compiling quantized models for custom hardware · Skip/Watch out when normalization layers cannot be modified."
+          }
+        }
+      ],
+      "tldr": "SuperFloat drops the exponent and absorbs scales into normalization layers, delivering hardened ASIC efficiency without sacrificing AI inference accuracy.",
+      "audio": "episodes/chips/audio/2026-12-21T07-26/2_v3.mp3"
+    }
+  ],
+  "faq": [
+    {
+      "q": "Why do neural network weights not need a floating-point exponent field?",
+      "a": "Trained neural network weights are strongly concentrated around zero and lie within a narrow bounded range, making the massive dynamic range of traditional scientific floating-point formats entirely redundant."
+    },
+    {
+      "q": "How does scale absorption differ from traditional quantization methods?",
+      "a": "Unlike calibrated formats like AWQ or GPTQ that require runtime scale multiplications, scale absorption folds the quantization scale directly into the preceding normalization layer so values reach compute arrays as exact grid points."
+    },
+    {
+      "q": "What is the precision inversion observed with SuperFloat?",
+      "a": "Under scale absorption, researchers discovered the counter-intuitive phenomenon where coarser SuperFloat members outperform finer ones across architectures, hardware, and token budgets."
+    },
+    {
+      "q": "What physical hardware evidence supports the SuperFloat schema?",
+      "a": "The schema was realized in a hardened ASIC datapath, with post-place-and-route signoff results officially quantifying the area, timing, and power savings of omitting exponent logic."
+    }
+  ],
+  "quality": {
+    "score": 92,
+    "scoreBefore": 71,
+    "revised": true,
+    "steps": [
+      "narration×1",
+      "editor1:10",
+      "editor2:3"
+    ],
+    "errors": [],
+    "warnings": [
+      "exp.grade",
+      "gloss.box-thin",
+      "hype.contrast",
+      "voice.contractions",
+      "voice.contractions",
+      "voice.contractions"
+    ]
+  },
+  "id": "2026-12-21T07-26",
+  "generatedAt": "2026-12-21T07:26:14.054Z",
+  "domain": "chips",
+  "source": {
+    "title": "SuperFloat: A Parameter-Aware Numeric Format for Efficient Deep Learning Inference — arXiv cs.AR",
+    "url": "https://arxiv.org/abs/2612.29673"
+  },
+  "image": "episodes/chips/img/2026-12-21T07-26.svg"
+}

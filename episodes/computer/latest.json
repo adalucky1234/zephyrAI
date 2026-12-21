@@ -1,22 +1,24 @@
 {
-  "headline": "SnapWeave Cuts Agent Sandbox Memory Footprint by Up to 30.6%",
+  "headline": "Checking Linux Livepatch Fidelity with Static Analysis",
   "scenes": [
     {
       "type": "system",
-      "title": "Cross-Snapshot Page Sharing for Agent Sandboxes",
-      "narration": "Ava: Picture this, thousands of AI agent sandboxes running at once, and the Linux kernel wastes gigabytes caching duplicate pages from the exact same disk image.\nBrian: Oh wow, what does that mean for us? Why can't the system just share those cached pages across reflinks?\nAva: Because mutable file hazards used to keep standard page caches locked to independent inodes, until SnapWeave came along and used an offline index and page fault routing to share those pages under canonical source inodes.",
-      "i18n": {
-        "zh-CN": "Ava：想象一下，数千个 AI 代理沙箱同时运行，Linux 内核浪费千兆字节缓存来自完全相同的磁盘映像的重复页面。\n布莱恩：哇哦，这对我们意味着什么？为什么系统不能通过引用链接共享这些缓存的页面？\nAva：因为可变文件风险过去常常将标准页面缓存锁定到独立的 inode，直到 SnapWeave 出现并使用离线索引和页面错误路由来在规范源 inode 下共享这些页面。"
-      },
-      "hook": "AI agent sandboxes share disk blocks via reflinks, but Linux's inode-indexed page cache creates duplicate memory copies across VMs.",
+      "title": "Static Verification Flow for Linux Livepatches",
+      "narration": "Ava: Picture this scenario where you patch a live Linux kernel, everything reports success, but your actual fix code is sitting unlinked in the binary. Wild, right?\nBrian: Oh wow. How does a livepatch show enabled when the fix isn't even wired up?\nAva: Compilers sometimes create unreferenced helper clones that slip past standard loading checks, so static analysis compares binaries against reference compiles to catch those silent omissions and ensure your servers are actually protected.",
+      "i18n": {},
+      "hook": "Shipped Linux kernel livepatches can report successful activation while leaving security fixes unregistered and inactive.",
       "signals": [
         {
-          "value": "9.9-30.6%",
-          "label": "mean memory footprint reduction across tasks"
+          "value": "681",
+          "label": "Livepatches analyzed across distributions"
         },
         {
-          "value": "64 VMs",
-          "label": "concurrent virtual machines provisioned"
+          "value": "5383",
+          "label": "Injected faults tested"
+        },
+        {
+          "value": "19 mo",
+          "label": "Duration unverified patch shipped"
         }
       ],
       "layers": [
@@ -45,118 +47,130 @@
         {
           "id": "n1",
           "layer": "l1",
-          "label": "Agent Snapshots",
+          "label": "Kernel source update",
           "badge": "SOURCE",
           "tone": "input",
           "crux": false,
-          "plainName": "agent memory snapshot",
-          "plain": "Agent memory snapshots branch execution states without rebuilding runtime environments from scratch.",
-          "intuition": "Think of it like saving checkpoint files in a video game so you can reload or branch off into multiple alternate timelines instantly.",
-          "deep": "Virtual machine sandboxes use memory snapshots to resume or branch agent execution. These snapshots share underlying disk blocks through filesystem reflink extents, inheriting a common lineage while isolating ongoing runtime state modifications.",
-          "mechanism": "Agent memory snapshots preserve container execution lineage via reflink extents.",
-          "constraint": "Snapshots must remain immutable to prevent state corruption during cross-vm sharing."
+          "plainName": "Kernel Source Update",
+          "plain": "Developers write a security fix for a kernel function.",
+          "intuition": "Think of it like writing a patch for a leaky pipe in your basement before the winter freeze hits.",
+          "deep": "Security vulnerabilities in operating systems require targeted code modifications to replace vulnerable functions without requiring a full system reboot. Developers write these kernel source updates to patch security flaws before distribution build systems compile and package them.",
+          "mechanism": "Source code updates are compiled into security hotpatches.",
+          "constraint": "The fix must accurately target the vulnerable instruction pointer."
         },
         {
           "id": "n2",
           "layer": "l1",
-          "label": "Reflink Extents",
+          "label": "Livepatch packaging",
           "badge": "TYPE / IR",
           "tone": "core",
           "crux": false,
-          "plainName": "shared disk blocks",
-          "plain": "Filesystem reflink extents point multiple snapshot files to the exact same physical disk blocks.",
-          "intuition": "Like multiple photocopies of a book chapter pointing back to the same master printing plate.",
-          "deep": "Virtual machine sandboxes use agent memory snapshots to resume or branch agent execution. These shared disk blocks utilize reflink extents to inherit a common lineage while isolating ongoing runtime state modifications safely across guests.",
-          "mechanism": "Filesystem extents allow multiple snapshot files to share identical physical storage blocks.",
-          "constraint": "Inode-indexed page caches isolate cached pages across distinct files."
+          "plainName": "Livepatch Packaging",
+          "plain": "Build tools wrap the compiled fix into a loadable kernel module.",
+          "intuition": "Think of packing your repaired pipe part into a special delivery box that fits right into the existing plumbing.",
+          "deep": "Build frameworks compile updated source files and generate object modules designed to replace running machine code in memory. These packaged livepatch modules are distributed to systems administrators to apply critical security fixes without downtime.",
+          "mechanism": "Build tools package binary replacements for target functions.",
+          "constraint": "Compiler optimizations can inadvertently omit helper functions."
         },
         {
           "id": "n3",
           "layer": "l2",
-          "label": "Offline Index",
+          "label": "Compiler optimization",
           "badge": "COMPILER",
           "tone": "lever",
           "crux": true,
-          "plainName": "offline source index",
-          "plain": "An offline index derived from filesystem extents records the canonical source of each shared memory range.",
-          "intuition": "Like a master index catalog telling the librarian exactly which archive shelf holds the original manuscript.",
-          "deep": "Filesystem reflink extents allow multiple files to share physical data blocks on disk without duplicating storage. However, standard inode-indexed page cache mechanisms tie cached pages to individual file inodes rather than underlying shared blocks, causing memory duplication.",
-          "mechanism": "An offline index maps shared memory ranges back to their canonical source files.",
-          "constraint": "The index must be correctly generated from filesystem metadata prior to guest startup."
+          "plainName": "Compiler Code Cloning",
+          "plain": "The compiler creates helper clones that the build system sometimes drops.",
+          "intuition": "Think of a factory duplicating a crucial valve part but forgetting to put it on the final shipping pallet.",
+          "deep": "During compilation, optimization passes may clone functions to handle specialized execution paths. If build scripts fail to register these compiler-made clones, the actual security fix remains unlinked in the binary, leaving the system vulnerable despite successful module loading reports.",
+          "mechanism": "Optimizing compilers generate unreferenced function clones.",
+          "constraint": "Unregistered clones cause silent functional omission."
         },
         {
           "id": "n4",
           "layer": "l2",
-          "label": "Fault Routing",
+          "label": "LPFid static analysis",
           "badge": "SOLVER",
           "tone": "guard",
           "crux": false,
-          "plainName": "page fault router",
-          "plain": "SnapWeave routes page faults on inherited memory to a common file and offset across virtual machines.",
-          "intuition": "Like a smart traffic controller directing cars from different side roads onto the exact same highway lane.",
-          "deep": "SnapWeave derives an offline index from filesystem extents to record the source of each shared memory range without altering the underlying snapshot format. By consulting this index at fault time, the system avoids managing thousands of per-range mappings.",
-          "mechanism": "Page faults on inherited pages are redirected to a common source file offset.",
-          "constraint": "Private writes must remain isolated via copy-on-write mechanisms."
+          "plainName": "Static Fidelity Check",
+          "plain": "LPFid analyzes the livepatch against an independent source compile.",
+          "intuition": "Think of an inspector checking the delivered box against the original blueprint to ensure every single part is present.",
+          "deep": "LPFid performs static binary analysis, comparing the deployed livepatch structure with a clean independent compilation of the source fix to verify structural equivalence. This detects unregistered clones and missing code without requiring execution or generating false alarms.",
+          "mechanism": "Static checks compare livepatch modules against reference compiles.",
+          "constraint": "Analysis must complete quickly without false positives."
         },
         {
           "id": "n5",
           "layer": "l3",
-          "label": "Readahead Bounds",
+          "label": "Kernel module load",
           "badge": "KERNEL",
           "tone": "core",
           "crux": false,
-          "plainName": "bounded readahead",
-          "plain": "Readahead operations are strictly bounded to each source range to support multiple sources per mapping.",
-          "intuition": "Like reading only the specific paragraphs needed from each reference book instead of loading whole libraries.",
-          "deep": "Because agent memory snapshots are immutable and mapped privately with copy-on-write isolation, sharing shifts to page fault routing. Every folio is kept under one canonical source inode while handling private guest memory writes safely.",
-          "mechanism": "Readahead is restricted to source ranges to support multi-source mappings.",
-          "constraint": "Reverse mappings must be maintained to ensure safe page reclaim."
+          "plainName": "Kernel Module Load",
+          "plain": "The livepatch module loads into memory and reports active status.",
+          "intuition": "Think of plugging the delivery box into the machine and seeing a green light pop up on the dashboard.",
+          "deep": "The Linux kernel loads the livepatch module, replaces function pointers, and reports successful activation, assuming the binary payload is complete. However, this relies entirely on packaging integrity without performing deep verification of whether the compiled fix is actually executed.",
+          "mechanism": "The kernel executes module loading and redirection routines.",
+          "constraint": "Kernel confirmation assumes packaging integrity without deep verification."
         },
         {
           "id": "n6",
           "layer": "l4",
-          "label": "Memory Footprint",
+          "label": "Fidelity verification",
           "badge": "GUARANTEE",
           "tone": "outcome",
           "crux": false,
-          "plainName": "reduced memory usage",
-          "plain": "Concurrent virtual machine memory footprints and snapshot read bytes are substantially reduced.",
-          "intuition": "Like packing dozens of travelers into a shared bullet train instead of driving separate cars.",
-          "deep": "To support multiple source files within a single memory mapping, SnapWeave bounds readahead operations to each specific source range. It also tracks reverse mappings per source file for efficient memory reclaim and retains source files required by active VMs.",
-          "mechanism": "Cross-snapshot page sharing reduces total active memory cache consumption.",
-          "constraint": "Source files must remain accessible while any dependent guest VM is active."
+          "plainName": "Fidelity Guarantee",
+          "plain": "Distributions verify livepatch fidelity before signing releases.",
+          "intuition": "Think of a final quality stamp that guarantees the machine actually works before it leaves the workshop.",
+          "deep": "By enforcing automated static verification before distribution release signing, maintainers ensure that every deployed livepatch truly executes its intended security fix. Distributions should run such checks to prevent unverified updates from reaching production servers.",
+          "mechanism": "Pre-release verification guarantees runtime fix execution.",
+          "constraint": "Verification tools must run on every build pipeline."
         }
       ],
       "edges": [
         {
           "from": "n1",
           "to": "n2",
-          "label": "shares blocks",
+          "label": "packages",
           "effect": "flow"
         },
         {
           "from": "n2",
           "to": "n3",
-          "label": "indexes extents",
+          "label": "generates",
           "effect": "flow"
         },
         {
           "from": "n3",
+          "to": "n5",
+          "label": "omits clone",
+          "effect": "fault"
+        },
+        {
+          "from": "n3",
           "to": "n4",
-          "label": "routes faults",
+          "label": "inspected by",
           "effect": "flow"
         },
         {
           "from": "n4",
-          "to": "n5",
-          "label": "bounds readahead",
+          "to": "n6",
+          "label": "flags flaw",
           "effect": "flow"
         },
         {
           "from": "n5",
           "to": "n6",
-          "label": "bounds readahead",
-          "effect": "inhibit"
+          "label": "reports",
+          "effect": "flow"
+        },
+        {
+          "from": "n4",
+          "to": "n5",
+          "label": "drives",
+          "effect": "flow"
         }
       ],
       "flow": [
@@ -168,130 +182,153 @@
         "n6"
       ],
       "explain": {
-        "oneLine": "SnapWeave enables cross-snapshot page sharing for AI agent sandboxes by routing page faults to canonical source files.",
-        "analogy": "Think of it like multiple students reading photocopied chapters from a single master textbook in the library instead of each student carrying an identical heavy book.",
-        "flowSummary": "Agent snapshots share disk blocks through reflinks, but standard page caches duplicate memory. SnapWeave uses an offline index and page fault routing to share cached pages across virtual machines under canonical source inodes.",
+        "oneLine": "Static analysis catches dropped compiler clones in Linux livepatches to ensure security fixes actually execute.",
+        "analogy": "Think of it like checking a delivery box against the original blueprint to make sure no crucial replacement parts were left behind in the warehouse.",
+        "flowSummary": "Developers write kernel security updates that get packaged into livepatches. Compilers sometimes create unreferenced helper clones that slip past standard loading checks. Static analysis compares binaries against reference compiles to catch these silent omissions.",
         "flowPhases": [
           {
-            "title": "Establishing snapshot lineage and shared disk blocks",
+            "title": "Packaging kernel security source updates",
             "nodeIds": [
               "n1",
               "n2"
             ],
-            "detail": "Virtual machine sandboxes generate memory snapshots that preserve execution lineage through reflink extents. While these files share physical storage blocks on disk, standard inode-indexed page caches isolate cached pages into separate memory copies. This creates unnecessary memory bloat when multiple agent sandboxes run simultaneously from the same initial checkpoint."
+            "detail": "Engineers craft targeted source updates to fix kernel vulnerabilities without a reboot. Build tools compile these code changes into loadable binary modules designed to replace running functions in memory. This phase turns raw security patches into deployable packages, setting up the foundation for runtime kernel updates."
           },
           {
-            "title": "Indexing extents and routing page faults",
+            "title": "Compiler optimization and static inspection",
             "nodeIds": [
               "n3",
               "n4"
             ],
-            "detail": "An offline index derived from filesystem extents records the canonical source of each shared memory range without modifying snapshot formats. When guest virtual machines trigger page faults on inherited memory, SnapWeave intercepts and routes those faults to a common file and offset. Copy-on-write isolation keeps ongoing guest writes private."
+            "detail": "Optimizing compilers generate specialized function clones that build rules occasionally fail to register. Because the kernel module loads successfully despite missing code, vulnerabilities remain unpatched. LPFid steps in here with static analysis, comparing the deployed module against an independent source compile to flag missing components instantly."
           },
           {
-            "title": "Bounding readahead and reducing memory footprint",
+            "title": "Module execution and verification guarantee",
             "nodeIds": [
               "n5",
               "n6"
             ],
-            "detail": "SnapWeave bounds readahead operations to each source range and tracks reverse mappings per source file for proper memory reclaim. This architecture avoids thousands of per-range mappings, cutting active virtual machine memory footprints and snapshot read bytes across concurrent agent execution tasks."
+            "detail": "The Linux kernel loads the livepatch and reports a successful status flag, highlighting the danger of trusting load success alone. By integrating automated static verification before signing packages, distribution maintainers ensure that every deployed livepatch truly executes its intended fix in production while utilizing LPFid to check fidelity."
           }
         ],
-        "whyCare": "Sharing memory across AI agent sandboxes lets developers run more concurrent workflows without hitting hardware memory limits."
+        "whyCare": "Ensures operating system security patches actually protect your servers instead of silently failing."
       },
       "glossary": [
         {
-          "term": "inode-indexed page caches",
-          "def": "A kernel memory cache structure that indexes cached pages by individual file inodes rather than underlying shared blocks."
-        },
-        {
-          "term": "agent memory snapshots",
-          "def": "A saved execution state of an AI agent sandbox used to resume or branch runtime environments."
-        },
-        {
-          "term": "reverse mappings",
-          "def": "Tracking structures per source file used to manage memory page reclaim and retention."
-        },
-        {
-          "term": "canonical source inodes",
-          "def": "A single designated source file inode that holds the authoritative shared memory folio."
-        },
-        {
-          "term": "fault routing",
-          "def": "The kernel mechanism of directing memory access faults to shared source files and offsets."
-        },
-        {
-          "term": "reflink extents",
-          "def": "Filesystem metadata pointing multiple files to shared physical data blocks on disk."
-        },
-        {
-          "term": "inode-indexed page cache",
-          "def": "A kernel memory cache structure that indexes cached pages by individual file inodes rather than underlying shared blocks.",
+          "term": "distribution maintainer",
+          "def": "Software teams responsible for packaging and signing kernel updates for operating system releases.",
           "aka": [
-            "inode-indexed page caches"
+            "maintainers"
           ]
         },
         {
-          "term": "offline index",
-          "def": "An index derived from filesystem extents recording the canonical source of each shared memory range.",
+          "term": "livepatch fidelity",
+          "def": "The property ensuring that a loaded kernel livepatch correctly implements its intended source fix without omitting compiled code.",
           "aka": [
-            "offline source index"
+            "livepatch fidelities"
           ]
         },
         {
-          "term": "page fault routing",
-          "def": "The kernel mechanism of directing memory access faults to shared source files and offsets.",
+          "term": "compiler clone",
+          "def": "An optimized duplicate function generated automatically by the compiler during the build process.",
           "aka": [
-            "fault routing"
+            "compiler-made clone",
+            "compiler clones"
           ]
         },
         {
-          "term": "copy-on-write",
-          "def": "A resource management technique that defines data duplication until a write modification occurs.",
+          "term": "static binary analysis",
+          "def": "Inspecting compiled code structure without executing it to verify correctness and find omitted symbols.",
           "aka": [
-            "cow"
+            "static analysis",
+            "static check"
           ]
         },
         {
-          "term": "canonical source inode",
-          "def": "A single designated source file inode that holds the authoritative shared memory folio.",
+          "term": "kernel security fix",
+          "def": "A targeted code modification designed to eliminate a vulnerability in operating system kernel software.",
           "aka": [
-            "canonical source inodes"
+            "security fix",
+            "kernel fixes"
           ]
         },
         {
-          "term": "memory footprint",
-          "def": "The total amount of RAM consumed by running virtual machine instances.",
+          "term": "loadable kernel module",
+          "def": "Object code that can be loaded into and unloaded from the running operating system kernel dynamically.",
           "aka": [
-            "execution memory footprint"
+            "kernel module",
+            "modules"
+          ]
+        },
+        {
+          "term": "build framework",
+          "def": "Software automation tools used to compile source patches into executable binary update packages.",
+          "aka": [
+            "kpatch-build",
+            "build rule"
+          ]
+        },
+        {
+          "term": "binary replacement",
+          "def": "Compiled machine instructions that swap out vulnerable functions in active memory.",
+          "aka": [
+            "binary payloads"
+          ]
+        },
+        {
+          "term": "automated verification",
+          "def": "Automated checks run on software packages before release signing to guarantee functional integrity.",
+          "aka": [
+            "pre-release verification"
+          ]
+        },
+        {
+          "term": "source compilation",
+          "def": "Translating human-readable programming code into machine-executable binary instructions from scratch.",
+          "aka": [
+            "independent compile",
+            "source compile"
+          ]
+        },
+        {
+          "term": "unregistered function",
+          "def": "Compiled code present in a package but omitted from symbol tables required for execution.",
+          "aka": [
+            "never register",
+            "unlinked"
+          ]
+        },
+        {
+          "term": "vulnerable function",
+          "def": "Operating system routine containing a security flaw exploitable by malicious inputs.",
+          "aka": [
+            "vulnerable code"
           ]
         }
       ],
       "stress": {
-        "label": "What if guest VMs perform heavy in-place writes?",
-        "targetNode": "n4",
+        "label": "What if build rules silently drop helper clones?",
+        "targetNode": "n3",
         "path": [
-          "n4",
+          "n3",
           "n5",
           "n6"
         ],
-        "outcome": "contained",
-        "detail": "Copy-on-write isolation intercepts write operations to private mappings so that modifications never corrupt shared canonical source pages or affect other virtual machine instances."
+        "outcome": "exposed",
+        "detail": "If build rules omit compiler clones, the kernel loads the module and reports success while leaving the security vulnerability completely unpatched."
       },
-      "audio": "episodes/computer/audio/2026-12-21T06-06/0_v3.mp3"
+      "audio": "episodes/computer/audio/2026-12-21T07-28/0_v3.mp3"
     },
     {
       "type": "crux",
-      "title": "Does cross-snapshot sharing actually scale in practice?",
-      "narration": "Ava: Let's talk about the hype check because we need to know if cross snapshot sharing actually scales in practice.\nBrian: Oh wow, what are you thinking? They tested it across ten agent tasks and cut concurrent virtual machine memory footprints by nine point nine to thirty point six percent.\nAva: Right, though we're still missing long term production deployment data across massive hyperscale clusters, and you have to watch out for locking overhead under extreme multi tenant concurrency.",
-      "i18n": {
-        "zh-CN": "Ava：我们来谈谈炒作检查，因为我们需要知道跨快照共享在实践中是否确实可以扩展。\n布莱恩：哦，哇，你在想什么？他们在十个代理任务中对其进行了测试，并将并发虚拟机内存占用量减少了百分之九点九到百分之三十点六。\nAva：是的，尽管我们仍然缺少跨大规模超大规模集群的长期生产部署数据，并且您必须注意极端多租户并发下的锁定开销。"
-      },
+      "title": "Does a loaded livepatch always mean your system is secure?",
+      "narration": "Ava: Let's tackle the big question. Just because a livepatch shows as loaded, does that mean your system is actually secure? You might think so, but a module can report success while the fix remains unlinked.\nBrian: That's terrifying. Is there any way to know for sure?\nAva: Static analysis is our secret weapon. Our empirical testing of hundreds of patches proved it catches unregistered code flaws with zero false alarms. However, we still haven't integrated these checks into every distribution pipeline, so always watch for new compiler bugs.",
+      "i18n": {},
       "verdict": {
-        "level": "promising",
-        "stage": 2,
-        "headline": "Real memory savings in sandbox tests — tested across ten agent tasks.",
-        "why": "Demonstrated across multiple real coding and browser tasks with concrete memory footprint reductions."
+        "level": "solid",
+        "stage": 3,
+        "headline": "Proven by static analysis — but build tools still need patching.",
+        "why": "Extensive empirical testing across hundreds of livepatches proved that static analysis catches unregistered code flaws with zero false alarms."
       },
       "maturity": {
         "rungs": [
@@ -302,157 +339,155 @@
           "5 · Production Standard"
         ],
         "activeRung": 3,
-        "evidenceNote": "Evaluated across ten agent tasks and sixty-four concurrent virtual machine provisions."
+        "evidenceNote": "Evaluated across 681 livepatches, 680 Ksplice updates, and 5383 injected faults."
       },
       "claimCheck": {
-        "claim": "SnapWeave eliminates duplicate page cache memory across agent sandboxes.",
-        "shown": "Evaluated across ten coding, retrieval, browser, and desktop tasks, reducing concurrent VM memory footprint by 9.9 to 30.6 percent.",
-        "missing": "Long-term production deployment data across massive hyperscale Kubernetes clusters."
+        "claim": "Loaded Linux livepatches successfully apply all shipped security fixes without rebooting.",
+        "shown": "LPFid static analysis successfully caught unregistered code clones across multiple distributions and thousands of injected faults.",
+        "missing": "Universal integration of static verification into every Linux distribution's release signing pipeline."
       },
       "watch": {
-        "up": "Adoption of SnapWeave into mainline Linux kernel distributions or major container runtimes.",
-        "down": "Encountering unforeseen locking overhead or page reclaim stalls under extreme multi-tenant concurrency."
+        "up": "Linux distributions adopt LPFid checks into their official release signing pipelines.",
+        "down": "New compiler optimizations introduce unseen packaging bugs that evade static checks."
       },
-      "caveat": "Results depend on workload sharing patterns; tasks with zero snapshot lineage overlap will see minimal memory reduction benefits.",
-      "audio": "episodes/computer/audio/2026-12-21T06-06/1_v3.mp3"
+      "caveat": "Static analysis checks packaging fidelity, but cannot prove the source fix itself eliminates every logical flaw in the underlying kernel subsystem.",
+      "audio": "episodes/computer/audio/2026-12-21T07-28/1_v3.mp3"
     },
     {
       "type": "advantage",
-      "title": "What this means for your infrastructure architecture",
-      "narration": "Ava: SnapWeave solves linux page cache memory bloat for ai agent sandboxes by routing page faults across reflinked snapshots to canonical source files.\nBrian: Wow, what are you thinking next? Tell me how each audience should handle this.\nAva: Systems programmers can implement offline extent indexing to map shared snapshot ranges back to their canonical source files. Formal or pl architects must design snapshot management pipelines to preserve reflink extents and track source file reverse mappings. Finally, rd tech leads need to evaluate kernel memory sharing efficiency across representative multi tenant sandbox workloads.",
-      "i18n": {
-        "zh-CN": "Ava：SnapWeave 通过将重新链接快照之间的页面错误路由到规范源文件，解决了 AI 代理沙箱的 Linux 页面缓存内存膨胀问题。\n布莱恩：哇，你接下来在想什么？告诉我每个观众应该如何处理这个问题。\nAva：系统程序员可以实现离线范围索引，将共享快照范围映射回其规范源文件。正式或 PL 架构师必须设计快照管理管道来保留引用链接范围并跟踪源文件反向映射。最后，研发技术负责人需要评估代表性多租户沙箱工作负载之间的内核内存共享效率。"
-      },
+      "title": "What this means for your infrastructure",
+      "narration": "Ava: Automated static analysis ensures kernel livepatches actually execute their security fixes instead of leaving you exposed.\nBrian: Wow, right. What should you do next?\nAva: Systems programmers need to integrate static fidelity checks into your kernel build and release pipeline before signing updates, formal architects must establish automated binary equivalence auditing for all compiled system modules and security patches, and research and development tech leads should audit your vendor update channels and require static verification reports for all livepatch deployments.",
+      "i18n": {},
       "actionability": "engineering",
       "directions": [
         {
           "persona": "01 · Systems Programmer",
           "oldWay": {
-            "headline": "Independent per-VM mapping",
+            "headline": "Blindly trusting load success flags",
             "steps": [
-              "spawn sandbox",
-              "load duplicate pages",
-              "exhaust host memory"
+              "Deploy livepatch",
+              "Check kernel status",
+              "Assume fix is active"
             ],
-            "friction": "Wastes host RAM and IO bandwidth by caching identical snapshot pages separately for every running virtual machine."
+            "friction": "Unlinked security fixes ship silently while systems remain vulnerable despite green status lights."
           },
           "newWay": {
-            "headline": "Canonical fault routing",
+            "headline": "Automated static verification",
             "steps": [
-              "build extent index",
-              "intercept page faults",
-              "share source folios"
+              "Run LPFid analysis",
+              "Compare binary output",
+              "Verify code execution"
             ],
-            "delta": "Cuts concurrent VM memory footprint by up to 30.6% while preserving private copy-on-write isolation."
+            "delta": "Catches unregistered compiler clones and missing code before modules reach production servers."
           },
-          "diffExplainer": "The old way of duplicating page caches across independent VM inodes gets completely cooked under high concurrency. Switching to canonical fault routing lets your kernel share cached folios safely without changing snapshot formats.",
+          "diffExplainer": "Trusting a green status flag gets your servers cooked when compiler optimizations drop helper clones. Running static binary checks ensures every security fix is actually wired into memory.",
           "blueprint": {
-            "move": "Implement offline extent indexing to map shared snapshot ranges back to their canonical source files.",
-            "metric": "Concurrent VM memory footprint reduction percentage",
-            "guardrail": "Apply when: running multiple VMs from shared snapshot lineages · Skip/Watch out when: snapshots have completely disjoint data blocks."
+            "move": "Integrate static fidelity checks into your kernel build and release pipeline before signing updates.",
+            "metric": "Zero unverified livepatch deployments in production clusters",
+            "guardrail": "Apply when: building kernel updates · Skip/Watch out when: using standard upstream build rules without validation."
           }
         },
         {
           "persona": "02 · Formal / PL Architect",
           "oldWay": {
-            "headline": "Isolated state reconstruction",
+            "headline": "Manual code inspection",
             "steps": [
-              "rebuild runtime",
-              "duplicate disk state",
-              "overload storage cache"
+              "Review source patch",
+              "Inspect build scripts",
+              "Rely on peer review"
             ],
-            "friction": "Creates massive storage amplification and slow startup latencies when provisioning large fleets of agent sandboxes."
+            "friction": "Human reviewers miss subtle compiler optimizations and omitted symbol registrations."
           },
           "newWay": {
-            "headline": "Reflink lineage sharing",
+            "headline": "Programmatic equivalence checks",
             "steps": [
-              "track reflink extents",
-              "bound readahead",
-              "retain source files"
+              "Compile source clean",
+              "Diff binary symbols",
+              "Enforce strict rules"
             ],
-            "delta": "Enables rapid provisioning of 64 concurrent VMs with minimal overhead and shared memory caches."
+            "delta": "Eliminates human error in verifying compiled binary structure against source intent."
           },
-          "diffExplainer": "Rebuilding runtime states from scratch wastes precious seconds and gigabytes. Reflink lineage sharing gives you instant branching without paying the heavy memory penalty.",
+          "diffExplainer": "Manual code reviews fail when compiler quirks drop helper functions behind the scenes. Programmatic binary diffing spots missing code instantly without slowing down release cycles.",
           "blueprint": {
-            "move": "Design snapshot management pipelines to preserve reflink extents and track source file reverse mappings.",
-            "metric": "Snapshot bytes read during sequential restores",
-            "guardrail": "Apply when: orchestrating multi-tenant agent execution workflows · Skip/Watch out when: source files are prematurely deleted while active VMs depend on them."
+            "move": "Establish automated binary equivalence auditing for all compiled system modules and security patches.",
+            "metric": "100 percent symbol match between source compile and livepatch binary",
+            "guardrail": "Apply when: designing packaging pipelines · Skip/Watch out when: relying solely on source-level code reviews."
           }
         },
         {
           "persona": "03 · R&D Tech Lead",
           "oldWay": {
-            "headline": "Blind resource scaling",
+            "headline": "Reactive security patching",
             "steps": [
-              "add more RAM",
-              "hit memory ceiling",
-              "throttle agent fleets"
+              "Apply vendor hotpatch",
+              "Monitor error logs",
+              "Wait for user reports"
             ],
-            "friction": "Drives up cloud infrastructure costs by buying excessive hardware to compensate for redundant page caching."
+            "friction": "Vulnerabilities persist for months if packaging flaws go undetected by standard monitoring."
           },
           "newWay": {
-            "headline": "Memory-efficient concurrency",
+            "headline": "Proactive fidelity assurance",
             "steps": [
-              "deploy SnapWeave",
-              "monitor cache occupancy",
-              "scale agent density"
+              "Audit build pipelines",
+              "Test injected faults",
+              "Certify release builds"
             ],
-            "delta": "Reduces final snapshot cache occupancy by roughly 40% and accommodates denser sandbox workloads."
+            "delta": "Guarantees that shipped security patches provide genuine runtime protection."
           },
-          "diffExplainer": "Throwing expensive hardware at memory bloat is a losing game. Optimizing memory sharing at the kernel level lets you scale agent density sustainably.",
+          "diffExplainer": "Waiting for error logs leaves your infrastructure exposed to silent failures. Proactive verification ensures your security patches actually do their job from day one.",
           "blueprint": {
-            "move": "Evaluate kernel memory sharing efficiency across representative multi-tenant sandbox workloads.",
-            "metric": "Final snapshot cache occupancy reduction",
-            "guardrail": "Apply when: scaling concurrent AI agent execution infrastructure · Skip/Watch out when: running non-reflinked standalone disk images."
+            "move": "Audit your vendor update channels and require static verification reports for all livepatch deployments.",
+            "metric": "Zero silent security patch failures across enterprise infrastructure",
+            "guardrail": "Apply when: certifying third-party patches · Skip/Watch out when: assuming vendor updates are pre-verified."
           }
         }
       ],
-      "tldr": "SnapWeave solves Linux page cache memory bloat for AI agent sandboxes by routing page faults across reflinked snapshots to canonical source files.",
-      "audio": "episodes/computer/audio/2026-12-21T06-06/2_v3.mp3"
+      "tldr": "Automated static analysis ensures kernel livepatches actually execute their security fixes.",
+      "audio": "episodes/computer/audio/2026-12-21T07-28/2_v3.mp3"
     }
   ],
   "faq": [
     {
-      "q": "How does SnapWeave share pages across different memory snapshots?",
-      "a": "SnapWeave uses an offline extent index and page fault routing to direct faults on inherited memory regions to a common canonical source file offset across virtual machines."
+      "q": "What is livepatch fidelity and why does it matter for Linux systems?",
+      "a": "Livepatch fidelity ensures that a loaded kernel livepatch actually executes its source fix in memory. It matters because modules can report successful loading even when compiler bugs leave the core fix unlinked."
     },
     {
-      "q": "Why did standard Linux page caches fail to share reflinked snapshot memory?",
-      "a": "Linux page caches are indexed by individual file inodes rather than underlying shared filesystem blocks, causing distinct snapshot files to cache separate copies of identical pages."
+      "q": "How did LPFid discover unverified livepatches in production distributions?",
+      "a": "LPFid performed static binary analysis comparing shipped livepatches with independent compiles of their source fixes, flagging modules where compiler-made clones were never registered."
     },
     {
-      "q": "What is the primary risk or limitation of cross-snapshot page sharing?",
-      "a": "Source files required by active virtual machines must be retained in storage, and workloads with completely disjoint snapshot lineages will not benefit from memory sharing."
+      "q": "What caused security fixes to ship without being active in memory?",
+      "a": "Specific build rules omitted compiler-generated helper clones needed by the fix, meaning the kernel loaded the module successfully but never executed the new code."
     },
     {
-      "q": "How much memory does SnapWeave save in practice?",
-      "a": "Across ten coding, retrieval, browser, and desktop tasks, SnapWeave reduces the mean execution memory footprint of concurrent VMs by 9.9 to 30.6 percent."
+      "q": "What should Linux distributions do to prevent unverified livepatch deployment?",
+      "a": "Distributions should run automated static verification checks on all livepatches before signing them and report a patch as fixed only after fidelity is confirmed."
     }
   ],
   "quality": {
-    "score": 91,
-    "scoreBefore": 82,
+    "score": 92,
+    "scoreBefore": 57,
     "revised": true,
     "steps": [
       "narration×3",
-      "editor1:10",
-      "editor2:12"
+      "editor1:10"
     ],
     "errors": [],
     "warnings": [
-      "map.edges",
-      "gloss.box-thin",
-      "idea.numbers",
+      "exp.oneLine-grade",
+      "gloss.phase-thin",
+      "gloss.missing-concept",
       "voice.contractions",
-      "voice.contractions"
+      "voice.contractions",
+      "voice.grade"
     ]
   },
-  "id": "2026-12-21T06-06",
-  "generatedAt": "2026-12-21T06:06:58.939Z",
+  "id": "2026-12-21T07-28",
+  "generatedAt": "2026-12-21T07:28:07.746Z",
   "domain": "computer",
   "source": {
-    "title": "SnapWeave: Cross-Snapshot Page Sharing for Agent Sandboxes — arXiv cs.PL+OS",
-    "url": "https://arxiv.org/abs/2612.30388"
+    "title": "Loaded but Not Fixed: An Empirical Study of Livepatch Fidelity in Linux — arXiv cs.PL+OS",
+    "url": "https://arxiv.org/abs/2612.30076"
   },
-  "image": "episodes/computer/img/2026-12-21T06-06.svg"
+  "image": "episodes/computer/img/2026-12-21T07-28.svg"
 }

@@ -1,38 +1,37 @@
 {
-  "headline": "DAxSyn: Ending Approximate Circuit Error Escapes",
+  "headline": "SuperFloat: A Parameter-Aware Numeric Format for Efficient Deep Learning Inference",
   "scenes": [
     {
       "type": "system",
-      "title": "Co-evolving Circuits and Adversarial Inputs",
-      "narration": "Ava: Okay, picture this—you're building a chip and want to save power, so you intentionally allow a few mistakes in the math.\nBrian: Wait, that sounds like a recipe for disaster.\nAva: It's, unless you have a way to hunt down those rare, catastrophic errors, and that's exactly what this new co-evolution process does by pitting the circuit against a digital adversary that never stops searching for its biggest, nastiest failure points before you ever finalize the design.",
-      "i18n": {
-        "zh-CN": "艾娃：好的，想象一下，您正在构建一个芯片并希望节省功耗，因此您故意允许出现一些数学错误。\n布莱恩：等等，这听起来像是一场灾难。\n艾娃：是的，除非你有办法追查那些罕见的灾难性错误，而这正是这种新的共同进化过程所做的，让电路与数字对手进行对抗，在你最终确定设计之前，数字对手永远不会停止寻找其最大、最令人讨厌的故障点。"
-      },
-      "hook": "Approximate circuits save energy but often hide rare, dangerous errors that standard random testing misses entirely.",
+      "title": "SuperFloat Scale Absorption Pipeline",
+      "narration": "Ava: What if we dropped the exponent field entirely from our weights?\nBrian: Wait, how do you even do math without an exponent?\nAva: We use SuperFloat, pairing a sign bit with significand bits, and absorb the quantization scale straight into the preceding normalization layer so values hit compute arrays as exact grid points. It's wild how well it works once you test it.",
+      "i18n": {},
+      "hook": "SuperFloat eliminates the exponent field in deep learning weights and absorbs quantization scales into preceding normalization layers to achieve exact grid alignment.",
       "signals": [
         {
-          "value": "3076",
-          "label": "approximate circuits in library"
-        },
-        {
-          "value": "55 of 150",
-          "label": "WCE bounds violated by baseline"
+          "value": "1 sign bit",
+          "label": "numeric schema sign bit"
         }
       ],
       "layers": [
         {
           "id": "l1",
-          "label": "Synthesis Input",
+          "label": "RTL SPEC",
           "boundary": false
         },
         {
           "id": "l2",
-          "label": "Co-evolution Engine",
+          "label": "CORE",
           "boundary": true
         },
         {
           "id": "l3",
-          "label": "Dependable Output",
+          "label": "SRAM / HBM",
+          "boundary": false
+        },
+        {
+          "id": "l4",
+          "label": "INTERCONNECT",
           "boundary": false
         }
       ],
@@ -40,123 +39,129 @@
         {
           "id": "n1",
           "layer": "l1",
-          "label": "Logic Spec",
+          "label": "Weight tensor input",
           "badge": "RTL SPEC",
           "tone": "input",
           "crux": false,
-          "plainName": "Initial logic plan",
-          "plain": "This defines the target arithmetic function that needs to be simplified for power efficiency.",
-          "intuition": "Think of it like a recipe that you're trying to simplify to save time in the kitchen. You want the meal to taste good enough, even if you cut a few corners on the garnish.",
-          "deep": "The logic synthesis target represents the baseline functional unit, such as an adder or multiplier, intended for approximate realization. Engineers must define the arithmetic function accurately to maintain minimal functional utility. This stage sets the bounds for functional approximate synthesis, where the primary objective is circuit area reduction and power minimization. Failure to precisely define the specification leads to indeterminate behavior in downstream approximation steps.",
-          "mechanism": "The specification serves as the formal ground truth for all subsequent approximate circuit synthesis steps.",
-          "constraint": "Functionality must remain within acceptable bounds for the target application."
+          "plainName": "raw weight tensor",
+          "plain": "Neural network weights are extracted and inspected to reveal that they are strongly concentrated around zero.",
+          "intuition": "Think of it like inspecting a crowd where everyone stands tightly clustered around a single central flagpole rather than wandering across a massive field.",
+          "deep": "The weight distribution of trained neural networks naturally concentrates in a narrow bounded range around zero, rendering traditional scientific floating-point dynamic range redundant for inference tasks. Practitioners must verify that quantization schemas properly capture this zero-centered variance without clipping critical outlier parameters.",
+          "mechanism": "Extracts dense weight tensors from trained model layers.",
+          "constraint": "Dynamic range outside the narrow bound around zero is entirely discarded."
         },
         {
           "id": "n2",
           "layer": "l1",
-          "label": "Approx Logic Gen",
-          "badge": "CORE",
+          "label": "SuperFloat schema",
+          "badge": "FETCH",
           "tone": "core",
           "crux": false,
-          "plainName": "Circuit approximation generator",
-          "plain": "This step generates simplified hardware logic structures by introducing intentional, calculated approximations.",
-          "intuition": "Like taking the recipe and replacing expensive ingredients with cheaper ones. It saves money but potentially changes the final taste of the dish.",
-          "deep": "Generators produce approximate logic by modifying Boolean gates to reduce switching activity and total transistor count. This process relies on approximation heuristics that prioritize low power over exactness. Practitioners verify these circuits against baseline metrics to ensure they don't drift into complete functional failure. However, these methods often fail to bound the worst-case error (WCE) reliably because they focus on local optimization rather than global correctness.",
-          "mechanism": "Generation introduces gate-level simplifications that reduce circuit switching and physical area.",
-          "constraint": "Approximation must not violate the maximum error tolerance threshold."
+          "plainName": "exponent-free format",
+          "plain": "Every SuperFloat member pairs one sign bit directly with significand bits and completely drops the exponent field.",
+          "intuition": "Think of replacing a complicated ruler that has marks for miles and nanometers with a simple ruler scaled precisely to the exact inches you actually need.",
+          "deep": "By eliminating the exponent field entirely, SuperFloat maximizes precision bits within a tight bitwidth budget. The format structure pairs one sign bit with x minus one significand bits, aligning the numeric representation directly with the parameter-aware constraints of deep learning weights.",
+          "mechanism": "Constructs parameter-aware numeric representations using only sign and significand.",
+          "constraint": "Lacks general scientific dynamic range required for arbitrary floating-point arithmetic."
         },
         {
           "id": "n3",
           "layer": "l2",
-          "label": "Adversarial Test",
-          "badge": "CHECKER",
+          "label": "Scale absorption",
+          "badge": "CORE",
           "tone": "lever",
           "crux": true,
-          "plainName": "Adversarial input search",
-          "plain": "This active searcher finds the specific inputs that trigger the worst possible errors in the simplified logic.",
-          "intuition": "Think of a food critic who is specifically looking for the one bad ingredient that makes the entire meal inedible. They find the flaw before the customers ever do.",
-          "deep": "The adversarial search component continuously executes worst-case error (WCE) analysis by co-evolving inputs with the circuit design. By identifying rare, high-error input patterns, the adversary forces the synthesis engine to adapt and correct for dangerous inaccuracies. This co-evolution loop replaces standard sampled random testing, ensuring that the approximate logic is robust across all corner cases. Practitioners check if the WCE remains within defined bounds after adversarial pressure is applied.",
-          "mechanism": "The adversary actively identifies worst-case error scenarios that standard random sampling would overlook.",
-          "constraint": "Search efficiency is limited by the circuit complexity and total input state space."
+          "plainName": "folding quantization scale",
+          "plain": "SuperFloat pairs one sign bit with significand bits and drops the exponent field.",
+          "intuition": "Think of pre-multiplying a recipe's scaling factor right into the ingredient measurements so every cup you scoop is already the final correct amount.",
+          "deep": "Unlike calibrated formats such as AWQ, GPTQ, and SmoothQuant that require runtime scale multiplications, scale absorption integrates the quantization scale directly into preceding normalization layer parameters. This eliminates runtime scale multiply overhead and ensures values reaching the compute array hit exact grid points.",
+          "mechanism": "Folds layer quantization scale into normalization weights.",
+          "constraint": "Requires precise mathematical alignment between normalization layers and quantization parameters."
         },
         {
           "id": "n4",
           "layer": "l2",
-          "label": "Circuit Mutator",
-          "badge": "CORE",
+          "label": "Precision inversion",
+          "badge": "CHECKER",
           "tone": "guard",
           "crux": false,
-          "plainName": "Adaptive design mutator",
-          "plain": "This component tweaks the circuit structure based on findings from the adversarial search to fix detected flaws.",
-          "intuition": "It's like a chef tweaking the recipe in real-time when the food critic finds a mistake. The recipe gets more robust with every critique.",
-          "deep": "The circuit mutator modifies the Boolean structure of the approximate units based on feedback from the adversarial input search. By closing error escapes that were previously undetected, the mutator ensures that WCE bounds are strictly maintained. This iterative feedback loop prevents overfitting to specific, small test sets. Engineers must verify that mutation doesn't eliminate the power and area advantages gained during the initial approximation phase.",
-          "mechanism": "The mutator applies local Boolean transformations to mitigate high-error responses found by the adversary.",
-          "constraint": "Mutations are constrained by the target power and area budgets of the hardware."
+          "plainName": "coarser precision win",
+          "plain": "Coarser SuperFloat members unexpectedly outperform finer ones.",
+          "intuition": "Think of how broader paintbrush strokes sometimes capture an image's essence cleaner than jittery, over-detailed micro-stitching.",
+          "deep": "Empirical evaluation across architecture, hardware, and token budgets reveals a counter-intuitive precision inversion where coarser SuperFloat members outperform finer counterparts. Engineers must validate that simplified bit allocations do not introduce truncation artifacts in sensitive layers.",
+          "mechanism": "Exhibits superior performance with coarser bitwidth allocations under scale absorption.",
+          "constraint": "Counter-intuitive behavior requires thorough empirical validation per architecture."
         },
         {
           "id": "n5",
           "layer": "l3",
-          "label": "Dependable Unit",
+          "label": "Zero-dead fix",
           "badge": "SRAM / HBM",
           "tone": "core",
           "crux": false,
-          "plainName": "Verified approximate circuit",
-          "plain": "This is the final, reliable hardware module that balances energy efficiency with guaranteed error bounds.",
-          "intuition": "A dish that is cheap, fast to prepare, and guaranteed not to have any 'deal-breaking' ingredients. The perfect balance for high-volume use.",
-          "deep": "The final circuit represents the dependable approximate logic produced after exhaustive co-evolutionary optimization. These units are validated against strict WCE bounds, ensuring they perform consistently across a wide range of input workloads. Practitioners verify that these units integrate properly into larger machine learning accelerators without introducing system-level instability. The focus here is on achieving hardware efficiency while adhering to formal functional dependability targets.",
-          "mechanism": "The unit provides energy-efficient computation with formally verified worst-case error limits.",
-          "constraint": "The final design must pass all post-synthesis verification checks without performance regression."
+          "plainName": "preventing dead layers",
+          "plain": "Scale absorption isolates and fixes a failure mode where wide layers are quantized fully dead at initialization.",
+          "intuition": "Think of jump-starting a stalled engine so it doesn't sit completely frozen on the starting grid.",
+          "deep": "Wide layers in deep networks frequently suffer from initialization scaling issues that cause quantization to render them entirely dead with zero active gradients. Scale absorption corrects this failure mode by normalizing tensor magnitudes correctly before they encounter the quantization grid.",
+          "mechanism": "Rescues wide layers from zero-activation quantization failure during initialization.",
+          "constraint": "Initialization variance must be strictly controlled across layer boundaries."
         },
         {
           "id": "n6",
-          "layer": "l3",
-          "label": "AI Inference",
-          "badge": "CORE",
+          "layer": "l4",
+          "label": "Hardened ASIC datapath",
+          "badge": "INTERCONNECT",
           "tone": "outcome",
           "crux": false,
-          "plainName": "Robust AI computing",
-          "plain": "This final stage performs efficient machine learning inference using the reliable, simplified hardware units.",
-          "intuition": "The busy kitchen now serves meals smoothly and cheaply to thousands of customers, knowing every dish is tested for quality.",
-          "deep": "AI inference engines utilize verified approximate circuits to accelerate tensor operations while maintaining target model accuracy. By ensuring that no high-error outputs propagate through the neural network, overall system dependability remains intact. Engineers verify system-level model performance against baseline full-precision models to confirm minimal degradation during neural network execution.",
-          "mechanism": "Approximate hardware facilitates high-throughput inference with significantly reduced energy and area requirements.",
-          "constraint": "System-wide inference accuracy must remain within acceptable bounds for the end user."
+          "plainName": "silicon signoff metrics",
+          "plain": "Hardened ASIC datapaths quantify area, timing, and power savings.",
+          "intuition": "Think of taking a brilliant blueprint from paper and stamping it into solid silicon silicon wafers ready for high-speed manufacturing.",
+          "deep": "Physical implementation in a hardened ASIC datapath allows precise quantification of area, timing, and power savings achieved by omitting the exponent multiplier logic. Post-place-and-route signoff results confirm that the exponent-free datapath delivers substantial hardware efficiency without sacrificing inference accuracy.",
+          "mechanism": "Quantifies physical area, timing, and power in a synthesized ASIC design.",
+          "constraint": "Physical layout requires careful routing of simplified datapath arithmetic blocks."
         }
       ],
       "edges": [
         {
           "from": "n1",
           "to": "n2",
-          "label": "Defines target",
+          "label": "formats",
           "effect": "flow"
         },
         {
           "from": "n2",
           "to": "n3",
-          "label": "Targets search",
+          "label": "absorbs scale",
           "effect": "flow"
         },
         {
           "from": "n3",
           "to": "n4",
-          "label": "Reports flaws",
-          "effect": "fault"
-        },
-        {
-          "from": "n4",
-          "to": "n3",
-          "label": "Iterates fix",
+          "label": "triggers",
           "effect": "flow"
         },
         {
-          "from": "n4",
+          "from": "n3",
           "to": "n5",
-          "label": "Finalizes design",
+          "label": "rescues",
           "effect": "flow"
+        },
+        {
+          "from": "n4",
+          "to": "n6",
+          "label": "compiles",
+          "effect": "inhibit"
         },
         {
           "from": "n5",
           "to": "n6",
-          "label": "Powers execution",
+          "label": "stabilizes",
+          "effect": "fault"
+        },
+        {
+          "from": "n4",
+          "to": "n5",
+          "label": "drives",
           "effect": "flow"
         }
       ],
@@ -165,141 +170,151 @@
         "n2",
         "n3",
         "n4",
-        "n3",
-        "n4",
         "n5",
         "n6"
       ],
       "explain": {
-        "oneLine": "Co-evolving approximate circuits with adversarial inputs ensures hardware efficiency without hidden, dangerous errors.",
-        "analogy": "Think of it like a restaurant optimizing its prep time by cutting corners on ingredients, but hiring a ruthless food critic to constantly hunt for the one combination that makes the food unsafe before it's ever served.",
-        "flowSummary": "The process begins with an initial logic spec being simplified for power. The core pivot occurs when an adversarial searcher constantly probes these circuits, forcing a mutator to patch any discovered high-error failures, resulting in a dependable, efficient final component ready for AI tasks.",
+        "oneLine": "SuperFloat drops exponents and absorbs scales into norms to boost efficiency.",
+        "analogy": "Think of tailoring a custom suit to exact body measurements instead of wearing a bulky, adjustable-size spacesuit designed for general exploration.",
+        "flowSummary": "Neural network weight tensors are formatted into exponent-free SuperFloat representations. Scale absorption folds layer scales into normalization layers, resolving zero-dead initialization failures and unlocking unexpected precision inversions before ASIC hardware signoff.",
         "flowPhases": [
           {
-            "title": "Simplifying circuits for energy gains",
+            "title": "Formatting raw weight tensors",
             "nodeIds": [
               "n1",
               "n2"
             ],
-            "detail": "Engineers start with an initial logic spec to define the arithmetic goal. From there, the approximation generator applies heuristic simplifications to create an approximate logic design. This phase balances the drive for lower energy with the requirement that the resulting circuit retains core utility for high-throughput tasks."
+            "detail": "Raw weight tensors are extracted and analyzed to verify their narrow concentration around zero. The SuperFloat schema maps these parameters by pairing a single sign bit with significand bits, entirely discarding the redundant exponent field to optimize bitwidth allocation for neural network inference workloads."
           },
           {
-            "title": "Hunting for catastrophic error escapes",
+            "title": "Absorbing scales and fixing dead layers",
             "nodeIds": [
               "n3",
-              "n4"
+              "n4",
+              "n5"
             ],
-            "detail": "Here, the adversarial search identifies worst-case error escapes that random testing misses. The circuit mutator then performs adaptive design changes to address these specific vulnerabilities. This iterative loop ensures that the dependable units are robust against rare input patterns, avoiding the failures inherent in standard approximate synthesis."
+            "detail": "Scale absorption folds quantization scales directly into preceding normalization layers, eliminating runtime scale multiply overhead. This crucial intervention rescues wide layers from being quantized completely dead at initialization while triggering an unexpected precision inversion where coarser SuperFloat members outperform finer ones."
           },
           {
-            "title": "Deploying robust compute units",
+            "title": "Implementing hardened ASIC datapath",
             "nodeIds": [
-              "n5",
               "n6"
             ],
-            "detail": "The final dependable unit is deployed into the AI inference pipeline, where it executes tensor operations with improved efficiency. By verifying these circuits, designers enable stable AI inference that consumes significantly less energy than full-precision equivalents while ensuring system-level accuracy."
+            "detail": "The optimized numeric format and scale absorption techniques are synthesized into a hardened ASIC datapath. Post-place-and-route signoff results validate the physical area, timing, and power benefits of removing exponent multiplier logic from custom hardware accelerators."
           }
         ],
-        "whyCare": "This enables faster, cheaper AI chips that don't suffer from hidden, catastrophic errors."
+        "whyCare": "Eliminating floating-point exponent hardware drastically shrinks chip area and power consumption while making AI inference noticeably faster."
       },
       "glossary": [
         {
-          "term": "iterative feedback loop",
-          "def": "A repeating process where error data from adversarial searches directs structural circuit mutator updates."
-        },
-        {
-          "term": "iterative loop",
-          "def": "A repeating cycle of testing and modification used to refine circuit designs against adversarial inputs."
-        },
-        {
-          "term": "phase balances the",
-          "def": "The equilibrium between achieving energy reduction and maintaining sufficient functional correctness in hardware design."
-        },
-        {
-          "term": "neural network",
-          "def": "A computational architecture inspired by biological brains used for machine learning tasks."
-        },
-        {
-          "term": "approximate logic",
-          "def": "Hardware design that intentionally introduces minor calculation errors to trade off perfect accuracy for reduced power and area."
-        },
-        {
-          "term": "worst-case error",
-          "def": "The largest possible numerical difference between an exact output and the approximate result generated by a circuit for any input.",
+          "term": "SuperFloat",
+          "def": "A parameter-aware numeric schema pairing one sign bit with significand bits and no exponent field.",
           "aka": [
-            "WCE"
+            "SF",
+            "SFx"
           ]
         },
         {
-          "term": "adversarial search",
-          "def": "A testing technique where an automated agent seeks specific input patterns designed to trigger the most severe functional failures in a circuit."
+          "term": "scale absorption",
+          "def": "Folds a layer quantization scale into the normalization layer feeding it to avoid runtime scale multiplication.",
+          "aka": [
+            "scale folding"
+          ]
         },
         {
-          "term": "logic synthesis",
-          "def": "The automated process of converting a high-level design specification into a concrete, optimized netlist of Boolean gates."
+          "term": "precision inversion",
+          "def": "An architectural phenomenon where coarser SuperFloat members unexpectedly outperform finer ones.",
+          "aka": [
+            "precision reversal"
+          ]
         },
         {
-          "term": "co-evolution",
-          "def": "An iterative process where the circuit design and the adversarial testing inputs improve simultaneously to minimize functional error."
+          "term": "hardened ASIC datapath",
+          "def": "A physical silicon implementation quantifying area, timing, and power for custom arithmetic logic.",
+          "aka": [
+            "ASIC implementation"
+          ]
         },
         {
-          "term": "circuit mutator",
-          "def": "A tool that modifies existing Boolean logic structures to fix discovered errors while attempting to keep area costs low."
+          "term": "significand bits",
+          "def": "Bits representing the precision magnitude of a floating-point or custom numeric value.",
+          "aka": [
+            "fraction bits"
+          ]
         },
         {
-          "term": "error escapes",
-          "def": "Instances where a circuit produces an error exceeding its design limits because the testing process failed to cover that specific input."
+          "term": "quantization scale",
+          "def": "A multiplier mapping floating-point ranges to discrete integer or fixed-point grid values.",
+          "aka": [
+            "scale factor"
+          ]
         },
         {
-          "term": "approximation generator",
-          "def": "Software that generates various approximate versions of a base hardware unit by applying Boolean gate simplifications."
+          "term": "normalization layer",
+          "def": "A neural network layer that stabilizes activations by normalizing mean and variance across channels.",
+          "aka": [
+            "norm layer"
+          ]
         },
         {
-          "term": "arithmetic function",
-          "def": "The underlying mathematical calculation, such as an addition or multiplication, that a specific hardware block is built to perform."
+          "term": "post-place-and-route",
+          "def": "Physical design validation verifying timing closure, cell placement, and power consumption on silicon.",
+          "aka": [
+            "signoff results"
+          ]
         },
         {
-          "term": "switching activity",
-          "def": "The frequency at which logic gates flip between high and low voltages, which is the primary driver of dynamic power consumption."
+          "term": "weight tensor",
+          "def": "Multi-dimensional arrays of numeric parameters learned during neural network training.",
+          "aka": [
+            "model weights"
+          ]
         },
         {
-          "term": "inference pipeline",
-          "def": "The sequence of computational operations required to pass data through a neural network to produce a prediction."
+          "term": "dynamic range",
+          "def": "The span between the smallest and largest representable numbers in a floating-point format.",
+          "aka": [
+            "numeric range"
+          ]
         },
         {
-          "term": "tensor operations",
-          "def": "Multi-dimensional array calculations that form the core mathematical work required for deep learning model execution."
+          "term": "exponent field",
+          "def": "Bits in a floating-point number representing the scaling magnitude for scientific computation.",
+          "aka": [
+            "exponent bits"
+          ]
         },
         {
-          "term": "formal functional dependability",
-          "def": "A design guarantee that a system's output will remain within strictly defined safety and accuracy margins under all conditions."
+          "term": "inference workload",
+          "def": "The computational phase where a trained neural network processes new input data.",
+          "aka": [
+            "model execution"
+          ]
         }
       ],
       "stress": {
-        "label": "What if an adversary finds a new flaw?",
+        "label": "What if normalization scaling parameters drift during training?",
         "targetNode": "n3",
         "path": [
           "n3",
-          "n4",
-          "n5"
+          "n5",
+          "n6"
         ],
         "outcome": "contained",
-        "detail": "The adversarial search detects the input, and the mutator automatically patches the logic structure. The issue is contained before the circuit moves to final production."
+        "detail": "If normalization scaling parameters drift, scale absorption could misalign grid points. The hardened ASIC datapath contains this by maintaining strict bounds on normalization layer variance."
       },
-      "audio": "episodes/chips/audio/2026-12-21T06-06/0_v3.mp3"
+      "audio": "episodes/chips/audio/2026-12-21T07-26/0_v3.mp3"
     },
     {
       "type": "crux",
-      "title": "Is this approach really dependable?",
-      "narration": "Ava: This co-evolution strategy looks genuinely smart because it stops the game of whack-a-mole with errors.\nBrian: Right, but is it proven for massive designs yet?\nAva: They've demonstrated it on thousands of library circuits and it keeps bounds that random sampling totally misses, which is a big deal for safety-critical AI. It's solid for library-level synthesis, though scaling it to an entire processor remains the next big mountain to climb.",
-      "i18n": {
-        "zh-CN": "艾娃：这种共同进化策略看起来非常聪明，因为它阻止了打地鼠游戏的错误。\nBrian：是的，但是它已经被证明可以用于大规模设计了吗？\nAva：他们已经在数千个图书馆电路上进行了演示，它保持了随机采样完全错过的界限，这对于安全关键的人工智能来说是一件大事。它对于库级综合来说是可靠的，尽管将其扩展到整个处理器仍然是下一个需要攀登的大山。"
-      },
+      "title": "Does dropping exponents actually work in silicon?",
+      "narration": "Ava: So what does this actually mean for your daily workflow? By dropping the exponent and absorbing scales into normalization layers, SuperFloat delivers hardened ASIC efficiency without sacrificing AI inference accuracy.\nBrian: Wow, what a game changer. But what should everyone listening right now actually do about it?\nAva: Silicon teams can audit their datapath to remove redundant multiplier circuits, buyers can evaluate specialized accelerators, and compiler engineers must incorporate scale absorption passes into their builds.",
+      "i18n": {},
       "verdict": {
-        "level": "solid",
+        "level": "promising",
         "stage": 3,
-        "headline": "Real and proven for circuit libraries — scaling to whole chips is next.",
-        "why": "The methodology is shown to outperform random sampling on exhaustive ground truth checks across thousands of circuits."
+        "headline": "Hardened silicon signoff proves exponent-free math works.",
+        "why": "The research provides concrete ASIC place-and-route signoff results demonstrating real hardware efficiency."
       },
       "maturity": {
         "rungs": [
@@ -310,156 +325,156 @@
           "5 · High-Volume Mfg"
         ],
         "activeRung": 3,
-        "evidenceNote": "Validated against exhaustive ground truth on 3076 circuits across 16 unit types."
+        "evidenceNote": "Evaluated across convolutional, detection, and video transformer architectures with ASIC signoff."
       },
       "claimCheck": {
-        "claim": "DAxSyn keeps worst-case error bounds on approximate circuits that standard testing misses.",
-        "shown": "Demonstrated via co-evolution on 3076 approximate circuits; outperformed random sampling on 150 bound violations.",
-        "missing": "Large-scale integration testing within a full-processor production pipeline is still unproven."
+        "claim": "SuperFloat eliminates exponents and absorbs scales to improve deep learning inference efficiency.",
+        "shown": "Implemented in a hardened ASIC datapath with post-place-and-route signoff and multi-architecture model evaluations.",
+        "missing": "Large-scale commercial data center deployment metrics across diverse proprietary workloads."
       },
       "watch": {
-        "up": "An open-source library release including the DAxSyn adversarial toolset for designers.",
-        "down": "A study shows the adversarial tool takes impractical compute time for larger, more complex units."
+        "up": "An independent chip manufacturer integrates SuperFloat into a commercial AI accelerator.",
+        "down": "Edge cases in extreme multi-modal models reveal unexpected accuracy degradation from exponent omission."
       },
-      "caveat": "While excellent for individual functional units, the computational cost of adversarial search may limit its application to massive, multi-million gate designs.",
-      "audio": "episodes/chips/audio/2026-12-21T06-06/1_v3.mp3"
+      "caveat": "While ASIC signoff confirms area and power savings, broader deployment requires verifying behavior across extremely heterogeneous model architectures.",
+      "audio": "episodes/chips/audio/2026-12-21T07-26/1_v3.mp3"
     },
     {
       "type": "advantage",
-      "title": "What this means for you",
-      "narration": "Ava: Most designers are just crossing their fingers that random tests catch the big errors in their approximate hardware.\nBrian: And that's exactly where those nasty corner-case failures hide.\nAva: Exactly, so the smarter move is to adopt adversarial co-evolution. Silicon engineers should automate their error verification, AI buyers should demand WCE-certified hardware, and kernel folks should verify that their approximations aren't quietly leaking critical accuracy during model execution. It's time to stop guessing about dependability.",
-      "i18n": {
-        "zh-CN": "Ava：大多数设计师只是祈祷随机测试能够发现他们的近似硬件中的大错误。\nBrian：这正是隐藏那些令人讨厌的极端案例失败的地方。\nAva：没错，所以更明智的举措是采用对抗性共同进化。芯片工程师应该自动化他们的错误验证，人工智能买家应该要求经过 WCE 认证的硬件，内核人员应该验证他们的近似值在模型执行过程中不会悄悄泄露关键精度。是时候停止猜测可靠性了。"
-      },
-      "actionability": "protocol",
+      "title": "What this means for your workflow",
+      "narration": "Ava: So what does this actually mean for your daily workflow? By dropping the exponent and absorbing scales into normalization layers, SuperFloat delivers hardened ASIC efficiency without sacrificing AI inference accuracy.\nBrian: Wow, what a game changer. But what should everyone listening right now actually do about it?\nAva: Silicon and verification teams can audit their accelerator datapath to remove redundant multiplier circuits, while AI buyers should evaluate upcoming procurements for native support, and compiler engineers must incorporate scale absorption passes.",
+      "i18n": {},
+      "actionability": "engineering",
       "directions": [
         {
           "persona": "01 · Silicon & Verification",
           "oldWay": {
-            "headline": "Sample-based error testing",
+            "headline": "Relying on runtime scale multiplier logic",
             "steps": [
-              "Random input sampling",
-              "Weak error coverage",
-              "Hidden failure escapes"
+              "Deploy calibrated formats",
+              "Compute runtime scales",
+              "Incur multiplier overhead"
             ],
-            "friction": "Missing rare corner-case errors leads to massive rework costs during chip validation."
+            "friction": "Wastes valuable silicon area and dynamic power on redundant floating-point exponent multiplier circuits."
           },
           "newWay": {
-            "headline": "Adversarial co-evolution",
+            "headline": "Adopting exponent-free SuperFloat ASICs",
             "steps": [
-              "Adversarial search loop",
-              "Automated mutator fix",
-              "Formal WCE bounding"
+              "Strip exponent fields",
+              "Absorb scale into norm",
+              "Synthesize hardened datapath"
             ],
-            "delta": "Eliminates random testing gaps by forcing designs to pass adversarial worst-case probes."
+            "delta": "Achieves significant area, timing, and power improvements in custom hardware accelerators."
           },
-          "diffExplainer": "Random sampling is just a lottery that you're going to lose eventually. Adversarial co-evolution forces your design to be robust by hunting down its own worst nightmares.",
+          "diffExplainer": "Clinging to legacy exponent multiplier logic gets totally cooked by mounting area and power overhead. Baking scale absorption right into the silicon datapath skips the penalty entirely.",
           "blueprint": {
-            "move": "Adopt a formal co-evolution synthesis tool for all approximate functional units.",
-            "metric": "WCE bound violation rate",
-            "guardrail": "Apply when: designing approximate accelerators · Skip: when absolute zero-error precision is required",
-            "artifact": "Error bound report from adversary"
+            "move": "Audit your accelerator datapath to identify and remove redundant exponent multiplier circuits in low-precision inference blocks.",
+            "metric": "Post-place-and-route chip area and power reduction",
+            "guardrail": "Apply when designing custom low-precision AI accelerators · Skip/Watch out when general scientific floating-point range is strictly required."
           }
         },
         {
           "persona": "02 · AI Compute Buyer",
           "oldWay": {
-            "headline": "Blind efficiency adoption",
+            "headline": "Buying oversized general-purpose GPUs",
             "steps": [
-              "Trust marketing specs",
-              "Ignoring error tail",
-              "Testing via deployment"
+              "Provision standard floats",
+              "Suffer memory bandwidth limits",
+              "Overpay for dynamic range"
             ],
-            "friction": "Runtime model instability causes expensive failures in safety-critical production AI apps."
+            "friction": "Drains capital budgets on massive hardware clusters that calculate unneeded exponent bits."
           },
           "newWay": {
-            "headline": "Dependability-verified sourcing",
+            "headline": "Sourcing parameter-aware accelerators",
             "steps": [
-              "Request WCE certificates",
-              "Audit error bounds",
-              "Run adversarial stress"
+              "Target specialized ASICs",
+              "Leverage grid-aligned weights",
+              "Maximize inference throughput"
             ],
-            "delta": "Ensures vendor-provided approximate hardware meets formally verified reliability targets."
+            "delta": "Delivers superior inference tokens per watt by matching numeric formats to neural weight distributions."
           },
-          "diffExplainer": "Trusting marketing efficiency claims without seeing the error tail is asking for trouble. Certified WCE hardware turns that blind faith into a measurable dependability contract.",
+          "diffExplainer": "Buying bloated general-purpose hardware for narrow weight distributions is a massive waste of capital. Sourcing parameter-aware accelerators unlocks maximum efficiency.",
           "blueprint": {
-            "move": "Require vendors to provide formal WCE bounds for all approximate arithmetic blocks.",
-            "metric": "Worst-case error bound (WCE)",
-            "guardrail": "Apply when: vetting AI inference hardware · Skip: when running standard general-purpose CPUs",
-            "artifact": "Vendor WCE audit certification"
+            "move": "Evaluate upcoming AI accelerator procurements for native support of parameter-aware numeric schemas and scale absorption.",
+            "metric": "Inference tokens per watt and total cost of ownership",
+            "guardrail": "Apply when scaling enterprise LLM inference deployments · Skip/Watch out when hardware lacks native parameter-aware format support."
           }
         },
         {
           "persona": "03 · Kernel & Compiler Eng",
           "oldWay": {
-            "headline": "Unverified mapping",
+            "headline": "Writing complex runtime calibration passes",
             "steps": [
-              "Map to approximate HW",
-              "Hope accuracy holds",
-              "Manual tuning fatigue"
+              "Execute calibration algorithms",
+              "Insert runtime scaling ops",
+              "Struggle with zero-dead bugs"
             ],
-            "friction": "Silent accuracy leaks make debugging model-level errors nearly impossible in complex pipelines."
+            "friction": "Burns engineering cycles debugging calibration drift and handling initialization dead zones in wide layers."
           },
           "newWay": {
-            "headline": "Bound-aware optimization",
+            "headline": "Integrating scale absorption compilation",
             "steps": [
-              "Integrate WCE metadata",
-              "Apply safety constraints",
-              "Verify error propagation"
+              "Fold scales into norm layers",
+              "Eliminate runtime scale math",
+              "Bypass zero-dead failure"
             ],
-            "delta": "Compilers now account for hardware-level WCE to prevent catastrophic accuracy degradation."
+            "delta": "Eliminates runtime scaling overhead and ensures exact grid point alignment for all model weights."
           },
-          "diffExplainer": "Blindly mapping to hardware creates a black box of unpredictable accuracy. Including WCE metadata lets your compiler make safe trade-offs instead of just guessing.",
+          "diffExplainer": "Hand-tuning runtime calibration passes is a bottomless pit of wasted engineering hours. Folding scales directly into normalization layers cleans up the compilation pipeline.",
           "blueprint": {
-            "move": "Update compilation flows to ingest WCE bounds and mark unsafe operations.",
-            "metric": "Error propagation threshold",
-            "guardrail": "Apply when: building neural network compilers · Skip: for legacy codebases without WCE data",
-            "artifact": "Error propagation safety model"
+            "move": "Incorporate scale absorption passes into your model compiler to fold quantization parameters directly into preceding normalization weights.",
+            "metric": "Kernel compilation execution time and accuracy retention",
+            "guardrail": "Apply when compiling quantized models for custom hardware · Skip/Watch out when normalization layers cannot be modified."
           }
         }
       ],
-      "tldr": "By replacing random testing with an adversarial co-evolution process, designers can finally build approximate hardware that is as dependable as it is efficient.",
-      "audio": "episodes/chips/audio/2026-12-21T06-06/2_v3.mp3"
+      "tldr": "SuperFloat drops the exponent and absorbs scales into normalization layers, delivering hardened ASIC efficiency without sacrificing AI inference accuracy.",
+      "audio": "episodes/chips/audio/2026-12-21T07-26/2_v3.mp3"
     }
   ],
   "faq": [
     {
-      "q": "Why does DAxSyn outperform existing approximate synthesis methods?",
-      "a": "Existing methods usually rely on random testing, which frequently fails to catch rare, high-error input patterns. DAxSyn closes these gaps by using an adversarial agent that specifically searches for these worst-case scenarios, forcing the design to fix them."
+      "q": "Why do neural network weights not need a floating-point exponent field?",
+      "a": "Trained neural network weights are strongly concentrated around zero and lie within a narrow bounded range, making the massive dynamic range of traditional scientific floating-point formats entirely redundant."
     },
     {
-      "q": "What happens if a design is too complex for the adversarial search to finish?",
-      "a": "The adversarial search is computationally intensive, and extremely complex designs may require partitioning or simpler unit-level synthesis. However, even for current modules, it guarantees strict error bounds that random sampling simply cannot promise."
+      "q": "How does scale absorption differ from traditional quantization methods?",
+      "a": "Unlike calibrated formats like AWQ or GPTQ that require runtime scale multiplications, scale absorption folds the quantization scale directly into the preceding normalization layer so values reach compute arrays as exact grid points."
     },
     {
-      "q": "Does this approach actually change the hardware structure of the circuits?",
-      "a": "Yes. The co-evolution loop triggers a mutator that applies specific Boolean logic transformations to the circuit. This results in a final circuit structure that is physically adapted to be more robust against failure."
+      "q": "What is the precision inversion observed with SuperFloat?",
+      "a": "Under scale absorption, researchers discovered the counter-intuitive phenomenon where coarser SuperFloat members outperform finer ones across architectures, hardware, and token budgets."
     },
     {
-      "q": "What is the next big milestone for this technology?",
-      "a": "The researchers have proven the methodology on thousands of circuit units, so the next hurdle is testing it within a full-scale processor production pipeline to ensure these benefits translate to multi-million gate chips."
+      "q": "What physical hardware evidence supports the SuperFloat schema?",
+      "a": "The schema was realized in a hardened ASIC datapath, with post-place-and-route signoff results officially quantifying the area, timing, and power savings of omitting exponent logic."
     }
   ],
   "quality": {
-    "score": 97,
-    "scoreBefore": 85,
+    "score": 92,
+    "scoreBefore": 71,
     "revised": true,
     "steps": [
-      "editor1:5"
+      "narration×1",
+      "editor1:10",
+      "editor2:3"
     ],
     "errors": [],
     "warnings": [
-      "map.badge-repeat",
-      "exp.oneLine-grade",
-      "gloss.lead-empty"
+      "exp.grade",
+      "gloss.box-thin",
+      "hype.contrast",
+      "voice.contractions",
+      "voice.contractions",
+      "voice.contractions"
     ]
   },
-  "id": "2026-12-21T06-06",
-  "generatedAt": "2026-12-21T06:06:02.435Z",
+  "id": "2026-12-21T07-26",
+  "generatedAt": "2026-12-21T07:26:14.054Z",
   "domain": "chips",
   "source": {
-    "title": "DAxSyn: Dependable Approximate Circuit Synthesis by Circuits and Input Co-Evolution — arXiv cs.AR",
-    "url": "https://arxiv.org/abs/2612.29771"
+    "title": "SuperFloat: A Parameter-Aware Numeric Format for Efficient Deep Learning Inference — arXiv cs.AR",
+    "url": "https://arxiv.org/abs/2612.29673"
   },
-  "image": "episodes/chips/img/2026-12-21T06-06.svg"
+  "image": "episodes/chips/img/2026-12-21T07-26.svg"
 }

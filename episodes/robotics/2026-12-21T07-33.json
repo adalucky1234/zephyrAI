@@ -1,0 +1,512 @@
+{
+  "headline": "Catching Fast Objects Without Human Demos",
+  "scenes": [
+    {
+      "type": "system",
+      "title": "Decoupled Hyper-Dynamic Manipulation",
+      "narration": "Ava: Picture trying to catch a fast object when human teachers can't even demonstrate the move at that speed.\nBrian: Oh wow, are you wondering how robots ever learn this?\nAva: They train scene dynamics and motor control separately by first predicting movement from vision and then using reinforcement learning in simulation, leading right to the ExoDyn policy that turns predictions into motor commands without needing human demonstrations and achieving real world success so robots can work safely in fast paced human environments.",
+      "i18n": {},
+      "hook": "By decoupling vision from motor learning, robots achieve superhuman success in dynamic tasks without needing a single human demonstration.",
+      "signals": [
+        {
+          "value": "65%",
+          "label": "Catch success for thrown balls"
+        },
+        {
+          "value": "80%",
+          "label": "Lightsaber block success rate"
+        },
+        {
+          "value": "94%",
+          "label": "Humanoid handover completion"
+        }
+      ],
+      "layers": [
+        {
+          "id": "l1",
+          "label": "Sensors & Proprioception",
+          "boundary": false
+        },
+        {
+          "id": "l2",
+          "label": "World Model & Planning",
+          "boundary": true
+        },
+        {
+          "id": "l3",
+          "label": "Visuomotor Policy",
+          "boundary": false
+        },
+        {
+          "id": "l4",
+          "label": "1kHz Safety & Actuation",
+          "boundary": false
+        }
+      ],
+      "nodes": [
+        {
+          "id": "n1",
+          "layer": "l1",
+          "label": "Passive Vision",
+          "badge": "SENSOR",
+          "tone": "input",
+          "crux": false,
+          "plainName": "Passive visual observation",
+          "plain": "The robot watches the object move to understand its trajectory without influencing it.",
+          "intuition": "Think of a student watching a bird fly to learn how wings flap. By just observing, the robot builds a mental map of natural scene dynamics.",
+          "deep": "This stage builds the scene dynamics model using passive observation. It relies on the independence of object motion from the robot before contact occurs. Practitioners verify the visual frame rate and occlusion handling to ensure tracking stability across high-speed trajectories.",
+          "mechanism": "Captures raw motion data to feed into the dynamics model.",
+          "constraint": "Input must be clear of ego-motion feedback until contact."
+        },
+        {
+          "id": "n2",
+          "layer": "l2",
+          "label": "Scene Dynamics",
+          "badge": "WORLD MODEL",
+          "tone": "core",
+          "crux": false,
+          "plainName": "Predicting object motion",
+          "plain": "The system forecasts where the object will go based on its current speed.",
+          "intuition": "It is like a goalie predicting where the ball lands. The world model creates a trajectory forecast that tells the motor system exactly where to be.",
+          "deep": "The world model leverages learned physics priors to predict the next state of the target object. It maps visual streams into a latent space where future positions are mapped. Practitioners should check for accumulation of prediction errors over longer windows.",
+          "mechanism": "Maps raw observations into a spatial prediction state.",
+          "constraint": "Model accuracy drops if object motion is non-ballistic."
+        },
+        {
+          "id": "n3",
+          "layer": "l3",
+          "label": "ExoDyn Policy",
+          "badge": "VLA POLICY",
+          "tone": "lever",
+          "crux": true,
+          "plainName": "Reinforced motor control",
+          "plain": "The robot practices moving its limbs in a simulator to meet the predicted trajectory.",
+          "intuition": "Think of a athlete practicing in front of a mirror. Since the robot knows the ball's path, it uses reinforcement learning to map its body to the object's interception point.",
+          "deep": "The ExoDyn policy learns actor dynamics via reinforcement learning in a high-fidelity simulator. It decouples policy training from demonstration, avoiding the bottleneck of human teleoperation lag. Practitioners must tune the reward function for precision against varied object speeds.",
+          "mechanism": "Transforms object prediction into precise limb interception commands.",
+          "constraint": "Requires high-fidelity physics simulation for policy convergence."
+        },
+        {
+          "id": "n4",
+          "layer": "l4",
+          "label": "Real-time Loop",
+          "badge": "1KHZ SAFETY",
+          "tone": "guard",
+          "crux": false,
+          "plainName": "Reactive limb movement",
+          "plain": "The hardware executes the motor plan at high speed to secure the object.",
+          "intuition": "This is the final jump. Once the plan is set, the robot moves instantly to catch or block, operating at the speed of real physical interaction.",
+          "deep": "Actuation occurs at 1 kilohertz to maintain control authority under high-velocity impacts. It integrates the learned interception policy with raw motor commands. Failure modes include latency in joint feedback or mechanical overshoot during rapid deceleration.",
+          "mechanism": "Executes rapid motor trajectories based on policy inputs.",
+          "constraint": "Hardware latency must be under ten milliseconds."
+        },
+        {
+          "id": "n5",
+          "layer": "l4",
+          "label": "Physical Contact",
+          "badge": "ACTUATOR",
+          "tone": "outcome",
+          "crux": false,
+          "plainName": "Successful interaction",
+          "plain": "The robot successfully secures or interacts with the moving target object.",
+          "intuition": "This is the moment of contact, like catching a pass. It completes the loop where observation meets physical action in the real world.",
+          "deep": "Contact mechanics are managed by the adapted actuator policy to maintain structural integrity. Practitioners verify success rates against varying target speeds and trajectories. The state relies on successful collision handling between the end-effector and the object.",
+          "mechanism": "Physical outcome of successful manipulation.",
+          "constraint": "Stance slip or impact force may trigger aborts."
+        },
+        {
+          "id": "n6",
+          "layer": "l4",
+          "label": "Offline Tuning",
+          "badge": "ENVIRONMENT",
+          "tone": "core",
+          "crux": false,
+          "plainName": "Refining future performance",
+          "plain": "The system learns from interaction logs to improve future catch accuracy.",
+          "intuition": "After each game, the player reviews tape. The robot uses logs from its physical runs to update the simulator and make its policies even sharper.",
+          "deep": "Offline tuning updates the simulation environment parameters based on physical interaction data. It reduces the reality gap by closing the loop between real-world contact events and simulator physics. This step is critical for continuous performance improvement in dynamic scenarios.",
+          "mechanism": "Iterative parameter refinement based on physical feedback.",
+          "constraint": "Requires stable log collection from physical runs."
+        }
+      ],
+      "edges": [
+        {
+          "from": "n1",
+          "to": "n2",
+          "label": "Extracts Motion",
+          "effect": "flow"
+        },
+        {
+          "from": "n2",
+          "to": "n3",
+          "label": "Predicts Target",
+          "effect": "flow"
+        },
+        {
+          "from": "n3",
+          "to": "n4",
+          "label": "Commands Motor",
+          "effect": "flow"
+        },
+        {
+          "from": "n4",
+          "to": "n5",
+          "label": "Executes Catch",
+          "effect": "flow"
+        },
+        {
+          "from": "n5",
+          "to": "n6",
+          "label": "Slip Risk Limit",
+          "effect": "inhibit"
+        },
+        {
+          "from": "n6",
+          "to": "n3",
+          "label": "Updates Policy",
+          "effect": "flow"
+        }
+      ],
+      "flow": [
+        "n1",
+        "n2",
+        "n3",
+        "n4",
+        "n5",
+        "n6",
+        "n3"
+      ],
+      "explain": {
+        "oneLine": "By training scene dynamics and motor control separately, robots catch fast objects better than human-teleoperated systems ever could.",
+        "analogy": "Think of it like a goalie learning the game. First, the goalie watches hundreds of free kicks to understand ball flight, then spends thousands of hours in a simulator practicing the jump, finally hitting the pitch to catch the real balls.",
+        "flowSummary": "The system first learns to predict fast moving objects from raw vision, then uses reinforcement learning to practice interception in simulation. The central turning point occurs at the ExoDyn policy, which converts physical predictions into motor commands without needing human demonstrations, leading to high-speed real-world success.",
+        "flowPhases": [
+          {
+            "title": "Learning Scene Physics Independently",
+            "nodeIds": [
+              "n1",
+              "n2"
+            ],
+            "detail": "The robot starts by utilizing passive observation of moving objects. By watching scene dynamics without attempting to intervene, the system builds an internal model of how targets behave. This avoids the noise of robot ego-motion during the initial learning phase, handing off a clean trajectory model to the control policy."
+          },
+          {
+            "title": "Synthesizing Motor Control Policies",
+            "nodeIds": [
+              "n3",
+              "n4"
+            ],
+            "detail": "This is the core turning point where the ExoDyn policy uses the world model to practice interception in simulation. By iterating on actor dynamics, the robot generates commands for the real-time loop. It avoids the bottleneck of slow human input, ensuring that the motor controller reacts in under ten milliseconds."
+          },
+          {
+            "title": "Executing And Refining Performance",
+            "nodeIds": [
+              "n5",
+              "n6"
+            ],
+            "detail": "The robot executes physical contact, translating the policy into real-world success, though slip or impact force may trigger aborts. Data logs from these interactions are sent for offline tuning of simulator parameters."
+          }
+        ],
+        "whyCare": "This enables robots to work in fast-paced human environments like kitchens or warehouses, moving safely at human speed."
+      },
+      "glossary": [
+        {
+          "term": "impact force",
+          "def": "The physical shock sustained when the robot end-effector strikes a fast-moving target.",
+          "aka": [
+            "collision load"
+          ]
+        },
+        {
+          "term": "joint feedback",
+          "def": "Real-time telemetry reported by actuators regarding position and torque.",
+          "aka": [
+            "motor telemetry"
+          ]
+        },
+        {
+          "term": "occlusion handling",
+          "def": "Managing visual data when moving objects are temporarily blocked from camera view.",
+          "aka": [
+            "vision occlusion"
+          ]
+        },
+        {
+          "term": "scene dynamics",
+          "def": "The physical laws governing how objects move through space independent of robot actions.",
+          "aka": [
+            "object motion model"
+          ]
+        },
+        {
+          "term": "ExoDyn",
+          "def": "The specialized control policy that decouples vision from motor learning for high-speed object manipulation.",
+          "aka": [
+            "ExoDyn policy"
+          ]
+        },
+        {
+          "term": "actor dynamics",
+          "def": "The internal understanding of how the robot's own limbs and joints move in space.",
+          "aka": [
+            "robot body model"
+          ]
+        },
+        {
+          "term": "ego-motion",
+          "def": "The visual displacement caused by the robot's own movement through its environment.",
+          "aka": [
+            "camera movement"
+          ]
+        },
+        {
+          "term": "latent space",
+          "def": "A compressed mathematical representation of visual or physical data used by the robot to make predictions.",
+          "aka": [
+            "embedding space"
+          ]
+        },
+        {
+          "term": "teleoperation",
+          "def": "The process of a human operator controlling a robot remotely, often creating a speed bottleneck.",
+          "aka": [
+            "human demonstration"
+          ]
+        },
+        {
+          "term": "interception point",
+          "def": "The predicted spatial coordinate where the robot's end-effector will successfully connect with the object.",
+          "aka": [
+            "target meeting location"
+          ]
+        },
+        {
+          "term": "offline tuning",
+          "def": "Updating simulator physics parameters using data gathered from real-world physical robot runs.",
+          "aka": [
+            "parameter refinement"
+          ]
+        },
+        {
+          "term": "end-effector",
+          "def": "The part of the robotic arm that makes contact with and manipulates objects.",
+          "aka": [
+            "robot hand"
+          ]
+        },
+        {
+          "term": "control authority",
+          "def": "The ability of the robot to override or maintain its intended path under external physical disturbances.",
+          "aka": [
+            "command bandwidth"
+          ]
+        },
+        {
+          "term": "collision handling",
+          "def": "The system processes for managing the physical interaction forces during the contact event.",
+          "aka": [
+            "impact management"
+          ]
+        },
+        {
+          "term": "reality gap",
+          "def": "The discrepancy between how physics behaves in a simulator versus the actual physical world.",
+          "aka": [
+            "simulation-to-real gap"
+          ]
+        },
+        {
+          "term": "physics priors",
+          "def": "Pre-existing knowledge of gravity, inertia, and momentum used by the model to predict trajectories.",
+          "aka": [
+            "base physics assumptions"
+          ]
+        }
+      ],
+      "stress": {
+        "label": "What if target speed is too extreme?",
+        "targetNode": "n2",
+        "path": [
+          "n1",
+          "n2",
+          "n3"
+        ],
+        "outcome": "exposed",
+        "detail": "If the object exceeds the robot's mechanical speed limit, the prediction loop fails to map a reachable interception point. The policy will default to its last known safe pose, potentially resulting in a missed catch."
+      },
+      "audio": "episodes/robotics/audio/2026-12-21T07-33/0_v3.mp3"
+    },
+    {
+      "type": "crux",
+      "title": "Is this actually better than human skill?",
+      "narration": "Ava: The headline claims this is better than human demonstration, which is a massive leap. Brian: Wait, really? Ava: Yes, because humans are slow when teleoperating robots, missing the nuances of high-speed motion. The paper shows consistent success rates above eighty percent, which is impressive. But, the real test is whether this works on objects it hasn't seen before. It's promising, but we need to see it in a chaotic home environment to be totally sold.",
+      "i18n": {},
+      "verdict": {
+        "level": "promising",
+        "stage": 2,
+        "headline": "Real and high-performing — but still limited to specific high-speed tasks.",
+        "why": "The system achieves impressive success in controlled settings, but we need broader real-world validation."
+      },
+      "maturity": {
+        "rungs": [
+          "1 · Physics Sim Only",
+          "2 · Lab Demo",
+          "3 · Warehouse Pilot",
+          "4 · Untethered Fleet",
+          "5 · Safety-Certified"
+        ],
+        "activeRung": 2,
+        "evidenceNote": "Success rates of 65% to 94% across three distinct high-speed dynamic tasks."
+      },
+      "claimCheck": {
+        "claim": "Decoupled learning enables superhuman catch and handover speeds.",
+        "shown": "ExoDyn policy achieved 65% catch, 80% block, and 94% handover success in simulated and lab experiments.",
+        "missing": "Performance on highly irregular objects or in environments with unpredictable lighting and background motion."
+      },
+      "watch": {
+        "up": "The researchers release a video of the robot catching soft or deformable objects at human speed.",
+        "down": "The system fails to adapt to standard lighting changes in a non-lab environment."
+      },
+      "caveat": "The lab-to-real gap remains a concern, as the simulation environment might be significantly cleaner than a real room.",
+      "audio": "episodes/robotics/audio/2026-12-21T07-33/1_v3.mp3"
+    },
+    {
+      "type": "advantage",
+      "title": "What this means for you",
+      "narration": "Ava: By letting robots practice physics in simulation and observation in the real world, you can achieve superhuman manipulation speeds.\nBrian: Whoa, seriously? So what should you be thinking about right now?\nAva: Controls and vision language action engineers need to stop relying on human teleoperation for dynamic tasks and switch to offline simulation based reinforcement learning. Automation ops leads must establish a feedback loop that saves interaction logs for simulator tuning instead of recoding individual paths. Finally, hardware architects should ensure control boards and vision pipelines can sustain at least one kilohertz of throughput for reactive motor commands.",
+      "i18n": {},
+      "actionability": "watchlist",
+      "directions": [
+        {
+          "persona": "01 · Controls & VLA Eng",
+          "oldWay": {
+            "headline": "Human Teleoperation",
+            "steps": [
+              "Manual demonstration",
+              "High latency loop",
+              "Bottleneck in accuracy"
+            ],
+            "friction": "Teleoperation adds human delay which makes it impossible to capture true high-speed movement nuances."
+          },
+          "newWay": {
+            "headline": "Decoupled Dynamics Learning",
+            "steps": [
+              "Passive visual observation",
+              "Physics-based prediction",
+              "★ Simulated motor practice"
+            ],
+            "delta": "Removes human speed limits by using simulation to learn actor dynamics independently."
+          },
+          "diffExplainer": "The old way relies on slow human hands to show the robot what to do, which gets cooked by latency. The ★ smarter approach lets the robot study the physics and practice on its own, avoiding the human bottleneck entirely.",
+          "blueprint": {
+            "move": "Stop relying on human teleoperation for dynamic tasks and switch to offline simulation-based reinforcement learning.",
+            "metric": "Success rate in high-speed trajectory interception.",
+            "guardrail": "Apply when: Object follows consistent physical laws · Skip when: Task involves complex, non-physical social intuition.",
+            "artifact": "Trajectory prediction model and simulation-to-real policy evaluation matrix."
+          }
+        },
+        {
+          "persona": "02 · Automation Ops Lead",
+          "oldWay": {
+            "headline": "Manual Skill Programming",
+            "steps": [
+              "Scripting paths",
+              "Hard-coding reflexes",
+              "Brittle against change"
+            ],
+            "friction": "Manually coding every catch scenario requires massive dev time and breaks when the object speed changes."
+          },
+          "newWay": {
+            "headline": "Automated Skill Scaling",
+            "steps": [
+              "Log real-world failures",
+              "Update simulator physics",
+              "★ Iterate policy offline"
+            ],
+            "delta": "Enables the robot to improve its skills from every real-world interaction log without manual recoding."
+          },
+          "diffExplainer": "Manual paths are just too brittle for changing objects. The ★ smarter way lets your system refine its own policies by reviewing interaction logs automatically, making the robot sharper after every run.",
+          "blueprint": {
+            "move": "Establish a feedback loop that saves interaction logs for simulator tuning instead of re-coding individual paths.",
+            "metric": "Policy improvement frequency per log entry.",
+            "guardrail": "Apply when: You have high-fidelity sensor logs · Skip when: The environment is highly non-stationary or unmeasured.",
+            "artifact": "Automated log ingestion pipeline and simulator update trigger."
+          }
+        },
+        {
+          "persona": "03 · Hardware Architect",
+          "oldWay": {
+            "headline": "Static Sensing Architecture",
+            "steps": [
+              "Limited sensor range",
+              "Slow frame rate",
+              "Fixed-path reliance"
+            ],
+            "friction": "Current hardware often lacks the frame rate and control loop speed needed for dynamic reactions."
+          },
+          "newWay": {
+            "headline": "Dynamic-Ready Hardware",
+            "steps": [
+              "High-rate vision stream",
+              "Low-latency comms",
+              "★ 1kHz actuation loops"
+            ],
+            "delta": "Enables millisecond-level reaction times needed for catching fast-moving objects."
+          },
+          "diffExplainer": "Your hardware currently waits too long to see the world. The ★ smarter architecture moves to a one kilohertz cycle, giving your robot the reaction time it needs to actually handle dynamic targets.",
+          "blueprint": {
+            "move": "Ensure control boards and vision pipelines can sustain at least one kilohertz of throughput for reactive motor commands.",
+            "metric": "Total end-to-end system latency.",
+            "guardrail": "Apply when: You require real-time dynamic response · Skip when: The task is strictly static or pick-and-place only.",
+            "artifact": "Latency budget audit checklist for all control subsystems."
+          }
+        }
+      ],
+      "tldr": "By letting robots practice physics in simulation and observation in the real world, you can achieve superhuman manipulation speeds.",
+      "audio": "episodes/robotics/audio/2026-12-21T07-33/2_v3.mp3"
+    }
+  ],
+  "faq": [
+    {
+      "q": "Why is human teleoperation a bottleneck for dynamic tasks?",
+      "a": "Humans cannot react quickly enough to control robots for high-speed dynamic tasks, leading to loss of critical motion detail in recorded demonstrations."
+    },
+    {
+      "q": "How does decoupling vision from motor learning improve performance?",
+      "a": "Decoupling allows the robot to build a robust model of scene physics using passive observation before it ever tries to act, which significantly reduces the training burden in the simulator."
+    },
+    {
+      "q": "What is the biggest limitation of this approach?",
+      "a": "The current results are based on lab-controlled tests; the system's ability to handle high-variance real-world objects or non-stationary environments remains unproven."
+    },
+    {
+      "q": "What is the next practical milestone for this technology?",
+      "a": "The team needs to demonstrate consistent success with varied, unpredictable household objects and demonstrate stable performance across different physical locations."
+    }
+  ],
+  "quality": {
+    "score": 90,
+    "scoreBefore": 77,
+    "revised": true,
+    "steps": [
+      "narration×2",
+      "editor1:9"
+    ],
+    "errors": [],
+    "warnings": [
+      "exp.oneLine-grade",
+      "idea.coverage",
+      "voice.contractions",
+      "voice.grade",
+      "voice.turns",
+      "voice.contractions"
+    ]
+  },
+  "id": "2026-12-21T07-33",
+  "generatedAt": "2026-12-21T07:33:21.536Z",
+  "domain": "robotics",
+  "source": {
+    "title": "Hyper-Dynamic Robot Manipulation — arXiv cs.RO",
+    "url": "https://arxiv.org/abs/2612.29536"
+  },
+  "image": "episodes/robotics/img/2026-12-21T07-33.svg"
+}
