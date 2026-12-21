@@ -4,12 +4,12 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (m) => ({ "&": "&amp;", "
 const reEsc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const domainCache = new Map();
 
-let entries = new Map();   // variant -> { term, def, canon }
+let activeMatcher = null;
 // "Context window" / "context windows" / "Context-window" are ONE concept: dedupe on this key.
 export const canon = (t) => String(t || "").toLowerCase().replace(/[^a-z0-9\s]/g, " ").split(/\s+/).filter(Boolean).map((w) => (w.length > 3 ? w.replace(/(es|s)$/, "") : w)).join(" ");
-let reCI = null, reCS = null;
 
-const isStrict = (v) => v.length <= 4 || (/[A-Z]/.test(v) && v === v.toUpperCase()) || /\d/.test(v);
+// Only short ALL-CAPS acronyms (e.g. OS, HR, RL, ATP, C2PA, NPS2, 5-HT2A) are case-sensitive so ordinary words like "it"/"os" never false-match.
+const isStrict = (v) => v.length <= 6 && /[A-Z]/.test(v) && v === v.toUpperCase();
 
 async function fetchDomain(id) {
   if (domainCache.has(id)) return domainCache.get(id);
@@ -22,9 +22,8 @@ async function fetchDomain(id) {
   return terms;
 }
 
-export async function loadGlossary(domainId, articleTerms = []) {
-  const dom = await fetchDomain(domainId);
-  entries = new Map();
+export function createGlossaryMatcher(domainTerms = [], articleTerms = []) {
+  const entries = new Map(); // variant -> { term, def, canon }
   const add = (term, aka, def) => {
     if (!term || !def) return;
     const c = canon(term);
@@ -34,11 +33,14 @@ export async function loadGlossary(domainId, articleTerms = []) {
       if (key.length < 2) continue;
       entries.set(key, { term, def, canon: c });
       // "context windows" must also catch "context window" (and vice versa via the plural suffix in the regex)
-      if (key.length > 5 && /[a-z]s$/i.test(key) && !/(ss|us|is)$/i.test(key) && !entries.has(key.slice(0, -1))) entries.set(key.slice(0, -1), { term, def, canon: c });
+      if (key.length > 5 && /[a-z]s$/i.test(key) && !/(ss|us|is)$/i.test(key) && !entries.has(key.slice(0, -1))) {
+        entries.set(key.slice(0, -1), { term, def, canon: c });
+      }
     }
   };
-  for (const t of dom) add(t.term, t.aka, t.def);
+  for (const t of domainTerms || []) add(t.term, t.aka, t.def);
   for (const t of articleTerms || []) add(t.term, t.aka, t.def); // article-specific wording wins
+
   const ci = [], cs = [];
   for (const v of entries.keys()) (isStrict(v) ? cs : ci).push(v);
   const build = (list, flags) => {
@@ -46,50 +48,66 @@ export async function loadGlossary(domainId, articleTerms = []) {
     const alts = list.sort((a, b) => b.length - a.length).map((v) => reEsc(v) + (/[A-Za-z]$/.test(v) && v.length > 3 ? "(?:s|es)?" : ""));
     return new RegExp(`(?<![\\w-])(?:${alts.join("|")})(?![\\w-])`, flags);
   };
-  reCI = build(ci, "gi");
-  reCS = build(cs, "g");
+  const reCI = build(ci, "gi");
+  const reCS = build(cs, "g");
+
+  const lookup = (m) => {
+    const lc = m.toLowerCase();
+    for (const [k, v] of entries) if (k.toLowerCase() === lc) return v;
+    const stem = lc.replace(/(es|s)$/, "");
+    for (const [k, v] of entries) if (k.toLowerCase() === stem) return v;
+    return null;
+  };
+
+  const matchTerms = (text, scope = new Set()) => {
+    const raw = String(text ?? "");
+    if (!raw || (!reCI && !reCS)) return { html: esc(raw), matched: [] };
+    const hits = [];
+    for (const re of [reCI, reCS]) {
+      if (!re) continue;
+      re.lastIndex = 0;
+      let m;
+      while ((m = re.exec(raw))) {
+        const info = lookup(m[0]);
+        if (info) hits.push({ s: m.index, e: m.index + m[0].length, info, txt: m[0] });
+        if (m[0].length === 0) re.lastIndex++;
+      }
+    }
+    hits.sort((a, b) => a.s - b.s || (b.e - b.s) - (a.e - a.s));
+    const out = [], matched = [], seen = scope;
+    let pos = 0;
+    for (const h of hits) {
+      if (h.s < pos) continue;
+      const k = h.info.canon || canon(h.info.term);
+      if (seen.has(k)) continue;
+      seen.add(k);
+      matched.push(h.info.term);
+      out.push(esc(raw.slice(pos, h.s)));
+      out.push(`<span class="gl-term" tabindex="0" role="button" data-gl-term="${esc(h.info.term)}" data-gl-def="${esc(h.info.def)}">${esc(h.txt)}</span>`);
+      pos = h.e;
+    }
+    out.push(esc(raw.slice(pos)));
+    return { html: out.join(""), matched };
+  };
+
+  return {
+    termify: (text, scope = new Set()) => matchTerms(text, scope).html,
+    matchTerms,
+  };
 }
 
-function lookup(m) {
-  const lc = m.toLowerCase();
-  for (const [k, v] of entries) if (k.toLowerCase() === lc) return v;
-  const stem = lc.replace(/(es|s)$/, "");
-  for (const [k, v] of entries) if (k.toLowerCase() === stem) return v;
-  return null;
+export async function loadGlossary(domainId, articleTerms = []) {
+  const dom = await fetchDomain(domainId);
+  activeMatcher = createGlossaryMatcher(dom, articleTerms);
 }
 
 // Returns HTML-safe markup for `text`, wrapping the first occurrence of each known term.
-// Pass the same `scope` Set to every call that belongs to ONE reading section (e.g. the whole phase walkthrough,
+// Pass the same `scope` Set to every call that belongs to ONE reading section (e.g. the phase cards,
 // or one box's expert panel): a concept is highlighted once per scope, not once per paragraph.
 export const newScope = () => new Set();
 export function termify(text, scope = new Set()) {
-  const raw = String(text ?? "");
-  if (!raw || (!reCI && !reCS)) return esc(raw);
-  const hits = [];
-  for (const re of [reCI, reCS]) {
-    if (!re) continue;
-    re.lastIndex = 0;
-    let m;
-    while ((m = re.exec(raw))) {
-      const info = lookup(m[0]);
-      if (info) hits.push({ s: m.index, e: m.index + m[0].length, info, txt: m[0] });
-      if (m[0].length === 0) re.lastIndex++;
-    }
-  }
-  hits.sort((a, b) => a.s - b.s || (b.e - b.s) - (a.e - a.s));
-  const out = [], seen = scope;
-  let pos = 0;
-  for (const h of hits) {
-    if (h.s < pos) continue;
-    const k = h.info.canon || canon(h.info.term);
-    if (seen.has(k)) continue;
-    seen.add(k);
-    out.push(esc(raw.slice(pos, h.s)));
-    out.push(`<span class="gl-term" tabindex="0" role="button" data-gl-term="${esc(h.info.term)}" data-gl-def="${esc(h.info.def)}">${esc(h.txt)}</span>`);
-    pos = h.e;
-  }
-  out.push(esc(raw.slice(pos)));
-  return out.join("");
+  if (!activeMatcher) return esc(String(text ?? ""));
+  return activeMatcher.termify(text, scope);
 }
 
 let tip = null, tipFor = null, hideT = null;

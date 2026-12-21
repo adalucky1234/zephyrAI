@@ -25,13 +25,13 @@ const LEVELS = new Set(["solid", "promising", "early", "shaky"]);
 export function applyPatch(ep, patch, { maxEdits = 28 } = {}) {
   const out = JSON.parse(JSON.stringify(ep));
   const applied = [];
-  // glossary edits: "glossary-" removes terms by name, "glossary+" adds {term, def, aka?} entries (≤12 total)
+  // glossary edits: "glossary-" removes terms by name, "glossary+" adds {term, def, aka?} entries (≤28 total)
   const sys = out.scenes?.[0];
   if (sys && patch && (Array.isArray(patch["glossary-"]) || Array.isArray(patch["glossary+"]))) {
     sys.glossary = Array.isArray(sys.glossary) ? sys.glossary : [];
     const drop = new Set((patch["glossary-"] || []).map((t) => String(t).trim().toLowerCase()));
     if (drop.size) { sys.glossary = sys.glossary.filter((g) => !drop.has(String(g.term).toLowerCase())); applied.push("glossary-"); }
-    for (const g of (patch["glossary+"] || []).slice(0, 6)) {
+    for (const g of (patch["glossary+"] || []).slice(0, 14)) {
       const term = String(g?.term || "").trim(), def = String(g?.def || "").trim();
       if (term.length < 3 || term.length > 60 || def.length < 12 || def.length > 260) continue;
       if (sys.glossary.some((x) => String(x.term).toLowerCase() === term.toLowerCase())) continue;
@@ -39,7 +39,7 @@ export function applyPatch(ep, patch, { maxEdits = 28 } = {}) {
       sys.glossary.unshift({ term, def, ...(aka.length ? { aka } : {}) });
       applied.push(`glossary+${term}`);
     }
-    sys.glossary = sys.glossary.slice(0, 12);
+    sys.glossary = sys.glossary.slice(0, 28);
   }
   for (const [path, val] of Object.entries(patch || {}).slice(0, maxEdits)) {
     if (!ALLOWED.some((re) => re.test(path))) continue;
@@ -88,7 +88,7 @@ ${JSON.stringify(slim)}
 
 AUTOMATED LINT FINDINGS. GOAL: after your patch the lint score must be >= ${minScore} (errors cost 12 points, MAJOR warnings 3, minor 1). Fix every ERROR first, then every MAJOR warning, then cheap minor ones:
 ${[...report.errors.map((e) => `ERROR [${e.id}] ${e.msg}`), ...report.warns.filter((w) => !MINOR.has(w.id)).map((w) => `MAJOR [${w.id}] ${w.msg}`), ...report.warns.filter((w) => MINOR.has(w.id)).map((w) => `minor [${w.id}] ${w.msg}`)].slice(0, 45).join("\n") || "none"}
-Hints: "map.no-limits" = set the effect of 1-2 edges that represent a limit/gate/failure to "inhibit" or "fault" (path scenes.0.edges.N.effect) and make their labels say what is limited; "exp.deep-thin" = rewrite that node's deep to 3-5 expert sentences (>=40 words); "voice.length" = rewrite narration to 75-92 words in 3 turns (Ava/Brian/Ava); "gloss.missing-concept" / "gloss.crux-gap" / "gloss.phase-gap" = ADD the article's named mechanism as a glossary entry with the top-level patch key "glossary+": [{"term":"dynamic memory exchange","def":"<=30 words, plain English, in this article's sense","aka":["optional variants"]}] (term must appear verbatim in the phase/deep text); "gloss.duplicate"/"gloss.generic" = remove with "glossary-": ["agent"].
+Hints: "map.no-limits" = set the effect of 1-2 edges that represent a limit/gate/failure to "inhibit" or "fault" (path scenes.0.edges.N.effect) and make their labels say what is limited; "exp.deep-thin" = rewrite that node's deep to 3-5 expert sentences (>=40 words); "voice.length" = rewrite narration to 75-92 words in 3 turns (Ava/Brian/Ava); "gloss.box-empty" / "gloss.box-thin" / "gloss.phase-empty" / "gloss.phase-thin" / "gloss.missing-concept" / "gloss.crux-gap" = ADD terms that appear verbatim inside those specific empty/thin node 'deep'/'mechanism' texts or phase 'detail' texts using top-level patch key "glossary+": [{"term":"transporter-mediated process","def":"<=30 words, plain English, in this article's sense","aka":["optional variants"]}] so every box Expert view and every phase card renders >= 2 highlights; "gloss.duplicate"/"gloss.generic" = remove with "glossary-": ["agent"].
 
 RUBRICS (score each dimension 0-5):
 ${rub}

@@ -2,7 +2,22 @@
 //   CLI:   node pipeline/quality.mjs [--all | file.json ...] [--json]
 //   Import: import { lintEpisode, loadSkillSection } from "./quality.mjs"
 import { readFile, readdir } from "node:fs/promises";
+import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { createGlossaryMatcher } from "../glossary.js";
+
+const domGlossCache = new Map();
+function getDomainGlossarySync(domainId) {
+  if (!domainId) return [];
+  if (domGlossCache.has(domainId)) return domGlossCache.get(domainId);
+  let terms = [];
+  try {
+    const p = new URL(`../glossary/${domainId}.json`, import.meta.url);
+    terms = JSON.parse(readFileSync(p, "utf8")).terms || [];
+  } catch {}
+  domGlossCache.set(domainId, terms);
+  return terms;
+}
 
 const words = (s) => String(s || "").trim().split(/\s+/).filter(Boolean);
 const wc = (s) => words(s).length;
@@ -105,16 +120,18 @@ export function lintEpisode(ep, d = {}, source = {}) {
   const textBlobs = [x.oneLine, x.analogy, x.flowSummary, x.whyCare, sys.hook, ...phases.map((p) => p.detail), ...nodes.flatMap((n) => [n.plain, n.intuition, n.deep, n.constraint, n.mechanism])].join(" \n ");
   if (META.test(textBlobs)) E("exp.meta", `meta/raw-id phrase in text: "${textBlobs.match(META)[0]}"`);
   const gl = sys.glossary || [];
-  if (gl.length < 6) W("exp.glossary", `glossary has ${gl.length} terms (target 8–12)`);
+  if (gl.length < 10) W("exp.glossary", `glossary has ${gl.length} terms (target 14–24 so every box Expert view & phase card is covered)`);
   for (const g of gl) {
     if (wc(g.def) > 34) W("exp.gloss-len", `glossary "${g.term}" def ${wc(g.def)} words`);
     if (norm(g.def).startsWith(`${norm(g.term)} is ${norm(g.term)}`) || jacc(g.def, g.term) > 0.9) W("exp.gloss-circular", `glossary "${g.term}" is circular`);
-    if (!norm(textBlobs).includes(norm(g.term))) W("exp.gloss-absent", `glossary term "${g.term}" never appears in the text`);
+    const variants = [g.term, ...(g.aka || [])].filter(Boolean);
+    if (!variants.some((v) => norm(textBlobs).includes(norm(v)))) W("exp.gloss-absent", `glossary term "${g.term}" never appears in the text`);
   }
   // ---------- Glossary (see .agents/skills/glossary-quality) ----------
   {
     const canonT = (t) => norm(t).split(" ").filter(Boolean).map((w) => (w.length > 3 ? w.replace(/(es|s)$/, "") : w)).join(" ");
-    const terms = gl.flatMap((g) => [g.term, ...(g.aka || [])]).filter(Boolean);
+    const domTerms = getDomainGlossarySync(d.id || ep.domain);
+    const allTerms = [...domTerms, ...gl].flatMap((g) => [g.term, ...(g.aka || [])]).filter(Boolean);
     const seenC = new Map();
     for (const g of gl) {
       const c = canonT(g.term);
@@ -122,13 +139,35 @@ export function lintEpisode(ep, d = {}, source = {}) {
       else seenC.set(c, g.term);
       if (c.split(" ").length === 1 && GENERIC.has(c)) W("gloss.generic", `"${g.term}" is too generic to highlight; define the article's coined phrase instead`);
     }
-    if (gl.length) {
-      const missingPh = phases.filter((p) => !terms.some((t) => ` ${canonT(p.detail)} `.includes(` ${canonT(t)} `)));
-      if (missingPh.length) W("gloss.phase-gap", `no glossary term appears in phase ${missingPh.map((p) => `"${p.title}"`).join(", ")}`);
+
+    // Simulate the EXACT renderer (createGlossaryMatcher) on every Box Expert View AND every Phase card!
+    const matcher = createGlossaryMatcher(domTerms, gl);
+    nodes.forEach((n, idx) => {
+      const dockScope = new Set();
+      const deep = n.deep || "";
+      const tech = n.mechanism || n.detail || n.tip || "";
+      const m1 = deep ? matcher.matchTerms(deep, dockScope).matched : [];
+      const m2 = tech && (!deep || !deep.includes(tech.slice(0, 30))) ? matcher.matchTerms(tech, dockScope).matched : [];
+      const hits = [...m1, ...m2];
+      if (hits.length === 0) E("gloss.box-empty", `Box ${idx + 1} ("${n.label}") Expert view renders 0 glossary highlights`);
+      else if (hits.length === 1) W("gloss.box-thin", `Box ${idx + 1} ("${n.label}") Expert view renders only 1 glossary highlight ("${hits[0]}"); target ≥ 2`);
+    });
+
+    if (x.flowSummary) {
+      const leadHits = matcher.matchTerms(x.flowSummary, new Set()).matched;
+      if (leadHits.length === 0) W("gloss.lead-empty", `flowSummary overview renders 0 glossary highlights`);
     }
+
+    const phasesScope = new Set();
+    phases.forEach((p, idx) => {
+      const phHits = matcher.matchTerms(p.detail || "", phasesScope).matched;
+      if (phHits.length === 0) E("gloss.phase-empty", `Phase ${idx + 1} ("${p.title}") renders 0 glossary highlights (after shared-scope dedupe)`);
+      else if (phHits.length === 1) W("gloss.phase-thin", `Phase ${idx + 1} ("${p.title}") renders only 1 glossary highlight ("${phHits[0]}"); target ≥ 2`);
+    });
+
     const covered = (phrase) => {
       const a = canonT(phrase).split(" ");
-      return terms.some((t) => {
+      return allTerms.some((t) => {
         const b = canonT(t).split(" ");
         const inter = a.filter((w) => b.includes(w)).length;
         return inter / Math.min(a.length, b.length) >= 0.99 || inter / Math.max(a.length, b.length) >= 0.6;
@@ -147,7 +186,7 @@ export function lintEpisode(ep, d = {}, source = {}) {
     for (const c of coined) if (!covered(c) && shown++ < 3) W("gloss.missing-concept", `named concept "${c}" appears in the text but has no glossary entry`);
     const crux = nodes.find((n) => n.crux);
     if (crux && gl.length) {
-      const hit = covered(crux.label) || covered(crux.plainName || "") || terms.some((t) => ` ${canonT(crux.deep || "")} `.includes(` ${canonT(t)} `));
+      const hit = covered(crux.label) || covered(crux.plainName || "") || allTerms.some((t) => ` ${canonT(crux.deep || "")} `.includes(` ${canonT(t)} `));
       if (!hit) W("gloss.crux-gap", `the key box "${crux.label}" has no glossary term in its name or expert text`);
     }
   }
@@ -243,7 +282,7 @@ export function lintEpisode(ep, d = {}, source = {}) {
 // Minor warning = polish / style (−1). 90+ means: no errors, no more than a couple of major issues.
 export const MINOR = new Set(["map.label-len", "map.edge-len", "map.plainName", "map.phase-detail", "map.phase-title", "map.edges", "map.nodes", "map.badge-repeat",
   "means.step-len", "means.metric", "exp.grade", "exp.oneLine-grade", "exp.oneLine-len", "exp.plain-len", "exp.intuition-len", "exp.analogy-len", "exp.acronyms",
-  "exp.buzz", "exp.gloss-len", "gloss.generic", "gloss.duplicate", "gloss.phase-gap", "voice.grade", "voice.contractions", "voice.excited", "voice.symbols", "hype.headline-len", "hype.contrast", "faq.count"]);
+  "exp.buzz", "exp.gloss-len", "gloss.generic", "gloss.duplicate", "gloss.phase-thin", "gloss.lead-empty", "voice.grade", "voice.contractions", "voice.excited", "voice.symbols", "hype.headline-len", "hype.contrast", "faq.count"]);
 function finish(errors, warns) {
   const minor = warns.filter((w) => MINOR.has(w.id)).length;
   const major = warns.length - minor;

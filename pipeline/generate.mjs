@@ -344,7 +344,7 @@ EXACT JSON SCHEMA (scenes[0].nodes MUST contain 6 to 8 distinct nodes across 3 t
         "whyCare": "One sentence on why a regular person should care (<=28 words)"
       },
       "glossary": [
-        { "term": "the article's OWN named/coined mechanism or component exactly as written in the phase/deep text (e.g. 'dynamic memory exchange', 'prompted classifier'); then jargon that gates understanding. One entry per concept; put variants in aka. NEVER generic words (agent, model, system, data) unless the article gives them a special meaning", "aka": ["optional plural/abbreviation variants"], "def": "<=30 words, plain English, in this article's sense (8-12 entries, at least one term inside EVERY flowPhases[].detail)" }
+        { "term": "the article's OWN named/coined mechanism or component OR technical term exactly as written in a node's 'deep'/'mechanism' text or flowPhases[].detail (e.g. 'dynamic memory exchange', 'transporter-mediated process', 'systemic bioavailability'). One entry per concept; put variants in aka. NEVER generic words (agent, model, system, data)", "aka": ["optional plural/abbreviation variants"], "def": "<=30 words, plain English, in this article's sense (14-24 entries: EVERY node's 'deep' text MUST contain >=2 glossary terms AND EVERY flowPhases[].detail MUST contain >=2 distinct glossary terms!)" }
       ],
       "stress": {
         "label": "<=42 chars 'What if <concrete failure/shock>?'",
@@ -420,7 +420,7 @@ EXACT JSON SCHEMA (scenes[0].nodes MUST contain 6 to 8 distinct nodes across 3 t
   ]
 }
 RULES:
-- Every scenes[0] node MUST include plainName, plain and intuition written for the general public, plus a domain-expert 'deep' explanation (NEVER refer to nodes by raw id like 'n2' or say 'the provided data' / 'as the constraint states'); scenes[0].explain is required, scenes[0].glossary (8-12 terms that literally appear in the deep/flowPhases text) powers hover tooltips, and scenes[0].explain.flowPhases (3-4 phases) MUST partition every node id in scenes[0].nodes in causal left-to-right order with zero omissions or duplicates because the diagram columns and top phase timeline group directly by flowPhases. Keep technical terms only in label/mechanism/deep.
+- Every scenes[0] node MUST include plainName, plain and intuition written for the general public, plus a domain-expert 'deep' explanation (NEVER refer to nodes by raw id like 'n2' or say 'the provided data' / 'as the constraint states'); scenes[0].explain is required, scenes[0].glossary (14-24 terms so EVERY node's deep text and EVERY flowPhases[].detail highlights >=2 distinct terms) powers hover tooltips, and scenes[0].explain.flowPhases (3-4 phases) MUST partition every node id in scenes[0].nodes in causal left-to-right order with zero omissions or duplicates because the diagram columns and top phase timeline group directly by flowPhases. Keep technical terms only in label/mechanism/deep.
 - scenes[0] MUST have 3-4 layers, 6-9 nodes (mark exactly 1 node crux:true), and 6-12 edges (use effect:"inhibit" for gating/blockade/rejection, "fault" for leaks/exploits/decoherence, "flow" for normal drive). If source has NO real numbers, emit "signals": [].
 - scenes[1] is a plain-English HYPE CHECK: write verdict, claimCheck and watch for a smart non-specialist. Banned jargon: 'equilibrium', 'invariant', 'regime', 'operating axis', Greek letters, equations. Never invent numbers.
 - scenes[2].directions MUST have exactly 3 items using the 3 domain personas ${JSON.stringify(lens.personas)}, each with 3 oldWay.steps and 3 newWay.steps.
@@ -514,9 +514,9 @@ function validate(ep, d) {
   const GL_GENERIC = new Set(["agent", "model", "system", "data", "network", "method", "process", "result", "study", "tool", "approach", "framework", "platform", "technology", "software", "signal", "output", "input", "algorithm", "analysi"]);
   sys.glossary = (Array.isArray(sys.glossary) ? sys.glossary : [])
     .map((g) => ({ term: String(g?.term || "").trim().slice(0, 60), def: String(g?.def || "").trim().slice(0, 260), aka: (Array.isArray(g?.aka) ? g.aka : []).map((a) => String(a).trim()).filter((a) => a && a.length < 50).slice(0, 4) }))
-    .filter((g) => g.term.length >= 2 && g.def.length >= 12 && glCorpus.includes(g.term.toLowerCase()) && !GL_GENERIC.has(glCanon(g.term)) && !glSeen.has(glCanon(g.term)) && glSeen.add(glCanon(g.term)))
+    .filter((g) => g.term.length >= 2 && g.def.length >= 12 && [g.term, ...g.aka].some((v) => glCorpus.includes(v.toLowerCase())) && !GL_GENERIC.has(glCanon(g.term)) && !glSeen.has(glCanon(g.term)) && glSeen.add(glCanon(g.term)))
     .map((g) => (g.aka.length ? g : { term: g.term, def: g.def }))
-    .slice(0, 12);
+    .slice(0, 28);
   const validEffects = new Set(["flow", "inhibit", "fault"]);
   sys.edges = (sys.edges || []).filter((e) => nodeIds.has(e.from) && nodeIds.has(e.to) && e.from !== e.to).map((e) => ({
     from: e.from,

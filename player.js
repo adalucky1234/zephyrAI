@@ -3,7 +3,7 @@
 import { DOMAINS, domain, nextDomain, setActiveDomain, renderTabs } from "./domains.js?v=30";
 import { renderSponsorSlot } from "./ads.js";
 import { mountArticleBar } from "./social.js?v=33";
-import { loadGlossary, termify, newScope, mountGlossaryTips } from "./glossary.js?v=34";
+import { loadGlossary, termify, newScope, mountGlossaryTips } from "./glossary.js?v=35";
 import "./auth.js?v=27";
 import {
   isPinned,
@@ -287,12 +287,13 @@ function buildDiagramPhases(s) {
 function smFlowOverviewHtml(s, plan) {
   const x = s.explain || {};
   const { summary, phases } = plan || buildDiagramPhases(s);
-  const glScope = newScope(); // one highlight per concept across the whole phase walkthrough
+  const leadScope = newScope();   // overview paragraph gets its own scope so it never steals highlights from Phase 1..N
+  const phasesScope = newScope(); // one highlight per concept across the stacked Phase 1..N cards
   return (
     `<div class="sm-flow-wrap">` +
       `<div class="sm-flow-head">` +
         `<span class="sm-k">Overall flow, phase by phase</span>` +
-        (summary ? `<p class="sm-flow-lead">${termify(summary, glScope)}</p>` : "") +
+        (summary ? `<p class="sm-flow-lead">${termify(summary, leadScope)}</p>` : "") +
       `</div>` +
       `<div class="sm-phases" role="list">` +
         phases.map((ph, i) => (
@@ -307,7 +308,7 @@ function smFlowOverviewHtml(s, plan) {
                 `<h3 class="sm-ph-title">${esc(ph.title)}</h3>` +
                 (ph.stepTag ? `<span class="sm-ph-steps">${esc(ph.stepTag)}</span>` : "") +
               `</div>` +
-              `<p class="sm-ph-detail">${termify(ph.detail, glScope)}</p>` +
+              `<p class="sm-ph-detail">${termify(ph.detail, phasesScope)}</p>` +
             `</div>` +
           `</article>`
         )).join("") +
