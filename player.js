@@ -3,7 +3,7 @@
 import { DOMAINS, domain, nextDomain, setActiveDomain, renderTabs } from "./domains.js?v=30";
 import { renderSponsorSlot } from "./ads.js";
 import { mountArticleBar } from "./social.js?v=33";
-import { loadGlossary, termify, mountGlossaryTips } from "./glossary.js?v=33";
+import { loadGlossary, termify, newScope, mountGlossaryTips } from "./glossary.js?v=34";
 import "./auth.js?v=27";
 import {
   isPinned,
@@ -287,11 +287,12 @@ function buildDiagramPhases(s) {
 function smFlowOverviewHtml(s, plan) {
   const x = s.explain || {};
   const { summary, phases } = plan || buildDiagramPhases(s);
+  const glScope = newScope(); // one highlight per concept across the whole phase walkthrough
   return (
     `<div class="sm-flow-wrap">` +
       `<div class="sm-flow-head">` +
         `<span class="sm-k">Overall flow, phase by phase</span>` +
-        (summary ? `<p class="sm-flow-lead">${termify(summary)}</p>` : "") +
+        (summary ? `<p class="sm-flow-lead">${termify(summary, glScope)}</p>` : "") +
       `</div>` +
       `<div class="sm-phases" role="list">` +
         phases.map((ph, i) => (
@@ -306,7 +307,7 @@ function smFlowOverviewHtml(s, plan) {
                 `<h3 class="sm-ph-title">${esc(ph.title)}</h3>` +
                 (ph.stepTag ? `<span class="sm-ph-steps">${esc(ph.stepTag)}</span>` : "") +
               `</div>` +
-              `<p class="sm-ph-detail">${termify(ph.detail)}</p>` +
+              `<p class="sm-ph-detail">${termify(ph.detail, glScope)}</p>` +
             `</div>` +
           `</article>`
         )).join("") +
@@ -592,6 +593,7 @@ function wireSystem(s) {
     const aiNote = srcUrl
       ? `<p class="np-ai-note">Explanations are written by AI from the source article and general domain knowledge — <a class="np-src-link" href="${esc(srcUrl)}" target="_blank" rel="noopener">check the primary source ↗</a> before relying on them.</p>`
       : `<p class="np-ai-note">Explanations are written by AI from the source article and general domain knowledge — check the primary source before relying on them.</p>`;
+    const dockScope = newScope();
     pop.innerHTML =
       `<div class="np-top">` +
         `<div class="np-title">${stepOrder[n.id] ? `<span class="np-step">${stepOrder[n.id]}</span>` : ""}<b>${esc(smName(n))}</b>${n.crux ? `<span class="chip chip-crux">★ Key step</span>` : ""}</div>` +
@@ -606,8 +608,8 @@ function wireSystem(s) {
       `</button>` +
       `<div id="np-deep" class="np-deep"${wantDeep ? "" : " hidden"}>` +
         `<span class="d-kicker">Expert view${sameName ? "" : ` · ${esc(n.label)}`}</span>` +
-        (deep ? `<p class="np-deep-p">${termify(deep)}</p>` : "") +
-        (tech && (!deep || !deep.includes(tech.slice(0, 30))) ? `<p class="np-src">${fromSourceLabel} ${termify(tech)}</p>` : "") +
+        (deep ? `<p class="np-deep-p">${termify(deep, dockScope)}</p>` : "") +
+        (tech && (!deep || !deep.includes(tech.slice(0, 30))) ? `<p class="np-src">${fromSourceLabel} ${termify(tech, dockScope)}</p>` : "") +
         sourceRow +
         aiNote +
       `</div>` +

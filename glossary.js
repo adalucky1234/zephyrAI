@@ -4,7 +4,9 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (m) => ({ "&": "&amp;", "
 const reEsc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const domainCache = new Map();
 
-let entries = new Map();   // lowercase variant -> { term, def }
+let entries = new Map();   // variant -> { term, def, canon }
+// "Context window" / "context windows" / "Context-window" are ONE concept: dedupe on this key.
+export const canon = (t) => String(t || "").toLowerCase().replace(/[^a-z0-9\s]/g, " ").split(/\s+/).filter(Boolean).map((w) => (w.length > 3 ? w.replace(/(es|s)$/, "") : w)).join(" ");
 let reCI = null, reCS = null;
 
 const isStrict = (v) => v.length <= 4 || (/[A-Z]/.test(v) && v === v.toUpperCase()) || /\d/.test(v);
@@ -25,10 +27,14 @@ export async function loadGlossary(domainId, articleTerms = []) {
   entries = new Map();
   const add = (term, aka, def) => {
     if (!term || !def) return;
+    const c = canon(term);
+    for (const [k, v] of entries) if (v.canon === c) entries.delete(k); // newer entry replaces older entries of the same concept
     for (const v of [term, ...(aka || [])]) {
       const key = String(v).trim();
       if (key.length < 2) continue;
-      entries.set(key, { term, def });
+      entries.set(key, { term, def, canon: c });
+      // "context windows" must also catch "context window" (and vice versa via the plural suffix in the regex)
+      if (key.length > 5 && /[a-z]s$/i.test(key) && !/(ss|us|is)$/i.test(key) && !entries.has(key.slice(0, -1))) entries.set(key.slice(0, -1), { term, def, canon: c });
     }
   };
   for (const t of dom) add(t.term, t.aka, t.def);
@@ -53,7 +59,10 @@ function lookup(m) {
 }
 
 // Returns HTML-safe markup for `text`, wrapping the first occurrence of each known term.
-export function termify(text) {
+// Pass the same `scope` Set to every call that belongs to ONE reading section (e.g. the whole phase walkthrough,
+// or one box's expert panel): a concept is highlighted once per scope, not once per paragraph.
+export const newScope = () => new Set();
+export function termify(text, scope = new Set()) {
   const raw = String(text ?? "");
   if (!raw || (!reCI && !reCS)) return esc(raw);
   const hits = [];
@@ -68,11 +77,11 @@ export function termify(text) {
     }
   }
   hits.sort((a, b) => a.s - b.s || (b.e - b.s) - (a.e - a.s));
-  const out = [], seen = new Set();
+  const out = [], seen = scope;
   let pos = 0;
   for (const h of hits) {
     if (h.s < pos) continue;
-    const k = h.info.term.toLowerCase();
+    const k = h.info.canon || canon(h.info.term);
     if (seen.has(k)) continue;
     seen.add(k);
     out.push(esc(raw.slice(pos, h.s)));

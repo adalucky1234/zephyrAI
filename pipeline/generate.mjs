@@ -37,7 +37,7 @@ async function genWithFallback(models, body) {
 // Quality skills (.agents/skills/*): their "Generation checklist" sections are injected into the prompt,
 // and their "Review rubric" sections drive the editor pass below — one source of truth for humans and the pipeline.
 const QUALITY_MODE = process.env.QUALITY_CRITIC || "auto"; // auto | always | off
-const SKILL_CHECKLISTS = (await Promise.all(["system-map-quality", "hype-check-quality", "what-it-means-quality", "explanation-quality"]
+const SKILL_CHECKLISTS = (await Promise.all(["system-map-quality", "hype-check-quality", "what-it-means-quality", "explanation-quality", "glossary-quality"]
   .map(async (n) => `[${n}]\n${await loadSkillSection(n, "Generation checklist")}`))).join("\n\n");
 
 const domains = JSON.parse(await readFile("domains.json", "utf8"));
@@ -340,7 +340,7 @@ EXACT JSON SCHEMA (scenes[0].nodes MUST contain 6 to 8 distinct nodes across 3 t
         "whyCare": "One sentence on why a regular person should care (<=28 words)"
       },
       "glossary": [
-        { "term": "domain-specific technical term EXACTLY as it is written inside this scene's node 'deep' texts or explain.flowPhases[].detail (e.g. 'osmolyte', 'RAG', 'Kelvin-Helmholtz instability')", "def": "<=30 words, plain-English definition of the term in the sense used here (8-12 entries; NO generic words)" }
+        { "term": "the article's OWN named/coined mechanism or component exactly as written in the phase/deep text (e.g. 'dynamic memory exchange', 'prompted classifier'); then jargon that gates understanding. One entry per concept; put variants in aka. NEVER generic words (agent, model, system, data) unless the article gives them a special meaning", "aka": ["optional plural/abbreviation variants"], "def": "<=30 words, plain English, in this article's sense (8-12 entries, at least one term inside EVERY flowPhases[].detail)" }
       ],
       "stress": {
         "label": "<=42 chars 'What if <concrete failure/shock>?'",
@@ -506,9 +506,12 @@ function validate(ep, d) {
     ...sys.explain.flowPhases.map((p) => p.detail),
   ].join(" \n ").toLowerCase();
   const glSeen = new Set();
+  const glCanon = (t) => String(t).toLowerCase().replace(/[^a-z0-9\s]/g, " ").split(/\s+/).filter(Boolean).map((w) => (w.length > 3 ? w.replace(/(es|s)$/, "") : w)).join(" ");
+  const GL_GENERIC = new Set(["agent", "model", "system", "data", "network", "method", "process", "result", "study", "tool", "approach", "framework", "platform", "technology", "software", "signal", "output", "input", "algorithm", "analysi"]);
   sys.glossary = (Array.isArray(sys.glossary) ? sys.glossary : [])
-    .map((g) => ({ term: String(g?.term || "").trim().slice(0, 60), def: String(g?.def || "").trim().slice(0, 260) }))
-    .filter((g) => g.term.length >= 2 && g.def.length >= 12 && glCorpus.includes(g.term.toLowerCase()) && !glSeen.has(g.term.toLowerCase()) && glSeen.add(g.term.toLowerCase()))
+    .map((g) => ({ term: String(g?.term || "").trim().slice(0, 60), def: String(g?.def || "").trim().slice(0, 260), aka: (Array.isArray(g?.aka) ? g.aka : []).map((a) => String(a).trim()).filter((a) => a && a.length < 50).slice(0, 4) }))
+    .filter((g) => g.term.length >= 2 && g.def.length >= 12 && glCorpus.includes(g.term.toLowerCase()) && !GL_GENERIC.has(glCanon(g.term)) && !glSeen.has(glCanon(g.term)) && glSeen.add(glCanon(g.term)))
+    .map((g) => (g.aka.length ? g : { term: g.term, def: g.def }))
     .slice(0, 12);
   const validEffects = new Set(["flow", "inhibit", "fault"]);
   sys.edges = (sys.edges || []).filter((e) => nodeIds.has(e.from) && nodeIds.has(e.to) && e.from !== e.to).map((e) => ({

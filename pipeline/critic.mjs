@@ -25,6 +25,22 @@ const LEVELS = new Set(["solid", "promising", "early", "shaky"]);
 export function applyPatch(ep, patch, { maxEdits = 28 } = {}) {
   const out = JSON.parse(JSON.stringify(ep));
   const applied = [];
+  // glossary edits: "glossary-" removes terms by name, "glossary+" adds {term, def, aka?} entries (≤12 total)
+  const sys = out.scenes?.[0];
+  if (sys && patch && (Array.isArray(patch["glossary-"]) || Array.isArray(patch["glossary+"]))) {
+    sys.glossary = Array.isArray(sys.glossary) ? sys.glossary : [];
+    const drop = new Set((patch["glossary-"] || []).map((t) => String(t).trim().toLowerCase()));
+    if (drop.size) { sys.glossary = sys.glossary.filter((g) => !drop.has(String(g.term).toLowerCase())); applied.push("glossary-"); }
+    for (const g of (patch["glossary+"] || []).slice(0, 6)) {
+      const term = String(g?.term || "").trim(), def = String(g?.def || "").trim();
+      if (term.length < 3 || term.length > 60 || def.length < 12 || def.length > 260) continue;
+      if (sys.glossary.some((x) => String(x.term).toLowerCase() === term.toLowerCase())) continue;
+      const aka = Array.isArray(g.aka) ? g.aka.map((a) => String(a).trim()).filter((a) => a && a.length < 50).slice(0, 4) : [];
+      sys.glossary.unshift({ term, def, ...(aka.length ? { aka } : {}) });
+      applied.push(`glossary+${term}`);
+    }
+    sys.glossary = sys.glossary.slice(0, 12);
+  }
   for (const [path, val] of Object.entries(patch || {}).slice(0, maxEdits)) {
     if (!ALLOWED.some((re) => re.test(path))) continue;
     const keys = path.split(".");
@@ -56,7 +72,7 @@ export async function buildCriticPrompt(ep, item, report, minScore = 90) {
   for (const s of slim.scenes || []) { delete s.i18n; delete s.audio; delete s.stress; }
   const rubric = [
     ["system-map-quality", "Review rubric"], ["hype-check-quality", "Review rubric"],
-    ["what-it-means-quality", "Review rubric"], ["explanation-quality", "Review rubric"],
+    ["what-it-means-quality", "Review rubric"], ["explanation-quality", "Review rubric"], ["glossary-quality", "Review rubric"],
   ];
   let rub = "";
   for (const [skill, h] of rubric) rub += `\n[${skill}]\n${await loadSkillSection(skill, h)}\n`;
@@ -72,7 +88,7 @@ ${JSON.stringify(slim)}
 
 AUTOMATED LINT FINDINGS. GOAL: after your patch the lint score must be >= ${minScore} (errors cost 12 points, MAJOR warnings 3, minor 1). Fix every ERROR first, then every MAJOR warning, then cheap minor ones:
 ${[...report.errors.map((e) => `ERROR [${e.id}] ${e.msg}`), ...report.warns.filter((w) => !MINOR.has(w.id)).map((w) => `MAJOR [${w.id}] ${w.msg}`), ...report.warns.filter((w) => MINOR.has(w.id)).map((w) => `minor [${w.id}] ${w.msg}`)].slice(0, 45).join("\n") || "none"}
-Hints: "map.no-limits" = set the effect of 1-2 edges that represent a limit/gate/failure to "inhibit" or "fault" (path scenes.0.edges.N.effect) and make their labels say what is limited; "exp.deep-thin" = rewrite that node's deep to 3-5 expert sentences (>=40 words); "voice.length" = rewrite narration to 75-92 words in 3 turns (Ava/Brian/Ava).
+Hints: "map.no-limits" = set the effect of 1-2 edges that represent a limit/gate/failure to "inhibit" or "fault" (path scenes.0.edges.N.effect) and make their labels say what is limited; "exp.deep-thin" = rewrite that node's deep to 3-5 expert sentences (>=40 words); "voice.length" = rewrite narration to 75-92 words in 3 turns (Ava/Brian/Ava); "gloss.missing-concept" / "gloss.crux-gap" / "gloss.phase-gap" = ADD the article's named mechanism as a glossary entry with the top-level patch key "glossary+": [{"term":"dynamic memory exchange","def":"<=30 words, plain English, in this article's sense","aka":["optional variants"]}] (term must appear verbatim in the phase/deep text); "gloss.duplicate"/"gloss.generic" = remove with "glossary-": ["agent"].
 
 RUBRICS (score each dimension 0-5):
 ${rub}
@@ -83,7 +99,7 @@ JOB
 1. Does the System Map let a reader rebuild the source's key ideas? List key facts the episode MISSES and any statement/number NOT supported by the source.
 2. Check Hype Check calibration (level/stage vs evidence type) and What It Means honesty/safety.
 3. Return ONLY valid JSON:
-{"scores":{"fidelity":0,"causality":0,"crux":0,"plain":0,"expert":0,"calibration":0,"actionability":0},"missing_ideas":["..."],"invented":["..."],"patch":{"scenes.0.nodes.2.plain":"new text", "scenes.0.explain.flowPhases.1.detail":"new text"}}
+{"scores":{"fidelity":0,"causality":0,"crux":0,"plain":0,"expert":0,"calibration":0,"actionability":0,"glossary":0},"missing_ideas":["..."],"invented":["..."],"patch":{"scenes.0.nodes.2.plain":"new text", "scenes.0.explain.flowPhases.1.detail":"new text", "glossary+":[{"term":"...","def":"..."}], "glossary-":["..."]}}
 
 PATCH RULES
 - Text-only edits as dotted paths into the episode JSON (arrays by index). Allowed: headline; scenes.N.title/hook/narration; node label/plainName/plain/intuition/deep/mechanism/constraint/badge; edge label; explain.oneLine/analogy/flowSummary/whyCare; flowPhases title/detail; glossary def; Hype Check verdict.headline/why/level/stage, claimCheck, watch, caveat; What It Means headline/friction/delta/steps/diffExplainer/blueprint move/metric/guardrail; faq q/a.

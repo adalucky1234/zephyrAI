@@ -33,6 +33,8 @@ export function gradeLevel(text) {
 const BUZZ = /\b(leverag\w*|paradigm\w*|synerg\w*|orthogonal\w*|holistic\w*|utiliz\w*|operationaliz\w*|stakeholders?|unfair advantage|playbook|game[- ]chang\w*|10x)\b/i;
 const META = /(the provided data|as the constraint states|the source says|according to the provided|n\d{1,2}\b(?!\s?(?:nm|mm|m\b)))/i;
 const ALLOWED_ACR = new Set(["AI", "DNA", "RNA", "USA", "US", "UK", "EU", "CEO", "GPU", "CPU", "API", "FDA", "NASA", "ISS", "UV", "CO2", "PCR", "MRI", "IEEE", "NIH", "WHO", "GDP", "VC", "YC", "IT", "OS", "AWS", "TV", "PT", "ML", "LLM", "RAM", "HBM", "SRAM", "DRAM", "EV"]);
+const GENERIC = new Set(["agent", "model", "system", "data", "network", "method", "process", "result", "study", "tool", "approach", "framework", "platform", "technology", "software", "signal", "output", "input", "algorithm", "analysi", "analysis"]);
+const NOT_CONCEPT_FIRST = new Set(["initial", "same", "new", "first", "final", "next", "entire", "whole", "overall", "key", "main", "own", "only", "other", "any", "each", "every", "high", "low", "large", "small", "early", "late", "step", "simple", "basic", "real", "single", "careful"]);
 const SAFETY_DOMAINS = new Set(["medical", "physical-therapy", "nutrition", "longevity", "finance", "startups", "bio", "neuro"]);
 
 export function lintEpisode(ep, d = {}, source = {}) {
@@ -108,6 +110,46 @@ export function lintEpisode(ep, d = {}, source = {}) {
     if (wc(g.def) > 34) W("exp.gloss-len", `glossary "${g.term}" def ${wc(g.def)} words`);
     if (norm(g.def).startsWith(`${norm(g.term)} is ${norm(g.term)}`) || jacc(g.def, g.term) > 0.9) W("exp.gloss-circular", `glossary "${g.term}" is circular`);
     if (!norm(textBlobs).includes(norm(g.term))) W("exp.gloss-absent", `glossary term "${g.term}" never appears in the text`);
+  }
+  // ---------- Glossary (see .agents/skills/glossary-quality) ----------
+  {
+    const canonT = (t) => norm(t).split(" ").filter(Boolean).map((w) => (w.length > 3 ? w.replace(/(es|s)$/, "") : w)).join(" ");
+    const terms = gl.flatMap((g) => [g.term, ...(g.aka || [])]).filter(Boolean);
+    const seenC = new Map();
+    for (const g of gl) {
+      const c = canonT(g.term);
+      if (seenC.has(c)) W("gloss.duplicate", `glossary lists "${g.term}" and "${seenC.get(c)}" — one entry per concept (use aka)`);
+      else seenC.set(c, g.term);
+      if (c.split(" ").length === 1 && GENERIC.has(c)) W("gloss.generic", `"${g.term}" is too generic to highlight; define the article's coined phrase instead`);
+    }
+    if (gl.length) {
+      const missingPh = phases.filter((p) => !terms.some((t) => ` ${canonT(p.detail)} `.includes(` ${canonT(t)} `)));
+      if (missingPh.length) W("gloss.phase-gap", `no glossary term appears in phase ${missingPh.map((p) => `"${p.title}"`).join(", ")}`);
+    }
+    const covered = (phrase) => {
+      const a = canonT(phrase).split(" ");
+      return terms.some((t) => {
+        const b = canonT(t).split(" ");
+        const inter = a.filter((w) => b.includes(w)).length;
+        return inter / Math.min(a.length, b.length) >= 0.99 || inter / Math.max(a.length, b.length) >= 0.6;
+      });
+    };
+    const expertText = [x.flowSummary, ...phases.map((p) => p.detail), ...nodes.map((n) => n.deep)].join(" . ");
+    const coined = new Set();
+    const re = /\b(?:this|these|such)\s+((?:[a-z][a-z-]+\s+){1,2}[a-z][a-z-]+)\s+(?:allows?|lets?|enables?|ensures?|keeps?|prevents?|makes?|gives?|turns?|creates?|helps?|forces?|drives?|acts?|stores?|reduces?|increases?|means)\b/gi;
+    let m;
+    while ((m = re.exec(expertText))) {
+      const toks = norm(m[1]).split(" ");
+      if (NOT_CONCEPT_FIRST.has(toks[0]) || !toks.some((w) => w.length >= 6) || toks.every((w) => STOP.has(w)) || toks.some((w) => /ly$/.test(w))) continue;
+      coined.add(toks.join(" "));
+    }
+    let shown = 0;
+    for (const c of coined) if (!covered(c) && shown++ < 3) W("gloss.missing-concept", `named concept "${c}" appears in the text but has no glossary entry`);
+    const crux = nodes.find((n) => n.crux);
+    if (crux && gl.length) {
+      const hit = covered(crux.label) || covered(crux.plainName || "") || terms.some((t) => ` ${canonT(crux.deep || "")} `.includes(` ${canonT(t)} `));
+      if (!hit) W("gloss.crux-gap", `the key box "${crux.label}" has no glossary term in its name or expert text`);
+    }
   }
   const acr = new Set();
   for (const n of nodes) for (const m of `${n.plain || ""} ${n.intuition || ""}`.match(/\b[A-Z]{3,6}\b/g) || []) if (!ALLOWED_ACR.has(m)) acr.add(m);
@@ -201,7 +243,7 @@ export function lintEpisode(ep, d = {}, source = {}) {
 // Minor warning = polish / style (−1). 90+ means: no errors, no more than a couple of major issues.
 export const MINOR = new Set(["map.label-len", "map.edge-len", "map.plainName", "map.phase-detail", "map.phase-title", "map.edges", "map.nodes", "map.badge-repeat",
   "means.step-len", "means.metric", "exp.grade", "exp.oneLine-grade", "exp.oneLine-len", "exp.plain-len", "exp.intuition-len", "exp.analogy-len", "exp.acronyms",
-  "exp.buzz", "exp.gloss-len", "voice.grade", "voice.contractions", "voice.excited", "voice.symbols", "hype.headline-len", "hype.contrast", "faq.count"]);
+  "exp.buzz", "exp.gloss-len", "gloss.generic", "gloss.duplicate", "gloss.phase-gap", "voice.grade", "voice.contractions", "voice.excited", "voice.symbols", "hype.headline-len", "hype.contrast", "faq.count"]);
 function finish(errors, warns) {
   const minor = warns.filter((w) => MINOR.has(w.id)).length;
   const major = warns.length - minor;
