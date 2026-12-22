@@ -183,7 +183,7 @@ async def main():
     text, out = sys.argv[1], sys.argv[2]
     turns = parse_turns(text)
 
-    has_ffmpeg = subprocess.run(["ffmpeg", "-version"], capture_output=True).returncode == 0
+    has_ffmpeg = shutil.which("ffmpeg") is not None
     with tempfile.TemporaryDirectory() as td:
         items, raw = [], bytearray()
         for ti, (spk, body) in enumerate(turns):
