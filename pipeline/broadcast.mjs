@@ -639,21 +639,24 @@ async function publishToThreads(pkg, ledger) {
 
   const publishContainer = async (params) => {
     const body = new URLSearchParams({ ...params, access_token: token });
-    const cRes = await fetch(`https://graph.threads.net/v1.0/${uid}/threads`, { method: "POST", body });
-    const cJson = await cRes.json();
-    if (!cRes.ok || !cJson.id) throw new Error(`Threads container ${cRes.status}`);
+    const cRes = await fetch(`https://graph.threads.net/v1.0/${uid}/threads`, { method: "POST", body, signal: AbortSignal.timeout(20000) });
+    const cJson = await cRes.json().catch(() => ({}));
+    if (!cRes.ok || !cJson.id) throw new Error(`Threads container ${cRes.status}: ${JSON.stringify(cJson).slice(0, 180)}`);
     await sleep(30000);
     const pRes = await fetch(`https://graph.threads.net/v1.0/${uid}/threads_publish`, {
       method: "POST",
       body: new URLSearchParams({ creation_id: cJson.id, access_token: token }),
+      signal: AbortSignal.timeout(20000),
     });
-    const pJson = await pRes.json();
-    if (!pRes.ok || !pJson.id) throw new Error(`Threads publish ${pRes.status}`);
+    const pJson = await pRes.json().catch(() => ({}));
+    if (!pRes.ok || !pJson.id) throw new Error(`Threads publish ${pRes.status}: ${JSON.stringify(pJson).slice(0, 180)}`);
     return pJson.id;
   };
 
-  const rootId = await publishContainer({ media_type: "TEXT", text: pkg.threads.root });
-  const replyId = await publishContainer({ media_type: "TEXT", text: pkg.threads.reply, reply_to_id: rootId });
+  const thRoot = pkg.threads?.root || pkg.x.root.slice(0, 490);
+  const thReply = pkg.threads?.reply || pkg.x.reply;
+  const rootId = await publishContainer({ media_type: "TEXT", text: thRoot });
+  const replyId = await publishContainer({ media_type: "TEXT", text: thReply, reply_to_id: rootId });
   return { status: "sent", rootId, replyId };
 }
 
@@ -678,10 +681,11 @@ async function publishToDiscord(pkg, ledger) {
 }
 
 // 6. Optional Telegram Channel & Mastodon Official APIs
-async function publishToTelegram(pkg) {
+async function publishToTelegram(pkg, ledger) {
   const token = process.env.TELEGRAM_BOT_TOKEN?.trim();
   const chatId = process.env.TELEGRAM_CHAT_ID?.trim();
   if (!token || !chatId) return { status: "not_configured" };
+  if (countRecentDeliveries(ledger, "telegram", 24) >= 6) return { status: "skipped_cap", reason: "24h cap (6) reached" };
   const text = `${pkg.x.root}\n\n${pkg.x.reply}`;
   const r = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
     method: "POST",
@@ -689,8 +693,9 @@ async function publishToTelegram(pkg) {
     body: JSON.stringify({ chat_id: chatId, text, disable_web_page_preview: false }),
     signal: AbortSignal.timeout(15000),
   });
-  if (!r.ok) throw new Error(`Telegram HTTP ${r.status}`);
-  return { status: "sent" };
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(`Telegram HTTP ${r.status}: ${JSON.stringify(j).slice(0, 180)}`);
+  return { status: "sent", messageId: j?.result?.message_id };
 }
 
 async function publishToMastodon(pkg) {
@@ -735,7 +740,7 @@ export async function dispatchClearedRecord(record, { ledger, dryRun = false }) 
       ["linkedin", () => publishToLinkedIn(pkg, ledger)],
       ["threads", () => publishToThreads(pkg, ledger)],
       ["discord", () => publishToDiscord(pkg, ledger)],
-      ["telegram", () => publishToTelegram(pkg)],
+      ["telegram", () => publishToTelegram(pkg, ledger)],
       ["mastodon", () => publishToMastodon(pkg)],
     ]) {
       try {
