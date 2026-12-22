@@ -23,9 +23,6 @@ const TEXT_MODELS = [
   "gemini-3.7-flash",
   "gemini-3.1-flash-lite",
   "gemini-3.5-flash-lite",
-  "gemini-2.5-flash",
-  "gemini-2.5-flash-lite",
-  "gemini-2.0-flash",
 ];
 const MIN_DEBATE_SCORE = 92;
 const VENDOR_PR_URL_RE = /(\/customer-stories\/|\/case-stud(y|ies)\/|\/webinars?\/|\/ebooks?\/|\/whitepapers?\/|sponsored)/i;
@@ -853,6 +850,8 @@ async function main() {
         if (ledgerRow) ledgerRow.deliveries = deliveries;
         await writeFile(queuePath, JSON.stringify({ updatedAt: new Date().toISOString(), items: queueDoc.items }, null, 2));
         await writeFile(ledgerPath, JSON.stringify(ledger.slice(0, 250), null, 2));
+        console.log(`Delivered pending cleared dispatch ${pendingPredebated.id} (${JSON.stringify(deliveries)}).`);
+        return;
       }
     }
 
