@@ -1,6 +1,7 @@
 // zephyrbrief scene player: Flowchart-first 3-scene interactive briefing
 // (1. System & Mechanism Map -> 2. Hype Check -> 3. What It Means).
 import { DOMAINS, domain, nextDomain, setActiveDomain, renderTabs } from "./domains.js?v=30";
+import { LANGS, LANG_STORAGE, langOptionsHtml as buildLangOptionsHtml } from "./langs.js?v=36";
 import { renderSponsorSlot } from "./ads.js";
 import { mountArticleBar } from "./social.js?v=33";
 import { loadGlossary, termify, newScope, mountGlossaryTips } from "./glossary.js?v=35";
@@ -1256,33 +1257,11 @@ function speak(text, done, audio) {
   }, 50);
 }
 
-const LANGS = [
-  ["en", "English only"],
-  ["zh-CN", "English + 中文 (简体)"],
-  ["zh-TW", "English + 中文 (繁體)"],
-  ["es", "English + Español"],
-  ["fr", "English + Français"],
-  ["de", "English + Deutsch"],
-  ["ja", "English + 日本語"],
-  ["ko", "English + 한국어"],
-  ["pt", "English + Português"],
-  ["ru", "English + Русский"],
-  ["ar", "English + العربية"],
-  ["hi", "English + हिन्दी"],
-  ["vi", "English + Tiếng Việt"],
-  ["id", "English + Bahasa Indonesia"],
-  ["it", "English + Italiano"],
-  ["tr", "English + Türkçe"],
-  ["nl", "English + Nederlands"],
-  ["pl", "English + Polski"],
-  ["th", "English + ไทย"],
-];
-const LANG_STORAGE = "zephyr_transcript_lang";
 let curLang = localStorage.getItem(LANG_STORAGE) || "en";
 let trReqId = 0;
 
 function langOptionsHtml() {
-  return LANGS.map(([code, label]) => `<option value="${code}"${code === curLang ? " selected" : ""}>${esc(label)}</option>`).join("");
+  return buildLangOptionsHtml(curLang);
 }
 
 function isCompleteTranslation(src, tr, tl) {

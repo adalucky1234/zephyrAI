@@ -246,28 +246,28 @@ Return ONLY valid JSON with this exact shape:
   "claimLedger": [{"claim": "...", "sourceField": "system.signals.0 / hypeCheck.claimCheck.shown / ...", "verbatimEvidence": "..."}],
   "x": {
     "root": "360-720 chars. ZERO URLs, ZERO emojis, ZERO hashtags, ZERO '!', ZERO '...', ZERO 'Not X it is Y', ZERO rhetorical questions like 'The catch?'. Write in crisp, plain, jargon-free English so anyone (including non-native speakers) gets the core idea immediately. Must include [Source Name], causal mechanism (input -> crux -> outcome), verbatim metric/scope, and 'Hype Check: <Solid|Promising|Early signal|Shaky> (Rung X/5: <Label>). <Concrete methodological catch>.'",
-    "reply": "<=265 chars. Primary source attribution + URL (${primaryUrl}) AND plain-language visual breakdown with 18+ native-language transcripts & audio (${shareUrl}). Zero emojis/hashtags/'!'."
+    "reply": "<=265 chars. Primary source attribution + URL (${primaryUrl}) AND plain-language visual breakdown with 180+ native-language transcripts & audio (${shareUrl}). Zero emojis/hashtags/'!'."
   },
   "bluesky": {
     "skeets": [
       "Skeet 1: STRICTLY <=280 chars. Source + bottleneck + plain-language causal crux mechanism + verbatim metric. Zero URLs/emojis/hashtags/'!'.",
       "Skeet 2: STRICTLY <=280 chars. 'Hype Check: <Level> (Rung X/5: <Label>).' + concrete methodological catch & what is still missing. Zero URLs/emojis/hashtags/'!'.",
-      "Skeet 3: STRICTLY <=265 chars. Plain-language visual map, 18+ native-language transcripts & 2-host audio: ${shareUrl}\\nPrimary source: ${primaryUrl}"
+      "Skeet 3: STRICTLY <=265 chars. Plain-language visual map, 180+ native-language transcripts & 2-host audio: ${shareUrl}\\nPrimary source: ${primaryUrl}"
     ]
   },
   "threads": {
     "root": "<=470 chars. Zero URLs, zero emojis/hashtags/'!'. Plain-language Zero-Click Triad including 'Hype Check: <Level> (Rung X/5)'.",
-    "reply": "<=280 chars. Plain-language visual map, 18+ native-language transcripts & audio: ${shareUrl}\\nPrimary source: ${primaryUrl}"
+    "reply": "<=280 chars. Plain-language visual map, 180+ native-language transcripts & audio: ${shareUrl}\\nPrimary source: ${primaryUrl}"
   },
   "linkedin": {
-    "memo": "900-1350 chars. Line 1 <=195 chars: '${domain.name.toUpperCase()} · [Source]: [1-sentence plain-language mechanism + constraint]'. Multi-sentence paragraphs (no single-line broetry). NEVER write 'link in first comment'. Translate dense academic jargon so any reader grasps it immediately. Include 'Hype Check: <Level> · Rung X/5 (<Label>)', what was shown, what is missing, a practitioner/watchlist move, and clean provenance footer noting the plain-language visual breakdown + 18+ native-language bilingual transcripts & audio at ${shareUrl} alongside ${primaryUrl}. Zero emojis/hashtags/'!'."
+    "memo": "900-1350 chars. Line 1 <=195 chars: '${domain.name.toUpperCase()} · [Source]: [1-sentence plain-language mechanism + constraint]'. Multi-sentence paragraphs (no single-line broetry). NEVER write 'link in first comment'. Translate dense academic jargon so any reader grasps it immediately. Include 'Hype Check: <Level> · Rung X/5 (<Label>)', what was shown, what is missing, a practitioner/watchlist move, and clean provenance footer noting the plain-language visual breakdown + 180+ native-language bilingual transcripts & audio at ${shareUrl} alongside ${primaryUrl}. Zero emojis/hashtags/'!'."
   },
   "reddit": {
     "mode": "human_only",
     "subreddit": "${targetSub}",
     "linkUrl": "${primaryUrl}",
     "title": "Factual technical title stating actor, causal mechanism, measured outcome, and study context (zero hype adjectives, zero '!')",
-    "starterComment": "4-part standalone Markdown comment (1. Plain-language causal chain & limiting constraint, 2. Hype Check & what is missing, 3. Falsifiable upgrade/downgrade watch triggers, 4. Bottom disclosure line: *(Disclosure: I maintain zephyrbrief.com, where we turn dense frontier papers into plain-language visual diagrams, hover glossaries, audio, and 18+ native-language bilingual transcripts at ${shareUrl})*). Zero emojis/hashtags/'!'."
+    "starterComment": "4-part standalone Markdown comment (1. Plain-language causal chain & limiting constraint, 2. Hype Check & what is missing, 3. Falsifiable upgrade/downgrade watch triggers, 4. Bottom disclosure line: *(Disclosure: I maintain zephyrbrief.com, where we turn dense frontier papers into plain-language visual diagrams, hover glossaries, audio, and 180+ native-language bilingual transcripts at ${shareUrl})*). Zero emojis/hashtags/'!'."
   },
   "discord": {
     "title": "<=85 chars crisp mechanism headline",
