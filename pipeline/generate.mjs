@@ -413,15 +413,16 @@ async function fetchCandidates(d, seen, allowSeenFallback) {
 const PROMPT = (d, candidates) => {
   const lens = DOMAIN_LENSES[d.id] || DOMAIN_LENSES.ai;
   return `You are producing zephyrbrief, a sparkling, infectious, charismatic two-host frontier podcast in ${d.name} hosted by Ava (bright, witty lead storyteller) and Brian (curious, sharp co-host who asks what the listener is thinking).
-AUDIO NARRATION STYLE (CRITICAL — MUST SOUND 100% HUMAN, SPARKLY, AND EXCITING):
-- Every scene's "narration" MUST be a 3-turn spoken dialogue formatted strictly with newlines as:
+AUDIO NARRATION STYLE (CRITICAL — MUST SOUND LIKE TWO FUNNY, SHARP CO-HOSTS BANTERING, NEVER A ROBOTIC MONOLOGUE):
+- Every scene's "narration" MUST be a lively 4-turn male/female dialogue formatted strictly with real newline characters (NEVER all on one line):
   Ava: ...
   Brian: ...
   Ava: ...
-- Write for the EAR, never like a dry academic paper! Always use natural contractions ("you're", "it's", "don't", "here's", "that's", "wouldn't"), playful curiosity hooks ("Okay, picture this...", "Wait—hold on...", "Plot twist!", "Sounds bulletproof, right?"), vivid everyday metaphors, and punchy varied sentence lengths.
-- Sound like two friends thinking out loud, not a script: Brian often opens with a 1-3 word reaction ("Huh.", "Wait, really?", "Okay, so..."), Ava can laugh it off ("Ha, exactly."), use sentence fragments and rhetorical questions, vary sentence length wildly, and allow AT MOST ONE exclamation mark per turn. Never read lists, never use emojis, markdown, parentheses or stage directions (this is read aloud by a voice engine). Spell out every number and unit the way a person says it ("ninety-eight percent", "two hundred milliseconds").
-- NEVER drone passive-voice jargon walls ("Passive mining of invariants serves as the dominant paradigm..."). Translate complex mechanisms into crisp, thrilling human storytelling while keeping real numbers and technical honesty intact!
-- "i18n.zh-CN" MUST preserve the exact 3-turn "Ava: ...\\nBrian: ...\\nAva: ..." format translated into lively, natural spoken Simplified Chinese!
+  Brian: ...
+- BOTH hosts MUST have real, substantive, witty lines (each turn 15-35 words; NEVER give Brian a lazy 5-word filler like "Whoa, what about strategy?").
+- Tone: warm, witty, playful, dry-humored, lightly teasing (诙谐幽默、轻松调侃) — like two brilliant friends riffing on a hit science-comedy podcast. Brian brings playful skepticism, dry jokes, and everyday analogies ("Hold on—let me guess, worked great in mice and ghosted humans?", "Ah yes, the classic 'my AI decided to plan a wedding instead of doing its job' bug"); Ava fires back with sharp comebacks, vivid metaphors, and crystal-clear plain-English punchlines.
+- Write strictly for the EAR: always use natural contractions ("you're", "it's", "don't", "here's", "that's", "wouldn't"), keep sentences punchy (under 18 words each — NEVER a 45-word textbook sentence!), allow AT MOST ONE exclamation mark per turn. Never read lists, never use emojis, markdown, parentheses, or stage directions. Spell out every number and unit the way a person says it ("ninety-eight percent", "two hundred milliseconds").
+- "i18n.zh-CN" MUST preserve the exact 4-turn "Ava: ...\\nBrian: ...\\nAva: ...\\nBrian: ..." format translated into lively, humorous, natural spoken Simplified Chinese banter!
 
 STEP 1 — PICK THE SINGLE MOST TRENDING, HIGHEST-IMPACT STORY:
 Candidates below are pre-ranked by real-time popularity (Hacker News points/comments, multi-source coverage across popular outlets, source authority, and recency). STRONGLY prefer the #1–#3 most trending, widely discussed breakthrough or major release from popular/frontier sources (e.g., flagship model launches, major product/research breakthroughs, landmark clinical trials, physical discoveries, or major regulatory/market shifts) over minor customer case studies, obscure preprints, or stale posts — skip only if a top-ranked item is pure personal drama/rant with zero technical or industry substance.${lens.pickRule ? "\nDOMAIN FILTER: " + lens.pickRule : ""}
@@ -583,10 +584,21 @@ function isGenuineSignal(st) {
   return true;
 }
 
+function normalizeDialogue(text) {
+  return String(text || "")
+    .trim()
+    .replace(/([^\n])\s+(?=(?:Ava|Brian)\s*[:：])/gi, "$1\n")
+    .replace(/^(Ava|Brian)\s*[:：]\s*/gim, (_, spk) => `${spk[0].toUpperCase()}${spk.slice(1).toLowerCase()}: `);
+}
+
 function validate(ep, d) {
   const lens = DOMAIN_LENSES[d.id] || DOMAIN_LENSES.ai;
   const types = ep.scenes?.map((s) => s.type).join(",");
   if (types !== "system,crux,advantage") throw new Error("bad scene order: " + types);
+  for (const s of ep.scenes) {
+    if (s.narration) s.narration = normalizeDialogue(s.narration);
+    if (s.i18n?.["zh-CN"]) s.i18n["zh-CN"] = normalizeDialogue(s.i18n["zh-CN"]);
+  }
 
   // Scene 1: system flowchart validation & auto-repair
   const sys = ep.scenes[0];

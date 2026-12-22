@@ -259,12 +259,19 @@ export function lintEpisode(ep, d = {}, source = {}) {
 
   // ---------- Narration (all scenes) ----------
   ep.scenes.forEach((s, i) => {
-    const n = String(s.narration || "");
+    const n = String(s.narration || "").replace(/([^\n])\s+(?=(?:Ava|Brian)\s*[:：])/gi, "$1\n");
     const turns = n.split(/\n+/).map((l) => l.trim()).filter(Boolean);
     const spk = turns.map((l) => (l.match(/^(Ava|Brian)\s*:/i) || [])[1]?.toLowerCase());
-    if (turns.length !== 3 || spk.join() !== "ava,brian,ava") W(`voice.turns`, `scene ${i + 1}: narration should be Ava/Brian/Ava (found ${turns.length} turns)`);
+    const validPattern = (turns.length === 3 && spk.join() === "ava,brian,ava") || (turns.length === 4 && spk.join() === "ava,brian,ava,brian");
+    if (!spk.includes("ava") || !spk.includes("brian")) {
+      E("voice.two_hosts", `scene ${i + 1}: narration MUST be a two-host Ava/Brian dialogue (found: ${spk.join(",") || "none"})`);
+    } else if (!validPattern) {
+      W("voice.turns", `scene ${i + 1}: narration should alternate Ava/Brian (3-4 turns, found ${turns.length}: ${spk.join(",")})`);
+    }
+    const brianWords = turns.filter((l) => /^Brian\s*:/i.test(l)).map((l) => wc(l.replace(/^Brian\s*:/i, ""))).reduce((a, b) => a + b, 0);
+    if (brianWords < 14) W("voice.brian_thin", `scene ${i + 1}: Brian only speaks ${brianWords} words (needs real witty banter, >=14 words)`);
     const nw = wc(n.replace(/^(Ava|Brian)\s*:/gim, ""));
-    if (nw < 55 || nw > 125) W("voice.length", `scene ${i + 1}: narration ${nw} words (70–95)`);
+    if (nw < 55 || nw > 135) W("voice.length", `scene ${i + 1}: narration ${nw} words (75–115)`);
     if (/[0-9%$€£]|[\u{1F300}-\u{1FAFF}]|\*\*|\(|\)/u.test(n)) W("voice.symbols", `scene ${i + 1}: narration contains digits/symbols/parentheses that read badly aloud`);
     for (const t of turns) if ((t.match(/!/g) || []).length > 1) { W("voice.excited", `scene ${i + 1}: more than one "!" in a turn`); break; }
     if ((n.match(/\b\w+'(s|re|t|ll|ve|d|m)\b/gi) || []).length < 2) W("voice.contractions", `scene ${i + 1}: few contractions (sounds stiff)`);

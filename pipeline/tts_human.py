@@ -15,8 +15,8 @@ import asyncio, hashlib, os, re, subprocess, sys, tempfile
 import edge_tts
 
 VOICES = {
-    "ava": [("en-US-AvaMultilingualNeural", 4), ("en-US-EmmaMultilingualNeural", 4), ("en-US-AvaNeural", 5)],
-    "brian": [("en-US-BrianMultilingualNeural", 2), ("en-US-AndrewMultilingualNeural", 2), ("en-US-BrianNeural", 4)],
+    "ava": [("en-US-AvaMultilingualNeural", 5, "+1Hz"), ("en-US-EmmaMultilingualNeural", 5, "+1Hz"), ("en-US-AvaNeural", 5, "+1Hz")],
+    "brian": [("en-US-BrianMultilingualNeural", 2, "-1Hz"), ("en-US-AndrewMultilingualNeural", 2, "-1Hz"), ("en-US-BrianNeural", 3, "-1Hz")],
 }
 SR = 24000
 
@@ -57,12 +57,12 @@ def jitter(seed: str, lo: int, hi: int) -> int:
 
 async def synth(text: str, speaker: str, seed: str) -> bytes:
     last = None
-    for voice, base in VOICES[speaker]:
+    for voice, base, pitch in VOICES[speaker]:
         rate = base + jitter(seed, -2, 3)
         for _ in range(2):
             try:
                 buf = bytearray()
-                comm = edge_tts.Communicate(text, voice, rate=f"{rate:+d}%", pitch="+0Hz")
+                comm = edge_tts.Communicate(text, voice, rate=f"{rate:+d}%", pitch=pitch)
                 async for msg in comm.stream():
                     if msg["type"] == "audio":
                         buf.extend(msg["data"])
@@ -95,16 +95,39 @@ def mix(items, out):
     subprocess.run(cmd, check=True, timeout=120)
 
 
-async def main():
-    text, out = sys.argv[1], sys.argv[2]
-    lines = [l.strip() for l in text.splitlines() if l.strip()]
+def parse_turns(text: str):
+    """Split dialogue into (speaker, body) turns even when Ava:/Brian: appear inline on one line."""
+    # Insert newlines before any inline speaker tag so single-line LLM output never collapses into 1 voice
+    normalized = re.sub(r"(?<!^)(?<!\n)\s+(?=(?:Ava|Brian)\s*[:：])", "\n", text.strip(), flags=re.I)
+    lines = [l.strip() for l in normalized.splitlines() if l.strip()]
     turns = []
     for idx, line in enumerate(lines):
         m = re.match(r"^(Ava|Brian)\s*[:：]\s*(.+)$", line, re.I)
         if m:
             turns.append((m.group(1).lower(), m.group(2).strip()))
+        elif turns:
+            # Continuation line belongs to previous speaker
+            prev_spk, prev_body = turns[-1]
+            turns[-1] = (prev_spk, f"{prev_body} {line}".strip())
         else:
             turns.append(("ava" if idx % 2 == 0 else "brian", line))
+
+    # Safety fallback: if text had no speaker tags at all and only 1 turn, alternate sentences so it's never a single-voice drone
+    if len(turns) == 1 and len(set(s for s, _ in turns)) == 1:
+        sents = [s.strip() for s in re.findall(r"[^.!?]+[.!?]+[\"')\]]*(?:\s+|$)|[^.!?]+$", turns[0][1]) if s.strip()]
+        if len(sents) >= 3:
+            mid = max(1, len(sents) // 2)
+            turns = [
+                ("ava", " ".join(sents[:1])),
+                ("brian", " ".join(sents[1:mid + 1])),
+                ("ava", " ".join(sents[mid + 1:])) if mid + 1 < len(sents) else ("ava", sents[-1]),
+            ]
+    return turns
+
+
+async def main():
+    text, out = sys.argv[1], sys.argv[2]
+    turns = parse_turns(text)
 
     has_ffmpeg = subprocess.run(["ffmpeg", "-version"], capture_output=True).returncode == 0
     with tempfile.TemporaryDirectory() as td:
@@ -117,11 +140,11 @@ async def main():
                 p = os.path.join(td, f"t{ti}_{ci}.mp3")
                 open(p, "wb").write(audio)
                 if ci > 0:
-                    items.append(("s", 0.11))
+                    items.append(("s", 0.09))
                 items.append(("f", p))
                 await asyncio.sleep(0.2)
             if ti < len(turns) - 1:
-                items.append(("s", 0.20 + jitter(f"gap:{out}:{ti}", 0, 14) / 100))
+                items.append(("s", 0.14 + jitter(f"gap:{out}:{ti}", 0, 10) / 100))
         if has_ffmpeg:
             try:
                 mix(items, out)
