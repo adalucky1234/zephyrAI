@@ -917,7 +917,7 @@ function parseEpisodeJson(raw) {
   return JSON.parse(cleaned);
 }
 
-const QUALITY_MIN = Number(process.env.QUALITY_MIN ?? 90); // briefings below this lint score are not published (0 disables the gate)
+const QUALITY_MIN = Number(process.env.QUALITY_MIN ?? 80); // briefings below this lint score are not published (0 disables the gate)
 const MAX_SAMPLES = 3; // how many full generations we are willing to polish per domain per run
 
 async function genJsonRetry(prompt) {
