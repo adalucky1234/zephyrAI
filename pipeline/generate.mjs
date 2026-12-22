@@ -177,13 +177,61 @@ const DOMAIN_LENSES = {
   },
 };
 
-const JUNK_TITLE_RE = /^(author correction|publisher correction|erratum|corrigendum|retraction|retracted|expression of concern|reply to:)\b|\b(quiz of the week|crossword|wordoku|obituary|in memoriam|daily briefing:|sponsored:)\b|\(\d{4}\s*[–-]\s*\d{4}\)/i;
-const BOT_WALL_RE = /abuse-detection-apology|consent\.google|captcha|challenge-platform|access-denied/i;
+const JUNK_TITLE_RE = /^(author correction|publisher correction|erratum|corrigendum|retraction|retracted|expression of concern|reply to:|ask hn:|tell hn:|launch hn:)\b|\b(quiz of the week|crossword|wordoku|obituary|in memoriam|daily briefing:|sponsored:|best deals|promo code)\b|\(\d{4}\s*[–-]\s*\d{4}\)/i;
+const LOW_SIGNAL_RE = /\b(customer stor|case study|webinar|podcast|newsletter|weekly roundup|deals of the|gift guide|sponsored)\b|\/customer-stories\//i;
+const BOT_WALL_RE = /abuse-detection-apology|consent\.google|captcha|challenge-platform|access-denied|twitter\.com\/|x\.com\/|claude\.ai\/share\/|chatgpt\.com\/share\/|lemmy\.ml\//i;
+const POPULAR_DOMAIN_RE = /(?:^|\.)(openai\.com|anthropic\.com|deepmind\.google|blog\.google|ai\.meta\.com|huggingface\.co|nvidia\.com|microsoft\.com|aws\.amazon\.com|cloudflare\.com|techcrunch\.com|theverge\.com|arstechnica\.com|wired\.com|technologyreview\.com|reuters\.com|bloomberg\.com|ft\.com|wsj\.com|nytimes\.com|bbc\.co\.uk|bbc\.com|theguardian\.com|cnbc\.com|economist\.com|nature\.com|science\.org|nejm\.org|thelancet\.com|statnews\.com|quantamagazine\.org|spectrum\.ieee\.org|spacenews\.com|tomshardware\.com|bleepingcomputer\.com|krebsonsecurity\.com|nasa\.gov|esa\.int|fda\.gov|home\.cern|federalreserve\.gov|canarymedia\.com|carbonbrief\.org|venturebeat\.com|semiengineering\.com|therobotreport\.com|crunchbase\.com|ycombinator\.com|a16z\.com|bmj\.com|acs\.org|chemistryworld\.com|physicsworld\.com|lifespan\.io|finextra\.com|techmeme\.com)$/i;
 
 const decodeXml = (s) => String(s || "").replace(/<!\[CDATA\[|\]\]>/g, "").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&#x27;/gi, "'");
 const strip = (s) => decodeXml(s).replace(/<script[\s\S]*?<\/script>/gi, " ").replace(/<style[\s\S]*?<\/style>/gi, " ").replace(/<[^>]+>/g, " ").replace(/&[a-z#0-9]+;/gi, " ").replace(/\s+/g, " ").trim();
 const tag = (x, t) => strip((x.match(new RegExp(`<${t}[^>]*>([\\s\\S]*?)</${t}>`)) || [, ""])[1]);
 const urlTag = (x, t) => decodeXml((x.match(new RegExp(`<${t}[^>]*>([\\s\\S]*?)</${t}>`)) || [, ""])[1]).trim();
+const STOP_WORDS = new Set(["the","and","for","with","from","that","this","into","over","about","after","your","have","will","are","was","were","has","new","how","why","what","its","can","now","more","than","out","our","their","they","not","but","all","one","two","use","using","via","says","said","report","news"]);
+const titleTokens = (t) => new Set(normTitle(t).split(" ").filter((w) => w.length >= 3 && !STOP_WORDS.has(w)));
+function titleOverlap(a, b) {
+  if (!a.size || !b.size) return 0;
+  let shared = 0;
+  for (const w of a) if (b.has(w)) shared++;
+  return shared / Math.min(a.size, b.size);
+}
+
+const TIER_BONUS = { trending: 32, popular: 26, lab: 24, journal: 14, preprint: 0 };
+
+let hnPoolPromise = null;
+function getHnTrending() {
+  if (!hnPoolPromise) {
+    hnPoolPromise = (async () => {
+      const cutoff = Math.floor(Date.now() / 1000) - 48 * 3600;
+      const urls = [
+        `https://hn.algolia.com/api/v1/search?tags=story&numericFilters=points%3E50,created_at_i%3E${cutoff}&hitsPerPage=100`,
+        `https://hn.algolia.com/api/v1/search?tags=front_page&hitsPerPage=35`,
+      ];
+      const byId = new Map();
+      const res = await Promise.allSettled(urls.map((u) => fetch(u, { signal: AbortSignal.timeout(10000) }).then((r) => r.json())));
+      for (const r of res) {
+        if (r.status !== "fulfilled" || !Array.isArray(r.value?.hits)) continue;
+        for (const h of r.value.hits) {
+          if (!h.url || !h.title || BOT_WALL_RE.test(h.url) || JUNK_TITLE_RE.test(h.title) || /\.(jpg|jpeg|png|gif|webp)$/i.test(h.url)) continue;
+          const prev = byId.get(h.objectID);
+          if (!prev || (h.points || 0) > prev.hnPoints) {
+            byId.set(h.objectID, {
+              sourceName: "Hacker News",
+              tier: "trending",
+              title: h.title.trim(),
+              text: `${h.points || 0} points and ${h.num_comments || 0} comments on Hacker News.`,
+              url: h.url,
+              publishedAt: h.created_at_i ? h.created_at_i * 1000 : Date.now(),
+              hnPoints: h.points || 0,
+              hnComments: h.num_comments || 0,
+            });
+          }
+        }
+      }
+      return [...byId.values()].sort((a, b) => b.hnPoints - a.hnPoints);
+    })().catch(() => []);
+  }
+  return hnPoolPromise;
+}
 
 async function resolveAndEnrich(item) {
   let finalUrl = item.url;
@@ -217,60 +265,148 @@ async function resolveAndEnrich(item) {
   return { ...item, url: finalUrl, text: [item.text, extra].filter(Boolean).join(" — ").slice(0, 2600) };
 }
 
-function parseFeed(xml, sourceName) {
-  const entries = [...xml.matchAll(/<item\b[\s\S]*?<\/item>|<entry\b[\s\S]*?<\/entry>/gi)].slice(0, 10);
+function parseFeed(xml, sourceName, tier = "popular") {
+  const entries = [...xml.matchAll(/<item\b[\s\S]*?<\/item>|<entry\b[\s\S]*?<\/entry>/gi)].slice(0, 12);
   return entries.map((m) => {
     const chunk = m[0];
     const title = tag(chunk, "title");
     const text = (tag(chunk, "description") || tag(chunk, "summary") || tag(chunk, "content")).slice(0, 700);
     const atomLink = (chunk.match(/<link[^>]+href=["']([^"']+)["'][^>]*>/i) || [, ""])[1];
     const url = decodeXml(atomLink || urlTag(chunk, "link")).trim();
-    return { sourceName, title, text, url };
+    const rawDate = tag(chunk, "pubDate") || tag(chunk, "published") || tag(chunk, "updated") || tag(chunk, "dc:date");
+    const ts = rawDate ? Date.parse(rawDate) : NaN;
+    return { sourceName, tier, title, text, url, publishedAt: Number.isFinite(ts) ? ts : null, hnPoints: 0, hnComments: 0 };
   }).filter((x) => x.title && x.url && /^https?:\/\//.test(x.url) && !JUNK_TITLE_RE.test(x.title) && !BOT_WALL_RE.test(x.url));
 }
 
-async function fetchOneFeed(name, url) {
-  const r = await fetch(url, { headers: { "user-agent": "zephyrbrief/2.0 (+https://zephyrbrief.com)" }, signal: AbortSignal.timeout(12000) });
+async function fetchOneFeed(name, url, tier = "popular") {
+  const r = await fetch(url, {
+    redirect: "follow",
+    headers: { "user-agent": "Mozilla/5.0 (compatible; zephyrbrief/2.0; +https://zephyrbrief.com)" },
+    signal: AbortSignal.timeout(12000),
+  });
   if (!r.ok) throw new Error(`HTTP ${r.status}`);
-  return parseFeed(await r.text(), name);
+  return parseFeed(await r.text(), name, tier);
 }
 
 // Dedupe keys: tolerant to trailing slashes, query strings, "www.", and " - Publisher" title suffixes
 const normTitle = (t) => String(t || "").toLowerCase().replace(/\s+[—–|-]\s+[^—–|-]{2,40}$/, "").replace(/[^a-z0-9]+/g, " ").trim();
 const normUrl = (u) => { try { const x = new URL(u); return (x.hostname.replace(/^www\./, "") + x.pathname).replace(/\/+$/, "").toLowerCase(); } catch { return String(u || "").toLowerCase(); } };
 
+function scoreCandidate(it, nowMs) {
+  let score = TIER_BONUS[it.tier] ?? 15;
+  // Popular outlet / frontier lab / top journal authority bonus (keeps viral news above personal rants)
+  try {
+    const host = new URL(it.url).hostname.replace(/^www\./, "");
+    if (POPULAR_DOMAIN_RE.test(host)) score += 35;
+  } catch {}
+  // Hacker News popularity signal (real upvotes & discussion velocity)
+  if (it.hnPoints > 0) score += Math.min(95, Math.round(Math.log2(it.hnPoints + 1) * 10) + Math.min(20, Math.floor((it.hnComments || 0) / 30)));
+  // Multi-source buzz (same story covered by multiple independent popular outlets)
+  if ((it.coverageCount || 1) > 1) score += Math.min(90, (it.coverageCount - 1) * 35);
+  // Freshness weighting: strongly prefer breaking news (<48h), penalize stale >7d items
+  if (it.publishedAt) {
+    const ageHours = Math.max(0, (nowMs - it.publishedAt) / 3600000);
+    if (ageHours <= 12) score += 30;
+    else if (ageHours <= 24) score += 22;
+    else if (ageHours <= 48) score += 12;
+    else if (ageHours <= 72) score += 4;
+    else if (ageHours > 168) score -= 30;
+  }
+  if (LOW_SIGNAL_RE.test(it.title) || LOW_SIGNAL_RE.test(it.url)) score -= 45;
+  return score;
+}
+
 async function fetchCandidates(d, seen, allowSeenFallback) {
   const feeds = [...(d.feeds || [])];
-  const results = await Promise.allSettled(feeds.map((f) => fetchOneFeed(f.name, f.url)));
-  const buckets = results.filter((r) => r.status === "fulfilled" && r.value.length).map((r) => r.value);
+  const gUrl = d.query ? `https://news.google.com/rss/search?q=${encodeURIComponent(d.query + " when:2d")}&hl=en-US&gl=US&ceid=US:en` : null;
 
-  if (buckets.reduce((n, b) => n + b.length, 0) < 6 && d.query) {
-    try {
-      const gUrl = `https://news.google.com/rss/search?q=${encodeURIComponent(d.query + " when:3d")}&hl=en-US&gl=US&ceid=US:en`;
-      const gItems = await fetchOneFeed("Curated News", gUrl);
-      if (gItems.length) buckets.push(gItems);
-    } catch {}
+  const [feedResults, gResult, hnPool] = await Promise.all([
+    Promise.allSettled(feeds.map((f) => fetchOneFeed(f.name, f.url, f.tier || "popular"))),
+    gUrl ? fetchOneFeed("Google News Trending", gUrl, "trending").catch(() => []) : Promise.resolve([]),
+    getHnTrending(),
+  ]);
+
+  const rawItems = [];
+  for (const r of feedResults) {
+    if (r.status === "fulfilled" && r.value.length) rawItems.push(...r.value);
+  }
+  if (gResult.length) rawItems.push(...gResult.slice(0, 10));
+
+  // Match Hacker News trending stories to this domain via hnKeywords
+  const kwList = (d.hnKeywords || []).map((k) => k.toLowerCase());
+  const kwRegex = kwList.length ? new RegExp(`(?:^|[^a-z0-9])(${kwList.map((k) => k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})(?:$|[^a-z0-9])`, "i") : null;
+  if (kwRegex && hnPool.length) {
+    for (const h of hnPool) {
+      if (kwRegex.test(`${h.title} ${h.url}`)) rawItems.push({ ...h });
+    }
   }
 
-  const collect = (ignoreSeen) => {
-    const out = [], usedTitles = new Set();
-    for (let round = 0; round < 6 && out.length < 8; round++) {
-      for (const b of buckets) {
-        const it = b[round];
-        if (!it) continue;
-        const key = it.title.toLowerCase();
-        if (usedTitles.has(key)) continue;
-        if (!ignoreSeen && (seen.has(it.title) || seen.has(it.url) || seen.has(normTitle(it.title)) || seen.has(normUrl(it.url)))) continue;
-        usedTitles.add(key);
-        out.push(it);
-        if (out.length >= 8) break;
+  // Merge duplicate stories across sources to compute multi-source buzz & cross-enrich snippets
+  const clusters = [];
+  for (const it of rawItems) {
+    const uKey = normUrl(it.url);
+    const tKey = normTitle(it.title);
+    const toks = titleTokens(it.title);
+    const match = clusters.find((c) => c.uKeys.has(uKey) || c.tKey === tKey || (toks.size >= 2 && titleOverlap(toks, c.toks) >= 0.6));
+    if (match) {
+      match.uKeys.add(uKey);
+      if (!match.sources.has(it.sourceName)) {
+        match.sources.add(it.sourceName);
+        match.item.coverageCount = match.sources.size;
       }
+      if (it.hnPoints > match.item.hnPoints) {
+        match.item.hnPoints = it.hnPoints;
+        match.item.hnComments = it.hnComments;
+      }
+      if (it.publishedAt && (!match.item.publishedAt || it.publishedAt > match.item.publishedAt)) {
+        match.item.publishedAt = it.publishedAt;
+      }
+      if ((TIER_BONUS[it.tier] ?? 0) > (TIER_BONUS[match.item.tier] ?? 0)) match.item.tier = it.tier;
+      // Prefer direct publisher URL over Google News redirect
+      if (/news\.google\.com/i.test(match.item.url) && !/news\.google\.com/i.test(it.url)) {
+        match.item.url = it.url;
+        match.item.sourceName = it.sourceName;
+      }
+      // Cross-enrich snippet (critical when primary blog is Cloudflare-gated!)
+      if (it.text && !match.item.text.includes(it.text.slice(0, 60))) {
+        match.item.text = [match.item.text, `[${it.sourceName}] ${it.text}`].filter(Boolean).join(" — ").slice(0, 1400);
+      }
+    } else {
+      clusters.push({
+        uKeys: new Set([uKey]),
+        tKey,
+        toks,
+        sources: new Set([it.sourceName]),
+        item: { ...it, coverageCount: 1 },
+      });
+    }
+  }
+
+  const nowMs = Date.now();
+  const ranked = clusters.map((c) => {
+    const it = c.item;
+    it.otherSources = [...c.sources];
+    it.trendScore = scoreCandidate(it, nowMs);
+    it.ageHours = it.publishedAt ? Math.max(0, Math.round((nowMs - it.publishedAt) / 3600000)) : null;
+    return it;
+  }).sort((a, b) => b.trendScore - a.trendScore);
+
+  const pickTop = (ignoreSeen) => {
+    const out = [], perSource = new Map();
+    for (const it of ranked) {
+      if (!ignoreSeen && (seen.has(it.title) || seen.has(it.url) || seen.has(normTitle(it.title)) || seen.has(normUrl(it.url)))) continue;
+      const srcCount = perSource.get(it.sourceName) || 0;
+      if (srcCount >= 3) continue; // keep source diversity while preserving top trending items
+      perSource.set(it.sourceName, srcCount + 1);
+      out.push(it);
+      if (out.length >= 10) break;
     }
     return out;
   };
 
-  let picked = collect(false);
-  if (!picked.length && allowSeenFallback) picked = collect(true);
+  let picked = pickTop(false);
+  if (!picked.length && allowSeenFallback) picked = pickTop(true);
   return Promise.all(picked.map(resolveAndEnrich));
 }
 
@@ -287,8 +423,8 @@ AUDIO NARRATION STYLE (CRITICAL — MUST SOUND 100% HUMAN, SPARKLY, AND EXCITING
 - NEVER drone passive-voice jargon walls ("Passive mining of invariants serves as the dominant paradigm..."). Translate complex mechanisms into crisp, thrilling human storytelling while keeping real numbers and technical honesty intact!
 - "i18n.zh-CN" MUST preserve the exact 3-turn "Ava: ...\\nBrian: ...\\nAva: ..." format translated into lively, natural spoken Simplified Chinese!
 
-STEP 1 — PICK THE SINGLE HIGHEST-SIGNAL BREAKTHROUGH:
-Review the ${candidates.length} candidate sources below. Pick the SINGLE most groundbreaking, technically substantive story (landmark paper, frontier engineering release, clinical trial readout, physical discovery, or major regulatory/capital shift). Skip routine PR, minor patches, tributes/obituaries, or vague opinion pieces.${lens.pickRule ? "\nDOMAIN FILTER: " + lens.pickRule : ""}
+STEP 1 — PICK THE SINGLE MOST TRENDING, HIGHEST-IMPACT STORY:
+Candidates below are pre-ranked by real-time popularity (Hacker News points/comments, multi-source coverage across popular outlets, source authority, and recency). STRONGLY prefer the #1–#3 most trending, widely discussed breakthrough or major release from popular/frontier sources (e.g., flagship model launches, major product/research breakthroughs, landmark clinical trials, physical discoveries, or major regulatory/market shifts) over minor customer case studies, obscure preprints, or stale posts — skip only if a top-ranked item is pure personal drama/rant with zero technical or industry substance.${lens.pickRule ? "\nDOMAIN FILTER: " + lens.pickRule : ""}
 Set "sourceIndex" to the 1-based integer index (1..${candidates.length}) of your chosen source.
 
 STEP 2 — WRITE A 3-SCENE INTERACTIVE VISUAL BRIEFING (VALID JSON ONLY, NO TRAILING COMMAS):
@@ -428,8 +564,14 @@ RULES:
 QUALITY SKILLS — every item below is checked automatically after generation; follow all of them:
 ${SKILL_CHECKLISTS}
 
-CANDIDATES:
-${candidates.map((c, i) => `[${i + 1}] (${c.sourceName}) ${c.title}\n    ${c.text}\n    URL: ${c.url}`).join("\n\n")}`;
+CANDIDATES (sorted by real-time trendiness & popularity):
+${candidates.map((c, i) => {
+  const tags = [c.sourceName];
+  if (c.hnPoints > 0) tags.push(`TRENDING: ${c.hnPoints} HN pts / ${c.hnComments || 0} cmts`);
+  if ((c.coverageCount || 1) > 1) tags.push(`covered by ${c.coverageCount} outlets: ${(c.otherSources || []).join(", ")}`);
+  if (c.ageHours != null) tags.push(`${c.ageHours}h ago`);
+  return `[${i + 1}] (${tags.join(" · ")}) ${c.title}\n    ${c.text}\n    URL: ${c.url}`;
+}).join("\n\n")}`;
 };
 
 function isGenuineSignal(st) {
