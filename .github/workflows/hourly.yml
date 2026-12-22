@@ -22,6 +22,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Install dependencies
+        run: npm ci || npm install
       - name: Install free neural TTS
         run: pip install -q edge-tts
       - name: Generate hourly briefings
@@ -31,13 +33,15 @@ jobs:
           PUSH_SECRET: "${{ secrets.PUSH_SECRET }}"
           DISCORD_WEBHOOK_URL: "${{ secrets.DISCORD_WEBHOOK_URL }}"
           NTFY_TOPIC: "${{ secrets.NTFY_TOPIC }}"
+      - name: Rebuild Sitemap, RSS/Atom feeds, llms.txt & ping IndexNow
+        run: node pipeline/syndicate.mjs
       - name: Commit and publish
         run: |
           git config user.name zephyr-bot
           git config user.email bot@zephyr.ai
-          git add -A episodes
+          git add -A episodes feeds sitemap.xml feed.xml atom.xml llms.txt robots.txt 8f4e2a1c9b7d6e3f5a0c4b8d2e9f1a7c.txt broadcast
           if ! git diff --cached --quiet; then
             git commit -m "briefings $(date -u +%FT%H)Z"
-            git pull --rebase
+            git pull --rebase --autostash
             git push
           fi

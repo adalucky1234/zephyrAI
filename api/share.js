@@ -1,6 +1,6 @@
-// Share landing page: /share/<domain>/<episode-id> → rich Open Graph card (headline + cover image),
-// then instantly forwards humans to the real article. Crawlers (X, WhatsApp, Discord, LinkedIn…) don't run JS,
-// so this is what makes a shared link show the article's own title and picture.
+// Share landing page: /share/<domain>/<episode-id> → rich Open Graph card (headline + 1200x630 PNG Causal Map),
+// then instantly forwards humans to the real article. Crawlers (X, WhatsApp, Discord, LinkedIn, Bluesky…) don't run JS,
+// so serving a raster PNG og:image (/api/og) instead of .svg guarantees every shared link renders a crisp preview card.
 const D_RE = /^[a-z][a-z-]{1,30}$/;
 const EP_RE = /^\d{4}-\d{2}-\d{2}T[\d.-]{2,8}$/;
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
@@ -22,7 +22,7 @@ export default async function handler(req, res) {
   const target = `${origin}/read.html?d=${encodeURIComponent(d)}&ep=${encodeURIComponent(ep)}`;
   let headline = "zephyrbrief — frontier briefings, explained clearly";
   let desc = "Plain-English briefings with interactive diagrams and audio, from 18 frontier domains, updated hourly.";
-  let image = `${origin}/logo.jpg`;
+  const image = `${origin}/api/og?d=${encodeURIComponent(d)}&ep=${encodeURIComponent(ep)}`;
   try {
     const r = await fetch(`${origin}/episodes/${d}/${ep}.json`);
     if (r.ok) {
@@ -30,7 +30,6 @@ export default async function handler(req, res) {
       headline = j.headline || headline;
       const sys = (j.scenes || []).find((s) => s.type === "system") || {};
       desc = sys.explain?.oneLine || sys.hook || j.source?.title || desc;
-      if (j.image) image = `${origin}/${String(j.image).replace(/^\//, "")}`;
     }
   } catch {}
 
@@ -44,6 +43,9 @@ export default async function handler(req, res) {
 <meta property="og:description" content="${esc(clip(desc, 200))}">
 <meta property="og:url" content="${esc(target)}">
 <meta property="og:image" content="${esc(image)}">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="${esc(clip(headline, 90))}">
 <meta name="twitter:description" content="${esc(clip(desc, 200))}">

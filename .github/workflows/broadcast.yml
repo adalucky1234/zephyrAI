@@ -1,0 +1,75 @@
+name: broadcast-council
+on:
+  schedule:
+    # 4 calibrated daily global peak windows (UTC):
+    # 13:30 UTC (6:30 AM PT / 9:30 AM ET) — Morning Tech, AI, Chips, Cloud, Finance
+    # 16:30 UTC (9:30 AM PT / 12:30 PM ET) — Midday B2B, Medical, Energy, Startups (LinkedIn + X/Bluesky)
+    # 19:45 UTC (12:45 PM PT / 3:45 PM ET) — Afternoon Science, Bio, Robotics, Physics
+    # 00:45 UTC (4:45 PM PT / 7:45 PM ET) — Evening Longevity, Neuro, Physical Therapy, Space
+    - cron: "30 13 * * *"
+    - cron: "30 16 * * *"
+    - cron: "45 19 * * *"
+    - cron: "45 0 * * *"
+  workflow_dispatch:
+    inputs:
+      slot:
+        description: "Broadcast slot (auto, morning, midday, afternoon, evening)"
+        default: "auto"
+        required: false
+      domain:
+        description: "Optional specific domain ID (leave empty for automatic highest-signal selection)"
+        default: ""
+        required: false
+permissions:
+  contents: write
+concurrency:
+  group: hourly-episode
+  cancel-in-progress: false
+jobs:
+  debate_and_broadcast:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install dependencies
+        run: npm ci || npm install
+      - name: Run 4-Agent Debate Council & Auto-Broadcast
+        run: |
+          ARGS="--slot=${{ github.event.inputs.slot || 'auto' }}"
+          if [ -n "${{ github.event.inputs.domain }}" ]; then
+            ARGS="$ARGS --domain=${{ github.event.inputs.domain }}"
+          fi
+          node pipeline/broadcast.mjs $ARGS
+          node pipeline/syndicate.mjs
+        env:
+          GEMINI_API_KEY: "${{ secrets.GEMINI_API_KEY }}"
+          DISCORD_WEBHOOK_URL: "${{ secrets.DISCORD_WEBHOOK_URL }}"
+          DISCORD_BROADCAST_WEBHOOK_URL: "${{ secrets.DISCORD_BROADCAST_WEBHOOK_URL }}"
+          X_API_KEY: "${{ secrets.X_API_KEY }}"
+          X_API_SECRET: "${{ secrets.X_API_SECRET }}"
+          X_ACCESS_TOKEN: "${{ secrets.X_ACCESS_TOKEN }}"
+          X_ACCESS_SECRET: "${{ secrets.X_ACCESS_SECRET }}"
+          BLUESKY_HANDLE: "${{ secrets.BLUESKY_HANDLE }}"
+          BLUESKY_APP_PASSWORD: "${{ secrets.BLUESKY_APP_PASSWORD }}"
+          BLUESKY_PDS: "${{ secrets.BLUESKY_PDS }}"
+          LINKEDIN_ACCESS_TOKEN: "${{ secrets.LINKEDIN_ACCESS_TOKEN }}"
+          LINKEDIN_AUTHOR_URN: "${{ secrets.LINKEDIN_AUTHOR_URN }}"
+          THREADS_USER_ID: "${{ secrets.THREADS_USER_ID }}"
+          THREADS_ACCESS_TOKEN: "${{ secrets.THREADS_ACCESS_TOKEN }}"
+          TELEGRAM_BOT_TOKEN: "${{ secrets.TELEGRAM_BOT_TOKEN }}"
+          TELEGRAM_CHAT_ID: "${{ secrets.TELEGRAM_CHAT_ID }}"
+          MASTODON_INSTANCE: "${{ secrets.MASTODON_INSTANCE }}"
+          MASTODON_ACCESS_TOKEN: "${{ secrets.MASTODON_ACCESS_TOKEN }}"
+      - name: Commit broadcast queue, ledger, and feeds
+        run: |
+          git config user.name zephyr-bot
+          git config user.email bot@zephyr.ai
+          git add -A broadcast feeds sitemap.xml feed.xml atom.xml llms.txt robots.txt 8f4e2a1c9b7d6e3f5a0c4b8d2e9f1a7c.txt
+          if ! git diff --cached --quiet; then
+            git commit -m "broadcast $(date -u +%FT%H-%M)Z"
+            git pull --rebase --autostash
+            git push
+          fi
