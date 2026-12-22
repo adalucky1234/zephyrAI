@@ -276,19 +276,24 @@ Sitemap: ${ORIGIN}/sitemap.xml
   if (!noPing && newUrls.length > 0) {
     try {
       const batch = newUrls.slice(0, 2000);
-      const r = await fetch("https://api.indexnow.org/indexnow", {
-        method: "POST",
-        headers: { "content-type": "application/json; charset=utf-8" },
-        body: JSON.stringify({
-          host: "zephyrbrief.com",
-          key: INDEXNOW_KEY,
-          keyLocation: `${ORIGIN}/${INDEXNOW_KEY_FILE}`,
-          urlList: batch,
-        }),
-        signal: AbortSignal.timeout(15000),
-      });
-      indexNowResult = { submittedCount: batch.length, httpStatus: r.status };
-      if (r.ok || r.status === 202) {
+      let status = 0;
+      for (const endpoint of ["https://www.bing.com/indexnow", "https://api.indexnow.org/indexnow"]) {
+        const r = await fetch(endpoint, {
+          method: "POST",
+          headers: { "content-type": "application/json; charset=utf-8", "user-agent": "zephyrbrief-syndicator/1.0" },
+          body: JSON.stringify({
+            host: "zephyrbrief.com",
+            key: INDEXNOW_KEY,
+            keyLocation: `${ORIGIN}/${INDEXNOW_KEY_FILE}`,
+            urlList: batch,
+          }),
+          signal: AbortSignal.timeout(15000),
+        });
+        status = r.status;
+        if (r.ok || r.status === 202) break;
+      }
+      indexNowResult = { submittedCount: batch.length, httpStatus: status };
+      if (status === 200 || status === 202) {
         const merged = [...new Set([...batch, ...prevSet])].slice(0, 10000);
         await writeFile(
           STATE_PATH,

@@ -21,7 +21,11 @@ const TEXT_MODELS = [
   "gemini-3.5-flash",
   "gemini-3.8-flash",
   "gemini-3.7-flash",
+  "gemini-3.1-flash-lite",
   "gemini-3.5-flash-lite",
+  "gemini-2.5-flash",
+  "gemini-2.5-flash-lite",
+  "gemini-2.0-flash",
 ];
 const MIN_DEBATE_SCORE = 92;
 const VENDOR_PR_URL_RE = /(\/customer-stories\/|\/case-stud(y|ies)\/|\/webinars?\/|\/ebooks?\/|\/whitepapers?\/|sponsored)/i;
@@ -827,6 +831,31 @@ async function main() {
     if (!apiKey) {
       throw new Error("GEMINI_API_KEY is required for autonomous debate runs (or pass --ingest=<file.json>).");
     }
+    // First: if broadcast/queue.json has a cleared flagship item (>=92) not yet delivered to active cloud webhooks/APIs, dispatch it
+    const pendingPredebated = (queueDoc.items || []).find(
+      (it) =>
+        Number(it.debateScore) >= MIN_DEBATE_SCORE &&
+        it.deliveries?.discord?.status !== "sent" &&
+        (process.env.DISCORD_WEBHOOK_URL?.trim() || process.env.BLUESKY_HANDLE?.trim() || process.env.X_API_KEY?.trim())
+    );
+    if (pendingPredebated && !domainArg) {
+      const domainObj = domById[pendingPredebated.domain] || { id: pendingPredebated.domain, name: pendingPredebated.domainName, color: "#f59e0b" };
+      const ep = await readJsonSafe(`episodes/${pendingPredebated.domain}/${pendingPredebated.episodeId}.json`, null);
+      if (ep) {
+        console.log(`[Dispatch Pending Cleared] ${pendingPredebated.id} (${pendingPredebated.debateScore}/100)`);
+        const deliveries = await dispatchClearedRecord(
+          { domainObj, ep, package: pendingPredebated.package },
+          { ledger, dryRun }
+        );
+        pendingPredebated.deliveries = deliveries;
+        pendingPredebated.broadcastAt = new Date().toISOString();
+        const ledgerRow = ledger.find((r) => r.id === pendingPredebated.id);
+        if (ledgerRow) ledgerRow.deliveries = deliveries;
+        await writeFile(queuePath, JSON.stringify({ updatedAt: new Date().toISOString(), items: queueDoc.items }, null, 2));
+        await writeFile(ledgerPath, JSON.stringify(ledger.slice(0, 250), null, 2));
+      }
+    }
+
     const candidates = await rankCandidates({ slot: slotArg, forcedDomain: domainArg, ledger });
     if (!candidates.length) {
       console.log("No fresh un-broadcast episodes passed pre-gate for this slot.");
@@ -836,12 +865,21 @@ async function main() {
     // Try up to top 3 candidates until one survives the >=92/100 4-Agent Debate Gate
     for (const cand of candidates.slice(0, 3)) {
       console.log(`[Debate Council] Auditing ${cand.domain.id}/${cand.ep.id}: ${cand.ep.headline}`);
-      const res = await runFourAgentDebate({
-        domain: cand.domain,
-        ep: cand.ep,
-        ledger,
-        apiKey,
-      });
+      let res;
+      try {
+        res = await runFourAgentDebate({
+          domain: cand.domain,
+          ep: cand.ep,
+          ledger,
+          apiKey,
+        });
+      } catch (err) {
+        if (/quota|rate-limit|429/i.test(String(err.message || err))) {
+          console.warn(`[Quota Pause] Free-tier Gemini quota temporarily exhausted (${String(err.message).slice(0, 120)}); skipping until next slot.`);
+          return;
+        }
+        throw err;
+      }
       console.log(
         `  -> Score ${res.rawScore}/100 (effective ${res.effectiveScore}) | lintOk=${res.lint.ok} | vetoes=${res.vetoes.length}`
       );
