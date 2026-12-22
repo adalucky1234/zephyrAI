@@ -10,15 +10,32 @@ Why this is less "robotic" than plain per-chunk synthesis:
 
 usage: tts_human.py "<narration with 'Ava: ..' / 'Brian: ..' turns>" out.mp3
 """
-import asyncio, hashlib, os, re, subprocess, sys, tempfile
+import asyncio, hashlib, os, re, shutil, subprocess, sys, tempfile, urllib.request
 
-import edge_tts
+try:
+    import edge_tts
+except ImportError:
+    edge_tts = None
 
 VOICES = {
     "ava": [("en-US-AvaMultilingualNeural", 5, "+1Hz"), ("en-US-EmmaMultilingualNeural", 5, "+1Hz"), ("en-US-AvaNeural", 5, "+1Hz")],
     "brian": [("en-US-BrianMultilingualNeural", 2, "-1Hz"), ("en-US-AndrewMultilingualNeural", 2, "-1Hz"), ("en-US-BrianNeural", 3, "-1Hz")],
 }
+PIPER_MODELS = {
+    "ava": (
+        "en_US-amy-medium",
+        "https://huggingface.co/rhasspy/piper-voices/resolve/v1.0.0/en/en_US/amy/medium/en_US-amy-medium.onnx",
+        "https://huggingface.co/rhasspy/piper-voices/resolve/v1.0.0/en/en_US/amy/medium/en_US-amy-medium.onnx.json",
+    ),
+    "brian": (
+        "en_US-ryan-medium",
+        "https://huggingface.co/rhasspy/piper-voices/resolve/v1.0.0/en/en_US/ryan/medium/en_US-ryan-medium.onnx",
+        "https://huggingface.co/rhasspy/piper-voices/resolve/v1.0.0/en/en_US/ryan/medium/en_US-ryan-medium.onnx.json",
+    ),
+}
+PIPER_CACHE = os.path.expanduser("~/.cache/zephyr-piper")
 SR = 24000
+EDGE_BROKEN = False
 
 
 def spoken(text: str) -> str:
@@ -55,23 +72,60 @@ def jitter(seed: str, lo: int, hi: int) -> int:
     return lo + h % (hi - lo + 1)
 
 
-async def synth(text: str, speaker: str, seed: str) -> bytes:
-    last = None
-    for voice, base, pitch in VOICES[speaker]:
-        rate = base + jitter(seed, -2, 3)
-        for _ in range(2):
-            try:
-                buf = bytearray()
-                comm = edge_tts.Communicate(text, voice, rate=f"{rate:+d}%", pitch=pitch)
-                async for msg in comm.stream():
-                    if msg["type"] == "audio":
-                        buf.extend(msg["data"])
-                if len(buf) > 1024:
-                    return bytes(buf)
-            except Exception as e:  # noqa: BLE001
-                last = e
-                await asyncio.sleep(0.8)
-    raise last or RuntimeError("tts failed")
+def ensure_piper_model(speaker: str) -> str:
+    os.makedirs(PIPER_CACHE, exist_ok=True)
+    name, onnx_url, json_url = PIPER_MODELS[speaker]
+    onnx_path = os.path.join(PIPER_CACHE, f"{name}.onnx")
+    json_path = os.path.join(PIPER_CACHE, f"{name}.onnx.json")
+    for url, path in [(onnx_url, onnx_path), (json_url, json_path)]:
+        if not os.path.exists(path) or os.path.getsize(path) < 100:
+            req = urllib.request.Request(url, headers={"User-Agent": "zephyrbrief/2.0"})
+            with urllib.request.urlopen(req, timeout=45) as resp, open(path + ".tmp", "wb") as f:
+                shutil.copyfileobj(resp, f)
+            os.replace(path + ".tmp", path)
+    return onnx_path
+
+
+def synth_piper_wav(text: str, speaker: str, out_wav: str, seed: str) -> None:
+    model = ensure_piper_model(speaker)
+    length_scale = 0.94 if speaker == "ava" else 0.98
+    length_scale += jitter(seed, -3, 3) / 100.0
+    cmd = [sys.executable, "-m", "piper", "-m", model, "-f", out_wav, "--length-scale", f"{length_scale:.2f}"]
+    subprocess.run(cmd, input=text.encode("utf-8"), check=True, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, timeout=60)
+
+
+async def synth(text: str, speaker: str, seed: str, td: str) -> str:
+    """Synthesize a single chunk to an audio file (mp3 from edge-tts, or wav from offline neural piper-tts)."""
+    global EDGE_BROKEN
+    tag = hashlib.md5(seed.encode()).hexdigest()[:10]
+    if edge_tts is not None and not EDGE_BROKEN:
+        for voice, base, pitch in VOICES[speaker]:
+            rate = base + jitter(seed, -2, 3)
+            for _ in range(2):
+                try:
+                    buf = bytearray()
+                    comm = edge_tts.Communicate(text, voice, rate=f"{rate:+d}%", pitch=pitch)
+                    async for msg in comm.stream():
+                        if msg["type"] == "audio":
+                            buf.extend(msg["data"])
+                    if len(buf) > 1024:
+                        p = os.path.join(td, f"e_{tag}.mp3")
+                        with open(p, "wb") as f:
+                            f.write(buf)
+                        return p
+                except Exception as e:  # noqa: BLE001
+                    if "403" in str(e) or "401" in str(e):
+                        EDGE_BROKEN = True
+                        break
+                    await asyncio.sleep(0.5)
+            if EDGE_BROKEN:
+                break
+        EDGE_BROKEN = True
+
+    # Tier 2: Offline 2-host neural TTS (Piper VITS: Amy female + Ryan male) — 100% immune to IP blocks!
+    p = os.path.join(td, f"p_{tag}.wav")
+    synth_piper_wav(text, speaker, p, seed)
+    return p
 
 
 def mix(items, out):
@@ -135,23 +189,23 @@ async def main():
         for ti, (spk, body) in enumerate(turns):
             chunks = split_sentences(spoken(body))
             for ci, ch in enumerate(chunks):
-                audio = await synth(ch, spk, f"{out}:{ti}:{ci}")
-                raw.extend(audio)
-                p = os.path.join(td, f"t{ti}_{ci}.mp3")
-                open(p, "wb").write(audio)
+                p = await synth(ch, spk, f"{out}:{ti}:{ci}", td)
+                if p.endswith(".mp3"):
+                    raw.extend(open(p, "rb").read())
                 if ci > 0:
                     items.append(("s", 0.09))
                 items.append(("f", p))
-                await asyncio.sleep(0.2)
+                if not EDGE_BROKEN:
+                    await asyncio.sleep(0.15)
             if ti < len(turns) - 1:
                 items.append(("s", 0.14 + jitter(f"gap:{out}:{ti}", 0, 10) / 100))
         if has_ffmpeg:
-            try:
-                mix(items, out)
-                return
-            except Exception as e:  # noqa: BLE001
-                print("ffmpeg mix failed, falling back to raw concat:", e, file=sys.stderr)
-        open(out, "wb").write(raw)
+            mix(items, out)
+            return
+        if raw:
+            open(out, "wb").write(raw)
+            return
+        raise RuntimeError("ffmpeg required to mix piper wav segments")
 
 
 asyncio.run(main())

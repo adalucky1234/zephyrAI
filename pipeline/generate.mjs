@@ -795,25 +795,21 @@ async function addAudio(dir, ep, allowGeminiFallback) {
   await mkdir(`${dir}/audio/${ep.id}`, { recursive: true });
   for (const [i, s] of ep.scenes.entries()) {
     const mp3 = `${dir}/audio/${ep.id}/${i}_v3.mp3`;
-    if (hasEdgeTts) {
+    if (hasEdgeTts || hasFfmpeg) {
       let ok = false;
       for (let attempt = 0; attempt < 2 && !ok; attempt++) {
         try {
-          execFileSync("python3", [TTS_SCRIPT, s.narration, mp3], { stdio: "ignore", timeout: 150000 });
+          execFileSync("python3", [TTS_SCRIPT, s.narration, mp3], { stdio: ["ignore", "ignore", "pipe"], timeout: 150000 });
           s.audio = mp3;
           ok = true;
         } catch (e) {
+          const errMsg = e.stderr ? e.stderr.toString().trim().slice(-240) : e.message;
           if (attempt === 0) await sleep(1500);
-          else console.warn("  edge-tts failed scene", i, e.message);
+          else console.warn("  dual-host tts failed scene", i, errMsg);
         }
       }
       if (ok) continue;
     }
-    try {
-      await fetchFallbackTtsMp3(s.narration, mp3);
-      s.audio = mp3;
-      continue;
-    } catch (e) { console.warn("  fallback mp3 tts failed scene", i, e.message); }
     if (!allowGeminiFallback) continue;
     try {
       const r = await gen(TTS_MODEL, {
@@ -822,7 +818,7 @@ async function addAudio(dir, ep, allowGeminiFallback) {
       });
       const base = `${dir}/audio/${ep.id}/${i}`;
       await writeFile(`${base}.wav`, wav(Buffer.from(r.candidates[0].content.parts[0].inlineData.data, "base64")));
-      if (hasFfmpeg) { execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-i", `${base}.wav`, "-b:a", "64k", mp3]); await rm(`${base}.wav`); s.audio = mp3; }
+      if (hasFfmpeg) { execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-i", `${base}.wav`, "-b:a", "56k", mp3]); await rm(`${base}.wav`); s.audio = mp3; }
       else s.audio = `${base}.wav`;
       await sleep(7000);
     } catch (e) { console.warn("  tts failed scene", i, e.message); }
@@ -882,6 +878,37 @@ STRICT ART DIRECTION:
     }
   } catch (e) {
     console.warn("  svg aigc failed:", e.message);
+  }
+  // Tier 3: Guaranteed zero-API editorial schematic SVG (never leaves an episode without cover art)
+  if (!ep.image) {
+    const color = d.color || "#C96442";
+    const nodes = (ep.scenes?.[0]?.nodes || []).slice(0, 7);
+    const seedStr = `${d.id}:${ep.id}:${ep.headline || ""}`;
+    let h = 2166136261;
+    for (let i = 0; i < seedStr.length; i++) h = Math.imul(h ^ seedStr.charCodeAt(i), 16777619);
+    const rnd = () => { h = Math.imul(h ^ (h >>> 15), 2246822507); return ((h >>> 0) % 1000) / 1000; };
+    const cx = 400, cy = 225, ringR = 128;
+    const pts = (nodes.length >= 4 ? nodes : [{ crux: false }, { crux: true }, {}, {}, {}]).map((n, i, arr) => {
+      if (n.crux) return { x: cx, y: cy, r: 34, crux: true };
+      const ang = (i / arr.length) * Math.PI * 2 + rnd() * 0.45;
+      const dist = ringR * (0.72 + rnd() * 0.34);
+      return { x: Math.round(cx + Math.cos(ang) * dist), y: Math.round(cy + Math.sin(ang) * dist), r: 16 + Math.round(rnd() * 10), crux: false };
+    });
+    const lines = pts.map((p, i) => {
+      const q = pts[(i + 1) % pts.length];
+      return `<path d="M ${p.x} ${p.y} Q ${(p.x + q.x) / 2 + Math.round((rnd() - 0.5) * 40)} ${(p.y + q.y) / 2 + Math.round((rnd() - 0.5) * 40)} ${q.x} ${q.y}" fill="none" stroke="#141413" stroke-width="2.2" stroke-opacity="0.38" stroke-linecap="round"/>`;
+    }).join("");
+    const spokes = pts.filter((p) => !p.crux).map((p) =>
+      `<line x1="${cx}" y1="${cy}" x2="${p.x}" y2="${p.y}" stroke="${color}" stroke-width="2" stroke-dasharray="5 5" stroke-opacity="0.55"/>`
+    ).join("");
+    const shapes = pts.map((p, i) => p.crux
+      ? `<circle cx="${p.x}" cy="${p.y}" r="${p.r + 14}" fill="${color}" fill-opacity="0.14"/><circle cx="${p.x}" cy="${p.y}" r="${p.r}" fill="${color}" stroke="#141413" stroke-width="2.8"/><circle cx="${p.x}" cy="${p.y}" r="10" fill="#FAF9F5"/>`
+      : `<circle cx="${p.x}" cy="${p.y}" r="${p.r}" fill="${i % 2 === 0 ? "#FAF9F5" : "#FFFFFF"}" stroke="#141413" stroke-width="2.4"/><circle cx="${p.x}" cy="${p.y}" r="4.5" fill="${color}"/>`
+    ).join("");
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450" width="800" height="450"><rect width="800" height="450" fill="#F4F3EE"/><circle cx="400" cy="225" r="185" fill="none" stroke="#141413" stroke-width="1.2" stroke-opacity="0.12"/><circle cx="400" cy="225" r="128" fill="none" stroke="${color}" stroke-width="1.4" stroke-opacity="0.22" stroke-dasharray="6 6"/>${lines}${spokes}${shapes}</svg>`;
+    const file = `${dir}/img/${ep.id}.svg`;
+    await writeFile(file, svg);
+    ep.image = file;
   }
 }
 

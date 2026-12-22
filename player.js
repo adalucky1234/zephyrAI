@@ -1240,10 +1240,20 @@ function speak(text, done, audio) {
   if (!$("#voice").checked) return void (timer = setTimeout(done, Math.max(4000, spokenText.length * 60)));
   if (audio) {
     audioEl.src = audio;
-    audioEl.currentTime = 0;
+    audioEl.load();
     audioEl.onended = done;
-    audioEl.onerror = () => speak(text, done);
-    return void audioEl.play().catch(() => speak(text, done));
+    audioEl.onerror = () => {
+      // Never silently hijack a real MP3 episode with robotic browser speechSynthesis unless MP3 is truly 404
+      console.warn("audio playback error:", audio);
+      playing = false;
+      if ($("#play")) $("#play").textContent = "▶ Listen";
+    };
+    return void audioEl.play().catch((err) => {
+      // On iOS Safari, autoplay without gesture rejects with NotAllowedError; wait for tap instead of robotic browser TTS
+      console.warn("audio play blocked:", err?.name || err);
+      playing = false;
+      if ($("#play")) $("#play").textContent = "▶ Tap to listen";
+    });
   }
   if (!("speechSynthesis" in window)) return void (timer = setTimeout(done, Math.max(4000, spokenText.length * 60)));
   speakTimer = setTimeout(() => {
