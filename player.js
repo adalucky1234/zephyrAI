@@ -1,7 +1,7 @@
 // zephyrbrief scene player: Flowchart-first 3-scene interactive briefing
 // (1. System & Mechanism Map -> 2. Hype Check -> 3. What It Means).
 import { DOMAINS, domain, nextDomain, setActiveDomain, renderTabs } from "./domains.js?v=30";
-import { LANGS, LANG_STORAGE, hasNeuralTts, langOptionsHtml as buildLangOptionsHtml } from "./langs.js?v=43";
+import { LANGS, LANG_STORAGE, hasNeuralTts, langOptionsHtml as buildLangOptionsHtml } from "./langs.js?v=44";
 import { renderSponsorSlot } from "./ads.js";
 import { mountArticleBar } from "./social.js?v=33";
 import { loadGlossary, termify, newScope, mountGlossaryTips } from "./glossary.js?v=35";
@@ -15,7 +15,7 @@ import {
   renderHeroRingSvg,
   mountSavedDrawer,
   mountStreakChip,
-} from "./reading.js?v=43";
+} from "./reading.js?v=44";
 
 let curDomain = domain;
 renderTabs("read.html");
@@ -1176,8 +1176,19 @@ audioEl.preload = "auto";
 audioEl.playsInline = true;
 audioEl.setAttribute("playsinline", "");
 audioEl.setAttribute("webkit-playsinline", "");
-audioEl.hidden = true;
+audioEl.style.cssText = "position:fixed;width:1px;height:1px;opacity:0;pointer-events:none;left:-99px;top:-99px;";
 document.body.appendChild(audioEl);
+
+const R_SVG_PLAY = `<svg class="btn-ico-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M8.2 5.5c0-.76.84-1.22 1.48-.81l9.05 5.72c.6.38.6 1.26 0 1.64l-9.05 5.72c-.64.41-1.48-.05-1.48-.81V5.5Z" fill="currentColor"/></svg>`;
+const R_SVG_PAUSE = `<svg class="btn-ico-svg" viewBox="0 0 24 24" aria-hidden="true"><rect x="7.1" y="5.3" width="3.1" height="13.4" rx="1.4" fill="currentColor"/><rect x="13.8" y="5.3" width="3.1" height="13.4" rx="1.4" fill="currentColor"/></svg>`;
+const R_SVG_SPIN = `<svg class="btn-ico-svg ico-spin" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-dasharray="32 20"/></svg>`;
+function setPlayBtn(mode, label) {
+  const btn = $("#play");
+  if (!btn) return;
+  const svg = mode === "pause" ? R_SVG_PAUSE : mode === "spin" ? R_SVG_SPIN : R_SVG_PLAY;
+  btn.innerHTML = `${svg}<span>${label}</span>`;
+}
+setPlayBtn("play", "Listen");
 
 const readerBlobCache = new Map();
 let readerAbortCtrl = null;
@@ -1254,7 +1265,7 @@ function stopVoice() {
   audioEl.onerror = null;
   audioEl.pause();
   activeUtterance = null;
-  if ($("#play") && !playing) $("#play").textContent = "▶ Listen";
+  if ($("#play") && !playing) setPlayBtn("play", "Listen");
 }
 function pauseVoice() {
   speakReqId++;
@@ -1353,7 +1364,7 @@ function speakBrowserDualHost(dialogueText, lang, done, myReqId) {
     if (myReqId !== speakReqId || !playing) return;
     if (tIdx >= turns.length) {
       activeUtterance = null;
-      if ($("#play") && playing) $("#play").textContent = "⏸ Pause";
+      if ($("#play") && playing) setPlayBtn("pause", "Pause");
       done();
       return;
     }
@@ -1367,7 +1378,7 @@ function speakBrowserDualHost(dialogueText, lang, done, myReqId) {
     u.onend = () => { speakTimer = setTimeout(nextTurn, 140); };
     u.onerror = () => { activeUtterance = null; done(); };
     activeUtterance = u;
-    if ($("#play") && playing) $("#play").textContent = "⏸ Pause";
+    if ($("#play") && playing) setPlayBtn("pause", "Pause");
     speechSynthesis.resume();
     speechSynthesis.speak(u);
   };
@@ -1376,14 +1387,14 @@ function speakBrowserDualHost(dialogueText, lang, done, myReqId) {
 
 function playNeuralAudioUrl(url, fallbackDialogue, lang, done, myReqId, allowApiRetry = false) {
   activateReaderAudioSession();
-  if ($("#play") && playing) $("#play").textContent = "⏳ Studio voices…";
+  if ($("#play") && playing) setPlayBtn("spin", "Studio voices…");
   if (ep?.scenes?.length > 1) {
     prewarmSceneAudio((idx + 1) % ep.scenes.length, lang);
   }
 
   const startBlobPlayback = (blobUrl) => {
     audioEl.onplaying = () => {
-      if (myReqId === speakReqId && $("#play") && playing) $("#play").textContent = "⏸ Pause";
+      if (myReqId === speakReqId && $("#play") && playing) setPlayBtn("pause", "Pause");
     };
     audioEl.onended = () => {
       if (myReqId !== speakReqId) return;
@@ -1402,7 +1413,7 @@ function playNeuralAudioUrl(url, fallbackDialogue, lang, done, myReqId, allowApi
       if (myReqId !== speakReqId || err?.name === "AbortError") return;
       console.warn("audio play blocked:", err?.name || err);
       playing = false;
-      if ($("#play")) $("#play").textContent = "▶ Tap to listen";
+      setPlayBtn("play", "Tap to listen");
     });
   };
 
@@ -1462,7 +1473,7 @@ function speak(text, done, legacyAudio) {
   }
 
   // Translation for `lang` is not cached yet: translate first, then speak in native language
-  if ($("#play") && playing) $("#play").textContent = "⏳ Translating…";
+  if ($("#play") && playing) setPlayBtn("spin", "Translating…");
   translateText(text, lang).then((translated) => {
     if (myReqId !== speakReqId || !playing) return;
     const dlg = translated || text;
@@ -1702,11 +1713,11 @@ function setPlaying(p) {
   playing = p;
   if (!p) {
     const canResume = pauseVoice();
-    $("#play").textContent = canResume ? "▶ Resume" : "▶ Listen";
+    setPlayBtn("play", canResume ? "Resume" : "Listen");
     return;
   }
   activateReaderAudioSession();
-  $("#play").textContent = "⏸ Pause";
+  setPlayBtn("pause", "Pause");
   const s = ep?.scenes?.[idx];
   if (!s) return;
   if (pausedKey === curSceneKey() && $("#voice").checked) {

@@ -406,9 +406,9 @@ export async function synthesizeGeminiStudioWav(text, lang = "en", apiKey = proc
         .filter((c) => c.type === "audio" && c.data);
       const last = audioParts[audioParts.length - 1];
       if (last?.data) {
-        const wavBuf = Buffer.from(last.data, "base64");
+        const wavBuf = stripTrailingWavChunks(Buffer.from(last.data, "base64"));
         if (wavBuf.length > 1024) {
-          return { buffer: wavBuf, mimeType: last.mime_type || "audio/wav", engine: model };
+          return { buffer: wavBuf, mimeType: "audio/wav", engine: model };
         }
       }
       lastErr = new Error(`${model}: empty audio output`);
@@ -418,6 +418,25 @@ export async function synthesizeGeminiStudioWav(text, lang = "en", apiKey = proc
   }
   if (lastErr) console.warn("Gemini 3.8 TTS fallback to Edge TTS:", lastErr.message);
   return null;
+}
+
+function stripTrailingWavChunks(buf) {
+  // Gemini 3.8 TTS appends a ~7.7KB C2PA provenance chunk after PCM `data`; trim to pure canonical RIFF PCM WAV
+  if (buf.length < 44 || buf.toString("ascii", 0, 4) !== "RIFF" || buf.toString("ascii", 8, 12) !== "WAVE") return buf;
+  let off = 12;
+  while (off + 8 <= buf.length) {
+    const cid = buf.toString("ascii", off, off + 4);
+    const csize = buf.readUInt32LE(off + 4);
+    const end = off + 8 + csize;
+    if (cid === "data" && end <= buf.length) {
+      if (end === buf.length) return buf;
+      const clean = Buffer.from(buf.subarray(0, end));
+      clean.writeUInt32LE(end - 8, 4);
+      return clean;
+    }
+    off = end + (csize % 2);
+  }
+  return buf;
 }
 
 function jitter(seed, lo, hi) {

@@ -1,12 +1,12 @@
 // zephyrbrief Home: 3-Act Editorial Magazine Layout (Cover Spread -> Spotlight Trio -> Stream + Sticky Rail)
 import { DOMAINS, renderTabs } from "./domains.js?v=30";
-import { LANG_STORAGE, hasNeuralTts, langOptionsHtml } from "./langs.js?v=43";
+import { LANG_STORAGE, hasNeuralTts, langOptionsHtml } from "./langs.js?v=44";
 import { applyAccent } from "./theme.js?v=30";
 import "./auth.js?v=27";
 import { renderSponsorSlot } from "./ads.js";
 import {
   isPinned, togglePin, getProgress, renderProgressBadgeHtml, mountSavedDrawer,
-} from "./reading.js?v=43";
+} from "./reading.js?v=44";
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[m]));
@@ -73,20 +73,31 @@ function pinBtn(d, item) {
   return `<button type="button" class="ed-pin story-pin-btn${on ? " on" : ""}" data-d="${esc(d.id)}" data-ep="${esc(item.id)}" aria-label="${on ? "Unpin" : "Pin"} article" title="${on ? "Pinned" : "Save for later"}">${on ? "★" : "☆"}</button>`;
 }
 
-// ---- Homepage 35s Part-1 Mother-Tongue Audio Preview Controller (iOS Safari + Car Bluetooth A2DP hardened) ----
+// ---- Homepage 35s Part-1 Mother-Tongue Audio Preview Controller (Streaming-grade SVG UI + iOS/Bluetooth hardened) ----
 const homeAudio = document.createElement("audio");
 homeAudio.preload = "auto";
 homeAudio.playsInline = true;
 homeAudio.setAttribute("playsinline", "");
 homeAudio.setAttribute("webkit-playsinline", "");
-homeAudio.hidden = true;
+// Keep out of layout without display:none so iOS WebKit keeps webkitShowPlaybackTargetPicker() wireless target active
+homeAudio.style.cssText = "position:fixed;width:1px;height:1px;opacity:0;pointer-events:none;left:-99px;top:-99px;";
 document.body.appendChild(homeAudio);
+
+// Pure geometric vector icons — prevents iOS Apple Color Emoji from rendering chunky blue [⏸️]/[⏭️] emoji squares
+const SVG_PLAY = `<svg class="ico-svg ico-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8.2 5.5c0-.76.84-1.22 1.48-.81l9.05 5.72c.6.38.6 1.26 0 1.64l-9.05 5.72c-.64.41-1.48-.05-1.48-.81V5.5Z" fill="currentColor"/></svg>`;
+const SVG_PAUSE = `<svg class="ico-svg ico-pause" viewBox="0 0 24 24" aria-hidden="true"><rect x="7.1" y="5.3" width="3.1" height="13.4" rx="1.4" fill="currentColor"/><rect x="13.8" y="5.3" width="3.1" height="13.4" rx="1.4" fill="currentColor"/></svg>`;
+const SVG_SPIN = `<svg class="ico-svg ico-spin" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-dasharray="32 20"/></svg>`;
+const SVG_NEXT = `<svg class="ico-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M5.8 6.4c0-.68.75-1.09 1.32-.72l7.55 4.84c.53.34.53 1.12 0 1.46l-7.55 4.84c-.57.37-1.32-.04-1.32-.72V6.4Z" fill="currentColor"/><rect x="16.4" y="5.85" width="2" height="12.3" rx="1" fill="currentColor"/></svg>`;
+const SVG_ROUTE = `<svg class="ico-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.1 15.1a7.2 7.2 0 1 1 11.8 0" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/><path d="M8.8 12.8a3.7 3.7 0 1 1 6.4 0" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/><path d="M12 14.3 7.8 19.5h8.4L12 14.3Z" fill="currentColor"/></svg>`;
+const SVG_CLOSE = `<svg class="ico-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 7.5 16.5 16.5M16.5 7.5 7.5 16.5" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/></svg>`;
+const SVG_EQ = `<svg class="hab-eq" viewBox="0 0 16 16" aria-hidden="true"><rect class="eq-b eq-b1" x="2.2" y="5" width="2.2" height="9" rx="1.1"/><rect class="eq-b eq-b2" x="6.9" y="2.5" width="2.2" height="11.5" rx="1.1"/><rect class="eq-b eq-b3" x="11.6" y="6.5" width="2.2" height="7.5" rx="1.1"/></svg>`;
+const RING_CIRC = 125.66; // 2 * Math.PI * 20
 
 const VOCAL_TAG_RE = /<(?:laugh|laughter|chuckle|chuckles|sigh|sighs|breath|heavy breath|exhales|gasp|groan|snicker|phew|pff|tsk|cough|throat-clearing|short pause|long pause)>/gi;
 const blobCache = new Map();
 const homePlayer = {
   key: "", lang: "", entry: null, state: "idle", reqId: 0,
-  synthTimer: null, abortCtrl: null, startedAt: 0, hasRealAudio: false, btHint: false,
+  synthTimer: null, abortCtrl: null, startedAt: 0, hasRealAudio: false, progress: 0, curSec: 0, durSec: 0,
 };
 
 let tapChimeUri = "";
@@ -137,6 +148,26 @@ function activatePlaybackAudioSession() {
 
 const orbKey = (dId, epId) => `${dId}:${epId}`;
 
+function fmtClock(sec) {
+  if (!Number.isFinite(sec) || sec < 0) return "0:00";
+  const s = Math.floor(sec);
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+}
+
+let routeToastTimer = null;
+function showRouteToast() {
+  const bar = ensureAudioBar();
+  const tip = bar.querySelector("#hab-route-tip");
+  if (!tip) return;
+  const isZh = /^zh/i.test(homePlayer.lang || homeLang);
+  tip.textContent = isZh
+    ? "车里没声？① 在特斯拉大屏点开「蓝牙 (Bluetooth)」音乐 App；② 或从 iPhone 右上角下拉控制中心，点右上角蓝牙图标切换扬声器"
+    : "No car audio? 1) Open the Bluetooth media app on your Tesla screen, or 2) swipe down iPhone Control Center to switch output.";
+  tip.hidden = false;
+  clearTimeout(routeToastTimer);
+  routeToastTimer = setTimeout(() => { tip.hidden = true; }, 6800);
+}
+
 function ensureAudioBar() {
   let bar = $("#home-audio-bar");
   if (bar) return bar;
@@ -145,17 +176,24 @@ function ensureAudioBar() {
   bar.className = "home-audio-bar";
   bar.hidden = true;
   bar.innerHTML =
-    `<div class="hab-main">` +
-      `<span class="hab-ico" id="hab-ico">🔊</span>` +
-      `<div class="hab-text">` +
-        `<div class="hab-title" id="hab-title"></div>` +
-        `<div class="hab-sub" id="hab-sub"></div>` +
+    `<div class="hab-route-tip" id="hab-route-tip" hidden></div>` +
+    `<div class="hab-row">` +
+      `<div class="hab-main">` +
+        `<div class="hab-art" id="hab-art"><img id="hab-img" alt="">${SVG_EQ}</div>` +
+        `<div class="hab-text">` +
+          `<div class="hab-title" id="hab-title"></div>` +
+          `<div class="hab-sub" id="hab-sub"></div>` +
+        `</div>` +
+      `</div>` +
+      `<div class="hab-actions">` +
+        `<button type="button" class="hab-icon-btn" id="hab-route" aria-label="Switch Bluetooth or speaker output" title="Audio output (Bluetooth / Speaker)">${SVG_ROUTE}</button>` +
+        `<button type="button" class="hab-primary-btn" id="hab-toggle" aria-label="Pause or resume">${SVG_PAUSE}</button>` +
+        `<button type="button" class="hab-icon-btn" id="hab-next" aria-label="Next briefing" title="Next briefing">${SVG_NEXT}</button>` +
+        `<button type="button" class="hab-icon-btn hab-close" id="hab-stop" aria-label="Close player" title="Close">${SVG_CLOSE}</button>` +
       `</div>` +
     `</div>` +
-    `<div class="hab-actions">` +
-      `<button type="button" class="hab-btn" id="hab-toggle" aria-label="Pause or resume">⏸</button>` +
-      `<button type="button" class="hab-btn" id="hab-next" aria-label="Next briefing">⏭</button>` +
-      `<button type="button" class="hab-btn hab-close" id="hab-stop" aria-label="Stop">✕</button>` +
+    `<div class="hab-prog-track" id="hab-prog-track" role="slider" aria-label="Seek preview">` +
+      `<div class="hab-prog-fill" id="hab-prog-fill"></div>` +
     `</div>`;
   document.body.appendChild(bar);
   bar.querySelector("#hab-toggle").onclick = () => {
@@ -163,6 +201,19 @@ function ensureAudioBar() {
   };
   bar.querySelector("#hab-next").onclick = () => stepHomePreview(1);
   bar.querySelector("#hab-stop").onclick = () => stopHomePreview();
+  bar.querySelector("#hab-route").onclick = () => {
+    if (typeof homeAudio.webkitShowPlaybackTargetPicker === "function") {
+      try { homeAudio.webkitShowPlaybackTargetPicker(); } catch {}
+    }
+    showRouteToast();
+  };
+  bar.querySelector("#hab-prog-track").onclick = (e) => {
+    if (!homePlayer.hasRealAudio || !(homeAudio.duration > 1)) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / Math.max(1, rect.width)));
+    homeAudio.currentTime = ratio * homeAudio.duration;
+    updatePlaybackProgress();
+  };
   return bar;
 }
 
@@ -174,6 +225,20 @@ function stepHomePreview(delta = 1) {
   startHomePreview(sorted[nextIdx], true);
 }
 
+function formatSubStatus() {
+  if (!homePlayer.entry) return "";
+  const isZh = /^zh/i.test(homePlayer.lang || homeLang);
+  const domName = homePlayer.entry.d.name;
+  if (homePlayer.state === "loading") {
+    return `${domName} · ${isZh ? "正在准备双人播客…" : "Preparing preview…"}`;
+  }
+  const timeBit = homePlayer.durSec > 1 ? `${fmtClock(homePlayer.curSec)} / ${fmtClock(homePlayer.durSec)}` : (isZh ? "35 秒精华" : "35s preview");
+  if (homePlayer.state === "paused") {
+    return `${domName} · ${isZh ? "已暂停" : "Paused"} · ${timeBit}`;
+  }
+  return `${domName} · ${timeBit}`;
+}
+
 function syncAudioBar() {
   const bar = ensureAudioBar();
   if (homePlayer.state === "idle" || !homePlayer.entry) {
@@ -181,22 +246,50 @@ function syncAudioBar() {
     return;
   }
   bar.hidden = false;
-  const isZh = /^zh/i.test(homePlayer.lang || homeLang);
   const isLoading = homePlayer.state === "loading";
   const isPlaying = homePlayer.state === "playing";
+  const isPaused = homePlayer.state === "paused";
   const { d, item } = homePlayer.entry;
   bar.style.setProperty("--c", d.color || "#c96442");
-  bar.querySelector("#hab-ico").textContent = isLoading ? "⏳" : isPlaying ? "🔊" : "⏸";
-  bar.querySelector("#hab-title").textContent = `${d.name} · ${item.headline}`;
-  bar.querySelector("#hab-sub").textContent = isLoading
-    ? (isZh ? "正在连接双人播客…（车载蓝牙请将车机媒体音源切到「蓝牙」）" : "Connecting 35s preview… (In car: switch car Media source to Bluetooth)")
-    : isPlaying
-      ? (isZh ? "正在播放 35 秒精华 · 车载蓝牙若无声请将车机音源切到「蓝牙」并调高手机音量" : "Playing 35s Part-1 preview · Car Bluetooth ready")
-      : (isZh ? "已暂停 · 点击继续播放" : "Paused · Tap to resume");
-  bar.querySelector("#hab-toggle").textContent = isPlaying ? "⏸" : "▶";
+  bar.classList.toggle("is-playing", isPlaying);
+  bar.classList.toggle("is-paused", isPaused);
+  bar.classList.toggle("is-loading", isLoading);
+  const img = bar.querySelector("#hab-img");
+  if (img && item.image && img.getAttribute("src") !== item.image) {
+    img.src = item.image;
+  }
+  bar.querySelector("#hab-title").textContent = item.headline;
+  bar.querySelector("#hab-sub").textContent = formatSubStatus();
+  bar.querySelector("#hab-toggle").innerHTML = isLoading ? SVG_SPIN : isPlaying ? SVG_PAUSE : SVG_PLAY;
+  const fill = bar.querySelector("#hab-prog-fill");
+  if (fill) fill.style.width = `${Math.round(homePlayer.progress * 1000) / 10}%`;
 }
 
+function updatePlaybackProgress() {
+  if (!homePlayer.hasRealAudio || !(homeAudio.duration > 0.5)) return;
+  homePlayer.curSec = homeAudio.currentTime || 0;
+  homePlayer.durSec = homeAudio.duration || 0;
+  homePlayer.progress = Math.max(0, Math.min(1, homePlayer.curSec / homePlayer.durSec));
+  const offset = (RING_CIRC * (1 - homePlayer.progress)).toFixed(2);
+  document.querySelectorAll(".ed-orb[data-orb-key]").forEach((orb) => {
+    if (orb.dataset.orbKey === homePlayer.key) {
+      const arc = orb.querySelector(".orb-ring-prog");
+      if (arc) arc.style.strokeDashoffset = offset;
+    }
+  });
+  const bar = $("#home-audio-bar");
+  if (bar && !bar.hidden) {
+    const sub = bar.querySelector("#hab-sub");
+    if (sub) sub.textContent = formatSubStatus();
+    const fill = bar.querySelector("#hab-prog-fill");
+    if (fill) fill.style.width = `${Math.round(homePlayer.progress * 1000) / 10}%`;
+  }
+}
+homeAudio.addEventListener("timeupdate", updatePlaybackProgress);
+homeAudio.addEventListener("loadedmetadata", updatePlaybackProgress);
+
 function syncOrbButtons() {
+  const offset = (RING_CIRC * (1 - homePlayer.progress)).toFixed(2);
   document.querySelectorAll(".ed-orb[data-orb-key]").forEach((orb) => {
     const active = orb.dataset.orbKey === homePlayer.key && homePlayer.state !== "idle";
     const isLoading = active && homePlayer.state === "loading";
@@ -208,9 +301,11 @@ function syncOrbButtons() {
     const btn = orb.querySelector(".orb-play-btn");
     if (!btn) return;
     btn.setAttribute("aria-pressed", String(isPlaying || isLoading));
-    btn.setAttribute("aria-label", isPlaying ? "Pause 35s audio preview" : isLoading ? "Loading audio preview" : "Play 35s audio preview");
+    btn.setAttribute("aria-label", isPlaying ? "Pause 35s audio preview" : isLoading ? "Loading audio preview" : isPaused ? "Resume 35s audio preview" : "Play 35s audio preview");
     const ico = btn.querySelector(".orb-play-ico");
-    if (ico) ico.textContent = isPlaying ? "⏸" : isLoading ? "⋯" : "▶";
+    if (ico) ico.innerHTML = isLoading ? SVG_SPIN : isPlaying ? SVG_PAUSE : SVG_PLAY;
+    const arc = btn.querySelector(".orb-ring-prog");
+    if (arc) arc.style.strokeDashoffset = active ? offset : String(RING_CIRC);
   });
   syncAudioBar();
 }
@@ -234,6 +329,9 @@ function stopHomePreview() {
   homePlayer.key = "";
   homePlayer.entry = null;
   homePlayer.hasRealAudio = false;
+  homePlayer.progress = 0;
+  homePlayer.curSec = 0;
+  homePlayer.durSec = 0;
   syncOrbButtons();
 }
 
@@ -432,8 +530,12 @@ function circleArt(d, item, cls = "ed-orb") {
   const emoji = esc(d.emoji || "◆");
   const k = esc(orbKey(d.id, item.id));
   const playOverlay =
-    `<span role="button" tabindex="0" class="orb-play-btn" data-d="${esc(d.id)}" data-ep="${esc(item.id)}" aria-label="Play 35s audio preview" aria-pressed="false" title="Listen to 35s preview in your language">` +
-      `<span class="orb-play-ico" aria-hidden="true">▶</span>` +
+    `<span role="button" tabindex="0" class="orb-play-btn" data-d="${esc(d.id)}" data-ep="${esc(item.id)}" aria-label="Play 35s audio preview" aria-pressed="false" title="Listen to 35s preview">` +
+      `<svg class="orb-ring" viewBox="0 0 44 44" aria-hidden="true">` +
+        `<circle class="orb-ring-track" cx="22" cy="22" r="20"/>` +
+        `<circle class="orb-ring-prog" cx="22" cy="22" r="20" stroke-dasharray="${RING_CIRC}" stroke-dashoffset="${RING_CIRC}"/>` +
+      `</svg>` +
+      `<span class="orb-play-ico" aria-hidden="true">${SVG_PLAY}</span>` +
     `</span>`;
   if (item.image) {
     return `<div class="${cls}" style="--c:${esc(d.color)}" data-emoji="${emoji}" data-orb-key="${k}"><img src="${esc(item.image)}" alt="${esc(item.headline)}" loading="lazy">${playOverlay}</div>`;
