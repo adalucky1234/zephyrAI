@@ -474,33 +474,102 @@ function oauth1Header({ method, url, consumerKey, consumerSecret, token, tokenSe
   );
 }
 
+async function refreshXOAuth2IfPersistable() {
+  const clientId = process.env.X_CLIENT_ID?.trim();
+  const clientSecret = process.env.X_CLIENT_SECRET?.trim();
+  const refreshToken = process.env.X_OAUTH2_REFRESH_TOKEN?.trim();
+  const secretsPat = process.env.GH_SECRETS_PAT?.trim();
+  const repo = process.env.GITHUB_REPOSITORY?.trim() || "adalucky1234/zephyrAI";
+  // X rotates single-use refresh tokens on every refresh; only consume refresh_token if we can persist the new pair
+  if (!clientId || !clientSecret || !refreshToken || !secretsPat) return null;
+
+  const basic = Buffer.from(`${clientId}:${clientSecret}`, "utf8").toString("base64");
+  const r = await fetch("https://api.x.com/2/oauth2/token", {
+    method: "POST",
+    headers: {
+      authorization: `Basic ${basic}`,
+      "content-type": "application/x-www-form-urlencoded",
+    },
+    body: new URLSearchParams({ grant_type: "refresh_token", refresh_token: refreshToken }),
+    signal: AbortSignal.timeout(15000),
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || !j?.access_token) return null;
+
+  const { execFileSync } = await import("node:child_process");
+  const ghEnv = { ...process.env, GH_TOKEN: secretsPat };
+  execFileSync("gh", ["secret", "set", "X_OAUTH2_ACCESS_TOKEN", "--repo", repo], { input: j.access_token, env: ghEnv });
+  if (j.refresh_token) {
+    execFileSync("gh", ["secret", "set", "X_OAUTH2_REFRESH_TOKEN", "--repo", repo], { input: j.refresh_token, env: ghEnv });
+  }
+  return j.access_token;
+}
+
 async function publishToX(pkg, ledger) {
   const ck = process.env.X_API_KEY?.trim();
   const cs = process.env.X_API_SECRET?.trim();
   const at = process.env.X_ACCESS_TOKEN?.trim();
   const as = process.env.X_ACCESS_SECRET?.trim();
-  if (!ck || !cs || !at || !as) return { status: "queued_web_intent", reason: "X_API_KEY not configured" };
+  let oauth2Bearer = process.env.X_OAUTH2_ACCESS_TOKEN?.trim();
+
+  const hasOAuth1 = Boolean(ck && cs && at && as);
+  if (!hasOAuth1 && !oauth2Bearer) {
+    oauth2Bearer = await refreshXOAuth2IfPersistable();
+  }
+  if (!hasOAuth1 && !oauth2Bearer) {
+    return { status: "queued_web_intent", reason: "X credentials not configured (1-click ready on /broadcast.html)" };
+  }
   if (countRecentDeliveries(ledger, "x", 24) >= 5) return { status: "skipped_cap", reason: "24h cap (5) reached" };
   if (hoursSinceLastDelivery(ledger, "x") < 2.2) return { status: "skipped_cooldown", reason: "<2.2h since last X post" };
 
   const endpoint = "https://api.x.com/2/tweets";
   const postTweet = async (payload) => {
-    const auth = oauth1Header({ method: "POST", url: endpoint, consumerKey: ck, consumerSecret: cs, token: at, tokenSecret: as });
-    const r = await fetch(endpoint, {
+    const makeHeaders = () => ({
+      authorization: hasOAuth1
+        ? oauth1Header({ method: "POST", url: endpoint, consumerKey: ck, consumerSecret: cs, token: at, tokenSecret: as })
+        : `Bearer ${oauth2Bearer}`,
+      "content-type": "application/json",
+    });
+
+    let r = await fetch(endpoint, {
       method: "POST",
-      headers: { authorization: auth, "content-type": "application/json" },
+      headers: makeHeaders(),
       body: JSON.stringify(payload),
       signal: AbortSignal.timeout(20000),
     });
+    if (r.status === 401 && !hasOAuth1) {
+      const refreshed = await refreshXOAuth2IfPersistable();
+      if (refreshed) {
+        oauth2Bearer = refreshed;
+        r = await fetch(endpoint, {
+          method: "POST",
+          headers: makeHeaders(),
+          body: JSON.stringify(payload),
+          signal: AbortSignal.timeout(20000),
+        });
+      }
+    }
     const j = await r.json().catch(() => ({}));
-    if (!r.ok || !j?.data?.id) throw new Error(`X HTTP ${r.status}: ${JSON.stringify(j).slice(0, 180)}`);
-    return j.data.id;
+    if (!r.ok || !j?.data?.id) {
+      const errSnippet = JSON.stringify(j).slice(0, 180);
+      if (r.status === 402 || r.status === 403 || /credit|payment|enrolled|tier/i.test(errSnippet)) {
+        return { gracefulSkip: { status: "paused_zero_credits", httpStatus: r.status, reason: "X Pay-Per-Use balance is $0.00 — add credits at console.x.com or use free 1-click on /broadcast.html" } };
+      }
+      if (r.status === 401 && !hasOAuth1) {
+        return { gracefulSkip: { status: "queued_web_intent", httpStatus: 401, reason: "X 2h OAuth2 bearer expired (use 1-click /broadcast.html or add credits + GH_SECRETS_PAT)" } };
+      }
+      throw new Error(`X HTTP ${r.status}: ${errSnippet}`);
+    }
+    return { id: j.data.id };
   };
 
-  const rootId = await postTweet({ text: pkg.x.root });
+  const rootRes = await postTweet({ text: pkg.x.root });
+  if (rootRes.gracefulSkip) return rootRes.gracefulSkip;
+  const rootId = rootRes.id;
   await sleep(2200);
-  const replyId = await postTweet({ text: pkg.x.reply, reply: { in_reply_to_tweet_id: rootId } });
-  return { status: "sent", rootId, replyId, url: `https://x.com/i/web/status/${rootId}` };
+  const replyRes = await postTweet({ text: pkg.x.reply, reply: { in_reply_to_tweet_id: rootId } });
+  const replyId = replyRes.id || null;
+  return { status: "sent", rootId, replyId, url: `https://x.com/adalucky1234/status/${rootId}` };
 }
 
 // 2. Official Bluesky AT Protocol (UTF-8 Byte-Offset Facets + PNG External Embed Card)
@@ -627,7 +696,9 @@ async function publishToLinkedIn(pkg, ledger) {
     signal: AbortSignal.timeout(20000),
   });
   if (!r.ok) throw new Error(`LinkedIn HTTP ${r.status}: ${(await r.text()).slice(0, 180)}`);
-  return { status: "sent", postUrn: r.headers.get("x-restli-id") || "created" };
+  const postUrn = r.headers.get("x-restli-id") || "created";
+  const url = postUrn.startsWith("urn:li:") ? `https://www.linkedin.com/feed/update/${postUrn}/` : undefined;
+  return { status: "sent", postUrn, ...(url ? { url } : {}) };
 }
 
 // 4. Official Meta Threads Graph API (Native Root + Self-Reply)
@@ -657,7 +728,15 @@ async function publishToThreads(pkg, ledger) {
   const thReply = pkg.threads?.reply || pkg.x.reply;
   const rootId = await publishContainer({ media_type: "TEXT", text: thRoot });
   const replyId = await publishContainer({ media_type: "TEXT", text: thReply, reply_to_id: rootId });
-  return { status: "sent", rootId, replyId };
+  let url;
+  try {
+    const pr = await fetch(`https://graph.threads.net/v1.0/${rootId}?fields=permalink&access_token=${encodeURIComponent(token)}`, {
+      signal: AbortSignal.timeout(10000),
+    });
+    const pj = await pr.json().catch(() => ({}));
+    if (pr.ok && pj?.permalink) url = pj.permalink;
+  } catch {}
+  return { status: "sent", rootId, replyId, ...(url ? { url } : {}) };
 }
 
 // 5. Official Discord Webhook Rich Briefing Card
@@ -695,7 +774,9 @@ async function publishToTelegram(pkg, ledger) {
   });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(`Telegram HTTP ${r.status}: ${JSON.stringify(j).slice(0, 180)}`);
-  return { status: "sent", messageId: j?.result?.message_id };
+  const messageId = j?.result?.message_id;
+  const url = chatId.startsWith("@") && messageId ? `https://t.me/${chatId.slice(1)}/${messageId}` : undefined;
+  return { status: "sent", messageId, ...(url ? { url } : {}) };
 }
 
 async function publishToMastodon(pkg) {
