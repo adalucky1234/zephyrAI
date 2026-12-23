@@ -1,0 +1,548 @@
+{
+  "headline": "Inferrax Runs 95B MoE Models in 23 GiB on Apple Silicon",
+  "scenes": [
+    {
+      "type": "system",
+      "title": "Metal 4.1 Native MoE Inference Engine Architecture",
+      "narration": "Ava: Wait, hold on.. <short pause> you're telling me this native Rust engine runs a massive ninety-five billion parameter model on a basic laptop?\nBrian: Right, so basically it leverages Apple Silicon unified memory directly in Metal four point one. <chuckle> It crushes host to device bottlenecks from first principles.\nAva: Come on, Brian, take off the spacesuit! People just want local models that don't turn their laptop into a frying pan.\nBrian: Fair enough, but routing Mixture of Experts directly inside GPU compute shaders keeps memory down to twenty-three gigabytes. That changes local execution completely!",
+      "i18n": {
+        "zh-CN": "Ava: Wait, hold on.. <short pause> you're telling me this native Rust engine runs a massive ninety-five billion parameter model on a basic laptop?\nBrian：是的，所以基本上它直接在 Metal 四点一中利用 Apple Silicon 统一内存。 <chuckle> 它从第一原理上消除了主机到设备的瓶颈。\n艾娃：来吧，布莱恩，脱掉宇航服！人们只想要本地型号，不会将笔记本电脑变成煎锅。\nBrian：这很公平，但直接在 GPU 计算着色器内路由 Mixture of Experts 可将内存降至 23 GB。这完全改变了本地执行！"
+      },
+      "hook": "Inferrax bypasses traditional Python execution overhead by implementing zero-copy MoE token routing entirely within Metal 4.1 compute shaders.",
+      "signals": [
+        {
+          "value": "23 GiB",
+          "label": "RAM footprint for 95B MoE model"
+        },
+        {
+          "value": "95B",
+          "label": "Parameter count of supported model"
+        }
+      ],
+      "layers": [
+        {
+          "id": "l1",
+          "label": "Model Weights & Memory Setup",
+          "boundary": false
+        },
+        {
+          "id": "l2",
+          "label": "Metal 4.1 Kernel Execution",
+          "boundary": true
+        },
+        {
+          "id": "l3",
+          "label": "Dynamic MoE Routing Engine",
+          "boundary": false
+        },
+        {
+          "id": "l4",
+          "label": "Low-Footprint LLM Output",
+          "boundary": false
+        }
+      ],
+      "nodes": [
+        {
+          "id": "n1",
+          "layer": "l1",
+          "label": "Unified Memory Layout",
+          "badge": "SOURCE",
+          "tone": "input",
+          "crux": false,
+          "plainName": "zero-copy weight loader",
+          "plain": "Loads large model weights directly into unified RAM without extra copying.",
+          "intuition": "Think of it like laying out all cookbook ingredients on a single giant kitchen counter before cooking.",
+          "deep": "Inferrax leverages Apple Silicon unified memory architecture by mapping quantized weight tensors straight into RAM, avoiding redundant host-to-device transfers. By binding custom quantization formats directly into GPU-addressable memory buffers, initial allocations bypass traditional copy overheads. Failure modes include memory fragmentation during rapid dynamic allocation cycles. Practitioners should audit cache line alignment and initial memory mapping calls to prevent page faults during execution.",
+          "mechanism": "Maps quantized weight tensors directly into unified RAM buffers without host-to-device copy overhead.",
+          "constraint": "Requires strict page alignment to avoid implicit copy traps."
+        },
+        {
+          "id": "n2",
+          "layer": "l1",
+          "label": "Expert Weight Packing",
+          "badge": "KERNEL",
+          "tone": "core",
+          "crux": false,
+          "plainName": "sparse expert cache",
+          "plain": "Packs active model experts into compact memory structures.",
+          "intuition": "Think of it like sorting tools into small labeled boxes so you only grab what you need.",
+          "deep": "Mixture-of-Experts architectures load dozens of expert blocks, but only active experts execute per token. Inferrax packs these weight blocks using tight quantization layout, reducing footprint down to twenty-three gigabytes. This requires custom dequantization routines optimized for Apple Metal shaders. Practitioners must verify quantization error margins against baseline full-precision output quality.",
+          "mechanism": "Compresses sparse expert matrices into tightly packed Metal memory layouts to fit memory limits.",
+          "constraint": "Quantization noise can degrade generation quality if bit depth drops too low."
+        },
+        {
+          "id": "n3",
+          "layer": "l3",
+          "label": "Metal 4 Dynamic Routing",
+          "badge": "KERNEL",
+          "tone": "lever",
+          "crux": true,
+          "plainName": "dynamic expert router",
+          "plain": "Routes each token to specific experts on the fly using GPU compute shaders.",
+          "intuition": "Think of it like a smart mail room sorting letters directly onto fast delivery carts.",
+          "deep": "The core breakthrough of Inferrax lies in executing fast dynamic MoE routing entirely inside Metal compute shaders. Instead of bouncing routing decisions back to CPU host code, the Metal kernel evaluates token gates and launches expert computations inline. This eliminates high-latency CPU-GPU synchronization points. Failure modes occur when token batching imbalance causes thread divergence, stalling warp execution.",
+          "mechanism": "Evaluates token gates directly on the GPU shader pipeline to skip host CPU synchronization loops.",
+          "constraint": "Thread divergence on asymmetric expert loads can stall parallel compute warps."
+        },
+        {
+          "id": "n4",
+          "layer": "l2",
+          "label": "Metal Kernel Fusion",
+          "badge": "COMPILER",
+          "tone": "guard",
+          "crux": false,
+          "plainName": "shader fusion engine",
+          "plain": "Fuses multiple tensor operations into a single shader run.",
+          "intuition": "Think of it like combining washing and drying into one seamless machine cycle.",
+          "deep": "Inferrax compiles custom Metal compute kernels that combine fused attention layers, RMSNorm, and matrix-vector operations into unified GPU dispatches. Fusing these primitives minimizes memory bandwidth pressure across unified memory buses. System programmers must verify intermediate memory scratchpad allocations to avoid GPU register pressure spilling.",
+          "mechanism": "Combines sequential tensor operations into single dispatch kernels to save memory bandwidth.",
+          "constraint": "High register usage per thread can reduce active warp occupancy on Metal cores."
+        },
+        {
+          "id": "n5",
+          "layer": "l3",
+          "label": "Async KV Cache Sync",
+          "badge": "KERNEL",
+          "tone": "core",
+          "crux": false,
+          "plainName": "asynchronous token queue",
+          "plain": "Manages key-value memory streams asynchronously while generating text.",
+          "intuition": "Think of it like a conveyer belt constantly supplying fresh paper to a printing press.",
+          "deep": "The engine maintains key-value cache states in a dedicated cyclic buffer, updating state asynchronously alongside compute shader dispatches. By decoupling token generation from memory eviction, throughput stays high even across long context windows. If buffer bounds overflow, cache pages must be evicted or swapped efficiently. Engineers must monitor memory consumption under concurrent stream workloads.",
+          "mechanism": "Streams key-value state updates asynchronously during model execution to maintain steady token generation.",
+          "constraint": "Context length is bounded by available physical RAM allocated to key-value cache rings."
+        },
+        {
+          "id": "n6",
+          "layer": "l4",
+          "label": "Low Latency Stream",
+          "badge": "GUARANTEE",
+          "tone": "outcome",
+          "crux": false,
+          "plainName": "high speed text streamer",
+          "plain": "Outputs generated text tokens continuously with minimal delay.",
+          "intuition": "Think of it like smooth water flowing out of a tap without any stuttering.",
+          "deep": "By executing end-to-end LLM inference in native Rust and Metal, Inferrax delivers responsive streaming tokens directly to applications. It bypasses heavy Python runtime wrappers and memory management overheads. Practitioners should benchmark end-to-end token latency and memory bandwidth saturation under multi-tenant load.",
+          "mechanism": "Delivers continuous token generation directly to caller applications with minimal latency.",
+          "constraint": "System performance depends heavily on thermal throttling limits during prolonged heavy generation."
+        }
+      ],
+      "edges": [
+        {
+          "from": "n1",
+          "to": "n2",
+          "label": "allocates weights",
+          "effect": "flow"
+        },
+        {
+          "from": "n2",
+          "to": "n3",
+          "label": "feeds expert blocks",
+          "effect": "flow"
+        },
+        {
+          "from": "n3",
+          "to": "n4",
+          "label": "dispatches gates",
+          "effect": "flow"
+        },
+        {
+          "from": "n4",
+          "to": "n5",
+          "label": "fuses state steps",
+          "effect": "flow"
+        },
+        {
+          "from": "n5",
+          "to": "n6",
+          "label": "streams output",
+          "effect": "flow"
+        },
+        {
+          "from": "n1",
+          "to": "n4",
+          "label": "bounds bandwidth",
+          "effect": "inhibit"
+        },
+        {
+          "from": "n3",
+          "to": "n5",
+          "label": "cascades",
+          "effect": "inhibit"
+        }
+      ],
+      "flow": [
+        "n1",
+        "n2",
+        "n3",
+        "n4",
+        "n5",
+        "n6"
+      ],
+      "explain": {
+        "oneLine": "Inferrax runs 95B parameter AI models in 23 GiB RAM by executing routing directly inside GPU shaders.",
+        "analogy": "Think of it like a hyper-efficient kitchen where chefs prepare meals on a single shared table without carrying ingredients back and forth.",
+        "flowSummary": "Inferrax maps model weights directly into unified memory architecture and uses quantized weight tensors to save space. The engine executes dynamic routing inside compute shaders before outputting text through LLM inference.",
+        "flowPhases": [
+          {
+            "title": "Mapping Weights into Unified RAM",
+            "nodeIds": [
+              "n1",
+              "n2"
+            ],
+            "detail": "The engine initializes by mapping quantized weight tensors into unified memory architecture without intermediate copying. Active experts are organized into a compact quantization layout to minimize memory consumption."
+          },
+          {
+            "title": "GPU Shader Dynamic Routing",
+            "nodeIds": [
+              "n3",
+              "n4"
+            ],
+            "detail": "During execution, token gates trigger routing directly inside compute shaders. Fused attention layers execute on GPU hardware to prevent thread divergence and minimize bandwidth pressure."
+          },
+          {
+            "title": "Async Stream Execution Output",
+            "nodeIds": [
+              "n5",
+              "n6"
+            ],
+            "detail": "Key-value cache states are managed inside a dedicated cyclic buffer during token generation. The engine completes LLM inference while monitoring memory bandwidth saturation to maintain fast text output."
+          }
+        ],
+        "whyCare": "You can run flagship ninety-five billion parameter models locally on consumer Apple Silicon hardware."
+      },
+      "glossary": [
+        {
+          "term": "unified memory architecture",
+          "def": "A shared memory layout where CPU and GPU access the same physical RAM without copying data over a bus.",
+          "aka": [
+            "unified RAM",
+            "Apple unified memory"
+          ]
+        },
+        {
+          "term": "quantized weight tensors",
+          "def": "Model weight matrices compressed to lower bit precision to save memory and increase hardware throughput.",
+          "aka": [
+            "quantized parameters",
+            "weight tensors"
+          ]
+        },
+        {
+          "term": "quantization formats",
+          "def": "Specific numeric compression schemes that encode high-precision weights into low-bit integers.",
+          "aka": [
+            "quant format"
+          ]
+        },
+        {
+          "term": "page faults",
+          "def": "Hardware interruptions that happen when a program accesses memory pages not currently loaded in physical RAM.",
+          "aka": [
+            "memory page fault"
+          ]
+        },
+        {
+          "term": "Mixture-of-Experts architectures",
+          "def": "Neural networks that activate only a subset of specialized expert sub-networks for each generated token.",
+          "aka": [
+            "MoE",
+            "Mixture of Experts"
+          ]
+        },
+        {
+          "term": "active experts",
+          "def": "The subset of neural sub-networks selected by the gating network to compute a specific token.",
+          "aka": [
+            "activated experts"
+          ]
+        },
+        {
+          "term": "quantization layout",
+          "def": "The physical memory arrangement of compressed weights optimized for rapid GPU cache reads.",
+          "aka": [
+            "packed quantization format"
+          ]
+        },
+        {
+          "term": "quantization error margins",
+          "def": "The mathematical discrepancy between full-precision model outputs and lower-bit compressed representations.",
+          "aka": [
+            "quantization noise"
+          ]
+        },
+        {
+          "term": "compute shaders",
+          "def": "General-purpose graphics processor programs designed for high-throughput parallel matrix calculations.",
+          "aka": [
+            "Metal compute shaders",
+            "GPU shaders"
+          ]
+        },
+        {
+          "term": "token gates",
+          "def": "Mathematical functions that evaluate incoming text tokens and assign them to specific model experts.",
+          "aka": [
+            "MoE gating",
+            "gating network"
+          ]
+        },
+        {
+          "term": "thread divergence",
+          "def": "A hardware slowdown occurring when parallel threads in a GPU execution warp follow different branch instructions.",
+          "aka": [
+            "warp divergence"
+          ]
+        },
+        {
+          "term": "warp execution",
+          "def": "The synchronized execution of identical instructions across a lockstep group of parallel GPU worker threads.",
+          "aka": [
+            "SIMD execution"
+          ]
+        },
+        {
+          "term": "fused attention layers",
+          "def": "Combined GPU operations that compute attention mechanisms in a single kernel pass without writing intermediate results back to RAM.",
+          "aka": [
+            "kernel fusion",
+            "fused kernels"
+          ]
+        },
+        {
+          "term": "unified memory buses",
+          "def": "High-bandwidth physical data interconnects linking compute cores directly to shared unified memory.",
+          "aka": [
+            "memory bus"
+          ]
+        },
+        {
+          "term": "GPU register pressure",
+          "def": "High demand for fast GPU register storage per thread that reduces the number of concurrently active execution warps.",
+          "aka": [
+            "register pressure"
+          ]
+        },
+        {
+          "term": "key-value cache states",
+          "def": "Saved intermediate attention states stored in RAM to prevent redundant recalculation during text generation.",
+          "aka": [
+            "KV cache",
+            "key-value cache"
+          ]
+        },
+        {
+          "term": "cyclic buffer",
+          "def": "A fixed-size memory array that overwrites oldest entries first when new data flows in continuously.",
+          "aka": [
+            "ring buffer"
+          ]
+        },
+        {
+          "term": "context windows",
+          "def": "The maximum number of input and output tokens an LLM can evaluate in a single session memory.",
+          "aka": [
+            "context window"
+          ]
+        },
+        {
+          "term": "LLM inference",
+          "def": "The process of running trained large language model parameters to generate predictions or response text.",
+          "aka": [
+            "local inference"
+          ]
+        },
+        {
+          "term": "memory bandwidth saturation",
+          "def": "The point where data transfer speed between memory and compute units becomes the primary bottleneck.",
+          "aka": [
+            "bandwidth pressure"
+          ]
+        }
+      ],
+      "stress": {
+        "label": "What if GPU memory spills beyond 23 GiB?",
+        "targetNode": "n3",
+        "path": [
+          "n3",
+          "n5",
+          "n6"
+        ],
+        "outcome": "contained",
+        "detail": "If memory demands spike, the cyclic buffer limits key-value cache growth and drops active context pages. Dynamic routing continues without crashing the system memory bus."
+      }
+    },
+    {
+      "type": "crux",
+      "title": "Can Inferrax replace standard inference engines?",
+      "narration": "Ava: Okay, hear me out.. running ninety-five billion parameters in twenty-three gigabytes sounds impressive, but is this production ready or just a flashy weekend benchmark?\nBrian: <short pause> From first principles, the math checks out! By dynamically routing tokens inside GPU shaders, you eliminate the CPU sync loop entirely.\nAva: <laugh> Sure, but self-reported benchmarks on GitHub aren't exactly independent peer-reviewed proof, space cowboy!\nBrian: Valid point, Ava, but verifying the native Metal kernel execution on consumer hardware moves us closer to true local hardware efficiency.",
+      "i18n": {
+        "zh-CN": "Ava: Okay, hear me out.. running ninety-five billion parameters in twenty-three gigabytes sounds impressive, but is this production ready or just a flashy weekend benchmark?\nBrian：<短暂停顿>从第一原理开始，数学就验证了！通过在 GPU 着色器内动态路由令牌，您可以完全消除 CPU 同步循环。\nAva：<笑>当然，但是 GitHub 上的自我报告基准并不完全是独立的同行评审证据，太空牛仔！\nBrian：正确的观点，Ava，但是验证消费类硬件上的本机 Metal 内核执行使我们更接近真正的本地硬件效率。"
+      },
+      "verdict": {
+        "level": "promising",
+        "stage": 1,
+        "headline": "Fast local engine for Apple Silicon — but benchmarks are self-reported.",
+        "why": "The native Rust and Metal architecture theoretically eliminates CPU synchronization overheads, but independent multi-hardware benchmarks remain unverified."
+      },
+      "maturity": {
+        "rungs": [
+          "1 · Formal Proof / Theory",
+          "2 · Reference Prototype",
+          "3 · Artifact Verified",
+          "4 · Mainline Compiler/OS",
+          "5 · Production Standard"
+        ],
+        "activeRung": 2,
+        "evidenceNote": "Open-source Rust and Metal 4.1 codebase published on GitHub with manual test logs"
+      },
+      "claimCheck": {
+        "claim": "Inferrax runs 95B MoE models in 23 GiB RAM on Apple Silicon using Rust and Metal 4.1.",
+        "shown": "Demonstrated open-source Rust engine codebase with inline Metal compute shaders for fast local inference.",
+        "missing": "Independent standard benchmarks across varied Mac configurations and multi-user concurrency testing."
+      },
+      "watch": {
+        "up": "Independent benchmarking suites reproduce latency claims across M-series Max and Ultra chips.",
+        "down": "Uncovered memory leak bugs or catastrophic thread divergence under extended token generation."
+      },
+      "caveat": "Self-reported performance numbers on GitHub repos may rely on specific hardware setups or narrow token batch sizes."
+    },
+    {
+      "type": "advantage",
+      "title": "What this means for local compute stacks",
+      "narration": "Ava: Honestly? Dumping heavy Python runtimes for raw Rust and Metal shaders feels like a massive win for everyday developers tired of bloat.\nBrian: Exactly! If you bypass execution wrappers and manage memory streams natively, you hit pure thermodynamic scaling limits on consumer chips. <chuckle>\nAva: <sigh> Please, let's keep the orbital factories out of this! It just means developers get faster local AI without expensive cloud subscriptions.\nBrian: Right, and switching to zero-copy dynamic routing sets a brand new engineering baseline for local LLM engines everywhere.",
+      "i18n": {
+        "zh-CN": "艾娃：说实话？对于厌倦了臃肿的日常开发人员来说，将繁重的 Python 运行时转而使用原始 Rust 和 Metal 着色器感觉像是一个巨大的胜利。\n布莱恩：没错！如果绕过执行包装器并以本机方式管理内存流，则会达到消费类芯片的纯热力学缩放限制。 <轻笑>\n艾娃：<叹气>拜托，让我们别让轨道工厂介入！这只是意味着开发人员无需昂贵的云订阅即可获得更快的本地人工智能。\nBrian：是的，切换到零拷贝动态路由为各地的本地 LLM 引擎设置了全新的工程基线。"
+      },
+      "actionability": "watchlist",
+      "directions": [
+        {
+          "persona": "01 · Systems Programmer",
+          "oldWay": {
+            "headline": "Python PyTorch Mac bindings",
+            "steps": [
+              "Launch heavy Python runtime",
+              "Suffer host CPU sync delays",
+              "Waste RAM on wrapper overhead"
+            ],
+            "friction": "Python garbage collection and CPU-GPU synchronization bottlenecks choke real-time throughput."
+          },
+          "newWay": {
+            "headline": "Native Rust and Metal 4.1 engine",
+            "steps": [
+              "Initialize Rust binary directly",
+              "Execute GPU dynamic routing",
+              "Stream output with minimal delay"
+            ],
+            "delta": "Bypasses interpreter drag to fit 95B models in 23 GiB unified memory."
+          },
+          "diffExplainer": "The old Python wrapper gets cooked by cpu-gpu sync loops and memory bloat. Moving routing straight into Metal compute shaders eliminates host latency entirely.",
+          "blueprint": {
+            "move": "Track Inferrax repo updates and audit Metal compute shader memory allocations against your local hardware targets.",
+            "metric": "Memory footprint under 23 GiB on 95B parameter MoE models",
+            "guardrail": "Apply when: building desktop AI tools on Apple Silicon · Skip/Watch out when: deploying to standard x86 enterprise servers"
+          }
+        },
+        {
+          "persona": "02 · Formal / PL Architect",
+          "oldWay": {
+            "headline": "Monolithic runtime dispatches",
+            "steps": [
+              "Parse compute graph at runtime",
+              "Dispatch sequential GPU kernels",
+              "Store intermediate tensors"
+            ],
+            "friction": "Excessive intermediate tensor writes saturate memory bandwidth on unified RAM architectures."
+          },
+          "newWay": {
+            "headline": "Fused shader kernel dispatches",
+            "steps": [
+              "Compile fused attention kernels",
+              "Inline expert gating logic",
+              "Maintain persistent cache rings"
+            ],
+            "delta": "Fuses norm and matrix steps to minimize unified memory bus bandwidth consumption."
+          },
+          "diffExplainer": "Traditional graph execution wastes cycles writing scratchpad memory to RAM. Fused kernels keep compute inside register files for peak warp occupancy.",
+          "blueprint": {
+            "move": "Verify custom Metal shader kernel safety bounds and register usage under large batch size allocations.",
+            "metric": "GPU memory bandwidth saturation percentage",
+            "guardrail": "Apply when: designing custom high-throughput LLM kernels · Skip/Watch out when: targeting multi-vendor non-Metal GPUs"
+          }
+        },
+        {
+          "persona": "03 · R&D Tech Lead",
+          "oldWay": {
+            "headline": "Cloud API model dependencies",
+            "steps": [
+              "Send token payloads over web API",
+              "Pay monthly cloud GPU fees",
+              "Handle remote network latency"
+            ],
+            "friction": "High recurring cloud API bills and network round-trips restrict privacy and offline performance."
+          },
+          "newWay": {
+            "headline": "Local high-parameter inference",
+            "steps": [
+              "Deploy local Rust inference engine",
+              "Keep user data on-device",
+              "Run large models on consumer Mac"
+            ],
+            "delta": "Enables cost-free local execution of flagship ninety-five billion models."
+          },
+          "diffExplainer": "Relying on external APIs burns operating cash and introduces network lag. Native local execution gives your team instant responses with complete privacy.",
+          "blueprint": {
+            "move": "Benchmark token output latency on local M-series hardware before committing budget to cloud API contracts.",
+            "metric": "Tokens per second on local Apple hardware",
+            "guardrail": "Apply when: local data privacy is mandatory · Skip/Watch out when: team hardware lacks sufficient unified memory"
+          }
+        }
+      ],
+      "tldr": "Inferrax proves that running 95B parameter models in 23 GiB RAM requires moving dynamic MoE routing entirely into native GPU shaders."
+    }
+  ],
+  "faq": [
+    {
+      "q": "How does Inferrax achieve a 23 GiB memory footprint for a 95B MoE model?",
+      "a": "Inferrax combines aggressive parameter quantization with sparse expert execution. Because Mixture-of-Experts models only activate a portion of parameters per token, packing non-active weights and executing gating inside Metal shaders prevents unneeded RAM allocation."
+    },
+    {
+      "q": "Why do standard PyTorch or Python wrappers slow down local Apple Silicon inference?",
+      "a": "Standard wrappers introduce interpreter overhead and frequent synchronization points between the CPU host and GPU device. Every time dynamic routing decisions return to CPU code, execution stalls, wasting unified memory bandwidth."
+    },
+    {
+      "q": "What is the primary bottleneck when running Inferrax on consumer hardware?",
+      "a": "The primary hardware limit is available unified RAM capacity and memory bandwidth. If key-value cache demands exceed available physical RAM, context window size must be restricted to prevent paging to disk."
+    },
+    {
+      "q": "Can Inferrax be executed on standard Nvidia Linux servers?",
+      "a": "Inferrax is specifically engineered for Apple Silicon using Rust and Metal 4.1 APIs. While the underlying dynamic routing principles apply to CUDA engines, the codebase targets Apple's unified memory architecture."
+    }
+  ],
+  "quality": {
+    "score": 89,
+    "scoreBefore": 89,
+    "revised": false,
+    "steps": [],
+    "errors": [],
+    "warnings": [
+      "map.phase-detail",
+      "map.phase-detail",
+      "map.phase-detail",
+      "map.label-len",
+      "map.badge-repeat",
+      "map.edge-len",
+      "idea.numbers",
+      "voice.contractions",
+      "voice.contractions"
+    ]
+  },
+  "id": "2026-12-23T18-52",
+  "generatedAt": "2026-12-23T18:52:42.249Z",
+  "domain": "computer",
+  "source": {
+    "title": "Show HN: Inferrax – Rust and Metal 4.1 LLM engine running 95B MoE in 23 GiB — Hacker News",
+    "url": "https://github.com/erfanzar/inferrax"
+  },
+  "image": "episodes/computer/img/2026-12-19T07-50.svg"
+}
