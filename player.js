@@ -1,7 +1,7 @@
 // zephyrbrief scene player: Flowchart-first 3-scene interactive briefing
 // (1. System & Mechanism Map -> 2. Hype Check -> 3. What It Means).
 import { DOMAINS, domain, nextDomain, setActiveDomain, renderTabs } from "./domains.js?v=30";
-import { LANGS, LANG_STORAGE, hasNeuralTts, langOptionsHtml as buildLangOptionsHtml } from "./langs.js?v=42";
+import { LANGS, LANG_STORAGE, hasNeuralTts, langOptionsHtml as buildLangOptionsHtml } from "./langs.js?v=43";
 import { renderSponsorSlot } from "./ads.js";
 import { mountArticleBar } from "./social.js?v=33";
 import { loadGlossary, termify, newScope, mountGlossaryTips } from "./glossary.js?v=35";
@@ -15,7 +15,7 @@ import {
   renderHeroRingSvg,
   mountSavedDrawer,
   mountStreakChip,
-} from "./reading.js?v=42";
+} from "./reading.js?v=43";
 
 let curDomain = domain;
 renderTabs("read.html");
@@ -1170,11 +1170,54 @@ document.addEventListener("keydown", (e) => {
   }
 });
 
-// Voice: 1) pre-generated neural audio (scene.audio) on a single reused Audio element, 2) browser voice.
-const audioEl = new Audio();
+// Voice: 1) Studio neural audio on a single DOM-mounted reused Audio element (iOS Safari + Car Bluetooth A2DP hardened), 2) browser voice.
+const audioEl = document.createElement("audio");
 audioEl.preload = "auto";
+audioEl.playsInline = true;
+audioEl.setAttribute("playsinline", "");
+audioEl.setAttribute("webkit-playsinline", "");
+audioEl.hidden = true;
+document.body.appendChild(audioEl);
+
+const readerBlobCache = new Map();
+let readerAbortCtrl = null;
+let readerChimeUri = "";
+function getReaderTapChimeUri() {
+  if (readerChimeUri) return readerChimeUri;
+  const sr = 24000, samples = 3600;
+  const buf = new ArrayBuffer(44 + samples * 2);
+  const v = new DataView(buf);
+  const putStr = (off, s) => { for (let i = 0; i < s.length; i++) v.setUint8(off + i, s.charCodeAt(i)); };
+  putStr(0, "RIFF"); v.setUint32(4, 36 + samples * 2, true); putStr(8, "WAVE"); putStr(12, "fmt ");
+  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, sr, true); v.setUint32(28, sr * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+  putStr(36, "data"); v.setUint32(40, samples * 2, true);
+  const half = samples >> 1;
+  for (let i = 0; i < samples; i++) {
+    const second = i >= half;
+    const localIdx = second ? i - half : i;
+    const freq = second ? 659.25 : 523.25;
+    const env = 0.5 * (1 - Math.cos((2 * Math.PI * localIdx) / (half - 1)));
+    const sample = Math.sin((2 * Math.PI * freq * i) / sr) * env * (second ? 0.15 : 0.12);
+    v.setInt16(44 + i * 2, Math.max(-32767, Math.min(32767, Math.round(sample * 32767))), true);
+  }
+  const bytes = new Uint8Array(buf);
+  let bin = "";
+  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+  readerChimeUri = `data:audio/wav;base64,${btoa(bin)}`;
+  return readerChimeUri;
+}
+
+function activateReaderAudioSession() {
+  if ("audioSession" in navigator) {
+    try { navigator.audioSession.type = "playback"; } catch {}
+  }
+  audioEl.muted = false;
+  audioEl.volume = 1;
+}
+
 audioEl.ontimeupdate = () => {
-  if (audioEl.duration > 0) {
+  if (audioEl.duration > 0.5) {
     const frac = audioEl.currentTime / audioEl.duration;
     if (audioChoreo) audioChoreo(frac);
     if (ep) bumpReadingProgress(Math.max(0.48, frac));
@@ -1201,7 +1244,12 @@ function stopVoice() {
   pausedKey = null;
   clearTimeout(speakTimer);
   clearTimeout(timer);
+  if (readerAbortCtrl) {
+    try { readerAbortCtrl.abort(); } catch {}
+    readerAbortCtrl = null;
+  }
   try { speechSynthesis.cancel(); } catch {}
+  audioEl.onplaying = null;
   audioEl.onended = null;
   audioEl.onerror = null;
   audioEl.pause();
@@ -1327,35 +1375,72 @@ function speakBrowserDualHost(dialogueText, lang, done, myReqId) {
 }
 
 function playNeuralAudioUrl(url, fallbackDialogue, lang, done, myReqId, allowApiRetry = false) {
+  activateReaderAudioSession();
   if ($("#play") && playing) $("#play").textContent = "⏳ Studio voices…";
-  audioEl.src = url;
-  audioEl.load();
-  audioEl.onplaying = () => {
-    if (myReqId === speakReqId && $("#play") && playing) $("#play").textContent = "⏸ Pause";
-  };
-  audioEl.onended = () => {
-    if (myReqId !== speakReqId) return;
-    done();
-  };
-  audioEl.onerror = () => {
-    if (myReqId !== speakReqId) return;
-    if (allowApiRetry && hasNeuralTts(lang)) {
-      playNeuralAudioUrl(buildTtsUrl(lang, fallbackDialogue), fallbackDialogue, lang, done, myReqId, false);
-      return;
-    }
-    console.warn("neural /api/tts fallback to device speech:", lang);
-    speakBrowserDualHost(fallbackDialogue, lang, done, myReqId);
-  };
-  // Only once the listener actually clicks Play, pre-warm the next chapter so multi-chapter listening is seamless
   if (ep?.scenes?.length > 1) {
     prewarmSceneAudio((idx + 1) % ep.scenes.length, lang);
   }
-  audioEl.play().catch((err) => {
-    if (myReqId !== speakReqId) return;
-    console.warn("audio play blocked:", err?.name || err);
-    playing = false;
-    if ($("#play")) $("#play").textContent = "▶ Tap to listen";
-  });
+
+  const startBlobPlayback = (blobUrl) => {
+    audioEl.onplaying = () => {
+      if (myReqId === speakReqId && $("#play") && playing) $("#play").textContent = "⏸ Pause";
+    };
+    audioEl.onended = () => {
+      if (myReqId !== speakReqId) return;
+      done();
+    };
+    audioEl.onerror = () => {
+      if (myReqId !== speakReqId) return;
+      if (allowApiRetry && hasNeuralTts(lang)) {
+        playNeuralAudioUrl(buildTtsUrl(lang, fallbackDialogue), fallbackDialogue, lang, done, myReqId, false);
+        return;
+      }
+      speakBrowserDualHost(fallbackDialogue, lang, done, myReqId);
+    };
+    audioEl.src = blobUrl;
+    audioEl.play().catch((err) => {
+      if (myReqId !== speakReqId || err?.name === "AbortError") return;
+      console.warn("audio play blocked:", err?.name || err);
+      playing = false;
+      if ($("#play")) $("#play").textContent = "▶ Tap to listen";
+    });
+  };
+
+  if (readerBlobCache.has(url)) {
+    startBlobPlayback(readerBlobCache.get(url));
+    return;
+  }
+
+  const t0 = Date.now();
+  const ac = new AbortController();
+  readerAbortCtrl = ac;
+  (async () => {
+    try {
+      const res = await fetch(url, { signal: ac.signal });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const blob = await res.blob();
+      if (!blob || blob.size < 512) throw new Error("Empty audio");
+      if (readerBlobCache.size >= 18) {
+        const k0 = readerBlobCache.keys().next().value;
+        const u0 = readerBlobCache.get(k0);
+        readerBlobCache.delete(k0);
+        try { URL.revokeObjectURL(u0); } catch {}
+      }
+      const blobUrl = URL.createObjectURL(blob);
+      readerBlobCache.set(url, blobUrl);
+      const waitChime = Math.max(0, 155 - (Date.now() - t0));
+      if (waitChime > 0) await new Promise((r) => setTimeout(r, waitChime));
+      if (myReqId !== speakReqId || !playing) return;
+      startBlobPlayback(blobUrl);
+    } catch (err) {
+      if (myReqId !== speakReqId || err?.name === "AbortError") return;
+      if (allowApiRetry && hasNeuralTts(lang)) {
+        playNeuralAudioUrl(buildTtsUrl(lang, fallbackDialogue), fallbackDialogue, lang, done, myReqId, false);
+        return;
+      }
+      speakBrowserDualHost(fallbackDialogue, lang, done, myReqId);
+    }
+  })();
 }
 
 function speak(text, done, legacyAudio) {
@@ -1620,11 +1705,12 @@ function setPlaying(p) {
     $("#play").textContent = canResume ? "▶ Resume" : "▶ Listen";
     return;
   }
+  activateReaderAudioSession();
   $("#play").textContent = "⏸ Pause";
   const s = ep?.scenes?.[idx];
   if (!s) return;
   if (pausedKey === curSceneKey() && $("#voice").checked) {
-    if (audioEl.src && audioEl.paused && !audioEl.ended && audioEl.currentTime > 0) {
+    if (audioEl.src && !audioEl.src.startsWith("data:") && audioEl.paused && !audioEl.ended && audioEl.currentTime > 0) {
       audioEl.onended = onSceneAudioDone;
       audioEl.play().catch(() => speak(s.narration, onSceneAudioDone, s.audio));
       return;
@@ -1633,6 +1719,14 @@ function setPlaying(p) {
       speechSynthesis.resume();
       return;
     }
+  }
+  // Synchronously unlock audioEl & wake Car Bluetooth A2DP inside user's tap gesture
+  if ($("#voice").checked) {
+    audioEl.onplaying = null;
+    audioEl.onended = null;
+    audioEl.onerror = null;
+    audioEl.src = getReaderTapChimeUri();
+    audioEl.play().catch(() => {});
   }
   speak(s.narration, onSceneAudioDone, s.audio);
 }

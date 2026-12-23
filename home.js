@@ -1,12 +1,12 @@
 // zephyrbrief Home: 3-Act Editorial Magazine Layout (Cover Spread -> Spotlight Trio -> Stream + Sticky Rail)
 import { DOMAINS, renderTabs } from "./domains.js?v=30";
-import { LANG_STORAGE, hasNeuralTts, langOptionsHtml } from "./langs.js?v=42";
+import { LANG_STORAGE, hasNeuralTts, langOptionsHtml } from "./langs.js?v=43";
 import { applyAccent } from "./theme.js?v=30";
 import "./auth.js?v=27";
 import { renderSponsorSlot } from "./ads.js";
 import {
   isPinned, togglePin, getProgress, renderProgressBadgeHtml, mountSavedDrawer,
-} from "./reading.js?v=42";
+} from "./reading.js?v=43";
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[m]));
@@ -73,13 +73,128 @@ function pinBtn(d, item) {
   return `<button type="button" class="ed-pin story-pin-btn${on ? " on" : ""}" data-d="${esc(d.id)}" data-ep="${esc(item.id)}" aria-label="${on ? "Unpin" : "Pin"} article" title="${on ? "Pinned" : "Save for later"}">${on ? "★" : "☆"}</button>`;
 }
 
-// ---- Homepage 35s Part-1 Mother-Tongue Audio Preview Controller ----
-const homeAudio = new Audio();
-homeAudio.preload = "none";
+// ---- Homepage 35s Part-1 Mother-Tongue Audio Preview Controller (iOS Safari + Car Bluetooth A2DP hardened) ----
+const homeAudio = document.createElement("audio");
+homeAudio.preload = "auto";
+homeAudio.playsInline = true;
+homeAudio.setAttribute("playsinline", "");
+homeAudio.setAttribute("webkit-playsinline", "");
+homeAudio.hidden = true;
+document.body.appendChild(homeAudio);
+
 const VOCAL_TAG_RE = /<(?:laugh|laughter|chuckle|chuckles|sigh|sighs|breath|heavy breath|exhales|gasp|groan|snicker|phew|pff|tsk|cough|throat-clearing|short pause|long pause)>/gi;
-const homePlayer = { key: "", lang: "", entry: null, state: "idle", reqId: 0, synthTimer: null };
+const blobCache = new Map();
+const homePlayer = {
+  key: "", lang: "", entry: null, state: "idle", reqId: 0,
+  synthTimer: null, abortCtrl: null, startedAt: 0, hasRealAudio: false, btHint: false,
+};
+
+let tapChimeUri = "";
+function getTapChimeUri() {
+  if (tapChimeUri) return tapChimeUri;
+  const sr = 24000;
+  const samples = 3600; // 150ms two-note soft podcast chime to unlock iOS WebKit & wake Car Bluetooth A2DP DAC
+  const buf = new ArrayBuffer(44 + samples * 2);
+  const v = new DataView(buf);
+  const putStr = (off, s) => { for (let i = 0; i < s.length; i++) v.setUint8(off + i, s.charCodeAt(i)); };
+  putStr(0, "RIFF");
+  v.setUint32(4, 36 + samples * 2, true);
+  putStr(8, "WAVE");
+  putStr(12, "fmt ");
+  v.setUint32(16, 16, true);
+  v.setUint16(20, 1, true);
+  v.setUint16(22, 1, true);
+  v.setUint32(24, sr, true);
+  v.setUint32(28, sr * 2, true);
+  v.setUint16(32, 2, true);
+  v.setUint16(34, 16, true);
+  putStr(36, "data");
+  v.setUint32(40, samples * 2, true);
+  const half = samples >> 1;
+  for (let i = 0; i < samples; i++) {
+    const second = i >= half;
+    const localIdx = second ? i - half : i;
+    const freq = second ? 659.25 : 523.25;
+    const env = 0.5 * (1 - Math.cos((2 * Math.PI * localIdx) / (half - 1)));
+    const sample = Math.sin((2 * Math.PI * freq * i) / sr) * env * (second ? 0.16 : 0.13);
+    v.setInt16(44 + i * 2, Math.max(-32767, Math.min(32767, Math.round(sample * 32767))), true);
+  }
+  const bytes = new Uint8Array(buf);
+  let bin = "";
+  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+  tapChimeUri = `data:audio/wav;base64,${btoa(bin)}`;
+  return tapChimeUri;
+}
+
+function activatePlaybackAudioSession() {
+  // Forces iOS 17+ AVAudioSessionCategoryPlayback: ignores physical Silent switch & routes to Car Bluetooth A2DP
+  if ("audioSession" in navigator) {
+    try { navigator.audioSession.type = "playback"; } catch {}
+  }
+  homeAudio.muted = false;
+  homeAudio.volume = 1;
+}
 
 const orbKey = (dId, epId) => `${dId}:${epId}`;
+
+function ensureAudioBar() {
+  let bar = $("#home-audio-bar");
+  if (bar) return bar;
+  bar = document.createElement("div");
+  bar.id = "home-audio-bar";
+  bar.className = "home-audio-bar";
+  bar.hidden = true;
+  bar.innerHTML =
+    `<div class="hab-main">` +
+      `<span class="hab-ico" id="hab-ico">🔊</span>` +
+      `<div class="hab-text">` +
+        `<div class="hab-title" id="hab-title"></div>` +
+        `<div class="hab-sub" id="hab-sub"></div>` +
+      `</div>` +
+    `</div>` +
+    `<div class="hab-actions">` +
+      `<button type="button" class="hab-btn" id="hab-toggle" aria-label="Pause or resume">⏸</button>` +
+      `<button type="button" class="hab-btn" id="hab-next" aria-label="Next briefing">⏭</button>` +
+      `<button type="button" class="hab-btn hab-close" id="hab-stop" aria-label="Stop">✕</button>` +
+    `</div>`;
+  document.body.appendChild(bar);
+  bar.querySelector("#hab-toggle").onclick = () => {
+    if (homePlayer.entry) startHomePreview(homePlayer.entry);
+  };
+  bar.querySelector("#hab-next").onclick = () => stepHomePreview(1);
+  bar.querySelector("#hab-stop").onclick = () => stopHomePreview();
+  return bar;
+}
+
+function stepHomePreview(delta = 1) {
+  const sorted = [...entries].sort((a, b) => ts(b.item) - ts(a.item));
+  if (!sorted.length) return;
+  const curIdx = sorted.findIndex((x) => orbKey(x.d.id, x.item.id) === homePlayer.key);
+  const nextIdx = curIdx < 0 ? 0 : (curIdx + delta + sorted.length) % sorted.length;
+  startHomePreview(sorted[nextIdx], true);
+}
+
+function syncAudioBar() {
+  const bar = ensureAudioBar();
+  if (homePlayer.state === "idle" || !homePlayer.entry) {
+    bar.hidden = true;
+    return;
+  }
+  bar.hidden = false;
+  const isZh = /^zh/i.test(homePlayer.lang || homeLang);
+  const isLoading = homePlayer.state === "loading";
+  const isPlaying = homePlayer.state === "playing";
+  const { d, item } = homePlayer.entry;
+  bar.style.setProperty("--c", d.color || "#c96442");
+  bar.querySelector("#hab-ico").textContent = isLoading ? "⏳" : isPlaying ? "🔊" : "⏸";
+  bar.querySelector("#hab-title").textContent = `${d.name} · ${item.headline}`;
+  bar.querySelector("#hab-sub").textContent = isLoading
+    ? (isZh ? "正在连接双人播客…（车载蓝牙请将车机媒体音源切到「蓝牙」）" : "Connecting 35s preview… (In car: switch car Media source to Bluetooth)")
+    : isPlaying
+      ? (isZh ? "正在播放 35 秒精华 · 车载蓝牙若无声请将车机音源切到「蓝牙」并调高手机音量" : "Playing 35s Part-1 preview · Car Bluetooth ready")
+      : (isZh ? "已暂停 · 点击继续播放" : "Paused · Tap to resume");
+  bar.querySelector("#hab-toggle").textContent = isPlaying ? "⏸" : "▶";
+}
 
 function syncOrbButtons() {
   document.querySelectorAll(".ed-orb[data-orb-key]").forEach((orb) => {
@@ -97,19 +212,28 @@ function syncOrbButtons() {
     const ico = btn.querySelector(".orb-play-ico");
     if (ico) ico.textContent = isPlaying ? "⏸" : isLoading ? "⋯" : "▶";
   });
+  syncAudioBar();
 }
 
 function stopHomePreview() {
   homePlayer.reqId++;
   clearTimeout(homePlayer.synthTimer);
+  if (homePlayer.abortCtrl) {
+    try { homePlayer.abortCtrl.abort(); } catch {}
+    homePlayer.abortCtrl = null;
+  }
   try { if ("speechSynthesis" in window) speechSynthesis.cancel(); } catch {}
   homeAudio.onplaying = null;
   homeAudio.onended = null;
   homeAudio.onerror = null;
   homeAudio.pause();
+  if ("mediaSession" in navigator) {
+    try { navigator.mediaSession.playbackState = "none"; } catch {}
+  }
   homePlayer.state = "idle";
   homePlayer.key = "";
   homePlayer.entry = null;
+  homePlayer.hasRealAudio = false;
   syncOrbButtons();
 }
 
@@ -158,8 +282,55 @@ async function fallbackHomeDeviceSpeech(entry, lang, myReqId) {
   }
 }
 
+function bindHomeMediaSession(entry) {
+  if (!("mediaSession" in navigator) || !entry) return;
+  try {
+    navigator.mediaSession.metadata = new MediaMetadata({
+      title: entry.item.headline,
+      artist: `zephyrbrief · ${entry.d.name} (35s Preview)`,
+      ...(entry.item.image ? { artwork: [{ src: new URL(entry.item.image, location.href).href }] } : {}),
+    });
+    navigator.mediaSession.playbackState = "playing";
+    navigator.mediaSession.setActionHandler("play", () => {
+      if (homePlayer.entry && homePlayer.state === "paused") startHomePreview(homePlayer.entry);
+    });
+    navigator.mediaSession.setActionHandler("pause", () => {
+      if (homePlayer.entry && homePlayer.state === "playing") startHomePreview(homePlayer.entry);
+    });
+    navigator.mediaSession.setActionHandler("stop", () => stopHomePreview());
+    navigator.mediaSession.setActionHandler("nexttrack", () => stepHomePreview(1));
+    navigator.mediaSession.setActionHandler("previoustrack", () => stepHomePreview(-1));
+  } catch {}
+}
+
+function playBlobOnHomeAudio(blobUrl, entry, lang, myReqId) {
+  homePlayer.hasRealAudio = true;
+  homeAudio.onplaying = () => {
+    if (myReqId !== homePlayer.reqId) return;
+    homePlayer.state = "playing";
+    if ("mediaSession" in navigator) {
+      try { navigator.mediaSession.playbackState = "playing"; } catch {}
+    }
+    syncOrbButtons();
+  };
+  homeAudio.onended = () => {
+    if (myReqId !== homePlayer.reqId) return;
+    stopHomePreview();
+  };
+  homeAudio.onerror = () => {
+    if (myReqId !== homePlayer.reqId) return;
+    fallbackHomeDeviceSpeech(entry, lang, myReqId);
+  };
+  homeAudio.src = blobUrl;
+  homeAudio.play().catch((err) => {
+    if (myReqId !== homePlayer.reqId || err?.name === "AbortError") return;
+    stopHomePreview();
+  });
+}
+
 function startHomePreview(entry, forceRestart = false) {
   if (!entry) return;
+  activatePlaybackAudioSession();
   const k = orbKey(entry.d.id, entry.item.id);
   const lang = homeLang || "en";
 
@@ -168,12 +339,18 @@ function startHomePreview(entry, forceRestart = false) {
       homeAudio.pause();
       try { if ("speechSynthesis" in window && speechSynthesis.speaking) speechSynthesis.pause(); } catch {}
       homePlayer.state = "paused";
+      if ("mediaSession" in navigator) {
+        try { navigator.mediaSession.playbackState = "paused"; } catch {}
+      }
       syncOrbButtons();
       return;
     }
     if (homePlayer.state === "paused") {
-      if (homeAudio.src && homeAudio.currentTime > 0 && !homeAudio.ended) {
+      if (homePlayer.hasRealAudio && homeAudio.src && !homeAudio.ended) {
         homePlayer.state = "playing";
+        if ("mediaSession" in navigator) {
+          try { navigator.mediaSession.playbackState = "playing"; } catch {}
+        }
         syncOrbButtons();
         homeAudio.play().catch(() => stopHomePreview());
         return;
@@ -186,6 +363,8 @@ function startHomePreview(entry, forceRestart = false) {
       }
     }
     if (homePlayer.state === "loading") {
+      // Ignore accidental double-taps within 1.4s while driving
+      if (Date.now() - homePlayer.startedAt < 1400) return;
       stopHomePreview();
       return;
     }
@@ -197,41 +376,52 @@ function startHomePreview(entry, forceRestart = false) {
   homePlayer.lang = lang;
   homePlayer.entry = entry;
   homePlayer.state = "loading";
+  homePlayer.startedAt = Date.now();
+  homePlayer.hasRealAudio = false;
   syncOrbButtons();
-
-  if ("mediaSession" in navigator) {
-    try {
-      navigator.mediaSession.metadata = new MediaMetadata({
-        title: entry.item.headline,
-        artist: `zephyrbrief · ${entry.d.name} (35s Preview)`,
-        ...(entry.item.image ? { artwork: [{ src: new URL(entry.item.image, location.href).href }] } : {}),
-      });
-    } catch {}
-  }
+  bindHomeMediaSession(entry);
 
   if (hasNeuralTts(lang)) {
     const ttsUrl = `/api/tts?v=2&tier=lite&lang=${encodeURIComponent(lang)}&d=${encodeURIComponent(entry.d.id)}&ep=${encodeURIComponent(entry.item.id)}&scene=0`;
-    homeAudio.src = ttsUrl;
-    homeAudio.load();
-    homeAudio.onplaying = () => {
-      if (myReqId !== homePlayer.reqId) return;
-      homePlayer.state = "playing";
-      syncOrbButtons();
-    };
-    homeAudio.onended = () => {
-      if (myReqId !== homePlayer.reqId) return;
-      stopHomePreview();
-    };
-    homeAudio.onerror = () => {
-      if (myReqId !== homePlayer.reqId) return;
-      fallbackHomeDeviceSpeech(entry, lang, myReqId);
-    };
-    // Synchronous .play() inside tap handler guarantees iOS Safari playback
-    homeAudio.play().catch((err) => {
-      if (myReqId !== homePlayer.reqId) return;
-      if (err?.name === "AbortError") return;
-      stopHomePreview();
-    });
+    const cachedBlobUrl = blobCache.get(ttsUrl);
+    if (cachedBlobUrl) {
+      playBlobOnHomeAudio(cachedBlobUrl, entry, lang, myReqId);
+      return;
+    }
+
+    // 1) Synchronously unlock HTMLAudioElement inside user tap & wake Car Bluetooth A2DP with a gentle 150ms chime
+    homeAudio.onplaying = null;
+    homeAudio.onended = null;
+    homeAudio.onerror = null;
+    homeAudio.src = getTapChimeUri();
+    homeAudio.play().catch(() => {});
+
+    // 2) Fetch full audio via single clean GET (bypasses iOS CoreMedia Range: bytes=0-1 double-fetch bug & guarantees Vercel Edge CDN cache HIT)
+    const ac = new AbortController();
+    homePlayer.abortCtrl = ac;
+    (async () => {
+      try {
+        const res = await fetch(ttsUrl, { signal: ac.signal });
+        if (!res.ok) throw new Error(`TTS HTTP ${res.status}`);
+        const blob = await res.blob();
+        if (!blob || blob.size < 512) throw new Error("Empty audio");
+        if (blobCache.size >= 24) {
+          const oldestKey = blobCache.keys().next().value;
+          const oldestUrl = blobCache.get(oldestKey);
+          blobCache.delete(oldestKey);
+          try { URL.revokeObjectURL(oldestUrl); } catch {}
+        }
+        const blobUrl = URL.createObjectURL(blob);
+        blobCache.set(ttsUrl, blobUrl);
+        const waitChime = Math.max(0, 155 - (Date.now() - homePlayer.startedAt));
+        if (waitChime > 0) await new Promise((r) => setTimeout(r, waitChime));
+        if (myReqId !== homePlayer.reqId) return;
+        playBlobOnHomeAudio(blobUrl, entry, lang, myReqId);
+      } catch (err) {
+        if (myReqId !== homePlayer.reqId || err?.name === "AbortError") return;
+        fallbackHomeDeviceSpeech(entry, lang, myReqId);
+      }
+    })();
     return;
   }
 
@@ -371,17 +561,25 @@ function wirePins(root, list) {
       });
     };
   });
-  root.querySelectorAll(".orb-play-btn").forEach((btn) => {
+  // Wire the ENTIRE circular cover medallion (.ed-orb) so tapping anywhere on the picture triggers audio (safe & easy in a car)
+  root.querySelectorAll(".ed-orb[data-orb-key]").forEach((orb) => {
+    const btn = orb.querySelector(".orb-play-btn");
+    const dId = btn?.dataset.d;
+    const epId = btn?.dataset.ep;
+    if (!dId || !epId) return;
     const trigger = (e) => {
       e.preventDefault();
       e.stopPropagation();
-      const hit = list.find((x) => x.d.id === btn.dataset.d && x.item.id === btn.dataset.ep);
+      const hit = list.find((x) => x.d.id === dId && x.item.id === epId);
       if (hit) startHomePreview(hit);
     };
-    btn.onclick = trigger;
-    btn.onkeydown = (e) => {
-      if (e.key === "Enter" || e.key === " ") trigger(e);
-    };
+    orb.onclick = trigger;
+    if (btn) {
+      btn.onclick = trigger;
+      btn.onkeydown = (e) => {
+        if (e.key === "Enter" || e.key === " ") trigger(e);
+      };
+    }
   });
   syncOrbButtons();
 }
