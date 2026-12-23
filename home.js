@@ -1,12 +1,12 @@
 // zephyrbrief Home: 3-Act Editorial Magazine Layout (Cover Spread -> Spotlight Trio -> Stream + Sticky Rail)
 import { DOMAINS, renderTabs } from "./domains.js?v=30";
-import { LANG_STORAGE, hasNeuralTts, langOptionsHtml } from "./langs.js?v=44";
+import { LANG_STORAGE, hasNeuralTts, langOptionsHtml } from "./langs.js?v=46";
 import { applyAccent } from "./theme.js?v=30";
 import "./auth.js?v=27";
 import { renderSponsorSlot } from "./ads.js";
 import {
   isPinned, togglePin, getProgress, renderProgressBadgeHtml, mountSavedDrawer,
-} from "./reading.js?v=44";
+} from "./reading.js?v=46";
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[m]));
@@ -202,12 +202,10 @@ function ensureAudioBar() {
       return;
     }
     if (!e.metaKey && !e.ctrlKey && !e.shiftKey) {
-      homeAudio.pause();
-      try { if ("speechSynthesis" in window && speechSynthesis.speaking) speechSynthesis.pause(); } catch {}
-      if (homePlayer.state === "playing") {
-        homePlayer.state = "paused";
-        syncOrbButtons();
-      }
+      e.preventDefault();
+      openSeamlessReader(homePlayer.entry);
+    } else {
+      persistSessionHandoff(homePlayer.entry);
     }
   };
   bar.querySelector("#hab-toggle").onclick = () => {
@@ -357,6 +355,18 @@ function stopHomePreview() {
   homePlayer.progress = 0;
   homePlayer.curSec = 0;
   homePlayer.durSec = 0;
+  // Also seamless-transition without interrupting audio if the user taps the headline/card of the currently playing/paused story
+  root.querySelectorAll("a.ed-lead-link, a.ed-spot-link, a.ed-row-link").forEach((a) => {
+    a.addEventListener("click", (e) => {
+      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey) return;
+      if (!homePlayer.entry || homePlayer.state === "idle") return;
+      const targetHref = href(homePlayer.entry.d, homePlayer.entry.item.id);
+      if (a.getAttribute("href") === targetHref) {
+        e.preventDefault();
+        openSeamlessReader(homePlayer.entry);
+      }
+    });
+  });
   syncOrbButtons();
 }
 
@@ -708,6 +718,18 @@ function wirePins(root, list) {
       };
     }
   });
+  // Also seamless-transition without interrupting audio if the user taps the headline/card of the currently playing/paused story
+  root.querySelectorAll("a.ed-lead-link, a.ed-spot-link, a.ed-row-link").forEach((a) => {
+    a.addEventListener("click", (e) => {
+      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey) return;
+      if (!homePlayer.entry || homePlayer.state === "idle") return;
+      const targetHref = href(homePlayer.entry.d, homePlayer.entry.item.id);
+      if (a.getAttribute("href") === targetHref) {
+        e.preventDefault();
+        openSeamlessReader(homePlayer.entry);
+      }
+    });
+  });
   syncOrbButtons();
 }
 
@@ -716,6 +738,7 @@ let leadHook = "";
 const byDomain = {};
 
 function render() {
+  if (!$("#home-grid")) return;
   const sorted = [...entries].sort((a, b) => ts(b.item) - ts(a.item));
   if (!sorted.length) {
     $("#home-grid").innerHTML = `<p class="empty">No briefings yet — check back at the top of the hour.</p>`;
@@ -766,6 +789,7 @@ function render() {
 }
 
 async function loadAll() {
+  if (!$("#home-grid")) return;
   entries = [];
   await Promise.all(DOMAINS.map(async (d) => {
     try {
@@ -790,10 +814,161 @@ async function loadAll() {
   render();
 }
 
+const READER_BODY_HTML =
+  `<main>` +
+    `<div class="hero" id="hero">` +
+      `<div class="hero-copy">` +
+        `<div id="meta" class="eyebrow">Loading…</div>` +
+        `<h1 id="headline"></h1>` +
+        `<div id="hero-actions" class="hero-actions" hidden>` +
+          `<button id="pin-btn" class="pin-btn" type="button" aria-pressed="false">☆ Pin article</button>` +
+          `<button id="share-btn" class="pin-btn share-btn" type="button" aria-label="Share this article">↗ Share</button>` +
+          `<button id="read-status-btn" class="read-status-btn" type="button" title="Reading status — click to toggle 100% read"></button>` +
+        `</div>` +
+      `</div>` +
+      `<figure id="cover" class="hero-art" hidden></figure>` +
+    `</div>` +
+    `<div class="stage-shell">` +
+      `<div class="read-meter" aria-hidden="true"><div id="read-meter-fill" class="read-meter-fill"></div></div>` +
+      `<section id="stage"></section>` +
+    `</div>` +
+    `<div id="article-bar" class="article-bar" role="toolbar" aria-label="Article actions" hidden></div>` +
+    `<aside id="sponsor-slot" class="sponsor-slot" aria-label="Sponsored" hidden></aside>` +
+    `<section id="ask" class="ask-panel" aria-label="Follow-up questions">` +
+      `<div class="ask-head"><div>` +
+        `<h2 class="ask-title">Explore this story further</h2>` +
+        `<p class="ask-sub">Tap a suggested question about this briefing, click any node in the diagram above, or ask your own.</p>` +
+      `</div></div>` +
+      `<div id="ask-chips" class="ask-chips"></div>` +
+      `<form id="ask-form" class="ask-form">` +
+        `<input id="ask-input" type="text" placeholder="Ask a question about this story…" autocomplete="off">` +
+        `<button type="submit" class="primary">Ask</button>` +
+      `</form>` +
+      `<div id="ask-thread" class="ask-thread"></div>` +
+    `</section>` +
+    `<section id="more-stories" class="more-stories" aria-label="Domain archive" hidden>` +
+      `<div class="more-head">` +
+        `<h2 id="more-title" class="more-title">Earlier in this domain</h2>` +
+        `<a id="more-all" class="more-sub more-link" href="archive.html">View full archive →</a>` +
+      `</div>` +
+      `<div id="story-grid" class="story-grid"></div>` +
+    `</section>` +
+    `<nav class="site-meta-links" aria-label="Site info">` +
+      `<a href="about.html">About</a> · <a href="privacy.html">Privacy Policy</a> · <a href="archive.html">Archive</a>` +
+    `</nav>` +
+  `</main>` +
+  `<footer>` +
+    `<div class="footer-inner">` +
+      `<div class="controls">` +
+        `<button id="prev" aria-label="Previous scene">← Prev</button>` +
+        `<button id="play" class="primary">Listen</button>` +
+        `<button id="next" aria-label="Next scene">Next →</button>` +
+      `</div>` +
+      `<div id="dots" aria-label="Scene navigation"></div>` +
+      `<div class="footer-right">` +
+        `<select id="footer-lang" class="lang-select" aria-label="Transcript language"></select>` +
+        `<label class="voice-toggle"><input type="checkbox" id="voice" checked> Voice</label>` +
+      `</div>` +
+    `</div>` +
+  `</footer>`;
+
+function persistSessionHandoff(entry) {
+  if (!entry) return;
+  const { d, item } = entry;
+  const lang = homePlayer.lang || homeLang || "en";
+  try {
+    sessionStorage.setItem("zephyr_audio_handoff", JSON.stringify({
+      d: d.id,
+      ep: item.id,
+      lang,
+      scene: 0,
+      currentTime: homePlayer.hasRealAudio ? (homeAudio.currentTime || 0) : 0,
+      wasPlaying: homePlayer.state === "playing" || homePlayer.state === "loading",
+      ttsUrl: `/api/tts?v=2&tier=lite&lang=${encodeURIComponent(lang)}&d=${encodeURIComponent(d.id)}&ep=${encodeURIComponent(item.id)}&scene=0`,
+      ts: Date.now(),
+    }));
+  } catch {}
+}
+
+let openingReader = false;
+async function openSeamlessReader(entry) {
+  if (!entry || openingReader) return;
+  openingReader = true;
+  const { d, item } = entry;
+  const lang = homePlayer.lang || homeLang || "en";
+  persistSessionHandoff(entry);
+
+  clearInterval(homeRefreshTimer);
+  window.removeEventListener("zephyr:pins", render);
+  window.removeEventListener("zephyr:progress", render);
+  clearTimeout(homePlayer.synthTimer);
+  homeAudio.removeEventListener("timeupdate", updatePlaybackProgress);
+  homeAudio.removeEventListener("loadedmetadata", updatePlaybackProgress);
+  homeAudio.onplaying = null;
+  homeAudio.onended = null;
+  homeAudio.onerror = null;
+
+  const wasActive = homePlayer.key === orbKey(d.id, item.id) && homePlayer.state !== "idle";
+  let adoptPayload = null;
+  if (wasActive) {
+    if (!homePlayer.hasRealAudio && homePlayer.state === "loading") {
+      if (homePlayer.abortCtrl) {
+        try { homePlayer.abortCtrl.abort(); } catch {}
+        homePlayer.abortCtrl = null;
+      }
+      activatePlaybackAudioSession();
+      homeAudio.src = getTapChimeUri();
+      homeAudio.play().catch(() => {});
+    }
+    adoptPayload = {
+      audioEl: homeAudio,
+      d: d.id,
+      ep: item.id,
+      lang,
+      state: (homePlayer.state === "playing" || homePlayer.state === "loading") ? "playing" : "paused",
+      hasRealAudio: Boolean(homePlayer.hasRealAudio && !homeAudio.ended),
+      ttsUrl: `/api/tts?v=2&tier=lite&lang=${encodeURIComponent(lang)}&d=${encodeURIComponent(d.id)}&ep=${encodeURIComponent(item.id)}&scene=0`,
+    };
+  } else {
+    stopHomePreview();
+  }
+  window.__zephyrAdoptedAudio = adoptPayload;
+
+  const bar = $("#home-audio-bar");
+  if (bar) bar.remove();
+
+  document.body.classList.remove("home-page");
+  const hr = document.querySelector(".header-right");
+  if (hr) {
+    const archLink = hr.querySelector("a.nav-link");
+    if (archLink) archLink.id = "arch";
+    if (!hr.querySelector("#alerts-btn")) {
+      const ab = document.createElement("button");
+      ab.id = "alerts-btn";
+      ab.className = "ghost-btn";
+      ab.type = "button";
+      ab.textContent = "Enable alerts";
+      if (archLink) hr.insertBefore(ab, archLink);
+      else hr.appendChild(ab);
+    }
+  }
+  const oldTabs = document.getElementById("tabs");
+  if (oldTabs) oldTabs.remove();
+  const oldMain = document.querySelector("main");
+  if (oldMain) {
+    const tpl = document.createElement("template");
+    tpl.innerHTML = READER_BODY_HTML;
+    oldMain.replaceWith(tpl.content);
+  }
+  history.pushState({ spaReader: true, d: d.id, ep: item.id }, "", href(d, item.id));
+  window.scrollTo(0, 0);
+  await import("./player.js?v=46");
+}
+
 renderFilters();
 renderDomainPills();
 await loadAll();
 
 window.addEventListener("zephyr:pins", render);
 window.addEventListener("zephyr:progress", render);
-setInterval(loadAll, 10 * 60 * 1000);
+const homeRefreshTimer = setInterval(loadAll, 10 * 60 * 1000);

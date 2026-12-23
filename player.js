@@ -1,7 +1,7 @@
 // zephyrbrief scene player: Flowchart-first 3-scene interactive briefing
 // (1. System & Mechanism Map -> 2. Hype Check -> 3. What It Means).
 import { DOMAINS, domain, nextDomain, setActiveDomain, renderTabs } from "./domains.js?v=30";
-import { LANGS, LANG_STORAGE, hasNeuralTts, langOptionsHtml as buildLangOptionsHtml } from "./langs.js?v=44";
+import { LANGS, LANG_STORAGE, hasNeuralTts, langOptionsHtml as buildLangOptionsHtml } from "./langs.js?v=46";
 import { renderSponsorSlot } from "./ads.js";
 import { mountArticleBar } from "./social.js?v=33";
 import { loadGlossary, termify, newScope, mountGlossaryTips } from "./glossary.js?v=35";
@@ -15,11 +15,29 @@ import {
   renderHeroRingSvg,
   mountSavedDrawer,
   mountStreakChip,
-} from "./reading.js?v=44";
+} from "./reading.js?v=46";
 
-let curDomain = domain;
-renderTabs("read.html");
-document.querySelector("#arch").href = `archive.html?d=${curDomain.id}`;
+const adoptedBoot = window.__zephyrAdoptedAudio || null;
+window.__zephyrAdoptedAudio = null;
+let sessionHandoff = null;
+if (!adoptedBoot) {
+  try {
+    const raw = sessionStorage.getItem("zephyr_audio_handoff");
+    if (raw) {
+      sessionStorage.removeItem("zephyr_audio_handoff");
+      const parsed = JSON.parse(raw);
+      if (parsed && Date.now() - (parsed.ts || 0) < 45000) sessionHandoff = parsed;
+    }
+  } catch {}
+}
+let pendingAdopted = adoptedBoot;
+let pendingSessionHandoff = sessionHandoff;
+
+const spInit = new URLSearchParams(location.search);
+let curDomain = DOMAINS.find((d) => d.id === (adoptedBoot?.d || spInit.get("d"))) || domain;
+setActiveDomain(curDomain, "read.html");
+const archInit = document.querySelector("#arch");
+if (archInit) archInit.href = `archive.html?d=${curDomain.id}`;
 
 const $ = (s) => document.querySelector(s);
 const stage = $("#stage");
@@ -1170,14 +1188,14 @@ document.addEventListener("keydown", (e) => {
   }
 });
 
-// Voice: 1) Studio neural audio on a single DOM-mounted reused Audio element (iOS Safari + Car Bluetooth A2DP hardened), 2) browser voice.
-const audioEl = document.createElement("audio");
+// Voice: 1) Studio neural audio on a single DOM-mounted reused Audio element (adopts live homepage audio seamlessly when transitioning), 2) browser voice.
+const audioEl = adoptedBoot?.audioEl || document.createElement("audio");
 audioEl.preload = "auto";
 audioEl.playsInline = true;
 audioEl.setAttribute("playsinline", "");
 audioEl.setAttribute("webkit-playsinline", "");
 audioEl.style.cssText = "position:fixed;width:1px;height:1px;opacity:0;pointer-events:none;left:-99px;top:-99px;";
-document.body.appendChild(audioEl);
+if (!audioEl.parentNode) document.body.appendChild(audioEl);
 
 const R_SVG_PLAY = `<svg class="btn-ico-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M8.2 5.5c0-.76.84-1.22 1.48-.81l9.05 5.72c.6.38.6 1.26 0 1.64l-9.05 5.72c-.64.41-1.48-.05-1.48-.81V5.5Z" fill="currentColor"/></svg>`;
 const R_SVG_PAUSE = `<svg class="btn-ico-svg" viewBox="0 0 24 24" aria-hidden="true"><rect x="7.1" y="5.3" width="3.1" height="13.4" rx="1.4" fill="currentColor"/><rect x="13.8" y="5.3" width="3.1" height="13.4" rx="1.4" fill="currentColor"/></svg>`;
@@ -1385,7 +1403,7 @@ function speakBrowserDualHost(dialogueText, lang, done, myReqId) {
   speakTimer = setTimeout(nextTurn, 40);
 }
 
-function playNeuralAudioUrl(url, fallbackDialogue, lang, done, myReqId, allowApiRetry = false) {
+function playNeuralAudioUrl(url, fallbackDialogue, lang, done, myReqId, allowApiRetry = false, startOffsetSec = 0, autoPlay = true) {
   activateReaderAudioSession();
   if ($("#play") && playing) setPlayBtn("spin", "Studio voices…");
   if (ep?.scenes?.length > 1) {
@@ -1393,7 +1411,23 @@ function playNeuralAudioUrl(url, fallbackDialogue, lang, done, myReqId, allowApi
   }
 
   const startBlobPlayback = (blobUrl) => {
+    let didSeek = !(startOffsetSec > 0.25);
+    const applyInitialSeek = () => {
+      if (didSeek) return;
+      if (audioEl.readyState >= 1 && Number.isFinite(audioEl.duration) && audioEl.duration > 0.5) {
+        const target = Math.min(Math.max(0, startOffsetSec - 0.15), Math.max(0, audioEl.duration - 0.35));
+        try {
+          audioEl.currentTime = target;
+          didSeek = Math.abs(audioEl.currentTime - target) < 1.0;
+        } catch {}
+      }
+    };
+    if (!didSeek) {
+      audioEl.addEventListener("loadedmetadata", applyInitialSeek, { once: true });
+      audioEl.addEventListener("canplay", applyInitialSeek, { once: true });
+    }
     audioEl.onplaying = () => {
+      applyInitialSeek();
       if (myReqId === speakReqId && $("#play") && playing) setPlayBtn("pause", "Pause");
     };
     audioEl.onended = () => {
@@ -1409,11 +1443,19 @@ function playNeuralAudioUrl(url, fallbackDialogue, lang, done, myReqId, allowApi
       speakBrowserDualHost(fallbackDialogue, lang, done, myReqId);
     };
     audioEl.src = blobUrl;
+    audioEl.load();
+    if (!autoPlay) {
+      playing = false;
+      pausedKey = curSceneKey();
+      setPlayBtn("play", "Resume");
+      return;
+    }
     audioEl.play().catch((err) => {
       if (myReqId !== speakReqId || err?.name === "AbortError") return;
       console.warn("audio play blocked:", err?.name || err);
       playing = false;
-      setPlayBtn("play", "Tap to listen");
+      if (startOffsetSec > 0.25) pausedKey = curSceneKey();
+      setPlayBtn("play", startOffsetSec > 0.25 ? "Resume" : "Tap to listen");
     });
   };
 
@@ -1439,9 +1481,9 @@ function playNeuralAudioUrl(url, fallbackDialogue, lang, done, myReqId, allowApi
       }
       const blobUrl = URL.createObjectURL(blob);
       readerBlobCache.set(url, blobUrl);
-      const waitChime = Math.max(0, 155 - (Date.now() - t0));
+      const waitChime = startOffsetSec > 0 ? 0 : Math.max(0, 155 - (Date.now() - t0));
       if (waitChime > 0) await new Promise((r) => setTimeout(r, waitChime));
-      if (myReqId !== speakReqId || !playing) return;
+      if (myReqId !== speakReqId || (!playing && autoPlay)) return;
       startBlobPlayback(blobUrl);
     } catch (err) {
       if (myReqId !== speakReqId || err?.name === "AbortError") return;
@@ -1488,7 +1530,7 @@ function speak(text, done, legacyAudio) {
   });
 }
 
-let curLang = localStorage.getItem(LANG_STORAGE) || "en";
+let curLang = adoptedBoot?.lang || sessionHandoff?.lang || localStorage.getItem(LANG_STORAGE) || "en";
 let trReqId = 0;
 
 function langOptionsHtml() {
@@ -1655,7 +1697,25 @@ function onSceneAudioDone() {
 }
 
 function show(i) {
-  stopVoice();
+  const matchAdopted = Boolean(
+    pendingAdopted && i === 0 && pendingAdopted.d === curDomain.id && pendingAdopted.ep === ep?.id
+  );
+  const adoptInfo = matchAdopted ? pendingAdopted : null;
+  if (matchAdopted) pendingAdopted = null;
+  const keepLiveAudio = Boolean(
+    adoptInfo?.hasRealAudio && audioEl.src && !audioEl.src.startsWith("data:") && !audioEl.ended
+  );
+
+  const matchSession = Boolean(
+    !adoptInfo && pendingSessionHandoff && i === 0 &&
+    pendingSessionHandoff.d === curDomain.id && pendingSessionHandoff.ep === ep?.id
+  );
+  const sessInfo = matchSession ? pendingSessionHandoff : null;
+  if (matchSession) pendingSessionHandoff = null;
+
+  if (!keepLiveAudio) {
+    stopVoice();
+  }
   idx = (i + ep.scenes.length) % ep.scenes.length;
   const s = ep.scenes[idx];
   audioChoreo = null;
@@ -1703,6 +1763,42 @@ function show(i) {
   });
 
   bumpReadingProgress(computeScrollDepth());
+
+  if (keepLiveAudio && adoptInfo) {
+    if (adoptInfo.state === "playing" && !audioEl.paused) {
+      playing = true;
+      pausedKey = null;
+      setPlayBtn("pause", "Pause");
+      audioEl.onplaying = () => { if (playing) setPlayBtn("pause", "Pause"); };
+      audioEl.onended = onSceneAudioDone;
+      audioEl.onerror = () => onSceneAudioDone();
+      if (audioEl.duration > 0.5 && audioChoreo) {
+        audioChoreo(audioEl.currentTime / audioEl.duration);
+      }
+      if (ep?.scenes?.length > 1) prewarmSceneAudio(1, curLang);
+    } else {
+      playing = false;
+      pausedKey = curSceneKey();
+      setPlayBtn("play", "Resume");
+      audioEl.onended = onSceneAudioDone;
+    }
+    return;
+  }
+
+  if (adoptInfo && !adoptInfo.hasRealAudio && adoptInfo.state === "playing") {
+    playing = true;
+    playNeuralAudioUrl(adoptInfo.ttsUrl, s.narration, curLang, onSceneAudioDone, ++speakReqId, true);
+    return;
+  }
+
+  if (sessInfo && sessInfo.ttsUrl) {
+    playing = Boolean(sessInfo.wasPlaying);
+    playNeuralAudioUrl(
+      sessInfo.ttsUrl, s.narration, curLang, onSceneAudioDone, ++speakReqId, true,
+      Number(sessInfo.currentTime) || 0, Boolean(sessInfo.wasPlaying)
+    );
+    return;
+  }
 
   if (playing) {
     speak(s.narration, onSceneAudioDone, s.audio);
@@ -1996,6 +2092,11 @@ async function renderMoreStories() {
   const fl = $("#footer-lang");
   if (fl) { fl.innerHTML = langOptionsHtml(); fl.onchange = (ev) => setLang(ev.target.value); }
   window.addEventListener("popstate", async () => {
+    if (!/read\.html$/i.test(location.pathname)) {
+      stopVoice();
+      location.reload();
+      return;
+    }
     const sp = new URLSearchParams(location.search);
     const id = sp.get("d");
     const wantEp = sp.get("ep");
