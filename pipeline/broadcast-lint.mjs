@@ -51,6 +51,8 @@ const BANNED_SUBREDDITS = new Set([
   "internetisbeautiful",
   "r/internetisbeautiful",
 ]);
+// Words/substrings that trip Reddit's naive automated NSFW / Safety content filters on SFW tech subreddits
+const REDDIT_FILTER_TRIGGER_RE = /\b(dicker|sex(ual|ually)?|porn\w*|nude\w*|naked|nsfw|suicide|self[- ]harm|kill(ing|ed)?\s+people)\b/i;
 const PRIMARY_SOURCE_ONLY_SUBS = new Set([
   "science",
   "neuroscience",
@@ -209,10 +211,25 @@ export function lintBroadcastPackage(pkg, { ep, domainId = "", ledger = [] } = {
   if (/\b(groundbreaking|exciting|amazing|shocking|must[- ]read)\b/i.test(String(rd.title || ""))) {
     E("reddit.title-hype", "reddit.title contains editorialized hype adjective");
   }
+  const rdFilterHit = `${rd.title || ""} ${rdUrl}`.match(REDDIT_FILTER_TRIGGER_RE);
+  if (rdFilterHit) {
+    W("reddit.nsfw-false-positive", `Reddit title/URL contains "${rdFilterHit[0]}" which can trip Reddit's automated NSFW/safety filter`);
+  }
   const rdBody = String(rd.starterComment || "").trim();
   checkCommonProse("reddit.comment", rdBody, { maxEmdash: 3, allowUrls: true, domainId }, E, W);
   if (!/disclosure:.*zephyrbrief\.com/i.test(rdBody)) {
     E("reddit.disclosure-missing", "reddit.starterComment must include explicit bottom affiliation disclosure");
+  }
+
+  // 4b. Threads (when present): Root <= 495 chars with 0 URLs; Reply <= 495 chars with provenance URL
+  if (pkg?.threads?.root) {
+    checkCommonProse("threads.root", pkg.threads.root, { maxEmdash: 1, allowUrls: false, domainId }, E, W);
+    if (graphemes(pkg.threads.root) > 495) {
+      E("threads.root-len", `threads.root is ${graphemes(pkg.threads.root)} chars (max 495)`);
+    }
+    if (pkg?.threads?.reply && graphemes(pkg.threads.reply) > 495) {
+      E("threads.reply-len", `threads.reply is ${graphemes(pkg.threads.reply)} chars (max 495)`);
+    }
   }
 
   // 5. Discord Rich Embed: no @everyone/@here, PNG og image (never .svg!)
