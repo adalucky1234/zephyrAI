@@ -1,12 +1,12 @@
 // zephyrbrief Home: 3-Act Editorial Magazine Layout (Cover Spread -> Spotlight Trio -> Stream + Sticky Rail)
 import { DOMAINS, renderTabs } from "./domains.js?v=30";
-import { LANG_STORAGE, langOptionsHtml } from "./langs.js?v=41";
+import { LANG_STORAGE, hasNeuralTts, langOptionsHtml } from "./langs.js?v=42";
 import { applyAccent } from "./theme.js?v=30";
 import "./auth.js?v=27";
 import { renderSponsorSlot } from "./ads.js";
 import {
   isPinned, togglePin, getProgress, renderProgressBadgeHtml, mountSavedDrawer,
-} from "./reading.js?v=39";
+} from "./reading.js?v=42";
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[m]));
@@ -19,13 +19,24 @@ renderSponsorSlot();
 $("#home-count").textContent = DOMAINS.length;
 $("#home-date").textContent = new Date().toLocaleDateString("en-US", { timeZone: "America/Los_Angeles", weekday: "long", month: "long", day: "numeric" }) + " · Tech & Markets 1h · Science 4h (PT)";
 
-// Global 180+ language selector synced with reader
-const langSel = $("#home-lang");
-if (langSel) {
-  const curLang = localStorage.getItem(LANG_STORAGE) || "en";
-  langSel.innerHTML = langOptionsHtml(curLang);
-  langSel.addEventListener("change", () => {
-    localStorage.setItem(LANG_STORAGE, langSel.value);
+// Global 240-language selector synced across top pill, rail card, and reader
+let homeLang = localStorage.getItem(LANG_STORAGE) || "en";
+const langSelects = [$("#home-lang"), $("#home-top-lang")].filter(Boolean);
+function syncLangSelects() {
+  for (const sel of langSelects) {
+    if (!sel.options.length) sel.innerHTML = langOptionsHtml(homeLang);
+    sel.value = homeLang;
+  }
+}
+syncLangSelects();
+for (const sel of langSelects) {
+  sel.addEventListener("change", () => {
+    homeLang = sel.value || "en";
+    localStorage.setItem(LANG_STORAGE, homeLang);
+    syncLangSelects();
+    if (homePlayer.state === "playing" || homePlayer.state === "loading") {
+      startHomePreview(homePlayer.entry, true);
+    }
   });
 }
 
@@ -62,12 +73,182 @@ function pinBtn(d, item) {
   return `<button type="button" class="ed-pin story-pin-btn${on ? " on" : ""}" data-d="${esc(d.id)}" data-ep="${esc(item.id)}" aria-label="${on ? "Unpin" : "Pin"} article" title="${on ? "Pinned" : "Save for later"}">${on ? "★" : "☆"}</button>`;
 }
 
+// ---- Homepage 35s Part-1 Mother-Tongue Audio Preview Controller ----
+const homeAudio = new Audio();
+homeAudio.preload = "none";
+const VOCAL_TAG_RE = /<(?:laugh|laughter|chuckle|chuckles|sigh|sighs|breath|heavy breath|exhales|gasp|groan|snicker|phew|pff|tsk|cough|throat-clearing|short pause|long pause)>/gi;
+const homePlayer = { key: "", lang: "", entry: null, state: "idle", reqId: 0, synthTimer: null };
+
+const orbKey = (dId, epId) => `${dId}:${epId}`;
+
+function syncOrbButtons() {
+  document.querySelectorAll(".ed-orb[data-orb-key]").forEach((orb) => {
+    const active = orb.dataset.orbKey === homePlayer.key && homePlayer.state !== "idle";
+    const isLoading = active && homePlayer.state === "loading";
+    const isPlaying = active && homePlayer.state === "playing";
+    const isPaused = active && homePlayer.state === "paused";
+    orb.classList.toggle("is-loading", isLoading);
+    orb.classList.toggle("is-playing", isPlaying);
+    orb.classList.toggle("is-paused", isPaused);
+    const btn = orb.querySelector(".orb-play-btn");
+    if (!btn) return;
+    btn.setAttribute("aria-pressed", String(isPlaying || isLoading));
+    btn.setAttribute("aria-label", isPlaying ? "Pause 35s audio preview" : isLoading ? "Loading audio preview" : "Play 35s audio preview");
+    const ico = btn.querySelector(".orb-play-ico");
+    if (ico) ico.textContent = isPlaying ? "⏸" : isLoading ? "⋯" : "▶";
+  });
+}
+
+function stopHomePreview() {
+  homePlayer.reqId++;
+  clearTimeout(homePlayer.synthTimer);
+  try { if ("speechSynthesis" in window) speechSynthesis.cancel(); } catch {}
+  homeAudio.onplaying = null;
+  homeAudio.onended = null;
+  homeAudio.onerror = null;
+  homeAudio.pause();
+  homePlayer.state = "idle";
+  homePlayer.key = "";
+  homePlayer.entry = null;
+  syncOrbButtons();
+}
+
+async function fallbackHomeDeviceSpeech(entry, lang, myReqId) {
+  try {
+    const r = await fetch(`episodes/${encodeURIComponent(entry.d.id)}/${encodeURIComponent(entry.item.id)}.json`);
+    if (!r.ok || myReqId !== homePlayer.reqId) return stopHomePreview();
+    const ep = await r.json();
+    let dlg = String(ep?.scenes?.[0]?.narration || "").replace(VOCAL_TAG_RE, " ").trim();
+    if (!dlg) return stopHomePreview();
+    if (lang && lang !== "en") {
+      const pre = ep?.scenes?.[0]?.i18n?.[lang];
+      if (pre) dlg = String(pre).replace(VOCAL_TAG_RE, " ").trim();
+      else {
+        const u = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=${encodeURIComponent(lang)}&dt=t&q=${encodeURIComponent(dlg)}`;
+        const tr = await fetch(u);
+        if (tr.ok) {
+          const td = await tr.json();
+          dlg = (td?.[0] || []).map((s) => s?.[0] || "").join("").trim() || dlg;
+        }
+      }
+    }
+    if (myReqId !== homePlayer.reqId || !("speechSynthesis" in window)) return stopHomePreview();
+    const lines = dlg.replace(/([^\n])\s+(?=(?:Ava|Brian|艾娃|布莱恩)\s*[:：])/gi, "$1\n").split(/\n+/).map((l) => l.trim()).filter(Boolean);
+    let idx = 0;
+    homePlayer.state = "playing";
+    syncOrbButtons();
+    const next = () => {
+      if (myReqId !== homePlayer.reqId || homePlayer.state !== "playing") return;
+      if (idx >= lines.length) return stopHomePreview();
+      const line = lines[idx++];
+      const isAva = /^(ava|艾娃)\s*[:：]/i.test(line);
+      const body = line.replace(/^(Ava|Brian|艾娃|布莱恩)\s*[:：]\s*/i, "").trim();
+      const utt = new SpeechSynthesisUtterance(body);
+      utt.lang = lang || "en-US";
+      utt.rate = 1.04;
+      utt.pitch = isAva ? 1.08 : 0.90;
+      utt.onend = () => { homePlayer.synthTimer = setTimeout(next, 130); };
+      utt.onerror = () => stopHomePreview();
+      speechSynthesis.resume();
+      speechSynthesis.speak(utt);
+    };
+    next();
+  } catch {
+    if (myReqId === homePlayer.reqId) stopHomePreview();
+  }
+}
+
+function startHomePreview(entry, forceRestart = false) {
+  if (!entry) return;
+  const k = orbKey(entry.d.id, entry.item.id);
+  const lang = homeLang || "en";
+
+  if (!forceRestart && homePlayer.key === k && homePlayer.lang === lang) {
+    if (homePlayer.state === "playing") {
+      homeAudio.pause();
+      try { if ("speechSynthesis" in window && speechSynthesis.speaking) speechSynthesis.pause(); } catch {}
+      homePlayer.state = "paused";
+      syncOrbButtons();
+      return;
+    }
+    if (homePlayer.state === "paused") {
+      if (homeAudio.src && homeAudio.currentTime > 0 && !homeAudio.ended) {
+        homePlayer.state = "playing";
+        syncOrbButtons();
+        homeAudio.play().catch(() => stopHomePreview());
+        return;
+      }
+      if ("speechSynthesis" in window && speechSynthesis.paused) {
+        speechSynthesis.resume();
+        homePlayer.state = "playing";
+        syncOrbButtons();
+        return;
+      }
+    }
+    if (homePlayer.state === "loading") {
+      stopHomePreview();
+      return;
+    }
+  }
+
+  stopHomePreview();
+  const myReqId = ++homePlayer.reqId;
+  homePlayer.key = k;
+  homePlayer.lang = lang;
+  homePlayer.entry = entry;
+  homePlayer.state = "loading";
+  syncOrbButtons();
+
+  if ("mediaSession" in navigator) {
+    try {
+      navigator.mediaSession.metadata = new MediaMetadata({
+        title: entry.item.headline,
+        artist: `zephyrbrief · ${entry.d.name} (35s Preview)`,
+        ...(entry.item.image ? { artwork: [{ src: new URL(entry.item.image, location.href).href }] } : {}),
+      });
+    } catch {}
+  }
+
+  if (hasNeuralTts(lang)) {
+    const ttsUrl = `/api/tts?v=2&tier=lite&lang=${encodeURIComponent(lang)}&d=${encodeURIComponent(entry.d.id)}&ep=${encodeURIComponent(entry.item.id)}&scene=0`;
+    homeAudio.src = ttsUrl;
+    homeAudio.load();
+    homeAudio.onplaying = () => {
+      if (myReqId !== homePlayer.reqId) return;
+      homePlayer.state = "playing";
+      syncOrbButtons();
+    };
+    homeAudio.onended = () => {
+      if (myReqId !== homePlayer.reqId) return;
+      stopHomePreview();
+    };
+    homeAudio.onerror = () => {
+      if (myReqId !== homePlayer.reqId) return;
+      fallbackHomeDeviceSpeech(entry, lang, myReqId);
+    };
+    // Synchronous .play() inside tap handler guarantees iOS Safari playback
+    homeAudio.play().catch((err) => {
+      if (myReqId !== homePlayer.reqId) return;
+      if (err?.name === "AbortError") return;
+      stopHomePreview();
+    });
+    return;
+  }
+
+  fallbackHomeDeviceSpeech(entry, lang, myReqId);
+}
+
 function circleArt(d, item, cls = "ed-orb") {
   const emoji = esc(d.emoji || "◆");
+  const k = esc(orbKey(d.id, item.id));
+  const playOverlay =
+    `<span role="button" tabindex="0" class="orb-play-btn" data-d="${esc(d.id)}" data-ep="${esc(item.id)}" aria-label="Play 35s audio preview" aria-pressed="false" title="Listen to 35s preview in your language">` +
+      `<span class="orb-play-ico" aria-hidden="true">▶</span>` +
+    `</span>`;
   if (item.image) {
-    return `<div class="${cls}" style="--c:${esc(d.color)}" data-emoji="${emoji}"><img src="${esc(item.image)}" alt="${esc(item.headline)}" loading="lazy"></div>`;
+    return `<div class="${cls}" style="--c:${esc(d.color)}" data-emoji="${emoji}" data-orb-key="${k}"><img src="${esc(item.image)}" alt="${esc(item.headline)}" loading="lazy">${playOverlay}</div>`;
   }
-  return `<div class="${cls} ed-orb-fallback" style="--c:${esc(d.color)}"><span>${emoji}</span></div>`;
+  return `<div class="${cls} ed-orb-fallback" style="--c:${esc(d.color)}" data-orb-key="${k}"><span class="ed-orb-emoji">${emoji}</span>${playOverlay}</div>`;
 }
 
 function leadHtml(entry, hook) {
@@ -190,6 +371,19 @@ function wirePins(root, list) {
       });
     };
   });
+  root.querySelectorAll(".orb-play-btn").forEach((btn) => {
+    const trigger = (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const hit = list.find((x) => x.d.id === btn.dataset.d && x.item.id === btn.dataset.ep);
+      if (hit) startHomePreview(hit);
+    };
+    btn.onclick = trigger;
+    btn.onkeydown = (e) => {
+      if (e.key === "Enter" || e.key === " ") trigger(e);
+    };
+  });
+  syncOrbButtons();
 }
 
 let entries = [];

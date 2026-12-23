@@ -354,7 +354,7 @@ function buildExpressiveGeminiTurns(turns, lang) {
   });
 }
 
-export async function synthesizeGeminiStudioWav(text, lang = "en", apiKey = process.env.GEMINI_API_KEY) {
+export async function synthesizeGeminiStudioWav(text, lang = "en", apiKey = process.env.GEMINI_API_KEY, preferLite = false) {
   if (!apiKey) return null;
   const turns = parseDialogueTurns(text);
   if (!turns.length) return null;
@@ -372,8 +372,12 @@ export async function synthesizeGeminiStudioWav(text, lang = "en", apiKey = proc
       }
     : [{ voice: hasAva ? "Aoede" : "Puck" }];
 
+  const models = preferLite
+    ? ["gemini-3.8-flash-lite-tts", "gemini-3.8-flash-tts"]
+    : GEMINI_TTS_MODELS;
+
   let lastErr = null;
-  for (const model of GEMINI_TTS_MODELS) {
+  for (const model of models) {
     try {
       const payload = {
         model,
@@ -745,23 +749,81 @@ export async function synthesizeDualHostMp3(text, lang = "en") {
   return Buffer.concat(buffers.filter((b) => b.length > 0));
 }
 
+async function translateTurnServer(text, tl) {
+  const clean = String(text || "").replace(VOCAL_TAG_RE, " ").replace(/\|mhm\|/gi, " ").trim();
+  if (!clean) return "";
+  const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=${encodeURIComponent(tl)}&dt=t&q=${encodeURIComponent(clean)}`;
+  const r = await fetch(url, { signal: AbortSignal.timeout(8000) });
+  if (!r.ok) throw new Error(`Translate HTTP ${r.status}`);
+  const d = await r.json();
+  return (d?.[0] || []).map((seg) => seg?.[0] || "").join("").trim();
+}
+
+async function resolveEpisodeSceneText({ origin, domainId, epId, sceneIdx, lang }) {
+  if (!/^[a-z0-9-]+$/i.test(domainId) || !/^[0-9a-zT:-]+$/i.test(epId)) {
+    const err = new Error("Invalid domain or episode id");
+    err.statusCode = 400;
+    throw err;
+  }
+  const epUrl = `${origin}/episodes/${encodeURIComponent(domainId)}/${encodeURIComponent(epId)}.json`;
+  const r = await fetch(epUrl, { signal: AbortSignal.timeout(8000) });
+  if (!r.ok) {
+    const err = new Error(`Episode not found (${r.status})`);
+    err.statusCode = 404;
+    throw err;
+  }
+  const ep = await r.json();
+  const s = ep?.scenes?.[sceneIdx] || ep?.scenes?.[0];
+  const en = String(s?.narration || "").trim();
+  if (!en) {
+    const err = new Error("Episode has no narration");
+    err.statusCode = 404;
+    throw err;
+  }
+  if (!lang || lang === "en") return en;
+
+  const pre = String(s?.i18n?.[lang] || "").trim();
+  const isCjk = /^(zh|ja|ko|yue)/i.test(lang);
+  if (pre && pre.length >= en.length * (isCjk ? 0.21 : 0.50)) return pre;
+
+  const turns = parseDialogueTurns(en);
+  const translatedTurns = await Promise.all(turns.map(async (t) => {
+    const tr = await translateTurnServer(t.body, lang);
+    const spk = t.spk === "ava" ? "Ava" : "Brian";
+    return `${spk}: ${tr || t.body}`;
+  }));
+  return translatedTurns.join("\n");
+}
+
 export default async function handler(req, res) {
   if (req.method !== "GET" && req.method !== "POST") {
     res.statusCode = 405;
     return res.end("Method not allowed");
   }
   try {
-    const u = new URL(req.url || "/", "http://localhost");
+    const proto = req.headers["x-forwarded-proto"] || "https";
+    const host = req.headers["x-forwarded-host"] || req.headers.host || "zephyrbrief.com";
+    const origin = `${proto}://${host}`;
+    const u = new URL(req.url || "/", origin);
     const body = req.method === "POST" ? (req.body || {}) : {};
     const lang = String(body.lang || u.searchParams.get("lang") || "en").trim();
-    const text = String(body.text || u.searchParams.get("text") || "").trim().slice(0, 3600);
+    const tier = String(body.tier || u.searchParams.get("tier") || "full").trim().toLowerCase();
+    const preferLite = tier === "lite";
+    const domainId = String(body.d || u.searchParams.get("d") || "").trim();
+    const epId = String(body.ep || u.searchParams.get("ep") || "").trim();
+    const sceneIdx = Math.max(0, Math.min(5, Number(body.scene ?? u.searchParams.get("scene") ?? 0) || 0));
+
+    let text = String(body.text || u.searchParams.get("text") || "").trim().slice(0, 3600);
+    if (!text && domainId && epId) {
+      text = (await resolveEpisodeSceneText({ origin, domainId, epId, sceneIdx, lang })).slice(0, 3600);
+    }
     if (!text) {
       res.statusCode = 400;
-      return res.end("Missing text");
+      return res.end("Missing text or episode identifier");
     }
 
-    // Tier 1: Studio NotebookLM-grade multi-speaker acting via Gemini 3.8 Flash TTS (130+ languages, <laugh>/<sigh>/<short pause>)
-    const geminiOut = await synthesizeGeminiStudioWav(text, lang);
+    // Tier 1: Studio NotebookLM-grade multi-speaker acting via Gemini 3.8 TTS (lite-tts for fast homepage previews, flash-tts for full reader)
+    const geminiOut = await synthesizeGeminiStudioWav(text, lang, process.env.GEMINI_API_KEY, preferLite);
     if (geminiOut?.buffer) {
       res.setHeader("Content-Type", geminiOut.mimeType);
       res.setHeader("Content-Length", String(geminiOut.buffer.length));

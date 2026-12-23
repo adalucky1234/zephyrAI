@@ -17,7 +17,10 @@ if (typeof window !== "undefined") {
     const orb = img.closest(".ed-orb");
     if (orb) {
       orb.classList.add("ed-orb-fallback");
-      orb.innerHTML = `<span>${esc(orb.dataset.emoji || "◆")}</span>`;
+      const span = document.createElement("span");
+      span.className = "ed-orb-emoji";
+      span.textContent = orb.dataset.emoji || "◆";
+      img.replaceWith(span);
       return;
     }
     const cover = img.closest("#cover");
