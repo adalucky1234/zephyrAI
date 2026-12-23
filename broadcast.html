@@ -80,6 +80,35 @@
     setTimeout(() => { btn.textContent = prev; }, 1600);
   }
 
+  function buildFreeX280(it, pkg) {
+    const MAX_BODY = 212; // 212 + 30 ("\n\nInteractive visual diagram: ") + 23 (X t.co URL) = 265 <= 280
+    const candidates = [pkg.x?.single, pkg.x?.root, pkg.bluesky?.skeets?.[0]].filter(Boolean);
+    let body = "";
+    for (const raw of candidates) {
+      const sents = String(raw).trim().split(/(?<=[.!?])\s+(?=[A-Z0-9"'\(\[])/);
+      let acc = "";
+      for (const s of sents) {
+        const next = acc ? acc + " " + s.trim() : s.trim();
+        if ([...next].length <= MAX_BODY) acc = next;
+        else break;
+      }
+      if (acc && [...acc].length >= 70) { body = acc; break; }
+      if (acc && !body) body = acc;
+    }
+    const hcMatch = String(pkg.x?.root || "").match(/Hype Check:\s*[^.]+\./);
+    if (hcMatch && body && !body.includes("Hype Check")) {
+      const withHc = body + " " + hcMatch[0].trim();
+      if ([...withHc].length <= MAX_BODY) body = withHc;
+    }
+    if (!body) {
+      const base = String(it.headline || "").trim().replace(/[.!?]*$/, ".");
+      body = [...base].length <= MAX_BODY ? base : base.slice(0, MAX_BODY - 1).replace(/\s+\S*$/, "") + ".";
+    }
+    const label = "\n\nInteractive visual diagram: ";
+    const xWeight = [...body].length + label.length + 23;
+    return { text: `${body}${label}${it.shareUrl}`, xWeight, left: 280 - xWeight };
+  }
+
   function renderItem(it, idx) {
     const pkg = it.package || {};
     const b = it.breakdown || {};
@@ -106,11 +135,18 @@
 
     const realPngUrl = `episodes/${encodeURIComponent(it.domain)}/${encodeURIComponent(it.episodeId)}.diagram.png`;
     const fallbackOg = `${it.ogUrl}${String(it.ogUrl || "").includes("?") ? "&" : "?"}v=real2`;
-    const rootText = String(pkg.x?.root || "");
-    const firstSent = (rootText.split(/(?<=[.!?])\s+/).slice(0, 2).join(" ") || it.headline || "").trim();
-    const shortBody = firstSent.length > 235 ? firstSent.slice(0, 232).trimEnd() + "…" : firstSent;
-    const singleTweet = `${shortBody}\n\nInteractive visual diagram: ${it.shareUrl}`;
+    const freeX = buildFreeX280(it, pkg);
+    const singleTweet = freeX.text;
     const xSingleIntent = `https://x.com/intent/tweet?text=${encodeURIComponent(singleTweet)}`;
+    const xFreeThreadHtml = (pkg.bluesky?.skeets || []).map((sk, si) => `
+        <div class="bcast-box">
+          <div class="bcast-box-head"><span>Optional Free X Thread — Post ${si + 1} (≤280 chars · No X Plus needed)</span></div>
+          <pre class="bcast-pre">${esc(sk)}</pre>
+          <div class="bcast-actions">
+            ${si === 0 ? `<a class="bcast-btn" href="https://x.com/intent/tweet?text=${encodeURIComponent(sk)}" target="_blank" rel="noopener">↗ Open Post 1 on X</a>` : ""}
+            <button class="bcast-btn" data-copy="${esc(sk)}">Copy Post ${si + 1}</button>
+          </div>
+        </div>`).join("");
 
     return `<article class="bcast-card" data-card="${idx}">
       <div class="bcast-top">
@@ -132,7 +168,7 @@
       <div class="bcast-pane" data-pane="x">
         <div class="bcast-warn"><strong>How to post to X for $0:</strong> Click <strong>↗ 1-Click Post on X (with Diagram Card)</strong> below → X opens in a new tab with everything pre-filled (and automatically attaches the real System Map diagram above) → click X's blue <strong>Post</strong> button!</div>
         <div class="bcast-box">
-          <div class="bcast-box-head"><span>Fastest ($0 · Fits Standard 280-char X + Unfurls Real Diagram Card Automatically)</span></div>
+          <div class="bcast-box-head"><span>1-Click Free X Post (${freeX.xWeight}/280 X chars · +${freeX.left} spare · Complete sentences, No X Plus needed)</span></div>
           <pre class="bcast-pre">${esc(singleTweet)}</pre>
           <div class="bcast-actions">
             <a class="bcast-btn primary" href="${esc(xSingleIntent)}" target="_blank" rel="noopener">↗ 1-Click Post on X (with Diagram Card)</a>
@@ -140,21 +176,7 @@
             <a class="bcast-btn" href="${esc(realPngUrl)}" download="${esc(it.domain)}-${esc(it.episodeId)}-diagram.png">⬇ Download Real Diagram PNG</a>
           </div>
         </div>
-        <div class="bcast-box">
-          <div class="bcast-box-head"><span>Optional Long-Form Thread — 1. Main Post (${(pkg.x?.root || "").length} chars · X Premium)</span></div>
-          <pre class="bcast-pre">${esc(pkg.x?.root || "")}</pre>
-          <div class="bcast-actions">
-            <button class="bcast-btn" data-copy="${esc(pkg.x?.root || "")}">Copy Main Post</button>
-            <a class="bcast-btn" href="${esc(it.intents?.xRootIntent || "#")}" target="_blank" rel="noopener">↗ Open Long Main Post on X</a>
-          </div>
-        </div>
-        <div class="bcast-box">
-          <div class="bcast-box-head"><span>Optional Long-Form Thread — 2. Self-Reply (${(pkg.x?.reply || "").length} chars · Primary Source + /share/ Card)</span></div>
-          <pre class="bcast-pre">${esc(pkg.x?.reply || "")}</pre>
-          <div class="bcast-actions">
-            <button class="bcast-btn" data-copy="${esc(pkg.x?.reply || "")}">Copy Self-Reply</button>
-          </div>
-        </div>
+        ${xFreeThreadHtml}
       </div>
 
       <div class="bcast-pane" data-pane="bsky" hidden>${skeetsHtml}</div>

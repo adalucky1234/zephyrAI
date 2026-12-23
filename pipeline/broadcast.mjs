@@ -559,13 +559,29 @@ async function publishToX(pkg, ledger) {
       if (r.status === 401 && !hasOAuth1) {
         return { gracefulSkip: { status: "queued_web_intent", httpStatus: 401, reason: "X 2h OAuth2 bearer expired (use 1-click /broadcast.html or add credits + GH_SECRETS_PAT)" } };
       }
+      if (r.status === 400 && /length|280|long|characters/i.test(errSnippet)) {
+        return { tooLong: true };
+      }
       throw new Error(`X HTTP ${r.status}: ${errSnippet}`);
     }
     return { id: j.data.id };
   };
 
-  const rootRes = await postTweet({ text: pkg.x.root });
+  let rootRes = await postTweet({ text: pkg.x.root });
   if (rootRes.gracefulSkip) return rootRes.gracefulSkip;
+  // If account does not have X Plus/Premium (>280 char support), fall back automatically to the <=280-char 3-post thread
+  if (rootRes.tooLong && Array.isArray(pkg.bluesky?.skeets) && pkg.bluesky.skeets.length >= 2) {
+    let parentId = null;
+    let firstId = null;
+    for (const sk of pkg.bluesky.skeets) {
+      const stepRes = await postTweet(parentId ? { text: sk.slice(0, 278), reply: { in_reply_to_tweet_id: parentId } } : { text: sk.slice(0, 278) });
+      if (stepRes.gracefulSkip) return stepRes.gracefulSkip;
+      if (!firstId) firstId = stepRes.id;
+      parentId = stepRes.id;
+      await sleep(1800);
+    }
+    return { status: "sent", rootId: firstId, replyId: parentId, url: `https://x.com/adalucky1234/status/${firstId}` };
+  }
   const rootId = rootRes.id;
   await sleep(2200);
   const replyRes = await postTweet({ text: pkg.x.reply, reply: { in_reply_to_tweet_id: rootId } });
