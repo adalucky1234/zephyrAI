@@ -1,0 +1,596 @@
+{
+  "headline": "Vision-Language Navigation Gets a Fast Low-Level Reactive Guard",
+  "scenes": [
+    {
+      "type": "system",
+      "title": "Hierarchical Reactive Guard for CoT-VLN Navigation",
+      "narration": "Ava: Heavy vision-language models take several seconds to plan, leaving mobile robots blind to sudden obstacles while executing multi-step paths.\nBrian: Ah, the classic slow-brain fast-legs problem! So while the big cloud model contemplates life, the robot walks straight into a couch?\nAva: Exactly. Researchers fixed this by inserting a tiny one hundred forty-four thousand parameter CNN reflex policy right between the slow language planner and the physical motor driver. It instantly overrides unsafe commands when depth sensors spot danger.",
+      "i18n": {},
+      "hook": "Multi-second VLM planning latencies leave mobile robots unable to react to sudden obstacle collisions.",
+      "signals": [
+        {
+          "value": "144k",
+          "label": "controller parameters"
+        },
+        {
+          "value": "22%",
+          "label": "collision-free navigation rate"
+        },
+        {
+          "value": "96-fold",
+          "label": "collision surge without safety reward"
+        }
+      ],
+      "layers": [
+        {
+          "id": "l1",
+          "label": "Sensors & Proprioception",
+          "boundary": false
+        },
+        {
+          "id": "l2",
+          "label": "World Model & Planning",
+          "boundary": true
+        },
+        {
+          "id": "l3",
+          "label": "Visuomotor Policy",
+          "boundary": false
+        },
+        {
+          "id": "l4",
+          "label": "1kHz Safety & Actuation",
+          "boundary": false
+        }
+      ],
+      "nodes": [
+        {
+          "id": "n1",
+          "layer": "l1",
+          "label": "Depth Sensor Feed",
+          "badge": "SENSOR",
+          "tone": "input",
+          "crux": false,
+          "plainName": "Depth Camera Sensor Feed",
+          "plain": "Streams live distance imaging to spot obstacles immediately ahead of the agent.",
+          "intuition": "Think of it like the robot's quick visual eye checking for unexpected chairs or walls.",
+          "deep": "Captures continuous raw depth observation stream frames at high update frequencies to bridge the critical planning-execution gap. Streams real-time visual distance matrices directly into the policy network to eliminate latency hazards and detect unexpected physical obstacles before hardware collisions occur.",
+          "mechanism": "Feeds visual distance frames into the reactive network on every control step.",
+          "constraint": "Subject to sensor noise and depth shadows in reflective environments."
+        },
+        {
+          "id": "n2",
+          "layer": "l2",
+          "label": "Frozen VLM Planner",
+          "badge": "WORLD MODEL",
+          "tone": "core",
+          "crux": false,
+          "plainName": "Slow Language Model Planner",
+          "plain": "Analyzes complex room goals and outputs multi-step discrete action commands.",
+          "intuition": "Think of it like a GPS computing a ten-minute turn-by-turn navigation map.",
+          "deep": "Executes heavy multimodal reasoning tasks as a frozen chain-of-thought planner to output each broad discrete action chunk. Processes high-level instruction prompts over multi-second inference cycles, emitting strategic spatial subgoals while remaining completely decoupled from immediate sub-second physical safety checks.",
+          "mechanism": "Translates human language prompts into sequenced macro navigation subgoals.",
+          "constraint": "Inference time creates multi-second latency windows where environments change."
+        },
+        {
+          "id": "n3",
+          "layer": "l2",
+          "label": "Action Chunk Buffer",
+          "badge": "VLA POLICY",
+          "tone": "core",
+          "crux": false,
+          "plainName": "Planned Step Queue",
+          "plain": "Stores planned macro movements until the robot completes or overrides them.",
+          "intuition": "Think of it like a printed list of steps the robot plans to take.",
+          "deep": "Stores predicted step sequences constituting each discrete action chunk emitted by the high-level reasoning engine. Buffers macro movement instructions until the reactive low-level controller evaluates safety clearance, ensuring high intent-following reward scores across continuous multi-step trajectories.",
+          "mechanism": "Queues predicted movement steps for sequential execution by lower-level policy.",
+          "constraint": "Remains static until the slow planner completes its next multi-second cycle."
+        },
+        {
+          "id": "n4",
+          "layer": "l3",
+          "label": "CNN Reactive Guard",
+          "badge": "REACTIVE GUARD",
+          "tone": "lever",
+          "crux": true,
+          "plainName": "Fast Reflex Neural Network",
+          "plain": "Decides every step whether to execute the planned movement, hold, or override.",
+          "intuition": "Think of it like an instant reflex stopping your foot before stepping on a dog toy.",
+          "deep": "A compact 144k parameter policy operating as a lightweight reactive low-level controller between planner and simulator. Trained with proximal policy optimization on an offline replay buffer, it evaluates depth visual inputs at every step to decide whether to execute commands or trigger safety holds.",
+          "mechanism": "Processes depth frames alongside high-level commands to evaluate real-time path safety.",
+          "constraint": "Requires precise reward shaping to balance stopping versus goal progress."
+        },
+        {
+          "id": "n5",
+          "layer": "l3",
+          "label": "PPO Override Logic",
+          "badge": "OVERRIDE ACTOR",
+          "tone": "guard",
+          "crux": false,
+          "plainName": "Safety Intervention Decision",
+          "plain": "Blocks macro steps when obstacles appear and triggers back-off or hold actions.",
+          "intuition": "Think of it like an emergency brake pulling over a student driver.",
+          "deep": "Evaluates per-step execution safety by balancing an intent-miss penalty against active obstacle proximity. Emits a real-time execution override when geometric clearance drops below safe margins, halting or altering movement before catastrophic physical impacts occur.",
+          "mechanism": "Intercepts planner commands whenever danger signals exceed safety limits.",
+          "constraint": "Over-conservative reward tuning causes non-stop hold states."
+        },
+        {
+          "id": "n6",
+          "layer": "l4",
+          "label": "Proximity Safety Gate",
+          "badge": "1KHZ SAFETY",
+          "tone": "guard",
+          "crux": false,
+          "plainName": "Distance Safety Guard",
+          "plain": "Applies rigid distance penalties to prevent the robot from scraping walls.",
+          "intuition": "Think of it like a protective rubber bumper enforcing a clear perimeter.",
+          "deep": "Enforces mathematical safety bounds combining a severe collision penalty reward with active proximity shaping reward constraints. Prevents the robot from entering unsafe spatial perimeters while avoiding over-conservative freezing behavior that would reject legitimate forward movement vectors.",
+          "mechanism": "Calculates geometric clearance distances to reject unsafe motor steps.",
+          "constraint": "Strict geometric thresholds can prevent navigation through tight doorways."
+        },
+        {
+          "id": "n7",
+          "layer": "l4",
+          "label": "Habitat Motor Command",
+          "badge": "ACTUATOR",
+          "tone": "outcome",
+          "crux": false,
+          "plainName": "Motor Execution Output",
+          "plain": "Sends safe forward, turn, or stop commands directly into simulator actuators.",
+          "intuition": "Think of it like the feet stepping forward safely onto clear ground.",
+          "deep": "Dispatches safe motor step command actions to actuators based on policy validation. Evaluated on the photo-realistic HM3D benchmark dataset, this dual-layer control architecture elevates task completion rate performance while maintaining reliable sub-second physical navigation safety.",
+          "mechanism": "Translates safe policy outputs into physical velocity vectors for wheels or legs.",
+          "constraint": "Limited by underlying hardware motor torque and wheel traction limits."
+        }
+      ],
+      "edges": [
+        {
+          "from": "n1",
+          "to": "n4",
+          "label": "depth stream",
+          "effect": "flow"
+        },
+        {
+          "from": "n2",
+          "to": "n3",
+          "label": "action chunks",
+          "effect": "flow"
+        },
+        {
+          "from": "n3",
+          "to": "n4",
+          "label": "high-level plan",
+          "effect": "flow"
+        },
+        {
+          "from": "n4",
+          "to": "n5",
+          "label": "override decision",
+          "effect": "flow"
+        },
+        {
+          "from": "n1",
+          "to": "n6",
+          "label": "distance check",
+          "effect": "flow"
+        },
+        {
+          "from": "n6",
+          "to": "n5",
+          "label": "block unsafe move",
+          "effect": "inhibit"
+        },
+        {
+          "from": "n5",
+          "to": "n7",
+          "label": "safe motor step",
+          "effect": "flow"
+        }
+      ],
+      "flow": [
+        "n1",
+        "n4",
+        "n5",
+        "n7"
+      ],
+      "explain": {
+        "oneLine": "A tiny neural reflex policy stops slow language planners from crashing into obstacles.",
+        "analogy": "Think of it like a attentive co-pilot slamming the foot brake when a child runs into the road while the main driver looks at the GPS.",
+        "flowSummary": "The depth observation stream feeds a fast reactive low-level controller while a chain-of-thought planner emits subgoals. The reflex policy evaluates path safety, triggering an execution override or issuing a safe motor step command.",
+        "flowPhases": [
+          {
+            "title": "Sensing Environment and Strategic Planning",
+            "nodeIds": [
+              "n1",
+              "n2"
+            ],
+            "detail": "The agent captures a continuous depth observation stream while running a slow chain-of-thought planner to determine route objectives. While the strategic planner formulates subgoals over multi-second windows, unexpected spatial changes create a dangerous planning-execution gap."
+          },
+          {
+            "title": "Reflex Assessment and Plan Interception",
+            "nodeIds": [
+              "n3",
+              "n4"
+            ],
+            "detail": "Macro outputs are queued as a discrete action chunk for execution. A lightweight reactive low-level controller evaluates each queued move against incoming visual geometry, preparing an execution override if physical hazards appear in the immediate trajectory."
+          },
+          {
+            "title": "Safety Gating and Motor Actuation",
+            "nodeIds": [
+              "n5",
+              "n6",
+              "n7"
+            ],
+            "detail": "The controller applies a severe collision penalty reward and proximity shaping reward to block dangerous steps. Validated moves issue a safe motor step command to achieve high task completion rate performance on benchmark navigation testing."
+          }
+        ],
+        "whyCare": "Slow AI models cannot steer fast physical hardware safely without high-speed local guardrails.",
+        "stress": {
+          "label": "What if an unmapped object pops up mid-step?",
+          "targetNode": "n4",
+          "path": [
+            "n1",
+            "n4",
+            "n5",
+            "n6"
+          ],
+          "outcome": "contained",
+          "detail": "The fast depth feed detects the obstacle within distance bounds. The reactive controller overrides the multi-second VLM step instantly, bringing the robot to a complete halt."
+        },
+        "glossary": [
+          {
+            "term": "vision-language navigation",
+            "aka": [
+              "VLN"
+            ],
+            "def": "Robotic navigation where an agent navigates physical space following natural language commands and visual sensor feedback."
+          },
+          {
+            "term": "chain-of-thought planner",
+            "aka": [
+              "CoT-VLN planner",
+              "VLM planner"
+            ],
+            "def": "A multi-modal language model that generates step-by-step reasoning sequences to determine high-level robotic navigation plans."
+          },
+          {
+            "term": "discrete action chunk",
+            "aka": [
+              "action chunk",
+              "VLM command"
+            ],
+            "def": "A packaged sequence of high-level discrete motor subgoals generated in a single model inference pass."
+          },
+          {
+            "term": "reactive low-level controller",
+            "aka": [
+              "CNN reactive guard",
+              "reactive controller"
+            ],
+            "def": "A compact neural network running sub-second control loops to evaluate collision risks and execute or halt macro commands."
+          },
+          {
+            "term": "depth observation stream",
+            "aka": [
+              "depth stream",
+              "depth observation"
+            ],
+            "def": "Continuous stream of distance sensor frames providing physical spatial geometry directly in front of the robot."
+          },
+          {
+            "term": "proximal policy optimization",
+            "aka": [
+              "PPO"
+            ],
+            "def": "A stable reinforcement learning algorithm that updates policy networks without taking destructively large step updates."
+          },
+          {
+            "term": "offline replay buffer",
+            "aka": [
+              "offline replay"
+            ],
+            "def": "Pre-recorded sequence database of model states used to train controllers without incurring live model inference latency."
+          },
+          {
+            "term": "collision penalty reward",
+            "aka": [
+              "collision penalty"
+            ],
+            "def": "A mathematical penalty factor in reinforcement learning that strongly discourages the robot from striking environmental surfaces."
+          },
+          {
+            "term": "proximity shaping reward",
+            "aka": [
+              "proximity shaping"
+            ],
+            "def": "A continuous reward component that incentivizes keeping safe buffer distances away from obstacles during movement."
+          },
+          {
+            "term": "intent-following reward",
+            "aka": [
+              "intent rate"
+            ],
+            "def": "A metric rewarding the low-level controller for accurately executing the original direction specified by the high-level planner."
+          },
+          {
+            "term": "intent-miss penalty",
+            "aka": [],
+            "def": "A penalty assessed when the low-level safety controller deviates significantly from the planned direction of travel."
+          },
+          {
+            "term": "planning-execution gap",
+            "aka": [
+              "latency gap"
+            ],
+            "def": "The temporal hazard window between slow AI plan generation and physical robot movement in dynamic environments."
+          },
+          {
+            "term": "execution override",
+            "aka": [
+              "override signal",
+              "override decision"
+            ],
+            "def": "An intervention state where the low-level safety reflex aborts a high-level command to avoid an imminent crash."
+          },
+          {
+            "term": "HM3D benchmark",
+            "aka": [
+              "HM3D minival"
+            ],
+            "def": "A standard simulation dataset consisting of photo-realistic three-dimensional interior residential environments."
+          },
+          {
+            "term": "task completion rate",
+            "aka": [
+              "task completion"
+            ],
+            "def": "The percentage of navigation trials where the robot reaches within target proximity of its designated target goal."
+          },
+          {
+            "term": "motor step command",
+            "aka": [
+              "safe motor step"
+            ],
+            "def": "The final validated low-level movement instruction sent to wheel or joint actuators."
+          }
+        ]
+      },
+      "glossary": [
+        {
+          "term": "task completion rate",
+          "def": "The percentage of navigation trials where the robot reaches within target proximity of its designated target goal."
+        },
+        {
+          "term": "HM3D benchmark",
+          "def": "A standard simulation dataset consisting of photo-realistic three-dimensional interior residential environments."
+        },
+        {
+          "term": "execution override",
+          "def": "An intervention state where the low-level safety reflex aborts a high-level command to avoid an imminent crash."
+        },
+        {
+          "term": "proximity shaping reward",
+          "def": "A continuous reward component that incentivizes keeping safe buffer distances away from obstacles during movement."
+        },
+        {
+          "term": "collision penalty reward",
+          "def": "A mathematical penalty factor in reinforcement learning that strongly discourages the robot from striking environmental surfaces."
+        },
+        {
+          "term": "intent-miss penalty",
+          "def": "A penalty assessed when the low-level safety controller deviates significantly from the planned direction of travel."
+        },
+        {
+          "term": "intent-following reward",
+          "def": "A metric rewarding the low-level controller for accurately executing the original direction specified by the high-level planner."
+        },
+        {
+          "term": "offline replay buffer",
+          "def": "Pre-recorded sequence database of model states used to train controllers without incurring live model inference latency."
+        },
+        {
+          "term": "proximal policy optimization",
+          "def": "A stable reinforcement learning algorithm that updates policy networks without taking destructively large step updates."
+        },
+        {
+          "term": "reactive low-level controller",
+          "def": "A compact neural network running sub-second control loops to evaluate collision risks and execute or halt macro commands."
+        },
+        {
+          "term": "discrete action chunk",
+          "def": "A packaged sequence of high-level discrete motor subgoals generated in a single model inference pass."
+        },
+        {
+          "term": "chain-of-thought planner",
+          "def": "A multimodal model generating step-by-step reasoning sequences to determine high-level navigation plans."
+        },
+        {
+          "term": "planning-execution gap",
+          "def": "The hazard window between slow AI plan generation and physical robot movement in dynamic environments."
+        },
+        {
+          "term": "depth observation stream",
+          "def": "Continuous stream of distance sensor frames providing spatial geometry directly in front of the robot."
+        }
+      ],
+      "stress": {
+        "label": "What if CNN Reactive Guard saturates?",
+        "targetNode": "n4",
+        "path": [
+          "n1",
+          "n4",
+          "n5"
+        ],
+        "outcome": "exposed",
+        "detail": "Requires precise reward shaping to balance stopping versus goal progress."
+      },
+      "audio": "episodes/robotics/audio/2026-12-23T09-03/0_v3.mp3"
+    },
+    {
+      "type": "crux",
+      "title": "Can a tiny 144k model solve the VLM latency gap?",
+      "narration": "Ava: The headline boasts a massive drop in navigation collisions, but we've got to look closely at where these tests actually ran.\nBrian: Let me guess! It worked amazingly inside clean physics simulations, but it hasn't touched a physical dusty carpet yet?\nAva: Spot on. They achieved twenty-two percent collision-free navigation in the Habitat simulator, up from just six percent. It's promising lab math, but real-world hardware trials remain unproven against optical sensor noise and dynamic physical hazards.",
+      "i18n": {},
+      "verdict": {
+        "level": "promising",
+        "stage": 1,
+        "headline": "Proven in Habitat simulation — physical hardware benchmarks are still unproven.",
+        "why": "The 144k parameter controller improves collision-free navigation from 6% to 22% in virtual 3D buildings, but real-world sensor noise remains unverified."
+      },
+      "maturity": {
+        "rungs": [
+          "1 · Physics Sim Only",
+          "2 · Lab Demo",
+          "3 · Warehouse Pilot",
+          "4 · Untethered Fleet",
+          "5 · Safety-Certified"
+        ],
+        "activeRung": 1,
+        "evidenceNote": "Tested on Habitat Matterport 3D minival dataset across 100 simulated navigation episodes"
+      },
+      "claimCheck": {
+        "claim": "A 144k parameter CNN controller eliminates collisions for slow vision-language navigation planners.",
+        "shown": "Demonstrated 22% collision-free navigation with 99% task completion on HM3D simulation scenes.",
+        "missing": "Real hardware physical trials, dynamic obstacle testing, and noisy sensor hardware evaluation."
+      },
+      "watch": {
+        "up": "The research team demonstrates zero-shot sim-to-real deployment on physical legged or wheeled robots in cluttered rooms.",
+        "down": "Real camera noise and actuation latency degrade the collision-free rate back down to baseline levels."
+      },
+      "caveat": "Simulated depth inputs lack physical lens distortion, optical reflections, and dynamic lighting shifts present in actual environments.",
+      "audio": "episodes/robotics/audio/2026-12-23T09-03/1_v3.mp3"
+    },
+    {
+      "type": "advantage",
+      "title": "What this means for you",
+      "narration": "Ava: If you're building vision-language navigation stacks, relying on slow end-to-end model inference for low-level motor steps is now outdated.\nBrian: Right, nobody wants an autonomous physical robot that freezes for three seconds every single time it approaches a narrow doorway.\nAva: Exactly. The key takeaway is decoupling high-level strategic reasoning from sub-second local reflex guards using compact neural policies. Keep tracking this watchlist item while sim-to-real hardware transfer matures over the next generation.",
+      "i18n": {},
+      "actionability": "watchlist",
+      "directions": [
+        {
+          "persona": "01 · Controls & VLA Eng",
+          "oldWay": {
+            "headline": "End-to-End VLM Step Execution",
+            "steps": [
+              "Query VLM multi-second planner",
+              "Execute action chunk blindly",
+              "Crash into dynamic obstacles"
+            ],
+            "friction": "Multi-second inference lag creates large blind windows where dynamic obstacles cause severe collisions."
+          },
+          "newWay": {
+            "headline": "Decoupled Fast Reflex Layer",
+            "steps": [
+              "Freeze slow VLM path planner",
+              "Train sub-second CNN reflex policy",
+              "Gate motor steps via depth checks"
+            ],
+            "delta": "Collision-free navigation rates jumped from 6% to 22% while retaining 99% task completion."
+          },
+          "diffExplainer": "The old approach gets wrecked because slow planners cannot react when things move mid-step. Inserting a fast reflex layer filters every move against real-time depth before sending commands to motors.",
+          "blueprint": {
+            "move": "Benchmark your VLM execution pipeline latency against low-level safety overrides using synthetic obstacle injection.",
+            "metric": "Collision-free navigation percentage at target step rate",
+            "guardrail": "Apply when: VLM inference latency exceeds 500 milliseconds · Skip when: Operating in fully static, pre-mapped environments",
+            "artifact": "def evaluate_step(vlm_cmd, depth_frame):\n    if reflex_policy(vlm_cmd, depth_frame) == HAZARD:\n        return HOLD_POSITION\n    return vlm_cmd"
+          }
+        },
+        {
+          "persona": "02 · Automation Ops Lead",
+          "oldWay": {
+            "headline": "Full Pause at Every Subgoal",
+            "steps": [
+              "Robot stops at doorway",
+              "Waits 3s for cloud planner",
+              "Moves 1 meter and pauses again"
+            ],
+            "friction": "Constant robot pauses create massive cycle time bottlenecks and floor congestion in dynamic facility workflows."
+          },
+          "newWay": {
+            "headline": "Continuous Safety Shielding",
+            "steps": [
+              "Stream macro intent continuously",
+              "Let fast guard handle local maneuvers",
+              "Maintain fluid robot momentum"
+            ],
+            "delta": "Eliminates safety pauses without sacrificing global task execution success."
+          },
+          "diffExplainer": "The legacy workflow stops dead in its tracks waiting for cloud plans, wasting precious site throughput. The local guard keeps hardware moving fluidly while handling spatial safety on-device.",
+          "blueprint": {
+            "move": "Audit existing mobile robot fleets for pause-induced latency costs before upgrading compute hardware.",
+            "metric": "Average goal arrival time vs safety intervention count",
+            "guardrail": "Apply when: Multi-agent fleets share tight corridors · Skip when: Hardware lacks onboard depth sensor streams"
+          }
+        },
+        {
+          "persona": "03 · Hardware Architect",
+          "oldWay": {
+            "headline": "Over-Provisioning Onboard GPUs",
+            "steps": [
+              "Mount heavy 300W accelerators",
+              "Suffer thermal and battery drain",
+              "Still hit inference latency delays"
+            ],
+            "friction": "Massive onboard compute payloads burn battery life without solving sub-second physical safety latency requirements."
+          },
+          "newWay": {
+            "headline": "Asymmetric Compute Distribution",
+            "steps": [
+              "Offload VLM to edge servers",
+              "Run 144k reflex policy on-chip",
+              "Extend physical battery lifespan"
+            ],
+            "delta": "144k parameters run efficiently on low-power microcontrollers with zero cloud dependency."
+          },
+          "diffExplainer": "Stacking heavy GPUs on lightweight robots kills battery runtime without removing safety risks. Splitting big reasoning off-chip while keeping tiny reflexes local gives you speed and endurance.",
+          "blueprint": {
+            "move": "Allocate hardware acceleration specifically for local depth sensory processing rather than expanding global LLM compute.",
+            "metric": "Wattage per collision-free navigation episode",
+            "guardrail": "Apply when: Battery capacity and thermal budgets are tightly constrained · Skip when: Tethered industrial power is available"
+          }
+        }
+      ],
+      "tldr": "Decoupling slow vision-language reasoning from high-speed local reflex guards is essential for safe mobile robotics.",
+      "audio": "episodes/robotics/audio/2026-12-23T09-03/2_v3.mp3"
+    }
+  ],
+  "faq": [
+    {
+      "q": "Why do vision-language navigation planners struggle with obstacle avoidance?",
+      "a": "Modern vision-language models take several seconds to generate action plans. During this latency window, the robot continues executing old commands, rendering it unable to react to newly appearing obstacles."
+    },
+    {
+      "q": "How does the compact reactive controller solve the latency problem?",
+      "a": "It inserts a tiny 144k parameter CNN policy between the slow VLM planner and the physical motors. Running at high frequency, it checks live depth observations and overrides unsafe planner commands instantly."
+    },
+    {
+      "q": "What is the key trade-off when tuning the reactive guard?",
+      "a": "Removing collision penalties causes a 96-fold spike in collisions, while over-tuning proximity rewards causes the controller to reject forward commands 71% of the time, freezing the robot."
+    },
+    {
+      "q": "What must be proven before this technology reaches production fleets?",
+      "a": "The system must transition from Habitat simulation to physical hardware. Researchers need to prove that the 144k model withstands real-world optical depth sensor noise and motion blur."
+    }
+  ],
+  "quality": {
+    "score": 98,
+    "scoreBefore": 0,
+    "revised": true,
+    "steps": [
+      "editor1:29"
+    ],
+    "errors": [],
+    "warnings": [
+      "voice.contractions",
+      "voice.contractions"
+    ]
+  },
+  "id": "2026-12-23T09-03",
+  "generatedAt": "2026-12-23T09:03:09.762Z",
+  "domain": "robotics",
+  "source": {
+    "title": "Reactive Control for Discrete Action Vision-Language Navigation: Bridging CoT-VLN Planners and Safe Execution — arXiv cs.RO",
+    "url": "https://arxiv.org/abs/2612.35640"
+  },
+  "image": "episodes/robotics/img/2026-12-23T09-03.jpg"
+}

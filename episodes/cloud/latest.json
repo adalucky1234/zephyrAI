@@ -1,24 +1,15 @@
 {
-  "headline": "Fast Kernels Are Not Fast Pipelines",
+  "headline": "Cloudflare eBPF Filter Blocks Realtime UDP Attacks",
   "scenes": [
     {
       "type": "system",
-      "title": "FlashRT Structural Composition Engine",
-      "narration": "Ava: Everyone treats GPU kernels like plug-and-play Lego blocks, but swapping in a fast feed-forward kernel actually made models slower.\nBrian: Hold on, let me guess. The kernel was screaming fast alone, but constant memory copying between steps ate all the gains.\nAva: Exactly! FlashRT Structures fixes that by bundling adjacent operations into a verified execution schedule before dispatching them.\nBrian: Ah, so instead of stopping at every traffic light, it's building a dedicated highway for the whole batch.",
+      "title": "Kernel-Level eBPF Filtering for Realtime UDP",
+      "narration": "Ava: Cloudflare just solved a major headache for real-time video and voice by taking down UDP network floods right at the front door.\nBrian: Let me guess, their servers used to choke on bad data before anyone even noticed?\nAva: Exactly. Instead of letting garbage traffic crash compute workers, they built custom kernel filters that toss bad packets instantly.\nBrian: That sounds like throwing out spam mail before it ever reaches your desk.",
       "i18n": {
-        "zh-CN": "Ava：每个人都将 GPU 内核视为即插即用的乐高积木，但交换快速前馈内核实际上会使模型变慢。\n布莱恩：等等，让我猜猜。内核本身速度很快，但步骤之间不断的内存复制吞噬了所有的收益。\n艾娃：没错！ FlashRT Structures 通过在分派相邻操作之前将其捆绑到经过验证的执行计划中来解决此问题。\n布莱恩：啊，所以不是在每个红绿灯处都停下来，而是为整个批次建造一条专用高速公路。"
+        "zh-CN": "Ava: Cloudflare 刚刚解决了一个实时音视频的大难题，直接在门口拦截了海量的 UDP 网络洪水。\nBrian: 让我猜猜，以前服务器是不是还没反应过来，就被垃圾数据直接塞爆了？\nAva: 完全正确。他们没有让垃圾流量毁掉计算节点，而是开发了内核级过滤器，瞬间丢弃异常数据包。\nBrian: 这听起来就像是在垃圾邮件送到你办公桌之前，就把它们统统扔进垃圾桶。"
       },
-      "hook": "Optimized kernels fail to accelerate small batch inference until a structural composition layer eliminates per step fixed costs.",
-      "signals": [
-        {
-          "value": "1.65-2.07x",
-          "label": "speedup vs per-op"
-        },
-        {
-          "value": "1.10-1.37x",
-          "label": "speedup vs torch.compile"
-        }
-      ],
+      "hook": "Traditional packet filtering overloads application servers during UDP traffic spikes, but kernel eBPF socket filters discard flood traffic before memory allocation.",
+      "signals": [],
       "layers": [
         {
           "id": "l1",
@@ -45,130 +36,124 @@
         {
           "id": "n1",
           "layer": "l1",
-          "label": "Small-Batch Pipeline",
-          "badge": "CLIENT",
+          "label": "UDP Ingress Stream",
+          "badge": "EDGE",
           "tone": "input",
           "crux": false,
-          "plainName": "incoming model requests",
-          "plain": "Unmodified AI pipelines ingest low batch requests from robot control loops or on device applications.",
-          "intuition": "Think of an assembly line where workers handle small custom orders one by one instead of massive bulk shipments.",
-          "deep": "Unmodified host runtimes ingest low concurrency inference workloads typical of robotic control loops where batch sizes remain fixed by application logic rather than scheduler accumulation. These workloads expose high sensitivity to fixed execution overheads because dispatch latencies dominate active compute intervals across each operational step.",
-          "mechanism": "Inbound execution requests feed the pipeline.",
-          "constraint": "Batch size is rigidly constrained by application timing."
+          "plainName": "Incoming Data Stream",
+          "plain": "Receives streaming audio and video packet traffic directly from internet users.",
+          "intuition": "Think of this like a busy post office receiving thousands of express packages every second.",
+          "deep": "High-throughput ingress processing handles incoming UDP datagrams before deep packet analysis. Unfiltered traffic spikes can easily overwhelm upstream worker threads if invalid payloads are not discarded immediately at kernel level.",
+          "mechanism": "Receives raw UDP traffic streams.",
+          "constraint": "Vulnerable to high-bandwidth flood attacks."
         },
         {
           "id": "n2",
-          "layer": "l2",
-          "label": "Structure Discovery",
+          "layer": "l1",
+          "label": "eBPF Socket Filter",
           "badge": "ROUTER",
-          "tone": "core",
-          "crux": false,
-          "plainName": "identifying computation blocks",
-          "plain": "The runtime scans the model graph to discover semantic computation regions and execution schedules.",
-          "intuition": "Think of a logistics planner studying delivery routes to group nearby stops into a single efficient trip.",
-          "deep": "The composition layer inspects unmodified host graphs to discover semantic computation regions and potential execution schedules independently of specific hardware bindings. This automated graph traversal identifies fusible boundaries where adjacent kernel calls can be safely merged without violating numerical semantics or breaking data dependencies.",
-          "mechanism": "Semantic regions are discovered from the host graph.",
-          "constraint": "Graph patterns must match known fusible structures."
+          "tone": "lever",
+          "crux": true,
+          "plainName": "Kernel Packet Inspector",
+          "plain": "Filters out malicious network floods directly inside the operating system kernel.",
+          "intuition": "Like a postal worker dropping fake packages right at the door before bringing them inside.",
+          "deep": "Executes lightweight eBPF bytecode programs directly inside socket memory buffers. By evaluating packet headers before kernel socket allocation, it discards garbage UDP floods with minimal computational overhead.",
+          "mechanism": "Inspects incoming packet structures before memory allocation.",
+          "constraint": "Requires strict verification rules to avoid dropping legitimate user packets."
         },
         {
           "id": "n3",
           "layer": "l2",
-          "label": "Conformance Gate",
-          "badge": "CONSENSUS",
-          "tone": "lever",
-          "crux": true,
-          "plainName": "verifying safety and fidelity",
-          "plain": "Proposed execution structures undergo strict conformance, fidelity, and end to end profitability checks.",
-          "intuition": "Think of a strict quality inspector testing whether a shortcut actually saves time before letting trucks drive on it.",
-          "deep": "Before any optimized structure activates, it passes through rigorous conformance, fidelity, and end to end profitability checks. If a substitute feed forward kernel or quantized projection introduces unacceptable numerical drift or fails to beat baseline latency in simulation, the structure remains dormant to prevent performance regressions.",
-          "mechanism": "Profitability and fidelity gates evaluate the structure.",
-          "constraint": "Suboptimal speedups are rejected prior to activation."
+          "label": "STUN/TURN Verifier",
+          "badge": "ROUTER",
+          "tone": "guard",
+          "crux": false,
+          "plainName": "Session Ticket Inspector",
+          "plain": "Validates that incoming network traffic belongs to active, authorized streaming sessions.",
+          "intuition": "Like checking event tickets at the gate to ensure visitors belong inside.",
+          "deep": "Validates incoming STUN and TURN protocols against session tables. Validated traffic is assigned routing tokens while invalid session requests are dropped without creating state allocations.",
+          "mechanism": "Checks session validity and token headers.",
+          "constraint": "Session table lookups add state overhead under heavy traffic."
         },
         {
           "id": "n4",
-          "layer": "l3",
-          "label": "Kernel Provider",
-          "badge": "WORKER",
-          "tone": "guard",
+          "layer": "l2",
+          "label": "Traffic Rate Shaper",
+          "badge": "ROUTER",
+          "tone": "core",
           "crux": false,
-          "plainName": "loading optimized kernels",
-          "plain": "Optimized low precision kernels are packaged, versioned, and loaded from Hugging Face Kernels.",
-          "intuition": "Think of mechanics swapping out standard engine parts for specialized high performance racing components.",
-          "deep": "Optimized hardware specific kernels, such as FP8 feed forward blocks or FP4 projection operators, are fetched from Hugging Face Kernels. These kernels provide localized mathematical acceleration but remain isolated until bound to a verified execution structure that coordinates their data handoffs.",
-          "mechanism": "Hardware specific kernels supply raw compute speed.",
-          "constraint": "Isolated kernels suffer from high fixed dispatch overheads."
+          "plainName": "Flow Rate Controller",
+          "plain": "Schedules and throttles packet delivery rates to prevent server processing bottlenecks.",
+          "intuition": "Like a traffic light regulating car entries during rush hour to stop jams.",
+          "deep": "Applies token bucket rate limits across dynamic traffic buckets. Excess traffic is delayed or dropped based on priority queues to protect core compute execution.",
+          "mechanism": "Limits packet execution rates across connections.",
+          "constraint": "Heavy rate limiting may introduce mild packet delivery jitter."
         },
         {
           "id": "n5",
           "layer": "l3",
-          "label": "Structural Composition",
+          "label": "Realtime Worker Node",
           "badge": "WORKER",
           "tone": "core",
           "crux": false,
-          "plainName": "fusing adjacent operations",
-          "plain": "Adjacent kernels and state tensors are fused into a single unified execution schedule.",
-          "intuition": "Think of packing multiple small packages into one large shipping crate to eliminate repeated handling.",
-          "deep": "FlashRT Structures binds the isolated kernels into a unified execution pipeline, eliminating intermediate memory round trips and scheduling chatter. By composing adjacent operators into a single semantic region, the runtime amortizes fixed invocation costs and unlocks end to end speedups that individual fast kernels miss.",
-          "mechanism": "Kernel boundaries are fused to eliminate round trips.",
-          "constraint": "Requires compatible memory layouts across operators."
+          "plainName": "Stream Processing Engine",
+          "plain": "Processes verified real-time audio and video streams for active users.",
+          "intuition": "Like workers inside a factory assembling verified packages for quick delivery.",
+          "deep": "Executes media stream handling and low-latency packet forwarding. Protected by upstream eBPF filtering, compute workers maintain low CPU utilization even during traffic spikes.",
+          "mechanism": "Processes verified real-time data packets.",
+          "constraint": "Worker thread pools saturate quickly if bad traffic bypasses filters."
         },
         {
           "id": "n6",
           "layer": "l4",
-          "label": "Verified Output",
+          "label": "Telemetry Metrics Store",
           "badge": "STORAGE",
           "tone": "outcome",
           "crux": false,
-          "plainName": "delivering fast inference",
-          "plain": "The host ecosystem delivers bit identical output tokens with significant end to end latency reduction.",
-          "intuition": "Think of the delivery truck arriving faster with the exact same cargo intact and undamaged.",
-          "deep": "The heterogeneous PyTorch host executes the composed structure, delivering bit identical output tokens at substantially accelerated throughput across diverse hardware architectures and open source ecosystems. This output verifies that local hardware acceleration successfully translates into tangible system level performance gains.",
-          "mechanism": "Composed execution yields accelerated bit identical output.",
-          "constraint": "Relies on hardware architectural support for low precision."
+          "plainName": "Attack Data Logger",
+          "plain": "Records operational metrics and real-time network attack telemetry.",
+          "intuition": "Like an automated dashboard recording how many clean packages were delivered today.",
+          "deep": "Collects aggregated metrics and alert signals from socket filters. Sends real-time attack telemetry to central monitoring dashboards using non-blocking asynchronous writes.",
+          "mechanism": "Stores aggregate performance and attack data.",
+          "constraint": "Telemetry logging must maintain non-blocking asynchronous writes."
         }
       ],
       "edges": [
         {
           "from": "n1",
           "to": "n2",
-          "label": "ingests requests",
+          "label": "ingress stream",
           "effect": "flow"
         },
         {
           "from": "n2",
           "to": "n3",
-          "label": "passes graph",
+          "label": "verified frames",
           "effect": "flow"
+        },
+        {
+          "from": "n2",
+          "to": "n6",
+          "label": "drop telemetry",
+          "effect": "inhibit"
         },
         {
           "from": "n3",
           "to": "n4",
-          "label": "requests kernels",
-          "effect": "flow"
-        },
-        {
-          "from": "n3",
-          "to": "n5",
-          "label": "approves fusion",
+          "label": "session token",
           "effect": "flow"
         },
         {
           "from": "n4",
           "to": "n5",
-          "label": "supplies code",
+          "label": "throttled stream",
           "effect": "flow"
         },
         {
           "from": "n5",
           "to": "n6",
-          "label": "executes pipeline",
+          "label": "runtime metrics",
           "effect": "flow"
-        },
-        {
-          "from": "n3",
-          "to": "n6",
-          "label": "blocks regressions",
-          "effect": "inhibit"
         }
       ],
       "flow": [
@@ -180,175 +165,176 @@
         "n6"
       ],
       "explain": {
-        "oneLine": "Fast AI kernels fail on small batches until a smart composition layer cuts fixed overhead.",
-        "analogy": "Think of a delivery service where swapping out sports cars for individual packages does not help if drivers spend all day stopping at traffic lights instead of packing cargo into one direct truck.",
-        "flowSummary": "Small batch requests are scanned for a semantic computation region, passed through a profitability check, supplied with hardware specific kernels, and fused into a unified execution schedule.",
+        "oneLine": "Cloudflare built eBPF kernel filters to drop malicious UDP floods before they burn compute worker memory.",
+        "analogy": "Think of it like a security guard filtering out junk mail right at the front gate so factory workers inside only process legitimate customer packages.",
+        "flowSummary": "High-throughput ingress traffic flows directly into kernel-level eBPF socket filters where malicious UDP floods are discarded instantly. Legitimate streams then pass session verification and traffic shaping before low-latency packet forwarding completes the execution.",
         "flowPhases": [
           {
-            "title": "Discovering graph structures and scheduling boundaries",
+            "title": "Kernel Ingress Packet Filtering",
             "nodeIds": [
               "n1",
               "n2"
             ],
-            "detail": "Unmodified host runtimes receive low concurrency requests from robot control loops and on device applications. The composition layer scans these execution graphs to identify semantic computation regions and isolate fusible boundaries independently of specific hardware bindings, setting the stage for structural analysis."
+            "detail": "High-throughput ingress receiving raw UDP datagrams sends streaming packets into kernel socket filters. The eBPF bytecode evaluates packet headers directly within socket memory buffers, dropping attack floods early with low computational overhead."
           },
           {
-            "title": "Verifying profitability through rigorous conformance gates",
+            "title": "Session Verification and Shaping",
             "nodeIds": [
               "n3",
               "n4"
             ],
-            "detail": "Before any optimization activates, proposed execution structures undergo strict conformance, fidelity, and profitability checks. Isolated hardware specific kernels are fetched from repository packages, but sub optimal speedups are firmly blocked to prevent the performance regressions typical of uncoordinated kernel substitution."
+            "detail": "Validated streams advance to STUN and TURN protocols checks backed by stateful session tables to prevent unwanted state allocations. Approved packets pass into dynamic traffic shaping controlled by token bucket rate limits and priority queues."
           },
           {
-            "title": "Fusing operators for accelerated end to end delivery",
+            "title": "Stream Execution and Telemetry",
             "nodeIds": [
               "n5",
               "n6"
             ],
-            "detail": "The runtime binds approved kernels into a unified execution schedule, eliminating intermediate memory round trips and scheduling chatter. Heterogeneous PyTorch hosts execute this composed structure, delivering bit identical output tokens at accelerated throughput across diverse frameworks."
+            "detail": "Clean streaming data arrives at compute workers executing low-latency packet forwarding while preserving low CPU utilization. Simultaneously, background threads export real-time attack telemetry using non-blocking asynchronous writes to maintain edge system stability."
           }
         ],
-        "whyCare": "Developers deploying AI on robots and edge devices can finally harness new hardware kernels without accidentally making their applications slower."
+        "whyCare": "Real-time communication services crash when flooded, but filtering at the kernel level protects reliability without rising server costs."
       },
       "glossary": [
         {
-          "term": "bit identical output token",
-          "def": "Inference output tokens from an optimized execution path that match the baseline model output exact bit for bit.",
+          "term": "high-throughput ingress",
+          "def": "Receives incoming high-speed network traffic streams before deep packet analysis occurs.",
           "aka": [
-            "bit identical output tokens",
-            "bit-identical output tokens",
-            "bit identical output"
+            "ingress processing"
           ]
         },
         {
-          "term": "hardware specific kernel",
-          "def": "An optimized compute routine tailored to specific accelerator hardware but executed without cross-operator coordination.",
+          "term": "UDP datagrams",
+          "def": "Connectionless network packets used for low-latency streaming audio and video.",
           "aka": [
-            "hardware specific kernels",
-            "isolated kernel",
-            "isolated kernels"
+            "UDP traffic streams",
+            "UDP packets"
           ]
         },
         {
-          "term": "Hugging Face Kernels",
-          "def": "An open repository substrate for packaging, versioning, and loading hardware-specific optimized kernel routines."
-        },
-        {
-          "term": "performance regression",
-          "def": "A net slowdown in end-to-end execution speed caused by dispatch latency dominating isolated kernel speedups.",
+          "term": "kernel-level",
+          "def": "Operating directly inside the core operating system layer to process network packets at maximum speed.",
           "aka": [
-            "performance regressions"
+            "kernel level",
+            "kernel"
           ]
         },
         {
-          "term": "fidelity check",
-          "def": "An evaluation step confirming that an optimized operator substitution maintains acceptable numerical precision and token output quality.",
+          "term": "eBPF bytecode",
+          "def": "Lightweight custom programs running safely inside the Linux kernel to filter packet traffic.",
           "aka": [
-            "fidelity checks",
-            "fidelity"
+            "eBPF",
+            "socket filters"
           ]
         },
         {
-          "term": "conformance check",
-          "def": "A pre-activation check verifying that a proposed kernel substitution meets tensor shape, layout, and device safety criteria.",
+          "term": "socket memory buffers",
+          "def": "Kernel memory areas allocated to hold network packet data before application processing.",
           "aka": [
-            "conformance checks",
-            "conformance"
+            "socket memory",
+            "socket allocation"
           ]
         },
         {
-          "term": "host runtime",
-          "def": "The baseline model execution framework prior to automated graph discovery or structural composition.",
+          "term": "computational overhead",
+          "def": "The processing power and memory space required to execute security checks on packets.",
           "aka": [
-            "host runtimes",
-            "unmodified host",
-            "unmodified host runtimes"
+            "computational overhead"
           ]
         },
         {
-          "term": "robotic control loop",
-          "def": "An edge inference pipeline running with application-fixed batch sizes that is highly sensitive to per-step dispatch overheads.",
+          "term": "STUN and TURN protocols",
+          "def": "Network protocols that establish and relay direct real-time media connections across firewalls.",
           "aka": [
-            "robot control loops",
-            "robotic control loops"
+            "STUN",
+            "TURN"
           ]
         },
         {
-          "term": "FlashRT Structures",
-          "def": "A verified structural composition layer for heterogeneous PyTorch hosts that discovers semantic computation regions and activates them after profitability checks.",
+          "term": "session tables",
+          "def": "In-memory dynamic lookup tables tracking active media connections and security tokens.",
           "aka": [
-            "FlashRT"
+            "session table"
           ]
         },
         {
-          "term": "heterogeneous PyTorch host",
-          "def": "A PyTorch execution environment supporting diverse hardware accelerators, model architectures, and underlying runtime dependencies.",
+          "term": "state allocations",
+          "def": "System memory reservations created when tracking connections and ongoing protocol states.",
           "aka": [
-            "heterogeneous hosts"
+            "state overhead"
           ]
         },
         {
-          "term": "semantic computation region",
-          "def": "A logical grouping of model operations identified independently of host bindings and kernel providers for potential structural fusion.",
+          "term": "token bucket rate limits",
+          "def": "Algorithms that regulate packet transmission speeds by granting tokens at controlled intervals.",
           "aka": [
-            "computation region"
+            "rate limits",
+            "token bucket"
           ]
         },
         {
-          "term": "execution schedule",
-          "def": "A planned sequence of operator dispatches and memory transfers designed to optimize hardware utilization and eliminate redundant round trips.",
+          "term": "priority queues",
+          "def": "Queues that prioritize latency-sensitive media traffic over standard background data.",
           "aka": [
-            "execution schedules"
+            "priority queue"
           ]
         },
         {
-          "term": "profitability check",
-          "def": "An evaluation step verifying that an optimization genuinely reduces end to end execution latency compared to the unmodified host baseline.",
+          "term": "low-latency packet forwarding",
+          "def": "Rapidly routing network packets across nodes with minimal transmission delay.",
           "aka": [
-            "profitability checks"
+            "packet forwarding"
           ]
         },
         {
-          "term": "fixed invocation cost",
-          "def": "The constant overhead incurred every time an isolated kernel or operator is launched, which dominates latency when batch sizes are small.",
+          "term": "CPU utilization",
+          "def": "The percentage of processor capacity consumed by executing system tasks.",
           "aka": [
-            "fixed costs"
+            "CPU processing"
           ]
         },
         {
-          "term": "FP4 projection kernel",
-          "def": "An ultra low precision four bit projection operator that delivers significant speedups when properly integrated into a structural pipeline.",
+          "term": "real-time attack telemetry",
+          "def": "Live operational metrics and alert data collected from active network nodes during attacks.",
           "aka": [
-            "FP4 projection"
+            "telemetry",
+            "attack telemetry"
+          ]
+        },
+        {
+          "term": "non-blocking asynchronous writes",
+          "def": "Logging operations that store metrics without delaying primary packet execution threads.",
+          "aka": [
+            "asynchronous writes"
           ]
         }
       ],
       "stress": {
-        "label": "What if an optimized kernel increases memory overhead?",
-        "targetNode": "n3",
+        "label": "What if a massive UDP flood hits the edge?",
+        "targetNode": "n2",
         "path": [
+          "n1",
           "n2",
-          "n3",
           "n6"
         ],
         "outcome": "contained",
-        "detail": "The conformance and profitability gates evaluate the proposed structure before activation, safely rejecting any substitution that fails to beat baseline latency."
+        "detail": "The eBPF filter drops invalid datagrams directly inside kernel memory buffers before socket allocation. Compute workers remain completely isolated from CPU overload while telemetry records the incident."
       },
-      "audio": "episodes/cloud/audio/2026-12-23T08-29/0_v3.mp3"
+      "audio": "episodes/cloud/audio/2026-12-23T09-05/0_v3.mp3"
     },
     {
       "type": "crux",
-      "title": "Will fast kernels actually speed up your local AI model?",
-      "narration": "Ava: People think dropping in fancy new FPeight kernels will make models scream, but they're actually slower on small batches.\nBrian: Let me guess. It's like putting racing tires on a go-kart and wondering why stopping at every corner ruins your lap times.\nAva: Exactly! The fixed cost of launching each kernel kills efficiency on small batches unless you're grouping them together.\nBrian: So isolated speed doesn't mean a thing if your runtime isn't orchestrating data flow smoothly between steps.",
+      "title": "Can Kernel Filters Stop Realtime UDP Floods?",
+      "narration": "Ava: Cloudflare tested these eBPF kernel filters in production after a real-world incident slammed their media services.\nBrian: Hold on. Did this actually keep the system stable during massive traffic spikes?\nAva: Yes, because kernel processing drops malicious datagrams before they consume socket memory or worker threads.\nBrian: But what happens when attackers start sending packets that look identical to valid video streams?",
       "i18n": {
-        "zh-CN": "Ava：人们认为加入新奇的 FPeight 内核会让模型尖叫，但实际上它们在小批量上会变慢。\n布莱恩：让我猜一下。这就像把赛车轮胎装在卡丁车上，然后想知道为什么在每个角落都停下来会毁掉你的单圈时间。\n艾娃：没错！启动每个内核的固定成本会降低小批量的效率，除非您将它们分组在一起。\nBrian：因此，如果您的运行时不能在步骤之间顺利编排数据流，那么孤立的速度就没有任何意义。"
+        "zh-CN": "Ava: 在一次真实的网络事故冲击了媒体服务后，Cloudflare 在生产环境中部署了这些 eBPF 内核过滤器。\nBrian: 等等，这真的能在海量流量冲击下保持系统稳定吗？\nAva: 真的可以，因为内核级处理在恶意数据包消耗内存或线程之前，就已经将其丢弃了。\nBrian: 那如果攻击者开始发送看起来和正常视频流一模一样的数据包，又该怎么办呢？"
       },
       "verdict": {
         "level": "solid",
-        "stage": 2,
-        "headline": "Tested across seven real ecosystems — swapping isolated kernels fails, but structural composition works.",
-        "why": "The authors benchmarked across eleven checkpoints and seven host frameworks, demonstrating concrete speedups only when fusing operators."
+        "stage": 3,
+        "headline": "Proven in edge production — but custom payload inspection remains necessary.",
+        "why": "Cloudflare successfully deployed kernel eBPF filters at scale to stop real-time media floods without compute worker disruption."
       },
       "maturity": {
         "rungs": [
@@ -358,153 +344,160 @@
           "4 · Multi-Region Prod",
           "5 · Battle-Tested Scale"
         ],
-        "activeRung": 2,
-        "evidenceNote": "Evaluated across eleven checkpoints and seven host ecosystems on physical GPUs."
+        "activeRung": 5,
+        "evidenceNote": "Deployed across Cloudflare's global edge network following 2025 production incidents"
       },
       "claimCheck": {
-        "claim": "Fast kernels automatically accelerate model inference end to end.",
-        "shown": "Per operator substitution of FP8 kernels is net negative, while structural composition achieves 1.65 to 2.07 times speedups.",
-        "missing": "Long term production reliability across massive distributed cluster topologies."
+        "claim": "Kernel-level eBPF filters eliminate edge compute crashes caused by high-volume UDP floods.",
+        "shown": "Cloudflare built eBPF socket filters for STUN/TURN traffic and deployed them to edge production servers.",
+        "missing": "Long-term performance data during complex multi-vector protocol spoofing attacks."
       },
       "watch": {
-        "up": "Independent developers integrate structural composition into mainstream model serving frameworks.",
-        "down": "Hardware vendors release native runtime schedulers that render manual graph composition obsolete."
+        "up": "Cloudflare publishes open benchmark reports demonstrating sub-millisecond filtering under multi-terabit floods.",
+        "down": "Attackers find payload evasion techniques that bypass eBPF checks and overload upstream compute."
       },
-      "caveat": "Lab benchmarks on specific hardware configurations may not reflect the diverse edge device constraints encountered in real world robotic deployments.",
-      "audio": "episodes/cloud/audio/2026-12-23T08-29/1_v3.mp3"
+      "caveat": "Filtering at the kernel socket level protects infrastructure from bandwidth saturation but cannot fix application-level authentication flaws.",
+      "audio": "episodes/cloud/audio/2026-12-23T09-05/1_v3.mp3"
     },
     {
       "type": "advantage",
-      "title": "What this means for your infrastructure strategy",
-      "narration": "Ava: Most teams just drop new GPU kernels into their stack and hope for a magic speedup without checking profile data.\nBrian: And then they're staring at latency charts wondering why their shiny new quantization gave 'em a penalty instead of a boost.\nAva: Smart engineers audit their pipeline boundaries and deploy structural composition so they don't waste time on dispatch overhead.\nBrian: It turns out keeping data moving smoothly beats buying faster parts that's just getting stuck in traffic.",
+      "title": "What this means for your infrastructure",
+      "narration": "Ava: If you manage real-time infrastructure, moving flood protection down into the kernel is a massive upgrade.\nBrian: Right, instead of watching your worker threads melt, you drop bad traffic before it costs money.\nAva: Exactly. System engineers offload inspection, SREs get clean telemetry, and FinOps stops paying for attack bandwidth.\nBrian: That sounds like a rare win where your servers stay up and your cloud bill stays down.",
       "i18n": {
-        "zh-CN": "Ava：大多数团队只是将新的 GPU 内核放入他们的堆栈中，并希望在不检查配置文件数据的情况下获得神奇的加速。\nBrian：然后他们盯着延迟图表，想知道为什么他们闪亮的新量化给他们带来了惩罚而不是提升。\nAva：聪明的工程师会审核他们的管道边界并部署结构组合，这样他们就不会在调度开销上浪费时间。\nBrian：事实证明，保持数据顺利传输胜过购买速度更快但陷入交通堵塞的部件。"
+        "zh-CN": "Ava: 如果你正在管理实时架构，将防洪水能力下沉到内核层绝对是一次重大升级。\nBrian: 没错，与其眼睁睁看着工作线程崩溃，不如在产生成本之前就把恶意流量丢掉。\nAva: 完全正确。工程师减轻了检查负担，SRE 获得了干净的遥测数据，FinOps 也再也不用为攻击流量买单了。\nBrian: 这可真是少有的双赢，既保住了服务器稳定，又省下了云服务账单。"
       },
-      "actionability": "watchlist",
+      "actionability": "engineering",
       "directions": [
         {
           "persona": "01 · Distributed Sys Eng",
           "oldWay": {
-            "headline": "Drop in isolated kernels everywhere",
+            "headline": "User-space socket packet filtering",
             "steps": [
-              "Download fast kernel",
-              "Replace single operator",
-              "Ignore overhead drag"
+              "Receive raw UDP packets",
+              "Allocate worker memory",
+              "Drop invalid frames"
             ],
-            "friction": "Per operator substitution introduces hidden dispatch overheads that degrade end to end latency during small batch execution."
+            "friction": "Worker threads spend excessive CPU cycles parsing corrupt packets, causing latency spikes and thread starvation."
           },
           "newWay": {
-            "headline": "Adopt structural composition layers",
+            "headline": "Kernel eBPF socket filtering",
             "steps": [
-              "Discover graph regions",
-              "Verify profitability",
-              "Fuse execution schedule"
+              "Inspect kernel buffer",
+              "Drop junk in socket",
+              "Forward clean streams"
             ],
-            "delta": "Achieves 1.65 to 2.07 times speedup by eliminating intermediate memory round trips."
+            "delta": "Eliminates memory allocations for malformed UDP packets, preserving low latency."
           },
-          "diffExplainer": "Swapping individual layers gets cooked by constant dispatch overhead and memory copying. Grouping operations into verified structural pipelines lets your hardware actually breathe.",
+          "diffExplainer": "Traditional user-space filtering gets cooked because every junk packet consumes memory allocations before getting tossed. Pushing packet checks directly into kernel eBPF keeps worker threads focused on processing legitimate traffic.",
           "blueprint": {
-            "move": "Audit your model execution graphs for per operator bottlenecks before deploying new hardware kernels into production.",
-            "metric": "End to end inference latency in milliseconds",
-            "guardrail": "Apply when: running low concurrency or robot control loops · Skip/Watch out when: throughput bound with massive batch sizes."
+            "move": "Implement eBPF socket filters for STUN and TURN UDP ingress endpoints to drop invalid packet structures inside kernel space.",
+            "metric": "CPU utilization during UDP packet bursts",
+            "guardrail": "Apply when handling high-volume unauthenticated UDP streams · Skip when payload inspection requires deep user application context.",
+            "artifact": "SEC(\"socket\")\nint filter_stun(struct __sk_buff *skb) {\n  return is_valid_stun(skb) ? -1 : 0;\n}"
           }
         },
         {
           "persona": "02 · SRE & On-Call Lead",
           "oldWay": {
-            "headline": "Trust microbenchmarks blindly",
+            "headline": "Reactive worker restart alerts",
             "steps": [
-              "Review micro benchmark",
-              "Deploy to production",
-              "Triage latency spikes"
+              "Detect thread memory spike",
+              "Page on-call engineer",
+              "Restart worker nodes"
             ],
-            "friction": "Microbenchmarks measured in isolation fail to reveal real world degradation when kernels compose poorly with adjacent state."
+            "friction": "On-call engineers waste time restarting crashed workers during traffic spikes without stopping incoming attack traffic."
           },
           "newWay": {
-            "headline": "Enforce automated conformance gates",
+            "headline": "Kernel-level attack containment",
             "steps": [
-              "Run fidelity checks",
-              "Validate end to end gain",
-              "Deploy verified schedules"
+              "Monitor drop metrics",
+              "Auto-isolate floods",
+              "Maintain uptime"
             ],
-            "delta": "Prevents performance regressions and ensures bit identical output tokens before activation."
+            "delta": "Maintains uninterrupted worker availability while capturing automated drop telemetry."
           },
-          "diffExplainer": "Blindly trusting isolated benchmark numbers sets your on call rotation up for painful latency regressions. Automated conformance gates catch bad swaps before they hit production.",
+          "diffExplainer": "Paging engineers to restart melting compute nodes is a losing battle during a UDP flood. Kernel filtering neutralizes attack bursts automatically at the edge so on-call teams only see diagnostic telemetry instead of alerts.",
           "blueprint": {
-            "move": "Implement automated pre deployment checks that verify both numerical fidelity and end to end execution profitability.",
-            "metric": "Token generation error rate and p99 latency",
-            "guardrail": "Apply when: managing mission critical edge AI runtimes · Skip/Watch out when: running static unchangeable model binaries."
+            "move": "Configure kernel socket telemetry exporters to emit packet drop metrics directly to monitoring dashboards without blocking worker execution.",
+            "metric": "On-call incident volume during network bursts",
+            "guardrail": "Apply when monitoring high-throughput UDP edge gateways · Skip when network traffic is fully private and pre-authenticated."
           }
         },
         {
           "persona": "03 · Platform FinOps",
           "oldWay": {
-            "headline": "Over provision compute for speed",
+            "headline": "Over-provisioning worker capacity",
             "steps": [
-              "Buy faster GPU nodes",
-              "Absorb dispatch waste",
-              "Watch cloud bills soar"
+              "Anticipate flood traffic",
+              "Scale compute instances",
+              "Pay for idle capacity"
             ],
-            "friction": "Throwing expensive hardware at unoptimized execution schedules burns budget without solving fundamental pipeline bottlenecks."
+            "friction": "Cloud compute budgets balloon because infrastructure must be over-provisioned to absorb unmitigated packet floods."
           },
           "newWay": {
-            "headline": "Optimize execution efficiency first",
+            "headline": "Kernel-optimized compute sizing",
             "steps": [
-              "Measure fixed costs",
-              "Apply structural fusion",
-              "Maximize hardware ROI"
+              "Drop attack bandwidth",
+              "Right-size compute nodes",
+              "Reduce idle spend"
             ],
-            "delta": "Doubles effective token throughput on existing hardware without increasing infrastructure spend."
+            "delta": "Reduces compute overhead by dropping garbage traffic before compute scaling triggers."
           },
-          "diffExplainer": "Throwing more expensive GPUs at an unoptimized pipeline is just an expensive tax on bad architecture. Software level structural fusion extracts maximum performance from hardware you already own.",
+          "diffExplainer": "Scaling expensive compute clusters just to parse and throw away bad traffic is a giant burn on cloud budgets. Kernel socket filtering stops attack traffic at the perimeter so you only pay for actual user traffic.",
           "blueprint": {
-            "move": "Calculate cost per token before and after applying structural composition layers across your primary model deployments.",
-            "metric": "Compute cost per million tokens",
-            "guardrail": "Apply when: scaling inference workloads on fixed hardware budgets · Skip/Watch out when: compute costs are negligible."
+            "move": "Audit cloud compute instance scaling triggers to decouple bandwidth surges from worker node auto-scaling policies.",
+            "metric": "Monthly compute instance spend per stream",
+            "guardrail": "Apply when managing public-facing edge media services · Skip when infrastructure runs on fixed dedicated hardware."
           }
         }
       ],
-      "tldr": "Optimized kernels require verified structural composition to overcome small batch dispatch overheads and deliver real world speedups.",
-      "audio": "episodes/cloud/audio/2026-12-23T08-29/2_v3.mp3"
+      "tldr": "Kernel-level eBPF filtering stops high-volume UDP floods before they reach compute workers, protecting low-latency media systems and cloud budgets.",
+      "audio": "episodes/cloud/audio/2026-12-23T09-05/2_v3.mp3"
     }
   ],
   "faq": [
     {
-      "q": "Why do fast individual kernels often make small batch inference slower?",
-      "a": "When inference is not throughput bound, the fixed invocation costs and memory round trips between individual operators dominate the execution time, creating a net negative impact when swapping single layers."
+      "q": "How does Cloudflare's eBPF socket filter stop UDP floods before they hit application servers?",
+      "a": "The eBPF filter executes directly inside Linux kernel socket memory buffers. It inspects incoming STUN and TURN packet headers and instantly drops invalid traffic before the operating system allocates compute worker memory."
     },
     {
-      "q": "What is the kernel adoption problem addressed in this work?",
-      "a": "Making an optimized kernel available in a repository does not determine where it belongs in a model, how it composes with adjacent state, or whether its local speedup survives end to end."
+      "q": "Why did traditional user-space packet filtering fail during real-time media traffic spikes?",
+      "a": "Traditional filters require the operating system to allocate kernel memory buffers and wake up worker threads just to read and discard bad packets. During high-volume UDP floods, this context switching causes CPU starvation and application crashes."
     },
     {
-      "q": "How does FlashRT Structures solve the overhead issue?",
-      "a": "FlashRT Structures discovers semantic computation regions in unmodified host graphs, evaluates them with strict profitability checks, and fuses adjacent operators into a unified execution schedule."
+      "q": "What is the primary trade-off or limitation of using kernel eBPF filters for UDP protection?",
+      "a": "Kernel eBPF filters operate on lightweight header structures and state tables, making deep application-layer inspection difficult. Complex attack packets that spoof valid protocol headers can still bypass kernel checks and reach compute workers."
     },
     {
-      "q": "What performance gains were measured when using structural composition?",
-      "a": "Composing kernels into a structural region achieved 1.65 to 2.07 times speedup compared to per operator substitution, and 1.10 to 1.37 times speedup over standard PyTorch compilation."
+      "q": "What should engineering teams do next to adopt kernel-level flood protection?",
+      "a": "Teams operating low-latency UDP streams should evaluate eBPF socket filtering for their edge load balancers and isolate attack telemetry into dedicated non-blocking monitoring pipelines."
     }
   ],
   "quality": {
-    "score": 96,
-    "scoreBefore": 66,
-    "revised": true,
-    "steps": [
-      "editor1:13"
-    ],
+    "score": 80,
+    "scoreBefore": 80,
+    "revised": false,
+    "steps": [],
     "errors": [],
     "warnings": [
-      "idea.numbers",
+      "map.label-len",
+      "map.badge-repeat",
+      "exp.deep-thin",
+      "exp.deep-thin",
+      "exp.deep-thin",
+      "exp.deep-thin",
+      "exp.deep-thin",
+      "voice.contractions",
+      "voice.contractions",
       "voice.contractions"
     ]
   },
-  "id": "2026-12-23T08-29",
-  "generatedAt": "2026-12-23T08:29:28.436Z",
+  "id": "2026-12-23T09-05",
+  "generatedAt": "2026-12-23T09:05:05.184Z",
   "domain": "cloud",
   "source": {
-    "title": "Fast Kernels Are Not Fast Pipelines: The Kernel Adoption Problem in Small-Batch Inference, and a Verified Structural Composition Layer for On-Device and Physical AI — arXiv cs.DC",
-    "url": "https://arxiv.org/abs/2612.35581"
+    "title": "How we built UDP flood protection for Cloudflare Realtime — Cloudflare Blog",
+    "url": "https://blog.cloudflare.com/dos-protection-stun-turn/"
   },
-  "image": "episodes/cloud/img/2026-12-23T08-29.jpg"
+  "image": "episodes/cloud/img/2026-12-23T09-05.jpg"
 }

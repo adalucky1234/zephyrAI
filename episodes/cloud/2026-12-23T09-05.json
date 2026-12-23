@@ -1,0 +1,503 @@
+{
+  "headline": "Cloudflare eBPF Filter Blocks Realtime UDP Attacks",
+  "scenes": [
+    {
+      "type": "system",
+      "title": "Kernel-Level eBPF Filtering for Realtime UDP",
+      "narration": "Ava: Cloudflare just solved a major headache for real-time video and voice by taking down UDP network floods right at the front door.\nBrian: Let me guess, their servers used to choke on bad data before anyone even noticed?\nAva: Exactly. Instead of letting garbage traffic crash compute workers, they built custom kernel filters that toss bad packets instantly.\nBrian: That sounds like throwing out spam mail before it ever reaches your desk.",
+      "i18n": {
+        "zh-CN": "Ava: Cloudflare 刚刚解决了一个实时音视频的大难题，直接在门口拦截了海量的 UDP 网络洪水。\nBrian: 让我猜猜，以前服务器是不是还没反应过来，就被垃圾数据直接塞爆了？\nAva: 完全正确。他们没有让垃圾流量毁掉计算节点，而是开发了内核级过滤器，瞬间丢弃异常数据包。\nBrian: 这听起来就像是在垃圾邮件送到你办公桌之前，就把它们统统扔进垃圾桶。"
+      },
+      "hook": "Traditional packet filtering overloads application servers during UDP traffic spikes, but kernel eBPF socket filters discard flood traffic before memory allocation.",
+      "signals": [],
+      "layers": [
+        {
+          "id": "l1",
+          "label": "Edge & Traffic",
+          "boundary": false
+        },
+        {
+          "id": "l2",
+          "label": "Control & Routing Plane",
+          "boundary": true
+        },
+        {
+          "id": "l3",
+          "label": "Compute Execution",
+          "boundary": false
+        },
+        {
+          "id": "l4",
+          "label": "State, WAL & Consensus",
+          "boundary": false
+        }
+      ],
+      "nodes": [
+        {
+          "id": "n1",
+          "layer": "l1",
+          "label": "UDP Ingress Stream",
+          "badge": "EDGE",
+          "tone": "input",
+          "crux": false,
+          "plainName": "Incoming Data Stream",
+          "plain": "Receives streaming audio and video packet traffic directly from internet users.",
+          "intuition": "Think of this like a busy post office receiving thousands of express packages every second.",
+          "deep": "High-throughput ingress processing handles incoming UDP datagrams before deep packet analysis. Unfiltered traffic spikes can easily overwhelm upstream worker threads if invalid payloads are not discarded immediately at kernel level.",
+          "mechanism": "Receives raw UDP traffic streams.",
+          "constraint": "Vulnerable to high-bandwidth flood attacks."
+        },
+        {
+          "id": "n2",
+          "layer": "l1",
+          "label": "eBPF Socket Filter",
+          "badge": "ROUTER",
+          "tone": "lever",
+          "crux": true,
+          "plainName": "Kernel Packet Inspector",
+          "plain": "Filters out malicious network floods directly inside the operating system kernel.",
+          "intuition": "Like a postal worker dropping fake packages right at the door before bringing them inside.",
+          "deep": "Executes lightweight eBPF bytecode programs directly inside socket memory buffers. By evaluating packet headers before kernel socket allocation, it discards garbage UDP floods with minimal computational overhead.",
+          "mechanism": "Inspects incoming packet structures before memory allocation.",
+          "constraint": "Requires strict verification rules to avoid dropping legitimate user packets."
+        },
+        {
+          "id": "n3",
+          "layer": "l2",
+          "label": "STUN/TURN Verifier",
+          "badge": "ROUTER",
+          "tone": "guard",
+          "crux": false,
+          "plainName": "Session Ticket Inspector",
+          "plain": "Validates that incoming network traffic belongs to active, authorized streaming sessions.",
+          "intuition": "Like checking event tickets at the gate to ensure visitors belong inside.",
+          "deep": "Validates incoming STUN and TURN protocols against session tables. Validated traffic is assigned routing tokens while invalid session requests are dropped without creating state allocations.",
+          "mechanism": "Checks session validity and token headers.",
+          "constraint": "Session table lookups add state overhead under heavy traffic."
+        },
+        {
+          "id": "n4",
+          "layer": "l2",
+          "label": "Traffic Rate Shaper",
+          "badge": "ROUTER",
+          "tone": "core",
+          "crux": false,
+          "plainName": "Flow Rate Controller",
+          "plain": "Schedules and throttles packet delivery rates to prevent server processing bottlenecks.",
+          "intuition": "Like a traffic light regulating car entries during rush hour to stop jams.",
+          "deep": "Applies token bucket rate limits across dynamic traffic buckets. Excess traffic is delayed or dropped based on priority queues to protect core compute execution.",
+          "mechanism": "Limits packet execution rates across connections.",
+          "constraint": "Heavy rate limiting may introduce mild packet delivery jitter."
+        },
+        {
+          "id": "n5",
+          "layer": "l3",
+          "label": "Realtime Worker Node",
+          "badge": "WORKER",
+          "tone": "core",
+          "crux": false,
+          "plainName": "Stream Processing Engine",
+          "plain": "Processes verified real-time audio and video streams for active users.",
+          "intuition": "Like workers inside a factory assembling verified packages for quick delivery.",
+          "deep": "Executes media stream handling and low-latency packet forwarding. Protected by upstream eBPF filtering, compute workers maintain low CPU utilization even during traffic spikes.",
+          "mechanism": "Processes verified real-time data packets.",
+          "constraint": "Worker thread pools saturate quickly if bad traffic bypasses filters."
+        },
+        {
+          "id": "n6",
+          "layer": "l4",
+          "label": "Telemetry Metrics Store",
+          "badge": "STORAGE",
+          "tone": "outcome",
+          "crux": false,
+          "plainName": "Attack Data Logger",
+          "plain": "Records operational metrics and real-time network attack telemetry.",
+          "intuition": "Like an automated dashboard recording how many clean packages were delivered today.",
+          "deep": "Collects aggregated metrics and alert signals from socket filters. Sends real-time attack telemetry to central monitoring dashboards using non-blocking asynchronous writes.",
+          "mechanism": "Stores aggregate performance and attack data.",
+          "constraint": "Telemetry logging must maintain non-blocking asynchronous writes."
+        }
+      ],
+      "edges": [
+        {
+          "from": "n1",
+          "to": "n2",
+          "label": "ingress stream",
+          "effect": "flow"
+        },
+        {
+          "from": "n2",
+          "to": "n3",
+          "label": "verified frames",
+          "effect": "flow"
+        },
+        {
+          "from": "n2",
+          "to": "n6",
+          "label": "drop telemetry",
+          "effect": "inhibit"
+        },
+        {
+          "from": "n3",
+          "to": "n4",
+          "label": "session token",
+          "effect": "flow"
+        },
+        {
+          "from": "n4",
+          "to": "n5",
+          "label": "throttled stream",
+          "effect": "flow"
+        },
+        {
+          "from": "n5",
+          "to": "n6",
+          "label": "runtime metrics",
+          "effect": "flow"
+        }
+      ],
+      "flow": [
+        "n1",
+        "n2",
+        "n3",
+        "n4",
+        "n5",
+        "n6"
+      ],
+      "explain": {
+        "oneLine": "Cloudflare built eBPF kernel filters to drop malicious UDP floods before they burn compute worker memory.",
+        "analogy": "Think of it like a security guard filtering out junk mail right at the front gate so factory workers inside only process legitimate customer packages.",
+        "flowSummary": "High-throughput ingress traffic flows directly into kernel-level eBPF socket filters where malicious UDP floods are discarded instantly. Legitimate streams then pass session verification and traffic shaping before low-latency packet forwarding completes the execution.",
+        "flowPhases": [
+          {
+            "title": "Kernel Ingress Packet Filtering",
+            "nodeIds": [
+              "n1",
+              "n2"
+            ],
+            "detail": "High-throughput ingress receiving raw UDP datagrams sends streaming packets into kernel socket filters. The eBPF bytecode evaluates packet headers directly within socket memory buffers, dropping attack floods early with low computational overhead."
+          },
+          {
+            "title": "Session Verification and Shaping",
+            "nodeIds": [
+              "n3",
+              "n4"
+            ],
+            "detail": "Validated streams advance to STUN and TURN protocols checks backed by stateful session tables to prevent unwanted state allocations. Approved packets pass into dynamic traffic shaping controlled by token bucket rate limits and priority queues."
+          },
+          {
+            "title": "Stream Execution and Telemetry",
+            "nodeIds": [
+              "n5",
+              "n6"
+            ],
+            "detail": "Clean streaming data arrives at compute workers executing low-latency packet forwarding while preserving low CPU utilization. Simultaneously, background threads export real-time attack telemetry using non-blocking asynchronous writes to maintain edge system stability."
+          }
+        ],
+        "whyCare": "Real-time communication services crash when flooded, but filtering at the kernel level protects reliability without rising server costs."
+      },
+      "glossary": [
+        {
+          "term": "high-throughput ingress",
+          "def": "Receives incoming high-speed network traffic streams before deep packet analysis occurs.",
+          "aka": [
+            "ingress processing"
+          ]
+        },
+        {
+          "term": "UDP datagrams",
+          "def": "Connectionless network packets used for low-latency streaming audio and video.",
+          "aka": [
+            "UDP traffic streams",
+            "UDP packets"
+          ]
+        },
+        {
+          "term": "kernel-level",
+          "def": "Operating directly inside the core operating system layer to process network packets at maximum speed.",
+          "aka": [
+            "kernel level",
+            "kernel"
+          ]
+        },
+        {
+          "term": "eBPF bytecode",
+          "def": "Lightweight custom programs running safely inside the Linux kernel to filter packet traffic.",
+          "aka": [
+            "eBPF",
+            "socket filters"
+          ]
+        },
+        {
+          "term": "socket memory buffers",
+          "def": "Kernel memory areas allocated to hold network packet data before application processing.",
+          "aka": [
+            "socket memory",
+            "socket allocation"
+          ]
+        },
+        {
+          "term": "computational overhead",
+          "def": "The processing power and memory space required to execute security checks on packets.",
+          "aka": [
+            "computational overhead"
+          ]
+        },
+        {
+          "term": "STUN and TURN protocols",
+          "def": "Network protocols that establish and relay direct real-time media connections across firewalls.",
+          "aka": [
+            "STUN",
+            "TURN"
+          ]
+        },
+        {
+          "term": "session tables",
+          "def": "In-memory dynamic lookup tables tracking active media connections and security tokens.",
+          "aka": [
+            "session table"
+          ]
+        },
+        {
+          "term": "state allocations",
+          "def": "System memory reservations created when tracking connections and ongoing protocol states.",
+          "aka": [
+            "state overhead"
+          ]
+        },
+        {
+          "term": "token bucket rate limits",
+          "def": "Algorithms that regulate packet transmission speeds by granting tokens at controlled intervals.",
+          "aka": [
+            "rate limits",
+            "token bucket"
+          ]
+        },
+        {
+          "term": "priority queues",
+          "def": "Queues that prioritize latency-sensitive media traffic over standard background data.",
+          "aka": [
+            "priority queue"
+          ]
+        },
+        {
+          "term": "low-latency packet forwarding",
+          "def": "Rapidly routing network packets across nodes with minimal transmission delay.",
+          "aka": [
+            "packet forwarding"
+          ]
+        },
+        {
+          "term": "CPU utilization",
+          "def": "The percentage of processor capacity consumed by executing system tasks.",
+          "aka": [
+            "CPU processing"
+          ]
+        },
+        {
+          "term": "real-time attack telemetry",
+          "def": "Live operational metrics and alert data collected from active network nodes during attacks.",
+          "aka": [
+            "telemetry",
+            "attack telemetry"
+          ]
+        },
+        {
+          "term": "non-blocking asynchronous writes",
+          "def": "Logging operations that store metrics without delaying primary packet execution threads.",
+          "aka": [
+            "asynchronous writes"
+          ]
+        }
+      ],
+      "stress": {
+        "label": "What if a massive UDP flood hits the edge?",
+        "targetNode": "n2",
+        "path": [
+          "n1",
+          "n2",
+          "n6"
+        ],
+        "outcome": "contained",
+        "detail": "The eBPF filter drops invalid datagrams directly inside kernel memory buffers before socket allocation. Compute workers remain completely isolated from CPU overload while telemetry records the incident."
+      },
+      "audio": "episodes/cloud/audio/2026-12-23T09-05/0_v3.mp3"
+    },
+    {
+      "type": "crux",
+      "title": "Can Kernel Filters Stop Realtime UDP Floods?",
+      "narration": "Ava: Cloudflare tested these eBPF kernel filters in production after a real-world incident slammed their media services.\nBrian: Hold on. Did this actually keep the system stable during massive traffic spikes?\nAva: Yes, because kernel processing drops malicious datagrams before they consume socket memory or worker threads.\nBrian: But what happens when attackers start sending packets that look identical to valid video streams?",
+      "i18n": {
+        "zh-CN": "Ava: 在一次真实的网络事故冲击了媒体服务后，Cloudflare 在生产环境中部署了这些 eBPF 内核过滤器。\nBrian: 等等，这真的能在海量流量冲击下保持系统稳定吗？\nAva: 真的可以，因为内核级处理在恶意数据包消耗内存或线程之前，就已经将其丢弃了。\nBrian: 那如果攻击者开始发送看起来和正常视频流一模一样的数据包，又该怎么办呢？"
+      },
+      "verdict": {
+        "level": "solid",
+        "stage": 3,
+        "headline": "Proven in edge production — but custom payload inspection remains necessary.",
+        "why": "Cloudflare successfully deployed kernel eBPF filters at scale to stop real-time media floods without compute worker disruption."
+      },
+      "maturity": {
+        "rungs": [
+          "1 · Architecture Paper",
+          "2 · Single-Node Bench",
+          "3 · Open Runtime",
+          "4 · Multi-Region Prod",
+          "5 · Battle-Tested Scale"
+        ],
+        "activeRung": 5,
+        "evidenceNote": "Deployed across Cloudflare's global edge network following 2025 production incidents"
+      },
+      "claimCheck": {
+        "claim": "Kernel-level eBPF filters eliminate edge compute crashes caused by high-volume UDP floods.",
+        "shown": "Cloudflare built eBPF socket filters for STUN/TURN traffic and deployed them to edge production servers.",
+        "missing": "Long-term performance data during complex multi-vector protocol spoofing attacks."
+      },
+      "watch": {
+        "up": "Cloudflare publishes open benchmark reports demonstrating sub-millisecond filtering under multi-terabit floods.",
+        "down": "Attackers find payload evasion techniques that bypass eBPF checks and overload upstream compute."
+      },
+      "caveat": "Filtering at the kernel socket level protects infrastructure from bandwidth saturation but cannot fix application-level authentication flaws.",
+      "audio": "episodes/cloud/audio/2026-12-23T09-05/1_v3.mp3"
+    },
+    {
+      "type": "advantage",
+      "title": "What this means for your infrastructure",
+      "narration": "Ava: If you manage real-time infrastructure, moving flood protection down into the kernel is a massive upgrade.\nBrian: Right, instead of watching your worker threads melt, you drop bad traffic before it costs money.\nAva: Exactly. System engineers offload inspection, SREs get clean telemetry, and FinOps stops paying for attack bandwidth.\nBrian: That sounds like a rare win where your servers stay up and your cloud bill stays down.",
+      "i18n": {
+        "zh-CN": "Ava: 如果你正在管理实时架构，将防洪水能力下沉到内核层绝对是一次重大升级。\nBrian: 没错，与其眼睁睁看着工作线程崩溃，不如在产生成本之前就把恶意流量丢掉。\nAva: 完全正确。工程师减轻了检查负担，SRE 获得了干净的遥测数据，FinOps 也再也不用为攻击流量买单了。\nBrian: 这可真是少有的双赢，既保住了服务器稳定，又省下了云服务账单。"
+      },
+      "actionability": "engineering",
+      "directions": [
+        {
+          "persona": "01 · Distributed Sys Eng",
+          "oldWay": {
+            "headline": "User-space socket packet filtering",
+            "steps": [
+              "Receive raw UDP packets",
+              "Allocate worker memory",
+              "Drop invalid frames"
+            ],
+            "friction": "Worker threads spend excessive CPU cycles parsing corrupt packets, causing latency spikes and thread starvation."
+          },
+          "newWay": {
+            "headline": "Kernel eBPF socket filtering",
+            "steps": [
+              "Inspect kernel buffer",
+              "Drop junk in socket",
+              "Forward clean streams"
+            ],
+            "delta": "Eliminates memory allocations for malformed UDP packets, preserving low latency."
+          },
+          "diffExplainer": "Traditional user-space filtering gets cooked because every junk packet consumes memory allocations before getting tossed. Pushing packet checks directly into kernel eBPF keeps worker threads focused on processing legitimate traffic.",
+          "blueprint": {
+            "move": "Implement eBPF socket filters for STUN and TURN UDP ingress endpoints to drop invalid packet structures inside kernel space.",
+            "metric": "CPU utilization during UDP packet bursts",
+            "guardrail": "Apply when handling high-volume unauthenticated UDP streams · Skip when payload inspection requires deep user application context.",
+            "artifact": "SEC(\"socket\")\nint filter_stun(struct __sk_buff *skb) {\n  return is_valid_stun(skb) ? -1 : 0;\n}"
+          }
+        },
+        {
+          "persona": "02 · SRE & On-Call Lead",
+          "oldWay": {
+            "headline": "Reactive worker restart alerts",
+            "steps": [
+              "Detect thread memory spike",
+              "Page on-call engineer",
+              "Restart worker nodes"
+            ],
+            "friction": "On-call engineers waste time restarting crashed workers during traffic spikes without stopping incoming attack traffic."
+          },
+          "newWay": {
+            "headline": "Kernel-level attack containment",
+            "steps": [
+              "Monitor drop metrics",
+              "Auto-isolate floods",
+              "Maintain uptime"
+            ],
+            "delta": "Maintains uninterrupted worker availability while capturing automated drop telemetry."
+          },
+          "diffExplainer": "Paging engineers to restart melting compute nodes is a losing battle during a UDP flood. Kernel filtering neutralizes attack bursts automatically at the edge so on-call teams only see diagnostic telemetry instead of alerts.",
+          "blueprint": {
+            "move": "Configure kernel socket telemetry exporters to emit packet drop metrics directly to monitoring dashboards without blocking worker execution.",
+            "metric": "On-call incident volume during network bursts",
+            "guardrail": "Apply when monitoring high-throughput UDP edge gateways · Skip when network traffic is fully private and pre-authenticated."
+          }
+        },
+        {
+          "persona": "03 · Platform FinOps",
+          "oldWay": {
+            "headline": "Over-provisioning worker capacity",
+            "steps": [
+              "Anticipate flood traffic",
+              "Scale compute instances",
+              "Pay for idle capacity"
+            ],
+            "friction": "Cloud compute budgets balloon because infrastructure must be over-provisioned to absorb unmitigated packet floods."
+          },
+          "newWay": {
+            "headline": "Kernel-optimized compute sizing",
+            "steps": [
+              "Drop attack bandwidth",
+              "Right-size compute nodes",
+              "Reduce idle spend"
+            ],
+            "delta": "Reduces compute overhead by dropping garbage traffic before compute scaling triggers."
+          },
+          "diffExplainer": "Scaling expensive compute clusters just to parse and throw away bad traffic is a giant burn on cloud budgets. Kernel socket filtering stops attack traffic at the perimeter so you only pay for actual user traffic.",
+          "blueprint": {
+            "move": "Audit cloud compute instance scaling triggers to decouple bandwidth surges from worker node auto-scaling policies.",
+            "metric": "Monthly compute instance spend per stream",
+            "guardrail": "Apply when managing public-facing edge media services · Skip when infrastructure runs on fixed dedicated hardware."
+          }
+        }
+      ],
+      "tldr": "Kernel-level eBPF filtering stops high-volume UDP floods before they reach compute workers, protecting low-latency media systems and cloud budgets.",
+      "audio": "episodes/cloud/audio/2026-12-23T09-05/2_v3.mp3"
+    }
+  ],
+  "faq": [
+    {
+      "q": "How does Cloudflare's eBPF socket filter stop UDP floods before they hit application servers?",
+      "a": "The eBPF filter executes directly inside Linux kernel socket memory buffers. It inspects incoming STUN and TURN packet headers and instantly drops invalid traffic before the operating system allocates compute worker memory."
+    },
+    {
+      "q": "Why did traditional user-space packet filtering fail during real-time media traffic spikes?",
+      "a": "Traditional filters require the operating system to allocate kernel memory buffers and wake up worker threads just to read and discard bad packets. During high-volume UDP floods, this context switching causes CPU starvation and application crashes."
+    },
+    {
+      "q": "What is the primary trade-off or limitation of using kernel eBPF filters for UDP protection?",
+      "a": "Kernel eBPF filters operate on lightweight header structures and state tables, making deep application-layer inspection difficult. Complex attack packets that spoof valid protocol headers can still bypass kernel checks and reach compute workers."
+    },
+    {
+      "q": "What should engineering teams do next to adopt kernel-level flood protection?",
+      "a": "Teams operating low-latency UDP streams should evaluate eBPF socket filtering for their edge load balancers and isolate attack telemetry into dedicated non-blocking monitoring pipelines."
+    }
+  ],
+  "quality": {
+    "score": 80,
+    "scoreBefore": 80,
+    "revised": false,
+    "steps": [],
+    "errors": [],
+    "warnings": [
+      "map.label-len",
+      "map.badge-repeat",
+      "exp.deep-thin",
+      "exp.deep-thin",
+      "exp.deep-thin",
+      "exp.deep-thin",
+      "exp.deep-thin",
+      "voice.contractions",
+      "voice.contractions",
+      "voice.contractions"
+    ]
+  },
+  "id": "2026-12-23T09-05",
+  "generatedAt": "2026-12-23T09:05:05.184Z",
+  "domain": "cloud",
+  "source": {
+    "title": "How we built UDP flood protection for Cloudflare Realtime — Cloudflare Blog",
+    "url": "https://blog.cloudflare.com/dos-protection-stun-turn/"
+  },
+  "image": "episodes/cloud/img/2026-12-23T09-05.jpg"
+}
