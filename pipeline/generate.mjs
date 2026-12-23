@@ -2,16 +2,11 @@
 // -> Gemini picks best breakthrough & writes 3-scene Flowchart-First interactive briefing JSON
 // (1. system -> 2. crux -> 3. advantage) -> validate & epistemic safety gate -> neural TTS -> publish.
 // Run: GEMINI_API_KEY=... node pipeline/generate.mjs [domainId|all] [--force]    (Node 20+, zero dependencies)
-import { writeFile, mkdir, readFile, readdir, rm } from "node:fs/promises";
-import { execFile, execFileSync } from "node:child_process";
-import { promisify } from "node:util";
+import { writeFile, mkdir, readFile, readdir } from "node:fs/promises";
 import { lintEpisode, loadSkillSection } from "./quality.mjs";
 import { polishEpisode } from "./polish.mjs";
 
-const execFileAsync = promisify(execFile);
-
 const TEXT_MODELS = ["gemini-3.6-flash", "gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.8-flash", "gemini-3.7-flash"];
-const TTS_MODEL = "gemini-3.8-flash-tts";
 const KEY = process.env.GEMINI_API_KEY;
 const FORCE = process.argv.includes("--force");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -414,17 +409,19 @@ async function fetchCandidates(d, seen, allowSeenFallback) {
 
 const PROMPT = (d, candidates) => {
   const lens = DOMAIN_LENSES[d.id] || DOMAIN_LENSES.ai;
-  return `You are producing zephyrbrief, a sparkling, infectious, charismatic two-host frontier podcast in ${d.name} hosted by Ava (bright, witty lead storyteller) and Brian (curious, sharp co-host who asks what the listener is thinking).
-AUDIO NARRATION STYLE (CRITICAL — MUST SOUND LIKE TWO FUNNY, SHARP CO-HOSTS BANTERING, NEVER A ROBOTIC MONOLOGUE):
-- Every scene's "narration" MUST be a lively 4-turn male/female dialogue formatted strictly with real newline characters (NEVER all on one line):
+  return `You are producing zephyrbrief, an addictive, high-chemistry two-host frontier podcast in ${d.name} starring two iconic, contrasting personalities (keep exact speaker tags "Ava:" and "Brian:"):
+- **Ava (The Sharp Pop-Culture & Reality-Check Queen)**: Effortlessly cool, razor-witted, grounded in real human life, pop-culture savvy, allergic to Silicon Valley hype. She drops unforgettable everyday metaphors and playfully roasts Brian whenever he tries to launch everything to Mars ("Take off the spacesuit for two seconds, Brian—they're fixing hospital billing, not terraforming red dust").
+- **Brian (The First-Principles Mars Geek)**: Hyper-curious Silicon Valley physics & engineering obsessive who thinks in first principles, thermodynamic limits, orders of magnitude, rockets, and planetary-scale compute ("Wait—from first principles, if you crush that bottleneck tenfold, what stops us from scaling this straight to autonomous orbital fabs?").
+AUDIO NARRATION STYLE (CRITICAL — MUST SOUND LIKE ELECTRIC TWO-HOST BANTER, NEVER A ROBOTIC MONOLOGUE):
+- Every scene's "narration" MUST be a 4-turn dialogue (80-115 words total across all 4 turns) formatted strictly with real newline characters:
   Ava: ...
   Brian: ...
   Ava: ...
   Brian: ...
-- BOTH hosts MUST have real, substantive, witty lines (each turn 15-35 words; NEVER give Brian a lazy 5-word filler like "Whoa, what about strategy?").
-- Tone: warm, witty, playful, dry-humored, lightly teasing (诙谐幽默、轻松调侃) — like two brilliant friends riffing on a hit science-comedy podcast. Brian brings playful skepticism, dry jokes, and everyday analogies ("Hold on—let me guess, worked great in mice and ghosted humans?", "Ah yes, the classic 'my AI decided to plan a wedding instead of doing its job' bug"); Ava fires back with sharp comebacks, vivid metaphors, and crystal-clear plain-English punchlines.
-- Write strictly for the EAR: always use natural contractions ("you're", "it's", "don't", "here's", "that's", "wouldn't"), keep sentences punchy (under 18 words each — NEVER a 45-word textbook sentence!), allow AT MOST ONE exclamation mark per turn. Never read lists, never use emojis, markdown, parentheses, or stage directions. Spell out every number and unit the way a person says it ("ninety-eight percent", "two hundred milliseconds").
-- "i18n.zh-CN" MUST preserve the exact 4-turn "Ava: ...\\nBrian: ...\\nAva: ...\\nBrian: ..." format translated into lively, humorous, natural spoken Simplified Chinese banter!
+- BOTH hosts MUST have substantive, punchy lines (each turn 16-30 words; total 80-115 words so it NEVER exceeds 125 words).
+- Chemistry: electric contrast between Brian's first-principles cosmic geekery and Ava's grounded, witty reality checks—while staying 100% accurate to the actual research!
+- Write strictly for the EAR: always use natural contractions ("you're", "it's", "don't", "here's", "that's", "wouldn't"), keep sentences short (under 18 words each), allow AT MOST ONE exclamation mark per turn. Never read lists, never use emojis, markdown, parentheses, digits, or symbols. Spell out every number and scaling phrase in plain words ("ninety-eight percent", "tenfold", "an order of magnitude"—NEVER write digits like "10x" or "98%").
+- "i18n.zh-CN" MUST preserve the exact 4-turn "Ava: ...\\nBrian: ...\\nAva: ...\\nBrian: ..." format translated into lively, humorous, idiomatic spoken Simplified Chinese keeping Brian's "第一性原理/数量级/火星极客" vibe and Ava's "人间清醒/犀利女王吐槽" comeback energy!
 
 STEP 1 — PICK THE SINGLE MOST TRENDING, HIGHEST-IMPACT STORY:
 Candidates below are pre-ranked by real-time popularity (Hacker News points/comments, multi-source coverage across popular outlets, source authority, and recency). STRONGLY prefer the #1–#3 most trending, widely discussed breakthrough or major release from popular/frontier sources (e.g., flagship model launches, major product/research breakthroughs, landmark clinical trials, physical discoveries, or major regulatory/market shifts) over minor customer case studies, obscure preprints, or stale posts — skip only if a top-ranked item is pure personal drama/rant with zero technical or industry substance.${lens.pickRule ? "\nDOMAIN FILTER: " + lens.pickRule : ""}
@@ -447,8 +444,8 @@ EXACT JSON SCHEMA (scenes[0].nodes MUST contain 6 to 8 distinct nodes across 3 t
     {
       "type": "system",
       "title": "<=46 chars mechanism/system map title",
-      "narration": "70-95 words formatted as 3 lively turns ('Ava: ...\\nBrian: ...\\nAva: ...')—sparkly, human storytelling tracing the diagram flow and pinpointing the surprising twist.",
-      "i18n": { "zh-CN": "Complete 3-turn 'Ava: ...\\nBrian: ...\\nAva: ...' spoken Simplified Chinese dialogue matching the full English narration" },
+      "narration": "80-115 words formatted as 4 lively turns ('Ava: ...\\nBrian: ...\\nAva: ...\\nBrian: ...')—Sharp Queen Ava & Mars Geek Brian tracing the mechanism flow and pinpointing the core twist (no digits/symbols).",
+      "i18n": { "zh-CN": "Complete 4-turn 'Ava: ...\\nBrian: ...\\nAva: ...\\nBrian: ...' spoken Simplified Chinese dialogue matching the full English narration" },
       "hook": "1 crisp sentence stating the core paradox, bottleneck, or breakthrough.",
       "signals": [
         { "value": "unit-bearing figure ONLY if explicitly in source (e.g. 'N=282', '£781k', '9 mo', '5σ', '<15ms', '40 yr')", "label": "<=34 chars what it measures" }
@@ -496,8 +493,8 @@ EXACT JSON SCHEMA (scenes[0].nodes MUST contain 6 to 8 distinct nodes across 3 t
     {
       "type": "crux",
       "title": "<=46 chars PLAIN-ENGLISH question a curious friend would ask, e.g. 'Is this the real deal?' or 'Will it survive the factory?' (NO jargon, NO the word 'equilibrium')",
-      "narration": "70-95 words formatted as 3 lively turns ('Ava: ...\\nBrian: ...\\nAva: ...')—a friendly hype check: what the headline claims, what is actually proven so far, and what would change the verdict.",
-      "i18n": { "zh-CN": "Complete 3-turn 'Ava: ...\\nBrian: ...\\nAva: ...' spoken Simplified Chinese dialogue matching the full English narration" },
+      "narration": "80-115 words formatted as 4 lively turns ('Ava: ...\\nBrian: ...\\nAva: ...\\nBrian: ...')—Brian tests the claim from first principles while Ava delivers the grounded hype check and what would change the verdict (no digits/symbols).",
+      "i18n": { "zh-CN": "Complete 4-turn 'Ava: ...\\nBrian: ...\\nAva: ...\\nBrian: ...' spoken Simplified Chinese dialogue matching the full English narration" },
       "verdict": {
         "level": "solid | promising | early | shaky  (solid = independently confirmed or official record; promising = good evidence but self-reported/small/early-phase; early = preprint, animal, theory, or launch-day claim; shaky = contradicted, cherry-picked, or marketing-only)",
         "stage": "integer 0-3: 0 = just an idea/theory, 1 = works in the lab, 2 = being used in the real world, 3 = proven at scale",
@@ -523,8 +520,8 @@ EXACT JSON SCHEMA (scenes[0].nodes MUST contain 6 to 8 distinct nodes across 3 t
     {
       "type": "advantage",
       "title": "<=46 chars plain title, e.g. 'What this means for you' (NEVER use the words unfair, advantage or playbook)",
-      "narration": "70-95 words formatted as 3 lively turns ('Ava: ...\\nBrian: ...\\nAva: ...')—friendly and concrete: what most people do today, what a smarter approach looks like, and what each of the 3 audiences should actually do next. Never say 'unfair advantage' or 'playbook'.",
-      "i18n": { "zh-CN": "Complete 3-turn 'Ava: ...\\nBrian: ...\\nAva: ...' spoken Simplified Chinese dialogue matching the full English narration" },
+      "narration": "80-115 words formatted as 4 lively turns ('Ava: ...\\nBrian: ...\\nAva: ...\\nBrian: ...')—concrete banter on why the old habit gets cooked and what each of the three audiences should actually do next. Never say 'unfair advantage' or 'playbook' (no digits/symbols).",
+      "i18n": { "zh-CN": "Complete 4-turn 'Ava: ...\\nBrian: ...\\nAva: ...\\nBrian: ...' spoken Simplified Chinese dialogue matching the full English narration" },
       "actionability": "protocol | engineering | watchlist (MUST be 'watchlist' if activeRung <= 2 such as animal/cell studies or pure math conjectures!)",
       "directions": [
         {
@@ -736,19 +733,6 @@ function validate(ep, d) {
   }
 }
 
-function wav(pcm) {
-  const h = Buffer.alloc(44);
-  h.write("RIFF", 0); h.writeUInt32LE(36 + pcm.length, 4); h.write("WAVEfmt ", 8); h.writeUInt32LE(16, 16);
-  h.writeUInt16LE(1, 20); h.writeUInt16LE(1, 22); h.writeUInt32LE(24000, 24); h.writeUInt32LE(48000, 28);
-  h.writeUInt16LE(2, 32); h.writeUInt16LE(16, 34); h.write("data", 36); h.writeUInt32LE(pcm.length, 40);
-  return Buffer.concat([h, pcm]);
-}
-let hasFfmpeg = true;
-try { execFileSync("ffmpeg", ["-version"], { stdio: "ignore" }); } catch { hasFfmpeg = false; }
-
-let hasEdgeTts = true;
-try { execFileSync("python3", ["-c", "import edge_tts"], { stdio: "ignore" }); } catch { hasEdgeTts = false; }
-
 async function ensureCompleteTranslations(ep) {
   for (const s of ep.scenes || []) {
     const en = String(s.narration || "").trim();
@@ -766,66 +750,6 @@ async function ensureCompleteTranslations(ep) {
       }
     } catch {}
   }
-}
-
-async function fetchFallbackTtsMp3(text, mp3Path) {
-  const chunks = [];
-  for (const sent of (text.match(/[^.!?]+[.!?]+(?:\s+|$)|[^.!?]+$/g) || [text])) {
-    let rem = sent.trim();
-    while (rem.length > 0) {
-      if (rem.length <= 180) { chunks.push(rem); break; }
-      let cut = rem.lastIndexOf(" ", 180);
-      if (cut < 60) cut = 180;
-      chunks.push(rem.slice(0, cut).trim());
-      rem = rem.slice(cut).trim();
-    }
-  }
-  const bufs = [];
-  for (const c of chunks) {
-    const u = `https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=en&q=${encodeURIComponent(c)}`;
-    const r = await fetch(u, { headers: { "user-agent": "Mozilla/5.0" }, signal: AbortSignal.timeout(10000) });
-    if (!r.ok) throw new Error(`fallback tts HTTP ${r.status}`);
-    bufs.push(Buffer.from(await r.arrayBuffer()));
-  }
-  if (!bufs.length) throw new Error("empty tts chunks");
-  await writeFile(mp3Path, Buffer.concat(bufs));
-}
-
-const TTS_SCRIPT = new URL("./tts_human.py", import.meta.url).pathname;
-
-async function addAudio(dir, ep, allowGeminiFallback) {
-  await mkdir(`${dir}/audio/${ep.id}`, { recursive: true });
-  for (const [i, s] of ep.scenes.entries()) {
-    const mp3 = `${dir}/audio/${ep.id}/${i}_v3.mp3`;
-    if (hasEdgeTts || hasFfmpeg) {
-      let ok = false;
-      for (let attempt = 0; attempt < 2 && !ok; attempt++) {
-        try {
-          await execFileAsync("python3", [TTS_SCRIPT, s.narration, mp3], { timeout: 150000, maxBuffer: 4 * 1024 * 1024 });
-          s.audio = mp3;
-          ok = true;
-        } catch (e) {
-          const errMsg = e.stderr ? e.stderr.toString().trim().slice(-240) : e.message;
-          if (attempt === 0) await sleep(1500);
-          else console.warn("  dual-host tts failed scene", i, errMsg);
-        }
-      }
-      if (ok) continue;
-    }
-    if (!allowGeminiFallback) continue;
-    try {
-      const r = await gen(TTS_MODEL, {
-        contents: [{ parts: [{ text: `Speak clearly and naturally, like a sharp, warm, witty research podcast host: ${s.narration}` }] }],
-        generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: "Puck" } } } },
-      });
-      const base = `${dir}/audio/${ep.id}/${i}`;
-      await writeFile(`${base}.wav`, wav(Buffer.from(r.candidates[0].content.parts[0].inlineData.data, "base64")));
-      if (hasFfmpeg) { await execFileAsync("ffmpeg", ["-y", "-loglevel", "error", "-i", `${base}.wav`, "-b:a", "56k", mp3]); await rm(`${base}.wav`); s.audio = mp3; }
-      else s.audio = `${base}.wav`;
-      await sleep(7000);
-    } catch (e) { console.warn("  tts failed scene", i, e.message); }
-  }
-  for (const old of (await readdir(`${dir}/audio`)).sort().reverse().slice(24)) await rm(`${dir}/audio/${old}`, { recursive: true, force: true });
 }
 
 function fnv1a32(str) {
@@ -944,7 +868,6 @@ async function run(d) {
   ep.source = { title: srcTitle, url: item.url };
 
   await ensureCompleteTranslations(ep);
-  if (hasEdgeTts || d.tts) await addAudio(dir, ep, Boolean(d.tts));
   await addImage(dir, ep, d, idx);
 
   await writeFile(`${dir}/latest.json`, JSON.stringify(ep, null, 2));

@@ -1,6 +1,6 @@
 // zephyrbrief Home: 3-Act Editorial Magazine Layout (Cover Spread -> Spotlight Trio -> Stream + Sticky Rail)
 import { DOMAINS, renderTabs } from "./domains.js?v=30";
-import { LANG_STORAGE, langOptionsHtml } from "./langs.js?v=36";
+import { LANG_STORAGE, langOptionsHtml } from "./langs.js?v=40";
 import { applyAccent } from "./theme.js?v=30";
 import "./auth.js?v=27";
 import { renderSponsorSlot } from "./ads.js";
@@ -17,7 +17,7 @@ mountSavedDrawer();
 renderSponsorSlot();
 
 $("#home-count").textContent = DOMAINS.length;
-$("#home-date").textContent = new Date().toLocaleDateString("en-US", { timeZone: "America/Los_Angeles", weekday: "long", month: "long", day: "numeric" }) + " · updated every 4h (PT)";
+$("#home-date").textContent = new Date().toLocaleDateString("en-US", { timeZone: "America/Los_Angeles", weekday: "long", month: "long", day: "numeric" }) + " · Tech & Markets 1h · Science 4h (PT)";
 
 // Global 180+ language selector synced with reader
 const langSel = $("#home-lang");

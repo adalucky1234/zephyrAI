@@ -1,7 +1,7 @@
 // zephyrbrief scene player: Flowchart-first 3-scene interactive briefing
 // (1. System & Mechanism Map -> 2. Hype Check -> 3. What It Means).
 import { DOMAINS, domain, nextDomain, setActiveDomain, renderTabs } from "./domains.js?v=30";
-import { LANGS, LANG_STORAGE, langOptionsHtml as buildLangOptionsHtml } from "./langs.js?v=36";
+import { LANGS, LANG_STORAGE, hasNeuralTts, langOptionsHtml as buildLangOptionsHtml } from "./langs.js?v=40";
 import { renderSponsorSlot } from "./ads.js";
 import { mountArticleBar } from "./social.js?v=33";
 import { loadGlossary, termify, newScope, mountGlossaryTips } from "./glossary.js?v=35";
@@ -1180,16 +1180,24 @@ audioEl.ontimeupdate = () => {
     if (ep) bumpReadingProgress(Math.max(0.48, frac));
   }
 };
-let activeUtterance = null, speakTimer = null, pausedKey = null;
-function curSceneKey() { return ep ? `${ep.id}:${idx}` : ""; }
-function bestVoice() {
-  const vs = speechSynthesis.getVoices().filter((v) => /^en/i.test(v.lang));
-  const rank = (v) => (/natural|neural|online/i.test(v.name) ? 100 : 0) + (/premium|enhanced/i.test(v.name) ? 80 : 0) +
-    (/google/i.test(v.name) ? 50 : 0) + (/samantha|ava|allison|zoe|aria|jenny|serena|karen/i.test(v.name) ? 30 : 0) + (/en-US/i.test(v.lang) ? 5 : 0);
-  return vs.sort((a, b) => rank(b) - rank(a))[0];
+let activeUtterance = null, speakTimer = null, pausedKey = null, speakReqId = 0;
+const prewarmedTtsUrls = new Set();
+
+function curSceneKey() { return ep ? `${ep.id}:${idx}:${curLang}` : ""; }
+
+function voicesForLang(lang) {
+  const vs = ("speechSynthesis" in window) ? speechSynthesis.getVoices() : [];
+  const code = String(lang || "en").toLowerCase();
+  const base = code.split("-")[0];
+  const exact = vs.filter((v) => String(v.lang || "").toLowerCase().replace("_", "-") === code);
+  const pool = exact.length ? exact : vs.filter((v) => String(v.lang || "").toLowerCase().startsWith(base));
+  const rank = (v) => (/natural|neural|online/i.test(v.name) ? 100 : 0) + (/premium|enhanced/i.test(v.name) ? 80 : 0) + (/google/i.test(v.name) ? 40 : 0);
+  return [...pool].sort((a, b) => rank(b) - rank(a));
 }
 speechSynthesis.onvoiceschanged = () => {};
+
 function stopVoice() {
+  speakReqId++;
   pausedKey = null;
   clearTimeout(speakTimer);
   clearTimeout(timer);
@@ -1201,6 +1209,7 @@ function stopVoice() {
   if ($("#play") && !playing) $("#play").textContent = "▶ Listen";
 }
 function pauseVoice() {
+  speakReqId++;
   clearTimeout(speakTimer);
   clearTimeout(timer);
   if (audioEl.src && !audioEl.ended && audioEl.currentTime > 0) {
@@ -1217,7 +1226,7 @@ function pauseVoice() {
   return false;
 }
 function stripSpeakerTags(text) {
-  return String(text || "").replace(/^\s*(Ava|Brian)\s*[:：]\s*/gim, "");
+  return String(text || "").replace(/^\s*(Ava|Brian|艾娃|布莱恩)\s*[:：]\s*/gim, "");
 }
 
 function formatTranscriptHtml(text) {
@@ -1230,41 +1239,151 @@ function formatTranscriptHtml(text) {
     const rawSpk = m[1];
     const isAva = /^(ava|艾娃)$/i.test(rawSpk);
     const label = isAva ? "Ava" : "Brian";
-    return `<div class="dlg-turn"><span class="dlg-spk ${isAva ? "spk-ava" : "spk-brian"}">${label}</span><span class="dlg-txt">${esc(m[2])}</span></div>`;
+    const roleTip = isAva ? "Sharp Pop-Culture & Reality Check Host" : "First-Principles Mars Geek Host";
+    return `<div class="dlg-turn"><span class="dlg-spk ${isAva ? "spk-ava" : "spk-brian"}" title="${roleTip}">${label}</span><span class="dlg-txt">${esc(m[2])}</span></div>`;
   }).join("") + `</div>`;
 }
 
-function speak(text, done, audio) {
-  stopVoice();
-  const spokenText = stripSpeakerTags(text);
-  if (!$("#voice").checked) return void (timer = setTimeout(done, Math.max(4000, spokenText.length * 60)));
-  if (audio) {
-    audioEl.src = audio;
-    audioEl.load();
-    audioEl.onended = done;
-    audioEl.onerror = () => {
-      // Never silently hijack a real MP3 episode with robotic browser speechSynthesis unless MP3 is truly 404
-      console.warn("audio playback error:", audio);
-      playing = false;
-      if ($("#play")) $("#play").textContent = "▶ Listen";
-    };
-    return void audioEl.play().catch((err) => {
-      // On iOS Safari, autoplay without gesture rejects with NotAllowedError; wait for tap instead of robotic browser TTS
-      console.warn("audio play blocked:", err?.name || err);
-      playing = false;
-      if ($("#play")) $("#play").textContent = "▶ Tap to listen";
-    });
+function buildTtsUrl(lang, dialogueText) {
+  const clean = String(dialogueText || "").trim().slice(0, 3200);
+  return `/api/tts?v=1&lang=${encodeURIComponent(lang || "en")}&text=${encodeURIComponent(clean)}`;
+}
+
+function getCachedDialogue(scene, sceneIdx, lang) {
+  if (!scene) return "";
+  if (!lang || lang === "en") return String(scene.narration || "").trim();
+  const pre = scene.i18n?.[lang];
+  if (pre && isCompleteTranslation(scene.narration, pre, lang)) return String(pre).trim();
+  if (ep?.id) {
+    try {
+      const cached = localStorage.getItem(`zephyr_tr_v3_${lang}_${ep.id}_${sceneIdx}`);
+      if (cached && isCompleteTranslation(scene.narration, cached, lang)) return cached.trim();
+    } catch {}
   }
-  if (!("speechSynthesis" in window)) return void (timer = setTimeout(done, Math.max(4000, spokenText.length * 60)));
-  speakTimer = setTimeout(() => {
-    const u = new SpeechSynthesisUtterance(spokenText);
-    u.voice = bestVoice() || null; u.rate = 1.04; u.pitch = 1.02;
-    u.onend = () => { activeUtterance = null; done(); };
-    u.onerror = () => { activeUtterance = null; };
+  return "";
+}
+
+function prewarmSceneAudio(sceneIdx, lang = curLang) {
+  if (!ep?.scenes?.[sceneIdx] || !hasNeuralTts(lang)) return;
+  const dlg = getCachedDialogue(ep.scenes[sceneIdx], sceneIdx, lang);
+  if (!dlg) return;
+  const url = buildTtsUrl(lang, dlg);
+  if (prewarmedTtsUrls.has(url)) return;
+  if (prewarmedTtsUrls.size > 60) prewarmedTtsUrls.clear();
+  prewarmedTtsUrls.add(url);
+  fetch(url, { priority: "low" }).catch(() => {});
+}
+
+// Multi-turn browser speechSynthesis fallback for ~160 ultra-rare dialects (or offline mode)
+function speakBrowserDualHost(dialogueText, lang, done, myReqId) {
+  const plain = stripSpeakerTags(dialogueText);
+  if (!("speechSynthesis" in window)) {
+    timer = setTimeout(done, Math.max(4000, plain.length * 60));
+    return;
+  }
+  const lines = String(dialogueText || "")
+    .replace(/([^\n])\s+(?=(?:Ava|Brian|艾娃|布莱恩)\s*[:：])/gi, "$1\n")
+    .split(/\n+/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+  const turns = lines.map((line, i) => {
+    const m = line.match(/^(Ava|Brian|艾娃|布莱恩)\s*[:：]\s*([\s\S]*)$/i);
+    if (m) return { isAva: /^(ava|艾娃)$/i.test(m[1]), body: m[2].trim() };
+    return { isAva: i % 2 === 0, body: line };
+  }).filter((t) => t.body);
+
+  const pool = voicesForLang(lang);
+  const femVoice = pool[0] || null;
+  const maleVoice = pool.find((v) => v !== femVoice) || femVoice;
+  let tIdx = 0;
+
+  const nextTurn = () => {
+    if (myReqId !== speakReqId || !playing) return;
+    if (tIdx >= turns.length) {
+      activeUtterance = null;
+      if ($("#play") && playing) $("#play").textContent = "⏸ Pause";
+      done();
+      return;
+    }
+    const turn = turns[tIdx++];
+    const u = new SpeechSynthesisUtterance(turn.body);
+    u.lang = lang || "en-US";
+    const chosen = turn.isAva ? femVoice : maleVoice;
+    if (chosen) u.voice = chosen;
+    u.rate = turn.isAva ? 1.05 : 1.03;
+    u.pitch = turn.isAva ? 1.08 : 0.90;
+    u.onend = () => { speakTimer = setTimeout(nextTurn, 140); };
+    u.onerror = () => { activeUtterance = null; done(); };
     activeUtterance = u;
+    if ($("#play") && playing) $("#play").textContent = "⏸ Pause";
     speechSynthesis.resume();
     speechSynthesis.speak(u);
-  }, 50);
+  };
+  speakTimer = setTimeout(nextTurn, 40);
+}
+
+function playNeuralAudioUrl(url, fallbackDialogue, lang, done, myReqId, allowApiRetry = false) {
+  audioEl.src = url;
+  audioEl.load();
+  audioEl.onended = () => {
+    if (myReqId !== speakReqId) return;
+    done();
+  };
+  audioEl.onerror = () => {
+    if (myReqId !== speakReqId) return;
+    if (allowApiRetry && hasNeuralTts(lang)) {
+      playNeuralAudioUrl(buildTtsUrl(lang, fallbackDialogue), fallbackDialogue, lang, done, myReqId, false);
+      return;
+    }
+    console.warn("neural /api/tts fallback to device speech:", lang);
+    speakBrowserDualHost(fallbackDialogue, lang, done, myReqId);
+  };
+  // Pre-warm next chapter in background while current chapter plays
+  if (ep?.scenes?.length > 1) {
+    prewarmSceneAudio((idx + 1) % ep.scenes.length, lang);
+  }
+  audioEl.play().then(() => {
+    if (myReqId === speakReqId && $("#play") && playing) $("#play").textContent = "⏸ Pause";
+  }).catch((err) => {
+    if (myReqId !== speakReqId) return;
+    console.warn("audio play blocked:", err?.name || err);
+    playing = false;
+    if ($("#play")) $("#play").textContent = "▶ Tap to listen";
+  });
+}
+
+function speak(text, done, legacyAudio) {
+  stopVoice();
+  const myReqId = ++speakReqId;
+  const scene = ep?.scenes?.[idx];
+  const lang = curLang || "en";
+  const baseText = stripSpeakerTags(text);
+  if (!$("#voice").checked) return void (timer = setTimeout(done, Math.max(4000, baseText.length * 60)));
+
+  const cachedDlg = getCachedDialogue(scene, idx, lang);
+  if (cachedDlg) {
+    if (hasNeuralTts(lang)) {
+      const useLegacy = Boolean(lang === "en" && legacyAudio);
+      const url = useLegacy ? legacyAudio : buildTtsUrl(lang, cachedDlg);
+      return void playNeuralAudioUrl(url, cachedDlg, lang, done, myReqId, useLegacy);
+    }
+    return void speakBrowserDualHost(cachedDlg, lang, done, myReqId);
+  }
+
+  // Translation for `lang` is not cached yet: translate first, then speak in native language
+  if ($("#play") && playing) $("#play").textContent = "⏳ Translating…";
+  translateText(text, lang).then((translated) => {
+    if (myReqId !== speakReqId || !playing) return;
+    const dlg = translated || text;
+    if (hasNeuralTts(lang)) {
+      playNeuralAudioUrl(buildTtsUrl(lang, dlg), dlg, lang, done, myReqId);
+    } else {
+      speakBrowserDualHost(dlg, lang, done, myReqId);
+    }
+  }).catch(() => {
+    if (myReqId !== speakReqId || !playing) return;
+    speakBrowserDualHost(text, "en", done, myReqId);
+  });
 }
 
 let curLang = localStorage.getItem(LANG_STORAGE) || "en";
@@ -1345,12 +1464,14 @@ async function renderTranscript(s) {
   if (curLang === "en") {
     box.hidden = true;
     box.innerHTML = "";
+    prewarmSceneAudio(idx, "en");
     return;
   }
   box.hidden = false;
   const prebaked = s.i18n?.[curLang];
   if (prebaked && isCompleteTranslation(s.narration, prebaked, curLang)) {
     box.innerHTML = formatTranscriptHtml(prebaked);
+    prewarmSceneAudio(idx, curLang);
     return;
   }
   const reqId = ++trReqId;
@@ -1359,6 +1480,7 @@ async function renderTranscript(s) {
     const translated = await translateText(s.narration, curLang);
     if (reqId !== trReqId) return;
     box.innerHTML = formatTranscriptHtml(translated);
+    prewarmSceneAudio(idx, curLang);
   } catch {
     if (reqId !== trReqId) return;
     box.innerHTML = prebaked ? formatTranscriptHtml(prebaked) : `<span class="tr-loading">Could not load translation right now.</span>`;
@@ -1368,7 +1490,10 @@ async function renderTranscript(s) {
 function setLang(code) {
   curLang = code;
   localStorage.setItem(LANG_STORAGE, code);
-  if (ep) renderTranscript(ep.scenes[idx]);
+  if (ep) {
+    renderTranscript(ep.scenes[idx]);
+    if (playing) speak(ep.scenes[idx].narration, onSceneAudioDone, ep.scenes[idx].audio);
+  }
 }
 
 function syncHeroStatusUi() {

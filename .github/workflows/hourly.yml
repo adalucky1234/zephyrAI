@@ -1,12 +1,12 @@
 name: hourly-episode
 on:
   schedule:
-    - cron: "7 */4 * * *"
+    - cron: "7 * * * *"
   workflow_dispatch:
     inputs:
       domain:
-        description: "Domain ID to generate (or 'all')"
-        default: "all"
+        description: "Domain ID(s) to generate (e.g. 'ai', 'tech', or 'all')"
+        default: ""
         required: false
 permissions:
   contents: write
@@ -16,7 +16,7 @@ concurrency:
 jobs:
   gen:
     runs-on: ubuntu-latest
-    timeout-minutes: 65
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -24,19 +24,33 @@ jobs:
           node-version: 22
       - name: Install dependencies
         run: npm ci || npm install
-      - name: Install free dual-host neural TTS (ffmpeg + edge-tts + offline piper-tts fallback)
+      - name: Generate tiered briefings (Tech & Finance 1h · Academic Science & Health 4h)
         run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
-          pip install -q edge-tts piper-tts
-      - name: Generate hourly briefings
-        run: node pipeline/generate.mjs "${{ github.event.inputs.domain || 'all' }}"
+          INPUT_DOM="${{ github.event.inputs.domain }}"
+          if [ -n "$INPUT_DOM" ]; then
+            if [ "$INPUT_DOM" = "tech" ]; then
+              TARGETS="ai,cybersecurity,cloud,chips,computer,startups,finance"
+            else
+              TARGETS="$INPUT_DOM"
+            fi
+          else
+            HOUR_UTC=$((10#$(date -u +%H)))
+            if [ $((HOUR_UTC % 4)) -eq 0 ]; then
+              echo "4-hour cycle (${HOUR_UTC}:00 UTC): refreshing all 18 domains (Tech/Finance + Academic Science/Health)"
+              TARGETS="all"
+            else
+              echo "Hourly cycle (${HOUR_UTC}:00 UTC): refreshing 7 Core Tech & Finance domains"
+              TARGETS="ai,cybersecurity,cloud,chips,computer,startups,finance"
+            fi
+          fi
+          node pipeline/generate.mjs "$TARGETS"
         env:
           GEMINI_API_KEY: "${{ secrets.GEMINI_API_KEY }}"
           PUSH_SECRET: "${{ secrets.PUSH_SECRET }}"
           DISCORD_WEBHOOK_URL: "${{ secrets.DISCORD_WEBHOOK_URL }}"
           NTFY_TOPIC: "${{ secrets.NTFY_TOPIC }}"
           DOMAIN_CONCURRENCY: "3"
-          MAX_RUN_MINUTES: "48"
+          MAX_RUN_MINUTES: "35"
       - name: Pull latest main, rebuild feeds & publish
         if: always()
         run: |

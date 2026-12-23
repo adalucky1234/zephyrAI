@@ -30,7 +30,9 @@ export async function expandNarrations(ep, genJson) {
   let fixed = 0;
   for (const [i, s] of ep.scenes.entries()) {
     if (narrationOk(s.narration)) continue;
-    const prompt = `Rewrite one chapter of a two-host science podcast (Ava = bright lead storyteller, Brian = curious co-host).
+    const prompt = `Rewrite one chapter of a two-host frontier podcast:
+- Ava = Sharp Pop-Culture & Reality-Check Queen (razor-witted, grounded in real life, playfully roasts Silicon Valley/Mars hype with vivid everyday metaphors).
+- Brian = First-Principles Mars Geek (obsessed with physics limits, orders of magnitude, rockets, and scaling bottlenecks).
 Headline: ${ep.headline}
 Chapter ${i + 1}: ${s.title || ""}
 FACTS YOU MAY USE (nothing else):
@@ -39,7 +41,7 @@ ${sceneFacts(ep, i)}
 CURRENT NARRATION (too short/long or wrong shape):
 ${s.narration || ""}
 
-Write 4 witty, humorous back-and-forth turns in strict newline order: Ava, Brian, Ava, Brian. Total 75-115 words (each turn 15-35 words; both hosts get real witty lines). Spoken style: contractions, playful skepticism and light teasing from Brian, sharp comebacks from Ava, punchy short sentences (<18 words each), at most one "!" per turn. Spell out numbers ("ninety-eight percent"). No digits, symbols, parentheses, markdown or emojis. Do not add any fact or number that is not in the FACTS.
+Write 4 electric, humorous back-and-forth turns in strict newline order: Ava, Brian, Ava, Brian. Total 80-115 words (each turn 16-30 words; both hosts get punchy lines). Spoken style: contractions, first-principles geek awe from Brian, sharp reality-check comebacks from Ava, short sentences (<18 words each), at most one "!" per turn. Spell out numbers and scaling words ("ninety-eight percent", "tenfold"—NEVER write digits like "10x"). No digits, symbols, parentheses, markdown or emojis. Do not add any fact or number that is not in the FACTS.
 Return ONLY JSON: {"narration":"Ava: ...\\nBrian: ...\\nAva: ...\\nBrian: ..."}`;
     for (let attempt = 0; attempt < 2; attempt++) {
       let cand = "";

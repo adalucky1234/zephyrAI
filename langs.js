@@ -253,6 +253,21 @@ export const LANGS = [
 
 const escAttr = (s) => String(s ?? "").replace(/[&<>"]/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[m]));
 
+// 81 language codes supported by /api/tts with genuine 2-host (Female + Male) 24kHz 96kbps Neural studio voices
+export const NEURAL_TTS_CODES = new Set([
+  "af", "am", "ar", "az", "bg", "bn", "bs", "ca", "cs", "cy", "da", "de", "el", "en", "es", "et",
+  "fa", "fi", "fil", "fr", "ga", "gl", "gu", "he", "hi", "hr", "hu", "id", "is", "it", "iu", "iw",
+  "ja", "jv", "ka", "kk", "km", "kn", "ko", "lo", "lt", "lv", "mk", "ml", "mn", "mr", "ms", "mt",
+  "my", "nb", "ne", "nl", "no", "pl", "ps", "pt", "ro", "ru", "si", "sk", "sl", "so", "sq", "sr",
+  "su", "sv", "sw", "ta", "te", "th", "tl", "tr", "uk", "ur", "uz", "vi", "yue", "zh", "zh-cn", "zh-tw", "zu",
+]);
+
+export function hasNeuralTts(lang) {
+  const c = String(lang || "en").trim().toLowerCase();
+  if (!c) return true;
+  return NEURAL_TTS_CODES.has(c) || NEURAL_TTS_CODES.has(c.split("-")[0]);
+}
+
 export function langOptionsHtml(curLang = "en") {
   const pop = LANGS.filter(([c]) => POPULAR_CODES.has(c));
   const rest = LANGS.filter(([c]) => !POPULAR_CODES.has(c));
