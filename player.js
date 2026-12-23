@@ -1,7 +1,7 @@
 // zephyrbrief scene player: Flowchart-first 3-scene interactive briefing
 // (1. System & Mechanism Map -> 2. Hype Check -> 3. What It Means).
 import { DOMAINS, domain, nextDomain, setActiveDomain, renderTabs } from "./domains.js?v=47";
-import { LANGS, LANG_STORAGE, hasNeuralTts, langOptionsHtml as buildLangOptionsHtml } from "./langs.js?v=48";
+import { LANGS, LANG_STORAGE, hasNeuralTts, langOptionsHtml as buildLangOptionsHtml, syncHeaderLangPill } from "./langs.js?v=49";
 import { renderSponsorSlot } from "./ads.js";
 import { mountArticleBar } from "./social.js?v=33";
 import { loadGlossary, termify, newScope, mountGlossaryTips } from "./glossary.js?v=35";
@@ -1605,6 +1605,7 @@ async function renderTranscript(s) {
   const box = stage.querySelector(".tr-sub");
   if (!box) return;
   document.querySelectorAll(".lang-select, #header-lang").forEach((sel) => { sel.value = curLang; });
+  syncHeaderLangPill(curLang);
   if (curLang === "en") {
     box.hidden = true;
     box.innerHTML = "";
@@ -1632,6 +1633,7 @@ function setLang(code) {
   curLang = code;
   localStorage.setItem(LANG_STORAGE, code);
   document.querySelectorAll(".lang-select, #header-lang").forEach((sel) => { sel.value = curLang; });
+  syncHeaderLangPill(curLang);
   if (ep) {
     renderTranscript(ep.scenes[idx]);
     if (playing) speak(ep.scenes[idx].narration, onSceneAudioDone, ep.scenes[idx].audio);
@@ -2096,6 +2098,7 @@ async function renderMoreStories() {
   if (hl) {
     if (!hl.options.length) hl.innerHTML = langOptionsHtml();
     hl.value = curLang;
+    syncHeaderLangPill(curLang);
     hl.onchange = (ev) => setLang(ev.target.value);
   }
   window.addEventListener("popstate", async () => {

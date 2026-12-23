@@ -271,6 +271,29 @@ export function hasNeuralTts(lang) {
   return NEURAL_TTS_CODES.has(c) || NEURAL_TTS_CODES.has(c.split("-")[0]);
 }
 
+export function shortLangLabel(code = "en") {
+  if (!code || code === "en") return "EN";
+  if (code === "zh-CN" || code === "zh") return "中文";
+  if (code === "zh-TW") return "繁中";
+  const hit = LANGS.find(([c]) => c === code);
+  if (!hit) return String(code).toUpperCase().slice(0, 5);
+  const native = hit[1].replace(/^English\s*\+\s*/i, "").split("·")[0].replace(/\s*\([^)]*\)/g, "").trim();
+  return native.length > 8 ? native.slice(0, 7) + "…" : native;
+}
+
+export function syncHeaderLangPill(code) {
+  const pill = document.querySelector(".header-lang-pill");
+  const sel = document.getElementById("header-lang");
+  if (!pill || !sel) return;
+  let badge = pill.querySelector(".header-lang-lbl");
+  if (!badge) {
+    badge = document.createElement("span");
+    badge.className = "header-lang-lbl";
+    pill.insertBefore(badge, sel);
+  }
+  badge.textContent = shortLangLabel(code || sel.value || "en");
+}
+
 export function langOptionsHtml(curLang = "en") {
   const pop = LANGS.filter(([c]) => POPULAR_CODES.has(c));
   const rest = LANGS.filter(([c]) => !POPULAR_CODES.has(c));

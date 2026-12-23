@@ -1,6 +1,6 @@
 // zephyrbrief Home: 3-Act Editorial Magazine Layout (Cover Spread -> Spotlight Trio -> Stream + Sticky Rail)
 import { DOMAINS, renderTabs } from "./domains.js?v=47";
-import { LANG_STORAGE, hasNeuralTts, langOptionsHtml } from "./langs.js?v=48";
+import { LANG_STORAGE, hasNeuralTts, langOptionsHtml, syncHeaderLangPill } from "./langs.js?v=49";
 import { applyAccent } from "./theme.js?v=47";
 import "./auth.js?v=27";
 import { renderSponsorSlot } from "./ads.js";
@@ -27,6 +27,7 @@ function syncLangSelects() {
     if (!sel.options.length) sel.innerHTML = langOptionsHtml(homeLang);
     sel.value = homeLang;
   }
+  syncHeaderLangPill(homeLang);
 }
 syncLangSelects();
 function onHomeLangChange(e) {
@@ -356,18 +357,6 @@ function stopHomePreview() {
   homePlayer.progress = 0;
   homePlayer.curSec = 0;
   homePlayer.durSec = 0;
-  // Also seamless-transition without interrupting audio if the user taps the headline/card of the currently playing/paused story
-  root.querySelectorAll("a.ed-lead-link, a.ed-spot-link, a.ed-row-link").forEach((a) => {
-    a.addEventListener("click", (e) => {
-      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey) return;
-      if (!homePlayer.entry || homePlayer.state === "idle") return;
-      const targetHref = href(homePlayer.entry.d, homePlayer.entry.item.id);
-      if (a.getAttribute("href") === targetHref) {
-        e.preventDefault();
-        openSeamlessReader(homePlayer.entry);
-      }
-    });
-  });
   syncOrbButtons();
 }
 
@@ -972,7 +961,7 @@ async function openSeamlessReader(entry) {
   }
   history.pushState({ spaReader: true, d: d.id, ep: item.id }, "", href(d, item.id));
   window.scrollTo(0, 0);
-  await import("./player.js?v=48");
+  await import("./player.js?v=49");
 }
 
 renderFilters();
