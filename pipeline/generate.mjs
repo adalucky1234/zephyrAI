@@ -12,7 +12,6 @@ const execFileAsync = promisify(execFile);
 
 const TEXT_MODELS = ["gemini-3.6-flash", "gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.8-flash", "gemini-3.7-flash"];
 const TTS_MODEL = "gemini-3.8-flash-tts";
-const IMG_MODELS = ["gemini-2.0-flash-preview-image-generation", "gemini-3.1-flash-lite-image", "gemini-3.1-flash-image"];
 const KEY = process.env.GEMINI_API_KEY;
 const FORCE = process.argv.includes("--force");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -829,131 +828,41 @@ async function addAudio(dir, ep, allowGeminiFallback) {
   for (const old of (await readdir(`${dir}/audio`)).sort().reverse().slice(24)) await rm(`${dir}/audio/${old}`, { recursive: true, force: true });
 }
 
-function sanitizeAndValidateSvg(rawSvg) {
-  let s = String(rawSvg || "").trim();
-  // Remove XML comments (LLMs often place bare '&' or '--' inside comments)
-  s = s.replace(/<!--[\s\S]*?-->/g, "");
-  // Force exact W3C SVG root namespace (prevents Safari blue '[?]' on hallucinated xmlns=".../2000/xml")
-  s = s.replace(/<svg\b[^>]*>/i, (tag) => {
-    let fixed = tag.replace(/\bxmlns\s*=\s*["'][^"']*["']/gi, 'xmlns="http://www.w3.org/2000/svg"');
-    if (!/\bxmlns\s*=/i.test(fixed)) fixed = fixed.slice(0, -1) + ' xmlns="http://www.w3.org/2000/svg">';
-    return fixed;
-  });
-  // Deduplicate duplicate attributes on any XML element
-  s = s.replace(/<([a-zA-Z_][\w:.-]*)(\s+[^>]*?)(\s*\/?>)/g, (_, tag, attrs, close) => {
-    const seen = new Set();
-    const kept = [];
-    for (const m of attrs.matchAll(/([a-zA-Z_:][\w:.-]*)\s*=\s*("[^"]*"|'[^']*')/g)) {
-      if (!seen.has(m[1])) { seen.add(m[1]); kept.push(m[0]); }
-    }
-    return `<${tag}${kept.length ? " " + kept.join(" ") : ""}${close}`;
-  });
-  // Escape any unescaped ampersands
-  s = s.replace(/&(?!(?:amp|lt|gt|quot|apos|#\d+|#x[0-9a-fA-F]+);)/g, "&amp;");
-  // Verify strict XML + SVG root namespace with Python's ElementTree parser
-  execFileSync(
-    "python3",
-    ["-c", "import sys, xml.etree.ElementTree as ET; r = ET.fromstring(sys.stdin.read()); assert r.tag == '{http://www.w3.org/2000/svg}svg'"],
-    { input: s, stdio: ["pipe", "ignore", "pipe"], timeout: 5000 }
-  );
-  return s;
+function fnv1a32(str) {
+  let h = 2166136261;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
 }
 
-async function pruneOldImages(dir, keepFiles) {
-  const all = (await readdir(`${dir}/img`)).sort().reverse();
-  for (const old of all.slice(48)) {
-    const rel = `${dir}/img/${old}`;
-    if (!keepFiles.has(rel)) await rm(rel, { force: true });
-  }
-}
-
-let imgQuotaExhausted = false;
-async function addImage(dir, ep, d, protectedImages = new Set()) {
-  await mkdir(`${dir}/img`, { recursive: true });
-  // Tier 1: Raster AIGC editorial illustration via Gemini Image models
-  if (!imgQuotaExhausted) {
-    try {
-      const prompt = `Minimalist 16:9 Medium/Anthropic-style editorial spot illustration: warm off-white parchment background (#F4F3EE), crisp charcoal ink linework (#141413), flat muted ${d.color} accents, generous whitespace, NO text or letters anywhere. Specific subject (${d.name}): ${ep.headline}. ${ep.scenes[0]?.hook || ""}`;
-      const { res: r } = await genWithFallback(IMG_MODELS, {
-        contents: [{ parts: [{ text: prompt }] }],
-        generationConfig: { responseModalities: ["IMAGE"] },
-      });
-      const part = r.candidates?.[0]?.content?.parts?.find((p) => p.inlineData?.data);
-      if (part) {
-        const ext = part.inlineData.mimeType?.includes("jpeg") ? "jpg" : "png";
-        const file = `${dir}/img/${ep.id}.${ext}`;
-        await writeFile(file, Buffer.from(part.inlineData.data, "base64"));
-        ep.image = file;
-        protectedImages.add(file);
-        await pruneOldImages(dir, protectedImages);
-        return;
-      }
-    } catch (e) {
-      if (/limit:\s*0|prepayment|billing/i.test(e.message)) imgQuotaExhausted = true;
-      console.warn("  raster img fallback to vector AIGC:", e.message.slice(0, 90));
-    }
-  }
-
-  // Tier 2: Guaranteed story-specific AIGC Vector Editorial Illustration (.svg) via Gemini Text
+// Zero-API cover art shuffler: picks pseudo-randomly from the domain's existing 24-48 image pool
+// while excluding the last ~20 visible Archive articles' images so adjacent/nearby repeats never occur.
+async function addImage(dir, ep, d, idx = []) {
+  let files = [];
   try {
-    const svgPrompt = `Create a bespoke, gallery-grade 16:9 Medium/New Yorker/Anthropic Research style editorial vector illustration as pure standalone SVG code for this specific ${d.name} story:
-Headline: "${ep.headline}"
-Thesis: "${ep.scenes[0]?.hook || ""}"
-Key components: ${(ep.scenes[0]?.nodes || []).map((n) => n.label).join(", ")}
-
-STRICT ART DIRECTION:
-- Root element MUST be: <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450" width="800" height="450">
-- Background rect filling 800x450 with warm editorial parchment #F4F3EE and subtle paper grain or fine architectural grid lines (#E5E4DF).
-- Draw an evocative, recognizable visual metaphor of the SPECIFIC subject above (e.g. physical apparatus, biological cell/organ/molecule, silicon wafer layers, orbital trajectory, robotic arm, balance-sheet scale, cryptographic lock/shield) using 18-35 layered SVG primitives (<path>, <circle>, <rect>, <line>, <ellipse>, <polygon>, <g>) with crisp charcoal ink strokes (#141413, stroke-width 2 to 3.5, stroke-linecap="round"), warm ivory fills (#FAF9F5, #FFFFFF), and bold focal accents in ${d.color}.
-- NO <text>, NO letters, NO numbers, NO <script>, NO external <image> URLs anywhere! Pure geometric & organic vector art centered cleanly in the 800x450 frame.
-- Output ONLY the raw <svg>...</svg> XML markup, nothing else.`;
-    const { res } = await genWithFallback(TEXT_MODELS, {
-      contents: [{ parts: [{ text: svgPrompt }] }],
-    });
-    const raw = res.candidates?.[0]?.content?.parts?.[0]?.text || "";
-    const match = raw.match(/<svg\b[\s\S]*?<\/svg>/i);
-    if (match && !/<script|<text|<foreignObject/i.test(match[0])) {
-      const validSvg = sanitizeAndValidateSvg(match[0]);
-      const file = `${dir}/img/${ep.id}.svg`;
-      await writeFile(file, validSvg);
-      ep.image = file;
-      protectedImages.add(file);
-      await pruneOldImages(dir, protectedImages);
-    }
-  } catch (e) {
-    console.warn("  svg aigc failed:", e.message);
+    files = (await readdir(`${dir}/img`))
+      .filter((f) => /\.(?:jpg|jpeg|png|webp|svg)$/i.test(f) && !/\.diagram\.png$/i.test(f))
+      .sort();
+  } catch {}
+  if (!files.length) return;
+  const pool = files.map((f) => `${dir}/img/${f}`);
+  const windowSize = Math.min(Math.max(1, pool.length - 4), 20);
+  const recentUsed = new Set();
+  const seenVis = new Set();
+  for (const e of idx) {
+    const vk = String(e?.url || e?.headline || e?.id || "").toLowerCase();
+    if (vk && seenVis.has(vk)) continue;
+    if (vk) seenVis.add(vk);
+    if (e?.image) recentUsed.add(e.image);
+    if (recentUsed.size >= windowSize) break;
   }
-  // Tier 3: Guaranteed zero-API editorial schematic SVG (never leaves an episode without cover art)
-  if (!ep.image) {
-    const color = d.color || "#C96442";
-    const nodes = (ep.scenes?.[0]?.nodes || []).slice(0, 7);
-    const seedStr = `${d.id}:${ep.id}:${ep.headline || ""}`;
-    let h = 2166136261;
-    for (let i = 0; i < seedStr.length; i++) h = Math.imul(h ^ seedStr.charCodeAt(i), 16777619);
-    const rnd = () => { h = Math.imul(h ^ (h >>> 15), 2246822507); return ((h >>> 0) % 1000) / 1000; };
-    const cx = 400, cy = 225, ringR = 128;
-    const pts = (nodes.length >= 4 ? nodes : [{ crux: false }, { crux: true }, {}, {}, {}]).map((n, i, arr) => {
-      if (n.crux) return { x: cx, y: cy, r: 34, crux: true };
-      const ang = (i / arr.length) * Math.PI * 2 + rnd() * 0.45;
-      const dist = ringR * (0.72 + rnd() * 0.34);
-      return { x: Math.round(cx + Math.cos(ang) * dist), y: Math.round(cy + Math.sin(ang) * dist), r: 16 + Math.round(rnd() * 10), crux: false };
-    });
-    const lines = pts.map((p, i) => {
-      const q = pts[(i + 1) % pts.length];
-      return `<path d="M ${p.x} ${p.y} Q ${(p.x + q.x) / 2 + Math.round((rnd() - 0.5) * 40)} ${(p.y + q.y) / 2 + Math.round((rnd() - 0.5) * 40)} ${q.x} ${q.y}" fill="none" stroke="#141413" stroke-width="2.2" stroke-opacity="0.38" stroke-linecap="round"/>`;
-    }).join("");
-    const spokes = pts.filter((p) => !p.crux).map((p) =>
-      `<line x1="${cx}" y1="${cy}" x2="${p.x}" y2="${p.y}" stroke="${color}" stroke-width="2" stroke-dasharray="5 5" stroke-opacity="0.55"/>`
-    ).join("");
-    const shapes = pts.map((p, i) => p.crux
-      ? `<circle cx="${p.x}" cy="${p.y}" r="${p.r + 14}" fill="${color}" fill-opacity="0.14"/><circle cx="${p.x}" cy="${p.y}" r="${p.r}" fill="${color}" stroke="#141413" stroke-width="2.8"/><circle cx="${p.x}" cy="${p.y}" r="10" fill="#FAF9F5"/>`
-      : `<circle cx="${p.x}" cy="${p.y}" r="${p.r}" fill="${i % 2 === 0 ? "#FAF9F5" : "#FFFFFF"}" stroke="#141413" stroke-width="2.4"/><circle cx="${p.x}" cy="${p.y}" r="4.5" fill="${color}"/>`
-    ).join("");
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450" width="800" height="450"><rect width="800" height="450" fill="#F4F3EE"/><circle cx="400" cy="225" r="185" fill="none" stroke="#141413" stroke-width="1.2" stroke-opacity="0.12"/><circle cx="400" cy="225" r="128" fill="none" stroke="${color}" stroke-width="1.4" stroke-opacity="0.22" stroke-dasharray="6 6"/>${lines}${spokes}${shapes}</svg>`;
-    const file = `${dir}/img/${ep.id}.svg`;
-    await writeFile(file, svg);
-    ep.image = file;
-  }
+  let candidates = pool.filter((p) => !recentUsed.has(p));
+  if (!candidates.length) candidates = pool.filter((p) => p !== idx[0]?.image);
+  if (!candidates.length) candidates = pool;
+  const seed = `${d.id}:${ep.id}:${ep.headline || ""}:${idx.length}`;
+  ep.image = candidates[fnv1a32(seed) % candidates.length];
 }
 
 function parseEpisodeJson(raw) {
@@ -1036,8 +945,7 @@ async function run(d) {
 
   await ensureCompleteTranslations(ep);
   if (hasEdgeTts || d.tts) await addAudio(dir, ep, Boolean(d.tts));
-  const protectedImages = new Set(idx.slice(0, 48).map((e) => e.image).filter(Boolean));
-  await addImage(dir, ep, d, protectedImages);
+  await addImage(dir, ep, d, idx);
 
   await writeFile(`${dir}/latest.json`, JSON.stringify(ep, null, 2));
   await writeFile(`${dir}/${ep.id}.json`, JSON.stringify(ep, null, 2));
