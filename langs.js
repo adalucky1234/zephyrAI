@@ -7,7 +7,7 @@ export const POPULAR_CODES = new Set([
 ]);
 
 export const LANGS = [
-  ["en", "English only"],
+  ["en", "English"],
   // Popular world languages
   ["zh-CN", "English + 中文 (简体) · Chinese Simplified"],
   ["zh-TW", "English + 中文 (繁體) · Chinese Traditional"],

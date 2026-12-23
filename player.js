@@ -1,7 +1,7 @@
 // zephyrbrief scene player: Flowchart-first 3-scene interactive briefing
 // (1. System & Mechanism Map -> 2. Hype Check -> 3. What It Means).
 import { DOMAINS, domain, nextDomain, setActiveDomain, renderTabs } from "./domains.js?v=47";
-import { LANGS, LANG_STORAGE, hasNeuralTts, langOptionsHtml as buildLangOptionsHtml } from "./langs.js?v=47";
+import { LANGS, LANG_STORAGE, hasNeuralTts, langOptionsHtml as buildLangOptionsHtml } from "./langs.js?v=48";
 import { renderSponsorSlot } from "./ads.js";
 import { mountArticleBar } from "./social.js?v=33";
 import { loadGlossary, termify, newScope, mountGlossaryTips } from "./glossary.js?v=35";

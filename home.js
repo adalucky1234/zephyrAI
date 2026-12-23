@@ -1,6 +1,6 @@
 // zephyrbrief Home: 3-Act Editorial Magazine Layout (Cover Spread -> Spotlight Trio -> Stream + Sticky Rail)
 import { DOMAINS, renderTabs } from "./domains.js?v=47";
-import { LANG_STORAGE, hasNeuralTts, langOptionsHtml } from "./langs.js?v=47";
+import { LANG_STORAGE, hasNeuralTts, langOptionsHtml } from "./langs.js?v=48";
 import { applyAccent } from "./theme.js?v=47";
 import "./auth.js?v=27";
 import { renderSponsorSlot } from "./ads.js";
@@ -972,7 +972,7 @@ async function openSeamlessReader(entry) {
   }
   history.pushState({ spaReader: true, d: d.id, ep: item.id }, "", href(d, item.id));
   window.scrollTo(0, 0);
-  await import("./player.js?v=47");
+  await import("./player.js?v=48");
 }
 
 renderFilters();
