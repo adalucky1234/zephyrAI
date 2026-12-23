@@ -79,10 +79,11 @@ def ensure_piper_model(speaker: str) -> str:
     json_path = os.path.join(PIPER_CACHE, f"{name}.onnx.json")
     for url, path in [(onnx_url, onnx_path), (json_url, json_path)]:
         if not os.path.exists(path) or os.path.getsize(path) < 100:
+            tmp_path = f"{path}.{os.getpid()}.tmp"
             req = urllib.request.Request(url, headers={"User-Agent": "zephyrbrief/2.0"})
-            with urllib.request.urlopen(req, timeout=45) as resp, open(path + ".tmp", "wb") as f:
+            with urllib.request.urlopen(req, timeout=45) as resp, open(tmp_path, "wb") as f:
                 shutil.copyfileobj(resp, f)
-            os.replace(path + ".tmp", path)
+            os.replace(tmp_path, path)
     return onnx_path
 
 

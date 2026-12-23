@@ -8,6 +8,36 @@ const RW_KEY = "zephyr_rewards_v1";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[m]));
 
+// Universal capture-phase image error handler across Home, Reader, Archive & Saved drawer
+// so iOS Safari never displays a broken '[?]' icon if an illustration fails to load or decode.
+if (typeof window !== "undefined") {
+  window.addEventListener("error", (ev) => {
+    const img = ev?.target;
+    if (!img || img.tagName !== "IMG") return;
+    const orb = img.closest(".ed-orb");
+    if (orb) {
+      orb.classList.add("ed-orb-fallback");
+      orb.innerHTML = `<span>${esc(orb.dataset.emoji || "◆")}</span>`;
+      return;
+    }
+    const cover = img.closest("#cover");
+    if (cover) {
+      cover.hidden = true;
+      cover.innerHTML = "";
+      document.getElementById("hero")?.classList.remove("has-art");
+      return;
+    }
+    const storyThumb = img.closest(".story-thumb");
+    if (storyThumb) {
+      storyThumb.remove();
+      return;
+    }
+    if (img.classList.contains("ep-thumb") || img.classList.contains("saved-thumb")) {
+      img.remove();
+    }
+  }, true);
+}
+
 function readJson(key) {
   try { return JSON.parse(localStorage.getItem(key) || "{}") || {}; } catch { return {}; }
 }

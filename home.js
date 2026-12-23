@@ -6,7 +6,7 @@ import "./auth.js?v=27";
 import { renderSponsorSlot } from "./ads.js";
 import {
   isPinned, togglePin, getProgress, renderProgressBadgeHtml, mountSavedDrawer,
-} from "./reading.js";
+} from "./reading.js?v=39";
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[m]));
@@ -17,7 +17,7 @@ mountSavedDrawer();
 renderSponsorSlot();
 
 $("#home-count").textContent = DOMAINS.length;
-$("#home-date").textContent = new Date().toLocaleDateString("en-US", { timeZone: "America/Los_Angeles", weekday: "long", month: "long", day: "numeric" }) + " · updated hourly (PT)";
+$("#home-date").textContent = new Date().toLocaleDateString("en-US", { timeZone: "America/Los_Angeles", weekday: "long", month: "long", day: "numeric" }) + " · updated every 4h (PT)";
 
 // Global 180+ language selector synced with reader
 const langSel = $("#home-lang");
@@ -63,10 +63,11 @@ function pinBtn(d, item) {
 }
 
 function circleArt(d, item, cls = "ed-orb") {
+  const emoji = esc(d.emoji || "◆");
   if (item.image) {
-    return `<div class="${cls}" style="--c:${esc(d.color)}"><img src="${esc(item.image)}" alt="${esc(item.headline)}" loading="lazy"></div>`;
+    return `<div class="${cls}" style="--c:${esc(d.color)}" data-emoji="${emoji}"><img src="${esc(item.image)}" alt="${esc(item.headline)}" loading="lazy"></div>`;
   }
-  return `<div class="${cls} ed-orb-fallback" style="--c:${esc(d.color)}"><span>${esc(d.emoji || "◆")}</span></div>`;
+  return `<div class="${cls} ed-orb-fallback" style="--c:${esc(d.color)}"><span>${emoji}</span></div>`;
 }
 
 function leadHtml(entry, hook) {

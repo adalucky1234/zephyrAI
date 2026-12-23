@@ -15,7 +15,7 @@ import {
   renderHeroRingSvg,
   mountSavedDrawer,
   mountStreakChip,
-} from "./reading.js";
+} from "./reading.js?v=39";
 
 let curDomain = domain;
 renderTabs("read.html");
@@ -1712,7 +1712,7 @@ async function renderMoreStories() {
       `<div class="story-card-wrap">` +
         `<a class="story-card" href="read.html?d=${esc(dom.id)}&ep=${encodeURIComponent(item.id)}" data-ep="${esc(item.id)}">` +
           `<div class="story-copy">` +
-            `<div class="story-meta"><span class="t-dot" style="--c:${esc(dom.color)}"></span><b>${esc(formatEpTimestamp(item.id))}</b><span>· ${esc(pub)}</span></div>` +
+            `<div class="story-meta"><span class="t-dot" style="--c:${esc(dom.color)}"></span><b>${esc(formatPtStamp(item))}</b><span>· ${esc(pub)}</span></div>` +
             `<h3 class="story-h">${esc(item.headline)}</h3>` +
             (srcHeadline && srcHeadline.toLowerCase() !== String(item.headline).toLowerCase() ? `<p class="story-p">${esc(srcHeadline)}</p>` : "") +
             `<div class="story-foot">${renderProgressBadgeHtml(pct)}<span>· Audio</span></div>` +

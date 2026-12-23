@@ -3,9 +3,12 @@
 // (1. system -> 2. crux -> 3. advantage) -> validate & epistemic safety gate -> neural TTS -> publish.
 // Run: GEMINI_API_KEY=... node pipeline/generate.mjs [domainId|all] [--force]    (Node 20+, zero dependencies)
 import { writeFile, mkdir, readFile, readdir, rm } from "node:fs/promises";
-import { execFileSync } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
+import { promisify } from "node:util";
 import { lintEpisode, loadSkillSection } from "./quality.mjs";
 import { polishEpisode } from "./polish.mjs";
+
+const execFileAsync = promisify(execFile);
 
 const TEXT_MODELS = ["gemini-3.6-flash", "gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.8-flash", "gemini-3.7-flash"];
 const TTS_MODEL = "gemini-3.8-flash-tts";
@@ -799,7 +802,7 @@ async function addAudio(dir, ep, allowGeminiFallback) {
       let ok = false;
       for (let attempt = 0; attempt < 2 && !ok; attempt++) {
         try {
-          execFileSync("python3", [TTS_SCRIPT, s.narration, mp3], { stdio: ["ignore", "ignore", "pipe"], timeout: 150000 });
+          await execFileAsync("python3", [TTS_SCRIPT, s.narration, mp3], { timeout: 150000, maxBuffer: 4 * 1024 * 1024 });
           s.audio = mp3;
           ok = true;
         } catch (e) {
@@ -818,7 +821,7 @@ async function addAudio(dir, ep, allowGeminiFallback) {
       });
       const base = `${dir}/audio/${ep.id}/${i}`;
       await writeFile(`${base}.wav`, wav(Buffer.from(r.candidates[0].content.parts[0].inlineData.data, "base64")));
-      if (hasFfmpeg) { execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-i", `${base}.wav`, "-b:a", "56k", mp3]); await rm(`${base}.wav`); s.audio = mp3; }
+      if (hasFfmpeg) { await execFileAsync("ffmpeg", ["-y", "-loglevel", "error", "-i", `${base}.wav`, "-b:a", "56k", mp3]); await rm(`${base}.wav`); s.audio = mp3; }
       else s.audio = `${base}.wav`;
       await sleep(7000);
     } catch (e) { console.warn("  tts failed scene", i, e.message); }
@@ -826,8 +829,46 @@ async function addAudio(dir, ep, allowGeminiFallback) {
   for (const old of (await readdir(`${dir}/audio`)).sort().reverse().slice(24)) await rm(`${dir}/audio/${old}`, { recursive: true, force: true });
 }
 
+function sanitizeAndValidateSvg(rawSvg) {
+  let s = String(rawSvg || "").trim();
+  // Remove XML comments (LLMs often place bare '&' or '--' inside comments)
+  s = s.replace(/<!--[\s\S]*?-->/g, "");
+  // Force exact W3C SVG root namespace (prevents Safari blue '[?]' on hallucinated xmlns=".../2000/xml")
+  s = s.replace(/<svg\b[^>]*>/i, (tag) => {
+    let fixed = tag.replace(/\bxmlns\s*=\s*["'][^"']*["']/gi, 'xmlns="http://www.w3.org/2000/svg"');
+    if (!/\bxmlns\s*=/i.test(fixed)) fixed = fixed.slice(0, -1) + ' xmlns="http://www.w3.org/2000/svg">';
+    return fixed;
+  });
+  // Deduplicate duplicate attributes on any XML element
+  s = s.replace(/<([a-zA-Z_][\w:.-]*)(\s+[^>]*?)(\s*\/?>)/g, (_, tag, attrs, close) => {
+    const seen = new Set();
+    const kept = [];
+    for (const m of attrs.matchAll(/([a-zA-Z_:][\w:.-]*)\s*=\s*("[^"]*"|'[^']*')/g)) {
+      if (!seen.has(m[1])) { seen.add(m[1]); kept.push(m[0]); }
+    }
+    return `<${tag}${kept.length ? " " + kept.join(" ") : ""}${close}`;
+  });
+  // Escape any unescaped ampersands
+  s = s.replace(/&(?!(?:amp|lt|gt|quot|apos|#\d+|#x[0-9a-fA-F]+);)/g, "&amp;");
+  // Verify strict XML + SVG root namespace with Python's ElementTree parser
+  execFileSync(
+    "python3",
+    ["-c", "import sys, xml.etree.ElementTree as ET; r = ET.fromstring(sys.stdin.read()); assert r.tag == '{http://www.w3.org/2000/svg}svg'"],
+    { input: s, stdio: ["pipe", "ignore", "pipe"], timeout: 5000 }
+  );
+  return s;
+}
+
+async function pruneOldImages(dir, keepFiles) {
+  const all = (await readdir(`${dir}/img`)).sort().reverse();
+  for (const old of all.slice(48)) {
+    const rel = `${dir}/img/${old}`;
+    if (!keepFiles.has(rel)) await rm(rel, { force: true });
+  }
+}
+
 let imgQuotaExhausted = false;
-async function addImage(dir, ep, d) {
+async function addImage(dir, ep, d, protectedImages = new Set()) {
   await mkdir(`${dir}/img`, { recursive: true });
   // Tier 1: Raster AIGC editorial illustration via Gemini Image models
   if (!imgQuotaExhausted) {
@@ -843,11 +884,12 @@ async function addImage(dir, ep, d) {
         const file = `${dir}/img/${ep.id}.${ext}`;
         await writeFile(file, Buffer.from(part.inlineData.data, "base64"));
         ep.image = file;
-        for (const old of (await readdir(`${dir}/img`)).sort().reverse().slice(48)) await rm(`${dir}/img/${old}`, { force: true });
+        protectedImages.add(file);
+        await pruneOldImages(dir, protectedImages);
         return;
       }
     } catch (e) {
-      if (/quota|rate-limit/i.test(e.message)) imgQuotaExhausted = true;
+      if (/limit:\s*0|prepayment|billing/i.test(e.message)) imgQuotaExhausted = true;
       console.warn("  raster img fallback to vector AIGC:", e.message.slice(0, 90));
     }
   }
@@ -871,10 +913,12 @@ STRICT ART DIRECTION:
     const raw = res.candidates?.[0]?.content?.parts?.[0]?.text || "";
     const match = raw.match(/<svg\b[\s\S]*?<\/svg>/i);
     if (match && !/<script|<text|<foreignObject/i.test(match[0])) {
+      const validSvg = sanitizeAndValidateSvg(match[0]);
       const file = `${dir}/img/${ep.id}.svg`;
-      await writeFile(file, match[0]);
+      await writeFile(file, validSvg);
       ep.image = file;
-      for (const old of (await readdir(`${dir}/img`)).sort().reverse().slice(48)) await rm(`${dir}/img/${old}`, { force: true });
+      protectedImages.add(file);
+      await pruneOldImages(dir, protectedImages);
     }
   } catch (e) {
     console.warn("  svg aigc failed:", e.message);
@@ -992,7 +1036,8 @@ async function run(d) {
 
   await ensureCompleteTranslations(ep);
   if (hasEdgeTts || d.tts) await addAudio(dir, ep, Boolean(d.tts));
-  await addImage(dir, ep, d);
+  const protectedImages = new Set(idx.slice(0, 48).map((e) => e.image).filter(Boolean));
+  await addImage(dir, ep, d, protectedImages);
 
   await writeFile(`${dir}/latest.json`, JSON.stringify(ep, null, 2));
   await writeFile(`${dir}/${ep.id}.json`, JSON.stringify(ep, null, 2));
@@ -1065,8 +1110,40 @@ async function notifyPhone() {
   }
 }
 
-for (const d of todo) {
-  try { await run(d); } catch (e) { console.error(`[${d.id}] failed:`, e.message); }
-  await sleep(3500);
+async function getLatestTimestamp(domainId) {
+  try {
+    const ep = JSON.parse(await readFile(`episodes/${domainId}/latest.json`, "utf8"));
+    const t = Date.parse(ep?.generatedAt || "");
+    if (Number.isFinite(t)) return t;
+  } catch {}
+  return 0;
 }
+
+// Refresh stalest domains first so no domain ever falls behind
+const domainTimestamps = new Map(await Promise.all(todo.map(async (d) => [d.id, await getLatestTimestamp(d.id)])));
+const orderedTodo = [...todo].sort((a, b) => (domainTimestamps.get(a.id) || 0) - (domainTimestamps.get(b.id) || 0));
+
+const CONCURRENCY = Math.max(1, Math.min(6, Number(process.env.DOMAIN_CONCURRENCY || 3)));
+const MAX_RUN_MS = Math.max(5, Number(process.env.MAX_RUN_MINUTES || 48)) * 60_000;
+const startedAt = Date.now();
+let nextIdx = 0;
+
+async function worker(workerId) {
+  if (workerId > 0) await sleep(workerId * 1200);
+  while (nextIdx < orderedTodo.length) {
+    if (Date.now() - startedAt >= MAX_RUN_MS) {
+      console.warn(`[budget] reached ${Math.round(MAX_RUN_MS / 60000)}m time budget; stopping cleanly so ${published.length} new briefing(s) publish safely.`);
+      return;
+    }
+    const d = orderedTodo[nextIdx++];
+    try {
+      await run(d);
+    } catch (e) {
+      console.error(`[${d.id}] failed:`, e.message);
+    }
+    await sleep(1000);
+  }
+}
+
+await Promise.all(Array.from({ length: Math.min(CONCURRENCY, orderedTodo.length) }, (_, i) => worker(i)));
 await notifyPhone();
