@@ -1,0 +1,541 @@
+{
+  "headline": "Cloudflare Disaggregates Multimodal LLM Pipelines with TEPD",
+  "scenes": [
+    {
+      "type": "system",
+      "title": "TEPD Disaggregated Multimodal Serving Architecture",
+      "narration": "Ava: Brian, why are we shipping massive video pixels straight to the main AI compute engine? <sigh> It's like driving a moving van into a drive-thru.\nBrian: Exactly! <chuckle> Standard systems bundle tokenizing, vision encoding, and token generation together. TEPD disaggregation separates vision encoding and tokenization to run on edge hardware before hitting the main GPU cluster.\nAva: So instead of dumping raw image bytes onto expensive graphics cards, the router processes tokens early and sends lightweight data down the pipeline.\nBrian: Right, <short pause> which stops memory bottlenecks and boosts total inference throughput straight across the cluster!",
+      "i18n": {
+        "zh-CN": "Ava: Brian，为什么我们要将大量视频像素直接发送到主 AI 计算引擎？ <叹气>这就像驾驶一辆行驶中的货车进入得来速餐厅。\n布莱恩：没错！标准系统将标记化、视觉编码和标记生成捆绑在一起。 TEPD 分解将视觉编码和标记化分开，以便在到达主 GPU 集群之前在边缘硬件上运行。\nAva: 因此，路由器不会将原始图像字节转储到昂贵的显卡上，而是尽早处理令牌并沿着管道发送轻量级数据。\nBrian: 是的，<短暂的停顿>可以消除内存瓶颈并直接提高整个集群的总推理吞吐量！"
+      },
+      "hook": "Coupling heavy vision encoding with auto-regressive decode starves GPU compute, which TEPD disaggregation solves by splitting tokenization, vision, prefill, and decode into dedicated edge and worker pools.",
+      "signals": [],
+      "layers": [
+        {
+          "id": "l1",
+          "label": "Edge & Traffic",
+          "boundary": false
+        },
+        {
+          "id": "l2",
+          "label": "Control & Routing Plane",
+          "boundary": true
+        },
+        {
+          "id": "l3",
+          "label": "Compute Execution",
+          "boundary": false
+        },
+        {
+          "id": "l4",
+          "label": "State, WAL & Consensus",
+          "boundary": false
+        }
+      ],
+      "nodes": [
+        {
+          "id": "n1",
+          "layer": "l1",
+          "label": "Multimodal Ingress",
+          "badge": "CLIENT",
+          "tone": "input",
+          "crux": false,
+          "plainName": "User Request Intake",
+          "plain": "Receives high-resolution images, video frames, and text prompts from incoming user connections.",
+          "intuition": "Think of this as the restaurant host taking orders at the front door before sending them to specialized kitchen stations.",
+          "deep": "Handles incoming client connections for the multimodal LLM pipeline. High-resolution vision artifacts create huge payload spikes that saturate ingress bandwidth if unbuffered. Ingress isolates payload ingestion from core inference execution, preparing raw assets for downstream parsing.",
+          "mechanism": "Buffers incoming text and image payload streams at the network boundary.",
+          "constraint": "Large file transfers can exhaust ingress socket buffers during traffic bursts."
+        },
+        {
+          "id": "n2",
+          "layer": "l1",
+          "label": "Tokenizer Offload",
+          "badge": "EDGE",
+          "tone": "core",
+          "crux": false,
+          "plainName": "Text Preprocessing Edge",
+          "plain": "Converts input text into numerical tokens at the network edge before reaching main GPUs.",
+          "intuition": "Like chopping up recipe ingredients at a prep station so the main chef does not waste time.",
+          "deep": "Offloads CPU-bound text tokenizer routines to distributed edge nodes. Running the text tokenizer offload outside the core GPU worker cluster frees up memory footprint and avoids thread contention on accelerator hosts during heavy prompt ingestion.",
+          "mechanism": "Converts raw text streams into token sequences at edge worker nodes.",
+          "constraint": "High CPU utilization on edge nodes during dense batch parsing."
+        },
+        {
+          "id": "n3",
+          "layer": "l2",
+          "label": "Vision Disaggregation",
+          "badge": "ROUTER",
+          "tone": "lever",
+          "crux": true,
+          "plainName": "Vision Processing Splitter",
+          "plain": "Extracts image features separately so expensive AI GPUs only process clean vector embeddings.",
+          "intuition": "Like scanning and digitizing paper documents beforehand so translators only work on clean digital files.",
+          "deep": "Isolates the vision encoder compute from auto-regressive generation in TEPD disaggregation. Image patch processing scales non-linearly with image resolution, causing GPU utilization imbalance if bound to generation nodes. By deploying standalone vision encoder nodes, visual tokens are embedded independently before hitting the primary prefill stage.",
+          "mechanism": "Decouples image feature extraction from main model compute nodes.",
+          "constraint": "Inter-node network latency can bottleneck token transfer to prefill clusters."
+        },
+        {
+          "id": "n4",
+          "layer": "l2",
+          "label": "KV Cache Router",
+          "badge": "ROUTER",
+          "tone": "guard",
+          "crux": false,
+          "plainName": "Memory Context Dispatcher",
+          "plain": "Directs requests to workers that already hold matching conversation memory to save time.",
+          "intuition": "Like assigning repeat customers to the waiter who already knows their preferences.",
+          "deep": "Manages affinity-aware context routing across heterogeneous compute pools. Tracks KV cache allocation across prefill stage and decode phase workers to maximize prefix reuse. Protects down-stream nodes from batching saturation by maintaining real-time memory footprint metrics across nodes.",
+          "mechanism": "Routes queries based on cached context location and node load levels.",
+          "constraint": "Stale cache index entries cause incorrect request routing and cache misses."
+        },
+        {
+          "id": "n5",
+          "layer": "l3",
+          "label": "Prefill Engine",
+          "badge": "WORKER",
+          "tone": "core",
+          "crux": false,
+          "plainName": "Prompt Processing Pool",
+          "plain": "Processes large context blocks and visual tokens in dense parallel GPU batches.",
+          "intuition": "Like an oven dedicated solely to fast pre-heating before delicate baking begins.",
+          "deep": "Executes initial matrix operations over prompt tokens and visual embeddings generated by the vision encoder. Employs tensor parallelism to process long contexts while minimizing attention latency. Hands off intermediate context states to the decode phase once prefill completes.",
+          "mechanism": "Computes attention matrices across full prompt lengths in high-throughput batches.",
+          "constraint": "High peak VRAM usage during massive multimodal prompt prefill passes."
+        },
+        {
+          "id": "n6",
+          "layer": "l3",
+          "label": "Decode Worker Pool",
+          "badge": "WORKER",
+          "tone": "core",
+          "crux": false,
+          "plainName": "Token Generation Engine",
+          "plain": "Generates output text one word at a time with optimized low-latency memory access.",
+          "intuition": "Like an assembly line worker putting the final touches on items one by one.",
+          "deep": "Runs auto-regressive generation for the decode phase. Decoupled from the prefill stage, these nodes focus on low latency single-token iteration. Optimized for high GPU utilization without suffering from long-prefill resource preemptions.",
+          "mechanism": "Iteratively generates next-token predictions from cached key-value states.",
+          "constraint": "Memory bandwidth bounds token output speed during single-stream generation."
+        },
+        {
+          "id": "n7",
+          "layer": "l4",
+          "label": "State Synchronization",
+          "badge": "STORAGE",
+          "tone": "outcome",
+          "crux": false,
+          "plainName": "Memory Sync Layer",
+          "plain": "Keeps context cache updated across all cluster nodes for fast continuous generation.",
+          "intuition": "Like a master logbook keeping all kitchen workers synchronized on order statuses.",
+          "deep": "Coordinates continuous state sync for key-value tensors between prefill engine instances and decode worker pool instances. Ensures low attention latency and prevents memory fragmentation during long multi-turn sessions in a distributed multimodal LLM deployment.",
+          "mechanism": "Transfers compressed intermediate states across high-speed interconnects.",
+          "constraint": "Cross-rack network congestion increases transfer delays for active states."
+        }
+      ],
+      "edges": [
+        {
+          "from": "n1",
+          "to": "n2",
+          "label": "routes text",
+          "effect": "flow"
+        },
+        {
+          "from": "n1",
+          "to": "n3",
+          "label": "routes images",
+          "effect": "flow"
+        },
+        {
+          "from": "n2",
+          "to": "n4",
+          "label": "sends text tokens",
+          "effect": "flow"
+        },
+        {
+          "from": "n3",
+          "to": "n4",
+          "label": "sends vision tokens",
+          "effect": "flow"
+        },
+        {
+          "from": "n4",
+          "to": "n5",
+          "label": "dispatches batch",
+          "effect": "flow"
+        },
+        {
+          "from": "n5",
+          "to": "n6",
+          "label": "hands off states",
+          "effect": "flow"
+        },
+        {
+          "from": "n6",
+          "to": "n7",
+          "label": "syncs KV cache",
+          "effect": "flow"
+        },
+        {
+          "from": "n7",
+          "to": "n4",
+          "label": "updates cache map",
+          "effect": "flow"
+        },
+        {
+          "from": "n2",
+          "to": "n3",
+          "label": "drives",
+          "effect": "flow"
+        }
+      ],
+      "flow": [
+        "n1",
+        "n2",
+        "n3",
+        "n4",
+        "n5",
+        "n6",
+        "n7"
+      ],
+      "explain": {
+        "oneLine": "Disaggregating tokenizing, vision encoding, prefill, and decode stages dramatically increases multimodal LLM serving efficiency.",
+        "analogy": "Think of it like a fine-dining kitchen where salad prep, meat searing, sauce reduction, and plating happen at separate dedicated stations instead of one chef attempting all steps sequentially.",
+        "flowSummary": "Requests enter edge routers where text and vision payloads are split and processed independently. Dedicated vision nodes encode image patches while text is tokenized at the edge, feeding unified tokens into prefill and decode pools backed by real-time cache synchronization.",
+        "flowPhases": [
+          {
+            "title": "Edge Preprocessing and Ingress",
+            "nodeIds": [
+              "n1",
+              "n2"
+            ],
+            "detail": "Multimodal ingress accepts incoming client requests containing mixed media payloads. The text tokenizer offload processes prompt text at the network edge, converting raw strings into tokens without consuming primary cluster GPU resources. This step ensures clean payload separation right at the perimeter."
+          },
+          {
+            "title": "Vision Disaggregation and Routing",
+            "nodeIds": [
+              "n3",
+              "n4"
+            ],
+            "detail": "Vision disaggregation isolates heavy image patch processing onto standalone vision encoder worker nodes. The KV cache router inspects text tokens and visual embeddings, managing context routing to optimize prefix matching and avoid batching saturation across compute pools."
+          },
+          {
+            "title": "Execution and State Sync",
+            "nodeIds": [
+              "n5",
+              "n6",
+              "n7"
+            ],
+            "detail": "The prefill stage processes combined multimodal prompt sequences across GPU clusters using tensor parallelism. Once prefilled, execution transitions to the decode phase worker pool for rapid generation, while state sync keeps distributed KV cache entries synchronized to minimize attention latency."
+          }
+        ],
+        "whyCare": "Traditional LLM serving wastes massive GPU capacity when processing images and text together, driving up infrastructure costs for multimodal applications."
+      },
+      "glossary": [
+        {
+          "term": "TEPD disaggregation",
+          "def": "Architectural separation of Tokenizer, Encoder, Prefill, and Decode components into dedicated compute pools.",
+          "aka": [
+            "TEPD architecture",
+            "disaggregated TEPD"
+          ]
+        },
+        {
+          "term": "multimodal LLM",
+          "def": "Large language model capable of processing multiple modalities such as text, images, and audio.",
+          "aka": [
+            "multimodal model",
+            "vision-language model"
+          ]
+        },
+        {
+          "term": "prefill stage",
+          "def": "Initial compute phase of LLM inference that processes all input prompt tokens in parallel.",
+          "aka": [
+            "prefill phase",
+            "prompt processing stage"
+          ]
+        },
+        {
+          "term": "decode phase",
+          "def": "Iterative compute phase of LLM inference that generates output tokens one by one.",
+          "aka": [
+            "decode stage",
+            "auto-regressive decode"
+          ]
+        },
+        {
+          "term": "vision encoder",
+          "def": "Neural network module that converts raw image pixels into feature embeddings.",
+          "aka": [
+            "vision model",
+            "image encoder"
+          ]
+        },
+        {
+          "term": "text tokenizer",
+          "def": "Algorithm that breaks raw input text into numerical token IDs readable by models.",
+          "aka": [
+            "tokenizer offload",
+            "tokenizer"
+          ]
+        },
+        {
+          "term": "KV cache",
+          "def": "Saved memory states of previous tokens used to avoid recomputing attention history.",
+          "aka": [
+            "key-value cache",
+            "context cache"
+          ]
+        },
+        {
+          "term": "tensor parallelism",
+          "def": "Distributing individual layer weight matrices across multiple GPUs for simultaneous compute.",
+          "aka": [
+            "TP"
+          ]
+        },
+        {
+          "term": "attention latency",
+          "def": "Time required to compute self-attention scores across prompt and generated tokens.",
+          "aka": [
+            "attention delay"
+          ]
+        },
+        {
+          "term": "GPU utilization",
+          "def": "Percentage of active compute capacity utilized on graphics processing units.",
+          "aka": [
+            "compute utilization"
+          ]
+        },
+        {
+          "term": "context routing",
+          "def": "Directing requests to compute nodes that already hold matching cached KV tensors.",
+          "aka": [
+            "affinity routing"
+          ]
+        },
+        {
+          "term": "multimodal prompt",
+          "def": "Combined input query containing both textual instructions and image or media inputs.",
+          "aka": [
+            "multimodal input"
+          ]
+        },
+        {
+          "term": "image patch processing",
+          "def": "Splitting visual input into discrete grid tiles for processing by vision transformers.",
+          "aka": [
+            "patch extraction"
+          ]
+        },
+        {
+          "term": "batching saturation",
+          "def": "Condition where a worker queue exceeds hardware memory capacity, forcing queuing stalls.",
+          "aka": [
+            "batch overload"
+          ]
+        },
+        {
+          "term": "memory footprint",
+          "def": "Total amount of high-bandwidth memory consumed by weights and context states.",
+          "aka": [
+            "VRAM usage"
+          ]
+        },
+        {
+          "term": "state sync",
+          "def": "Mechanism for synchronizing memory and context state buffers between isolated GPU workers.",
+          "aka": [
+            "state synchronization"
+          ]
+        }
+      ],
+      "stress": {
+        "label": "What if high-resolution image traffic spikes abruptly?",
+        "targetNode": "n3",
+        "path": [
+          "n3",
+          "n4",
+          "n5"
+        ],
+        "outcome": "contained",
+        "detail": "The vision disaggregation layer absorbs pixel processing spikes independently on dedicated vision workers. The KV cache router prevents batching saturation on main prefill engines by throttling context dispatches."
+      }
+    },
+    {
+      "type": "crux",
+      "title": "Does splitting vision and generation lower costs?",
+      "narration": "Brian: Look at the physics of this architecture shift! <breath> By breaking multimodal workloads into four distinct processing stages, we prevent idling massive tensor parallel clusters during heavy image tokenization.\nAva: Okay, hold on.. <short pause> so this sounds amazing on paper, but does splitting these stages add dangerous network latency hops between servers?\nBrian: That's the ultimate engineering trade-off. If your internal interconnect latency spikes, you lose all your theoretical compute gains right there in flight.\nAva: Exactly! <chuckle> If the edge routing network stutters, your hyper-efficient pipeline just turns into a massive multi-datacenter traffic jam.",
+      "i18n": {
+        "zh-CN": "Brian: 看看这种架构转变的物理原理！ <breath> 通过将多模式工作负载分解为四个不同的处理阶段，我们可以防止在大量图像标记化期间闲置大量张量并行集群。\n艾娃：好的，等等......<短暂停顿>所以这在纸面上听起来很神奇，但是分割这些阶段是否会增加服务器之间危险的网络延迟跳跃？\nBrian: 这是最终的工程权衡。如果您的内部互连延迟激增，您就会失去所有理论上的计算收益。\n艾娃：没错！ <chuckle>如果边缘路由网络出现问题，您的超高效管道就会变成大规模的多数据中心交通拥堵。"
+      },
+      "verdict": {
+        "level": "promising",
+        "stage": 2,
+        "headline": "Highly effective architecture — but requires sub-millisecond interconnect networks.",
+        "why": "Cloudflare demonstrates significant throughput improvements on open-weight multimodal models, though real-world success relies heavily on low inter-node networking overhead."
+      },
+      "maturity": {
+        "rungs": [
+          "1 · Architecture Paper",
+          "2 · Single-Node Bench",
+          "3 · Open Runtime",
+          "4 · Multi-Region Prod",
+          "5 · Battle-Tested Scale"
+        ],
+        "activeRung": 3,
+        "evidenceNote": "Validated in production benchmarks on Cloudflare global edge infrastructure."
+      },
+      "claimCheck": {
+        "claim": "Disaggregating tokenizers and vision encoders unlocks massive throughput scaling for open-weight multimodal LLMs.",
+        "shown": "Cloudflare implemented TEPD disaggregation, proving higher GPU compute efficiency by isolating vision encoder work.",
+        "missing": "Long-term latency metrics across non-ideal network topologies and third-party multi-cloud environments remain unverified."
+      },
+      "watch": {
+        "up": "Third-party inference frameworks adopt native TEPD disaggregation APIs with standardized inter-node protocols.",
+        "down": "High network cross-talk and serialization overhead negate GPU compute savings during large video batch processing."
+      },
+      "caveat": "Disaggregation adds system architecture complexity and requires high-bandwidth, low-latency cluster networks that traditional monolithic cloud deployments lack."
+    },
+    {
+      "type": "advantage",
+      "title": "What this means for infrastructure teams",
+      "narration": "Ava: So for anyone running production AI pipelines, piling everything onto one giant graphics node is officially dead.\nBrian: Absolutely. <chuckle> You need dedicated routing layers for vision encoders and prefill stages before touching decode nodes.\nAva: Take off the spacesuit for two seconds, Brian! <laugh> System leads just want lower latency and smaller Cloud bills without rewriting their whole application layer.\nBrian: Fair enough! <short pause> Start by offloading tokenization to edge workers, then isolate your memory footprint where it matters most.",
+      "i18n": {
+        "zh-CN": "Ava: 所以对搞 AI 生产线的团队来说，把所有任务全堆在单台大显卡上的老套路彻底死透了。\nBrian: 绝对的！<chuckle> 你得在请求摸到生成节点前，为视觉编码和预填充阶段搭好专门的路由层。\nAva: 把你那宇航服脱下来两秒钟吧 Brian！<laugh> 架构师们只想降低延迟和扣紧预算，可不想重写整个应用层代码。\nBrian: 行行行！<short pause> 那就先把分词任务扔给边缘节点，在显存瓶颈最严重的地方做精准隔离。"
+      },
+      "actionability": "engineering",
+      "directions": [
+        {
+          "persona": "01 · Distributed Sys Eng",
+          "oldWay": {
+            "headline": "Monolithic Multimodal Nodes",
+            "steps": [
+              "Ingest media on primary GPU",
+              "Execute vision encoding inline",
+              "Saturate monolithic memory"
+            ],
+            "friction": "Vision processing idle-blocks expensive tensor parallel generation nodes during long prompts."
+          },
+          "newWay": {
+            "headline": "Disaggregated TEPD Pipeline",
+            "steps": [
+              "Offload tokenization to edge",
+              "Isolate vision encoder pool",
+              "Stream tokens to prefill engine"
+            ],
+            "delta": "Increases cluster generation throughput while reducing core GPU memory allocation per request."
+          },
+          "diffExplainer": "Monolithic setups lock up high-end GPUs just parsing image pixels. Disaggregating vision tasks keeps core compute nodes continuously fed with lean token streams.",
+          "blueprint": {
+            "move": "Split tokenizer and vision encoder compute onto dedicated worker tiers ahead of core GPU inference pools.",
+            "metric": "Tokens per second per GPU dollar",
+            "guardrail": "Apply when: Multimodal prompts exceed twenty percent of overall traffic. · Skip/Watch out when: Inter-node network latency exceeds five milliseconds."
+          }
+        },
+        {
+          "persona": "02 · SRE & On-Call Lead",
+          "oldWay": {
+            "headline": "Co-located Node Monitoring",
+            "steps": [
+              "Track single GPU metric",
+              "Suffer from memory spikes",
+              "Restart crashed heavy instances"
+            ],
+            "friction": "Unpredictable VRAM spikes from high-resolution images cause frequent out-of-memory cascading node failures."
+          },
+          "newWay": {
+            "headline": "Stage-Aware Load Dispatching",
+            "steps": [
+              "Monitor stage queues separately",
+              "Route by KV cache affinity",
+              "Scale vision workers dynamically"
+            ],
+            "delta": "Eliminates cascading OOM restarts by isolating image patch memory consumption to edge worker tiers."
+          },
+          "diffExplainer": "Lumping vision and decode together turns memory spikes into random node crashes. Stage-aware routing isolates memory pressure so your generation cluster stays rock-solid.",
+          "blueprint": {
+            "move": "Implement stage-specific health checks and affinity-based routing to keep memory footprints balanced across workers.",
+            "metric": "Unplanned GPU node restart rate",
+            "guardrail": "Apply when: Out-of-memory errors originate from variable image inputs. · Skip/Watch out when: Running pure text-only LLM workloads."
+          }
+        },
+        {
+          "persona": "03 · Platform FinOps",
+          "oldWay": {
+            "headline": "Over-provisioning Core GPUs",
+            "steps": [
+              "Buy top-tier GPU instances",
+              "Run light parsing on high spec",
+              "Pay full price during idle gaps"
+            ],
+            "friction": "Expensive accelerator instances waste cycles executing basic preprocessing tasks better suited for cheap CPU/edge nodes."
+          },
+          "newWay": {
+            "headline": "Heterogeneous Resource Tiers",
+            "steps": [
+              "Deploy edge nodes for tokens",
+              "Use midrange nodes for vision",
+              "Reserve top GPUs for generation"
+            ],
+            "delta": "Slashing infrastructure spend by matching compute task intensity to optimal hardware cost tiers."
+          },
+          "diffExplainer": "Using top-tier accelerator cards to run text tokenizers is burning cash. Right-sizing hardware for each specific step keeps expensive GPUs focused entirely on heavy tensor math.",
+          "blueprint": {
+            "move": "Audit cluster utilization to identify non-generative tasks running on primary GPU instances.",
+            "metric": "Total cost per million generated tokens",
+            "guardrail": "Apply when: Cloud infrastructure bills show underutilized GPU compute capacity. · Skip/Watch out when: Total cluster size is under four instances."
+          }
+        }
+      ],
+      "tldr": "Decoupling tokenization and vision encoding from core LLM generation eliminates memory bottlenecks and optimizes infrastructure costs."
+    }
+  ],
+  "faq": [
+    {
+      "q": "What is TEPD disaggregation in multimodal LLM serving?",
+      "a": "TEPD disaggregation stands for Tokenizer, Encoder, Prefill, and Decode disaggregation. It is an architectural approach that separates text tokenization, vision feature encoding, prompt prefilling, and token generation into independent compute tiers."
+    },
+    {
+      "q": "Why does monolithic multimodal LLM serving cause bottlenecks?",
+      "a": "In traditional setups, high-resolution image processing and auto-regressive text generation run on the same GPUs. Image encoding consumes huge memory and compute bursts, forcing generation nodes to idle and causing memory fragmentation."
+    },
+    {
+      "q": "What is the biggest operational risk of adopting TEPD disaggregation?",
+      "a": "The primary challenge is network interconnect latency between disaggregated stages. If internal routing between edge tokenizers, vision encoders, and prefill engines suffers from high latency, overall response time gains can be negated."
+    },
+    {
+      "q": "How does TEPD disaggregation help lower cloud compute costs?",
+      "a": "It allows infrastructure teams to offload lighter tasks like text tokenization and vision encoding to cheaper edge nodes or mid-range servers, preserving top-tier GPU clusters exclusively for heavy matrix generation tasks."
+    }
+  ],
+  "quality": {
+    "score": 83,
+    "scoreBefore": 83,
+    "revised": false,
+    "steps": [],
+    "errors": [],
+    "warnings": [
+      "map.edge-len",
+      "map.no-limits",
+      "exp.grade",
+      "exp.oneLine-grade",
+      "gloss.box-thin",
+      "gloss.lead-empty",
+      "gloss.phase-thin",
+      "voice.contractions",
+      "voice.turns",
+      "voice.contractions",
+      "voice.contractions"
+    ]
+  },
+  "id": "2026-12-23T20-48",
+  "generatedAt": "2026-12-23T20:48:06.771Z",
+  "domain": "cloud",
+  "source": {
+    "title": "Beyond prefill-decode: scaling open-weight multimodal LLMs with TEPD disaggregation — Cloudflare Blog",
+    "url": "https://blog.cloudflare.com/tepd-disaggregation/"
+  },
+  "image": "episodes/cloud/img/2026-12-19T11-38.svg"
+}
