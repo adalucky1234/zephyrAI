@@ -747,8 +747,15 @@ async function ensureCompleteTranslations(ep) {
       if (r.ok) {
         const d = await r.json();
         const out = (d?.[0] || []).map((seg) => seg?.[0] || "").join("").trim();
-        if (out.length >= en.length * 0.2) s.i18n["zh-CN"] = out;
+        if (out.length >= en.length * 0.2) { s.i18n["zh-CN"] = normalizeDialogue(out); continue; }
       }
+    } catch {}
+    // Fallback when datacenter IP hits Google Translate 429: colloquial Mandarin podcast translation via flash-lite
+    try {
+      const prompt = `Translate this 4-turn podcast banter into lively, colloquial, natural spoken Simplified Chinese (两个好朋友在咖啡馆闲聊互怼的大白话口语，严禁书面机翻腔，保留 <chuckle>/<laugh>/<sigh>/<short pause> 标签和每行开头的 "Ava: " / "Brian: "). Output ONLY the 4 lines:\n\n${en}`;
+      const { res } = await genWithFallback(["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"], { contents: [{ parts: [{ text: prompt }] }] });
+      const out = String(res?.candidates?.[0]?.content?.parts?.[0]?.text || "").trim();
+      if (out.length >= en.length * 0.18) s.i18n["zh-CN"] = normalizeDialogue(out);
     } catch {}
   }
 }

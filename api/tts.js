@@ -749,14 +749,52 @@ export async function synthesizeDualHostMp3(text, lang = "en") {
   return Buffer.concat(buffers.filter((b) => b.length > 0));
 }
 
-async function translateTurnServer(text, tl) {
-  const clean = String(text || "").replace(VOCAL_TAG_RE, " ").replace(/\|mhm\|/gi, " ").trim();
-  if (!clean) return "";
-  const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=${encodeURIComponent(tl)}&dt=t&q=${encodeURIComponent(clean)}`;
-  const r = await fetch(url, { signal: AbortSignal.timeout(8000) });
-  if (!r.ok) throw new Error(`Translate HTTP ${r.status}`);
-  const d = await r.json();
-  return (d?.[0] || []).map((seg) => seg?.[0] || "").join("").trim();
+async function translateDialogueServer(enTurns, tl, apiKey = process.env.GEMINI_API_KEY) {
+  const joined = enTurns
+    .map((t) => `${t.spk === "ava" ? "Ava" : "Brian"}: ${String(t.body || "").replace(VOCAL_TAG_RE, " ").replace(/\|mhm\|/gi, " ").trim()}`)
+    .join("\n");
+
+  // 1. Try single-request Google Translate GTX
+  try {
+    const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=${encodeURIComponent(tl)}&dt=t&q=${encodeURIComponent(joined)}`;
+    const r = await fetch(url, { signal: AbortSignal.timeout(6000) });
+    if (r.ok) {
+      const d = await r.json();
+      const out = (d?.[0] || []).map((seg) => seg?.[0] || "").join("").trim();
+      if (out.length >= 16) return out;
+    }
+  } catch {}
+
+  // 2. Colloquial podcast translation via ultra-cheap gemini-3.5-flash-lite (~$0.00004/call, immune to AWS IP 429s)
+  if (apiKey) {
+    for (const m of ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"]) {
+      try {
+        const prompt = `Translate this 2-host podcast banter into natural, idiomatic, casual spoken ${tl} (like two witty friends chatting at a coffee shop, NEVER stiff textbook translationese). Keep the exact "Ava: ..." and "Brian: ..." speaker prefixes on separate lines and output ONLY the translated dialogue:\n\n${joined}`;
+        const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent?key=${encodeURIComponent(apiKey.trim())}`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] }),
+          signal: AbortSignal.timeout(10000),
+        });
+        if (r.ok) {
+          const j = await r.json();
+          const out = String(j?.candidates?.[0]?.content?.parts?.[0]?.text || "").trim();
+          if (out.length >= 12) return out;
+        }
+      } catch {}
+    }
+  }
+
+  // 3. Free MyMemory fallback
+  const outTurns = [];
+  for (const t of enTurns) {
+    const clean = String(t.body || "").replace(VOCAL_TAG_RE, " ").trim().slice(0, 480);
+    const r2 = await fetch(`https://api.mymemory.translated.net/get?q=${encodeURIComponent(clean)}&langpair=${encodeURIComponent("en|" + tl)}`, { signal: AbortSignal.timeout(6000) });
+    const d2 = r2.ok ? await r2.json() : null;
+    const tr = d2?.responseData?.translatedText?.trim() || clean;
+    outTurns.push(`${t.spk === "ava" ? "Ava" : "Brian"}: ${tr}`);
+  }
+  return outTurns.join("\n");
 }
 
 async function resolveEpisodeSceneText({ origin, domainId, epId, sceneIdx, lang }) {
@@ -787,12 +825,7 @@ async function resolveEpisodeSceneText({ origin, domainId, epId, sceneIdx, lang 
   if (pre && pre.length >= en.length * (isCjk ? 0.21 : 0.50)) return pre;
 
   const turns = parseDialogueTurns(en);
-  const translatedTurns = await Promise.all(turns.map(async (t) => {
-    const tr = await translateTurnServer(t.body, lang);
-    const spk = t.spk === "ava" ? "Ava" : "Brian";
-    return `${spk}: ${tr || t.body}`;
-  }));
-  return translatedTurns.join("\n");
+  return translateDialogueServer(turns, lang);
 }
 
 export default async function handler(req, res) {
