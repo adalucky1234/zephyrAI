@@ -178,13 +178,13 @@ function ensureAudioBar() {
   bar.innerHTML =
     `<div class="hab-route-tip" id="hab-route-tip" hidden></div>` +
     `<div class="hab-row">` +
-      `<div class="hab-main">` +
+      `<a class="hab-main" id="hab-link" href="#">` +
         `<div class="hab-art" id="hab-art"><img id="hab-img" alt="">${SVG_EQ}</div>` +
         `<div class="hab-text">` +
           `<div class="hab-title" id="hab-title"></div>` +
           `<div class="hab-sub" id="hab-sub"></div>` +
         `</div>` +
-      `</div>` +
+      `</a>` +
       `<div class="hab-actions">` +
         `<button type="button" class="hab-icon-btn" id="hab-route" aria-label="Switch Bluetooth or speaker output" title="Audio output (Bluetooth / Speaker)">${SVG_ROUTE}</button>` +
         `<button type="button" class="hab-primary-btn" id="hab-toggle" aria-label="Pause or resume">${SVG_PAUSE}</button>` +
@@ -196,6 +196,20 @@ function ensureAudioBar() {
       `<div class="hab-prog-fill" id="hab-prog-fill"></div>` +
     `</div>`;
   document.body.appendChild(bar);
+  bar.querySelector("#hab-link").onclick = (e) => {
+    if (!homePlayer.entry) {
+      e.preventDefault();
+      return;
+    }
+    if (!e.metaKey && !e.ctrlKey && !e.shiftKey) {
+      homeAudio.pause();
+      try { if ("speechSynthesis" in window && speechSynthesis.speaking) speechSynthesis.pause(); } catch {}
+      if (homePlayer.state === "playing") {
+        homePlayer.state = "paused";
+        syncOrbButtons();
+      }
+    }
+  };
   bar.querySelector("#hab-toggle").onclick = () => {
     if (homePlayer.entry) startHomePreview(homePlayer.entry);
   };
@@ -258,6 +272,11 @@ function syncAudioBar() {
   if (img && item.image && img.getAttribute("src") !== item.image) {
     img.src = item.image;
   }
+  const link = bar.querySelector("#hab-link");
+  if (link) {
+    link.href = href(d, item.id);
+    link.setAttribute("aria-label", `Open article: ${item.headline}`);
+  }
   bar.querySelector("#hab-title").textContent = item.headline;
   bar.querySelector("#hab-sub").textContent = formatSubStatus();
   bar.querySelector("#hab-toggle").innerHTML = isLoading ? SVG_SPIN : isPlaying ? SVG_PAUSE : SVG_PLAY;
@@ -287,6 +306,12 @@ function updatePlaybackProgress() {
 }
 homeAudio.addEventListener("timeupdate", updatePlaybackProgress);
 homeAudio.addEventListener("loadedmetadata", updatePlaybackProgress);
+window.addEventListener("pageshow", () => {
+  if (homePlayer.state === "playing" && homeAudio.paused) {
+    homePlayer.state = "paused";
+    syncOrbButtons();
+  }
+});
 
 function syncOrbButtons() {
   const offset = (RING_CIRC * (1 - homePlayer.progress)).toFixed(2);
