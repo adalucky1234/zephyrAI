@@ -56,6 +56,14 @@ $("h1").textContent = `${domain.name} Briefings`;
 $(".back").href = `read.html?d=${domain.id}`;
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[m]));
 let eps = [], onlyPinned = false;
+function parseEpDate(e) {
+  const t = Date.parse(e?.generatedAt || "");
+  if (!Number.isNaN(t)) return new Date(t);
+  const m = String(e?.id || "").match(/^(\d{4}-\d{2}-\d{2})T(\d{2})(?:-(\d{2}))?/);
+  return m ? new Date(`${m[1]}T${m[2]}:${m[3] || "00"}:00Z`) : null;
+}
+const ptDayFmt = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Los_Angeles", year: "numeric", month: "2-digit", day: "2-digit" });
+const ptTimeFmt = new Intl.DateTimeFormat("en-US", { timeZone: "America/Los_Angeles", hour: "numeric", minute: "2-digit", timeZoneName: "short" });
 function render() {
   const f = $("#q").value.toLowerCase();
   const rows = eps.filter((e) => {
@@ -64,10 +72,11 @@ function render() {
   });
   let day = "", html = "";
   for (const e of rows) {
-    const d = e.id.slice(0, 10);
-    if (d !== day) { day = d; html += `<div class="day">${d}</div>`; }
-    const t = e.id.slice(11);
-    const timeLabel = t.includes("-") ? t.replace("-", ":") : `${t}:00`;
+    const dt = parseEpDate(e);
+    const valid = dt && !Number.isNaN(dt.getTime());
+    const d = valid ? ptDayFmt.format(dt) : e.id.slice(0, 10);
+    if (d !== day) { day = d; html += `<div class="day">${d} (PT)</div>`; }
+    const timeLabel = valid ? ptTimeFmt.format(dt) : e.id.slice(11).replace("-", ":");
     const thumb = e.image ? `<img class="ep-thumb" src="${esc(e.image)}" alt="" loading="lazy">` : "";
     const pinned = isPinned(domain.id, e.id);
     const { pct } = getProgress(domain.id, e.id);

@@ -17,7 +17,7 @@ mountSavedDrawer();
 renderSponsorSlot();
 
 $("#home-count").textContent = DOMAINS.length;
-$("#home-date").textContent = new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" }) + " · updated hourly";
+$("#home-date").textContent = new Date().toLocaleDateString("en-US", { timeZone: "America/Los_Angeles", weekday: "long", month: "long", day: "numeric" }) + " · updated hourly (PT)";
 
 // Global 180+ language selector synced with reader
 const langSel = $("#home-lang");

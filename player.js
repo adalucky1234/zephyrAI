@@ -1544,6 +1544,28 @@ async function advanceToNextDomain() {
   await switchDomain(nextDomain(curDomain), { push: true, toast: true });
 }
 
+function parseEpDate(item) {
+  const t = Date.parse(item?.generatedAt || "");
+  if (!Number.isNaN(t)) return new Date(t);
+  const m = String(item?.id || "").match(/^(\d{4}-\d{2}-\d{2})T(\d{2})(?:-(\d{2}))?/);
+  if (m) return new Date(`${m[1]}T${m[2]}:${m[3] || "00"}:00Z`);
+  return null;
+}
+
+function formatPtStamp(item) {
+  const dt = parseEpDate(item);
+  if (!dt || Number.isNaN(dt.getTime())) return String(item?.id || "");
+  return dt.toLocaleString("en-US", {
+    timeZone: "America/Los_Angeles",
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    timeZoneName: "short",
+  });
+}
+
 async function loadEpisode(want) {
   const epUrl = `episodes/${curDomain.id}/${want ? encodeURIComponent(want) : "latest"}.json`;
   const r = await fetch(epUrl, { cache: "no-store" });
@@ -1559,7 +1581,7 @@ async function loadEpisode(want) {
   document.title = `${curDomain.name} — ${ep.headline} · zephyrbrief`;
   $("#headline").textContent = ep.headline;
   const srcLink = ep.source?.url ? `<a href="${esc(ep.source.url)}" target="_blank" rel="noopener">${esc(ep.source.title)}</a>` : esc(ep.source?.title || "");
-  $("#meta").innerHTML = `${esc(curDomain.name)} · ${esc(ep.id)} · ${srcLink}`;
+  $("#meta").innerHTML = `${esc(curDomain.name)} · ${esc(formatPtStamp(ep))} · ${srcLink}`;
   const cover = $("#cover");
   if (cover) {
     if (ep.image) {
