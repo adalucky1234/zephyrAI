@@ -6,8 +6,10 @@ import { reviseWithCritic } from "./critic.mjs";
 const wc = (s) => String(s || "").trim().split(/\s+/).filter(Boolean).length;
 const speakers = (n) => String(n || "").split(/\n+/).map((l) => l.trim()).filter(Boolean).map((l) => (l.match(/^(Ava|Brian)\s*:/i) || [])[1]?.toLowerCase()).join();
 const narrationOk = (n) => {
-  const w = wc(String(n).replace(/^(Ava|Brian)\s*:/gim, ""));
-  return speakers(n) === "ava,brian,ava" && w >= 70 && w <= 105;
+  const norm = String(n || "").replace(/([^\n])\s+(?=(?:Ava|Brian)\s*[:：])/gi, "$1\n");
+  const sp = speakers(norm);
+  const w = wc(norm.replace(/^(Ava|Brian)\s*:/gim, ""));
+  return (sp === "ava,brian,ava" || sp === "ava,brian,ava,brian") && w >= 60 && w <= 130;
 };
 
 function sceneFacts(ep, i) {
@@ -37,8 +39,8 @@ ${sceneFacts(ep, i)}
 CURRENT NARRATION (too short/long or wrong shape):
 ${s.narration || ""}
 
-Write EXACTLY three turns, in this order: Ava, Brian, Ava. Total 76-92 words (count them). Spoken style: contractions, Brian starts with a 1-3 word reaction then asks what the listener is thinking, varied sentence length, at most one "!" per turn. Spell out numbers ("ninety-eight percent"). No digits, symbols, parentheses, markdown or emojis. Do not add any fact or number that is not in the FACTS.
-Return ONLY JSON: {"narration":"Ava: ...\\nBrian: ...\\nAva: ..."}`;
+Write 4 witty, humorous back-and-forth turns in strict newline order: Ava, Brian, Ava, Brian. Total 75-115 words (each turn 15-35 words; both hosts get real witty lines). Spoken style: contractions, playful skepticism and light teasing from Brian, sharp comebacks from Ava, punchy short sentences (<18 words each), at most one "!" per turn. Spell out numbers ("ninety-eight percent"). No digits, symbols, parentheses, markdown or emojis. Do not add any fact or number that is not in the FACTS.
+Return ONLY JSON: {"narration":"Ava: ...\\nBrian: ...\\nAva: ...\\nBrian: ..."}`;
     for (let attempt = 0; attempt < 2; attempt++) {
       let cand = "";
       try { cand = String((await genJson(prompt))?.narration || "").trim(); } catch { continue; }
