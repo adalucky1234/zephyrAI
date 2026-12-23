@@ -419,7 +419,7 @@ export function attachDiscordEmbed(pkg, { domain, ep, shareUrl, primaryUrl, ogUr
       },
       {
         name: "Links",
-        value: `[Primary Source](${primaryUrl}) · [Interactive Causal Map & 2m Audio](${shareUrl})`,
+        value: `[Primary Source](${primaryUrl}) · [Interactive Visual Diagram & 2m Audio](${shareUrl})`,
         inline: false,
       },
     ],

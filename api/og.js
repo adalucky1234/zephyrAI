@@ -89,8 +89,8 @@ export async function renderOgPngBuffer(d = "ai", ep = "latest", rootDir = proce
   if (realPng) return realPng;
 
   // 2. Fallback for un-screenshotted archive episodes: render all real phases & boxes in warm-paper System Map style
-  let headline = "zephyrbrief - Frontier Research, Mapped Causally";
-  let oneLine = "Hourly interactive causal diagrams, calibrated hype checks, and 2-host audio across 18 frontier domains.";
+  let headline = "zephyrbrief - Frontier Research, Explained Visually";
+  let oneLine = "Hourly interactive visual flowcharts, plain-English hype checks, and 2-host audio across 18 frontier domains.";
   let domainName = asciiClean(d).toUpperCase().replace(/-/g, " ");
   let accent = "#c85a32";
   let sourceName = "Primary Research";

@@ -1,4 +1,4 @@
-// Share landing page: /share/<domain>/<episode-id> → rich Open Graph card (headline + 1200x630 PNG Causal Map),
+// Share landing page: /share/<domain>/<episode-id> → rich Open Graph card (headline + 1400x735 PNG real System Map diagram),
 // then instantly forwards humans to the real article. Crawlers (X, WhatsApp, Discord, LinkedIn, Bluesky…) don't run JS,
 // so serving a raster PNG og:image (/api/og) instead of .svg guarantees every shared link renders a crisp preview card.
 const D_RE = /^[a-z][a-z-]{1,30}$/;

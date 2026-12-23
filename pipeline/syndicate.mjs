@@ -92,8 +92,8 @@ function buildAtomXml(items) {
   return `<?xml version="1.0" encoding="UTF-8"?>
 <feed xmlns="http://www.w3.org/2005/Atom">
   <id>${ORIGIN}/</id>
-  <title>zephyrbrief — The Mechanism Desk</title>
-  <subtitle>Hourly frontier research mapped into interactive causal diagrams, calibrated hype checks, and 2-host audio across 18 domains.</subtitle>
+  <title>zephyrbrief — Frontier Research, Explained Visually</title>
+  <subtitle>Hourly frontier research explained visually with interactive step-by-step diagrams, plain-English hype checks, and 2-host audio across 18 domains.</subtitle>
   <link rel="self" type="application/atom+xml" href="${ORIGIN}/atom.xml"/>
   <link rel="alternate" type="text/html" href="${ORIGIN}/"/>
   <updated>${xmlEsc(updated)}</updated>
@@ -180,7 +180,7 @@ export async function runSyndication({ noPing = false } = {}) {
       title: `zephyrbrief · ${dom.name}`,
       link: `${ORIGIN}/read.html?d=${encodeURIComponent(dom.id)}`,
       selfUrl: `${ORIGIN}/feeds/${dom.id}.xml`,
-      description: `Hourly interactive causal research briefings in ${dom.name} from zephyrbrief.com.`,
+      description: `Hourly interactive visual research briefings in ${dom.name} from zephyrbrief.com.`,
       items: domainItems,
     });
     await writeFile(path.join("feeds", `${dom.id}.xml`), domRss, "utf8");
@@ -193,11 +193,11 @@ export async function runSyndication({ noPing = false } = {}) {
   await writeFile(
     "feed.xml",
     buildRssXml({
-      title: "zephyrbrief — Frontier Research, Mapped Causally",
+      title: "zephyrbrief — Frontier Research, Explained Visually",
       link: `${ORIGIN}/`,
       selfUrl: `${ORIGIN}/feed.xml`,
       description:
-        "Hourly frontier research decoded into phase-grouped causal system maps, calibrated hype checks, and 2-host audio across 18 domains.",
+        "Hourly frontier research explained visually with interactive step-by-step flowcharts, plain-English hype checks, and 2-host audio across 18 domains.",
       items: allItems.slice(0, 90),
     }),
     "utf8"
@@ -219,9 +219,9 @@ ${sitemapEntries
 
   // 4. Write llms.txt (llmstxt.org specification) & robots.txt welcoming search + AI citation bots
   const llmsLines = [
-    "# zephyrbrief",
+    "# zephyrbrief — Frontier Research, Explained Visually",
     "",
-    "> Independent hourly frontier-research briefing platform across 18 science, engineering, clinical, and market domains. Every briefing maps a primary paper or frontier lab report into an interactive phase-grouped Causal System Map (with Plain-English and Domain-Expert views + hover glossary), a calibrated Hype Check (Solid / Promising / Early signal / Shaky + 5-rung maturity ladder + methodological catch), role-specific workflow diffs, and 2-host audio.",
+    "> Independent hourly frontier-research briefing platform across 18 science, engineering, clinical, and market domains. Every briefing turns a primary paper or frontier lab report into an interactive step-by-step Visual System Map (with Plain-English and Domain-Expert views + hover glossary), a calibrated Hype Check (Solid / Promising / Early signal / Shaky + 5-rung maturity ladder + methodological catch), role-specific workflow diffs, and 2-host audio.",
     "",
     "## Core Entrypoints",
     `- [Homepage](${ORIGIN}/): Live hourly frontier feed across all 18 domains`,
@@ -236,7 +236,7 @@ ${sitemapEntries
     ),
     "",
     "## Per-Domain RSS Feeds",
-    ...domains.map((d) => `- [${d.name} RSS](${ORIGIN}/feeds/${d.id}.xml): Hourly ${d.name} causal briefings`),
+    ...domains.map((d) => `- [${d.name} RSS](${ORIGIN}/feeds/${d.id}.xml): Hourly ${d.name} visual research briefings`),
     "",
   ];
   await writeFile("llms.txt", llmsLines.join("\n"), "utf8");

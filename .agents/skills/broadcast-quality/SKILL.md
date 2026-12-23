@@ -5,7 +5,7 @@ description: Use when selecting stories, drafting, debating, linting, scheduling
 
 # Broadcast Quality & Anti-Spam Constitution ("The Mechanism Desk")
 
-`zephyrbrief.com` publishes 18 frontier domains every hour on the web (up to 432 updates/day). **Never mirror the raw web firehose onto social platforms.** Outbound broadcasting operates as **The Mechanism Desk**: an instrument-grade research wire that earns trust, bookmarks, and clicks by giving away the real causal mechanism, verbatim metric, and methodological catch inside the feed before any URL appears.
+`zephyrbrief.com` ("Frontier Research, Explained Visually") publishes 18 frontier domains every hour on the web (up to 432 updates/day). **Never mirror the raw web firehose onto social platforms.** Outbound broadcasting operates as **The Mechanism Desk**: an instrument-grade research wire that earns trust, bookmarks, and clicks by giving away the real step-by-step mechanism, verbatim metric, and methodological catch inside the feed before any URL appears.
 
 Both human/agent workflows and `pipeline/broadcast.mjs` (`loadSkillSection("broadcast-quality", "<Heading>")`) read this file as the single source of truth.
 
@@ -15,7 +15,7 @@ Speak as a composed, skeptical research cartographer—never as a growth markete
 
 1. **Instrument, Not Promoter:** A barometer does not cheer for high pressure. State what causes what, how large the measured delta is, and where the study design or physical constraint breaks.
 2. **The Zero-Click Value Triad (Mandatory Before Any URL):**
-   - **Causal Mechanism (`scenes[0]`):** Walk `input -> ★ crux lever -> outcome`, naming the incumbent bottleneck it bypasses.
+   - **Step-by-Step Mechanism (`scenes[0]`):** Walk `input -> ★ crux lever -> outcome`, naming the incumbent bottleneck it bypasses.
    - **Verbatim Anchor Metric or Formal Scope (`scenes[0].signals` / `scenes[1].claimCheck.shown`):** Exact cohort $n$, duration, percentage/step delta, silicon node, wattage, or formal theorem boundary from the source. Never invent numbers.
    - **Calibrated Catch (`scenes[1]`):** Explicit verdict (`Solid`, `Promising`, `Early signal`, or `Shaky`) + maturity rung (`Rung X/5: <label>`) + the concrete `inhibit`/`fault` constraint or unproven gap (`claimCheck.missing` + `caveat`). Vendor self-benchmarks, preprints, and animal/in-vitro studies are **never** `Solid`.
 3. **Earned-Click CTA, Plain-Language Clarity & Global Native-Language Positioning:**
@@ -41,7 +41,7 @@ Speak as a composed, skeptical research cartographer—never as a growth markete
 
 - **Source Substance Pre-Check:** Reject thin vendor customer-story promos, webinar/eBook landing pages, or secondary wire rehashes with no testable mechanism or primary evidence (`VETO-4`). Pick hard empirical trials, systems benchmarks, architecture papers, or primary security/market analyses.
 - **Open With the Bottleneck or Anomaly:** Lead sentence names `[Primary Source / Journal / Lab]` + the concrete physical/technical bottleneck or counter-intuitive measurement—never *"Scientists just discovered"* or *"New breakthrough in AI"*.
-- **Include the Full Zero-Click Triad Before Any Link:** Readers who never click still learn (1) the causal crux (`input -> ★ crux -> outcome`), (2) at least one verbatim source metric or formal scope boundary, and (3) `Hype Check: <Level> (Rung <X>/5: <Label>)` plus the concrete limiting constraint.
+- **Include the Full Zero-Click Triad Before Any Link:** Readers who never click still learn (1) the core step-by-step mechanism (`input -> ★ crux -> outcome`), (2) at least one verbatim source metric or formal scope boundary, and (3) `Hype Check: <Level> (Rung <X>/5: <Label>)` plus the concrete limiting constraint.
 - **Obey Strict Typography & Zero-Slop Hygiene:**
   - `0` exclamation marks (`!`)
   - `0` trailing ellipses (`...` or `…`)
