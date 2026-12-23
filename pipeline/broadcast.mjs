@@ -13,6 +13,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { renderOgPngBuffer } from "../api/og.js";
 import { graphemes, lintBroadcastPackage, utf8Bytes } from "./broadcast-lint.mjs";
+import { ensureEpisodeDiagramPng } from "./capture-diagram.mjs";
 import { lintEpisode, loadSkillSection } from "./quality.mjs";
 
 const ORIGIN = "https://zephyrbrief.com";
@@ -807,6 +808,7 @@ function buildOneClickIntents(pkg, { shareUrl }) {
 export async function dispatchClearedRecord(record, { ledger, dryRun = false }) {
   const { domainObj, ep, package: pkg } = record;
   const shareUrl = `${ORIGIN}/share/${domainObj.id}/${ep.id}`;
+  await ensureEpisodeDiagramPng(domainObj.id, ep.id).catch(() => null);
   const deliveries = {
     reddit: { status: "human_only_quarantine", note: "Never auto-post to Reddit; use 1-click submit max 2-3x/week" },
     hackernews: { status: "human_only_quarantine", note: "Official HN rules forbid automated submissions" },

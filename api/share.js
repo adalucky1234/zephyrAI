@@ -22,7 +22,7 @@ export default async function handler(req, res) {
   const target = `${origin}/read.html?d=${encodeURIComponent(d)}&ep=${encodeURIComponent(ep)}`;
   let headline = "zephyrbrief — frontier briefings, explained clearly";
   let desc = "Plain-English briefings with interactive diagrams and audio, from 18 frontier domains, updated hourly.";
-  const image = `${origin}/api/og?d=${encodeURIComponent(d)}&ep=${encodeURIComponent(ep)}`;
+  const image = `${origin}/api/og?d=${encodeURIComponent(d)}&ep=${encodeURIComponent(ep)}&v=real2`;
   try {
     const r = await fetch(`${origin}/episodes/${d}/${ep}.json`);
     if (r.ok) {
@@ -44,8 +44,8 @@ export default async function handler(req, res) {
 <meta property="og:url" content="${esc(target)}">
 <meta property="og:image" content="${esc(image)}">
 <meta property="og:image:type" content="image/png">
-<meta property="og:image:width" content="1200">
-<meta property="og:image:height" content="630">
+<meta property="og:image:width" content="1400">
+<meta property="og:image:height" content="735">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="${esc(clip(headline, 90))}">
 <meta name="twitter:description" content="${esc(clip(desc, 200))}">

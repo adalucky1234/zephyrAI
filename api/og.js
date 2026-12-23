@@ -1,5 +1,10 @@
-// Dynamic 1200x630 PNG Open Graph & Social Native Card ("The Mechanism Desk")
-// Replaces .svg episode images that X, LinkedIn, Bluesky, and Discord crawlers reject.
+// Dynamic Open Graph & Social Native Card (/api/og?d=<domain>&ep=<epId>):
+// 1. Serves the REAL pre-captured System Map browser screenshot (episodes/<d>/<ep>.diagram.png) whenever present
+//    (on local disk in Node pipelines OR over HTTP on Vercel Serverless).
+// 2. For older historical archive episodes without a pre-captured screenshot, fetches episodes/<d>/<ep>.json
+//    (disk + HTTP fallback so Vercel Serverless never hits ENOENT) and renders all real phases & boxes in
+//    zephyrbrief's warm-paper (#faf9f5) System Map swimlane layout.
+
 import { ImageResponse } from "@vercel/og";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
@@ -8,13 +13,12 @@ const D_RE = /^[a-z][a-z-]{1,30}$/;
 const EP_RE = /^(latest|\d{4}-\d{2}-\d{2}T[\d.-]{2,8})$/;
 
 const LEVEL_STYLES = {
-  solid: { label: "SOLID", bg: "#064e3b", border: "#10b981", fg: "#6ee7b7" },
-  promising: { label: "PROMISING", bg: "#451a03", border: "#f59e0b", fg: "#fcd34d" },
-  early: { label: "EARLY SIGNAL", bg: "#0c4a6e", border: "#38bdf8", fg: "#7dd3fc" },
-  shaky: { label: "SHAKY", bg: "#4c0519", border: "#fb7185", fg: "#fda4af" },
+  solid: { label: "SOLID", bg: "#ecfdf5", border: "#10b981", fg: "#065f46" },
+  promising: { label: "PROMISING", bg: "#fffbeb", border: "#d97706", fg: "#92400e" },
+  early: { label: "EARLY SIGNAL", bg: "#f0f9ff", border: "#0284c7", fg: "#075985" },
+  shaky: { label: "SHAKY", bg: "#fff1f2", border: "#e11d48", fg: "#9f1239" },
 };
 
-// Pure ASCII ellipsis & punctuation so @vercel/og base font renders 100% offline with zero missing-glyph boxes
 const asciiClean = (s) =>
   String(s || "")
     .replace(/[—–]/g, " - ")
@@ -38,91 +42,208 @@ const h = (type, props, ...children) => ({
   },
 });
 
-export async function renderOgPngBuffer(d = "ai", ep = "latest", rootDir = process.cwd()) {
+async function loadJsonDiskOrHttp(relPath, rootDir, origin) {
+  try {
+    const raw = await readFile(path.join(rootDir, relPath), "utf8");
+    return JSON.parse(raw);
+  } catch {}
+  if (origin) {
+    try {
+      const r = await fetch(`${origin}/${relPath.replace(/^\/+/, "")}`, { signal: AbortSignal.timeout(6000) });
+      if (r.ok) return await r.json();
+    } catch {}
+  }
+  return null;
+}
+
+async function loadRealDiagramPng(d, ep, rootDir, origin) {
+  if (!D_RE.test(d) || !EP_RE.test(ep) || ep === "latest") return null;
+  const rel = `episodes/${d}/${ep}.diagram.png`;
+  try {
+    const buf = await readFile(path.join(rootDir, rel));
+    if (buf && buf.length > 4000) return buf;
+  } catch {}
+  if (origin) {
+    try {
+      const r = await fetch(`${origin}/${rel}`, { signal: AbortSignal.timeout(6000) });
+      if (r.ok && (r.headers.get("content-type") || "").includes("image/png")) {
+        const ab = await r.arrayBuffer();
+        if (ab.byteLength > 4000) return Buffer.from(ab);
+      }
+    } catch {}
+  }
+  return null;
+}
+
+export async function renderOgPngBuffer(d = "ai", ep = "latest", rootDir = process.cwd(), origin = "https://zephyrbrief.com") {
+  let epId = ep;
+  if (D_RE.test(d) && epId === "latest") {
+    const idx = await loadJsonDiskOrHttp(`episodes/${d}/index.json`, rootDir, origin);
+    const first = Array.isArray(idx) ? idx[0] : idx?.episodes?.[0];
+    const resolved = typeof first === "string" ? first : first?.id;
+    if (resolved && EP_RE.test(resolved)) epId = resolved;
+  }
+
+  // 1. Prefer the actual rendered System Map diagram screenshot PNG whenever available
+  const realPng = await loadRealDiagramPng(d, epId, rootDir, origin);
+  if (realPng) return realPng;
+
+  // 2. Fallback for un-screenshotted archive episodes: render all real phases & boxes in warm-paper System Map style
   let headline = "zephyrbrief - Frontier Research, Mapped Causally";
   let oneLine = "Hourly interactive causal diagrams, calibrated hype checks, and 2-host audio across 18 frontier domains.";
   let domainName = asciiClean(d).toUpperCase().replace(/-/g, " ");
-  let accent = "#f59e0b";
+  let accent = "#c85a32";
   let sourceName = "Primary Research";
   let verdict = LEVEL_STYLES.promising;
   let rungText = "RUNG 3/5";
-  let chain = [
-    { step: "01 / INPUT", label: "Primary Perturbation", sub: "Mechanism input", crux: false },
-    { step: "02 / CRUX PIVOT", label: "Causal Bottleneck", sub: "Core causal lever", crux: true },
-    { step: "03 / OUTCOME", label: "Measured Endpoint", sub: "System outcome", crux: false },
+  let lanes = [
+    { title: "Phase 1: Input & Setup", isCrux: false, boxes: [{ num: 1, label: "Primary Input", crux: false }, { num: 2, label: "Initial Coupling", crux: false }] },
+    { title: "Phase 2: Key Pivot", isCrux: true, boxes: [{ num: 3, label: "Core Mechanism Pivot", crux: true }, { num: 4, label: "State Transition", crux: false }] },
+    { title: "Phase 3: System Outcome", isCrux: false, boxes: [{ num: 5, label: "Measured Endpoint", crux: false }] },
   ];
-  let edgeLabels = ["drives", "yields"];
-  let catchText = "Every claim audited against study design, sample boundaries, and limiting failure modes.";
 
   try {
-    const domRaw = await readFile(path.join(rootDir, "domains.json"), "utf8").catch(() => "[]");
-    const doms = JSON.parse(domRaw);
-    const dom = doms.find((x) => x.id === d);
+    const doms = (await loadJsonDiskOrHttp("domains.json", rootDir, origin)) || [];
+    const dom = Array.isArray(doms) ? doms.find((x) => x.id === d) : null;
     if (dom) {
       domainName = clip(String(dom.name || d).toUpperCase(), 24);
       if (dom.color) accent = dom.color;
     }
 
-    if (D_RE.test(d) && EP_RE.test(ep)) {
-      const epPath = path.join(rootDir, "episodes", d, `${ep}.json`);
-      const epJson = JSON.parse(await readFile(epPath, "utf8"));
-      headline = clip(epJson.headline || headline, 78);
-      const rawSrc = String(epJson.source?.title || "");
-      const srcTail = rawSrc.includes("—") ? rawSrc.split("—").pop() : rawSrc;
-      sourceName = clip(srcTail || epJson.source?.name || "Primary Source", 30);
+    if (D_RE.test(d) && EP_RE.test(epId)) {
+      const epJson = await loadJsonDiskOrHttp(`episodes/${d}/${epId}.json`, rootDir, origin);
+      if (epJson) {
+        headline = clip(epJson.headline || headline, 86);
+        const rawSrc = String(epJson.source?.title || "");
+        const srcTail = rawSrc.includes("—") ? rawSrc.split("—").pop() : rawSrc;
+        sourceName = clip(srcTail || epJson.source?.name || "Primary Source", 34);
 
-      const sys = (epJson.scenes || []).find((s) => s.type === "system") || epJson.scenes?.[0] || {};
-      const crx = epJson.scenes?.[1] || {};
-      oneLine = clip(sys.explain?.oneLine || sys.hook || oneLine, 132);
+        const sys = (epJson.scenes || []).find((s) => s.type === "system") || epJson.scenes?.[0] || {};
+        const crx = epJson.scenes?.[1] || {};
+        oneLine = clip(sys.explain?.oneLine || sys.hook || oneLine, 140);
 
-      const lvl = String(crx.verdict?.level || "promising").toLowerCase();
-      verdict = LEVEL_STYLES[lvl] || LEVEL_STYLES.promising;
-      const activeRung = Number(crx.maturity?.activeRung) || 3;
-      const rungLabel = asciiClean(String(crx.maturity?.rungs?.[activeRung - 1] || ""))
-        .replace(/^\d+\s*[-.]?\s*/, "")
-        .trim();
-      rungText = rungLabel ? `RUNG ${activeRung}/5 : ${clip(rungLabel.toUpperCase(), 16)}` : `RUNG ${activeRung}/5`;
-      catchText = clip(crx.caveat || crx.claimCheck?.missing || catchText, 118);
+        const lvl = String(crx.verdict?.level || "promising").toLowerCase();
+        verdict = LEVEL_STYLES[lvl] || LEVEL_STYLES.promising;
+        const activeRung = Number(crx.maturity?.activeRung) || 3;
+        rungText = `RUNG ${activeRung}/5`;
 
-      const nodes = Array.isArray(sys.nodes) ? sys.nodes : [];
-      const edges = Array.isArray(sys.edges) ? sys.edges : [];
-      if (nodes.length >= 3) {
-        const firstNode = nodes[0];
-        const cruxNode = nodes.find((n) => n.crux) || nodes[Math.floor(nodes.length / 2)];
-        const lastNode = nodes[nodes.length - 1] === cruxNode ? nodes[nodes.length - 2] : nodes[nodes.length - 1];
-        chain = [
-          { step: "01 / INPUT", label: clip(firstNode.label, 22), sub: clip(firstNode.plainName || firstNode.badge || "", 26), crux: false },
-          { step: "02 / CRUX PIVOT", label: clip(cruxNode.label, 22), sub: clip(cruxNode.plainName || cruxNode.badge || "", 26), crux: true },
-          { step: "03 / OUTCOME", label: clip(lastNode.label, 22), sub: clip(lastNode.plainName || lastNode.badge || "", 26), crux: false },
-        ];
-        const e1 = edges.find((e) => e.to === cruxNode.id) || edges[0];
-        const e2 = edges.find((e) => e.from === cruxNode.id) || edges[edges.length - 1];
-        edgeLabels = [clip(e1?.label || "drives", 13), clip(e2?.label || "yields", 13)];
+        const nodes = Array.isArray(sys.nodes) ? sys.nodes : [];
+        const byId = Object.fromEntries(nodes.map((n) => [n.id, n]));
+        const rawPhases = Array.isArray(sys.explain?.flowPhases) ? sys.explain.flowPhases : [];
+        const built = [];
+        let num = 1;
+        if (rawPhases.length >= 2) {
+          for (const p of rawPhases.slice(0, 4)) {
+            const pNodes = (p.nodeIds || []).map((id) => byId[id]).filter(Boolean).slice(0, 3);
+            if (!pNodes.length) continue;
+            built.push({
+              title: clip(p.title || "Flow Stage", 32),
+              isCrux: pNodes.some((n) => n.crux),
+              boxes: pNodes.map((n) => ({
+                num: num++,
+                label: clip(n.plainName || n.label, 30),
+                crux: Boolean(n.crux),
+              })),
+            });
+          }
+        }
+        if (!built.length && nodes.length >= 2) {
+          const perCol = Math.ceil(nodes.length / 3);
+          for (let c = 0; c < 3; c++) {
+            const slice = nodes.slice(c * perCol, (c + 1) * perCol).slice(0, 3);
+            if (!slice.length) continue;
+            built.push({
+              title: c === 0 ? "Input & Context" : c === 1 ? "Core Mechanism" : "System Outcome",
+              isCrux: slice.some((n) => n.crux),
+              boxes: slice.map((n) => ({
+                num: num++,
+                label: clip(n.plainName || n.label, 30),
+                crux: Boolean(n.crux),
+              })),
+            });
+          }
+        }
+        if (built.length) lanes = built;
       }
     }
   } catch {}
 
-  const arrowBox = (lbl, color) =>
-    h(
-      "div",
-      {
-        style: {
-          display: "flex",
-          flexDirection: "column",
-          alignItems: "center",
-          justifyContent: "center",
-          width: "86px",
-          gap: "6px",
-        },
-      },
-      h("div", { style: { fontSize: "12px", color: "#94a3b8", fontWeight: 600 } }, lbl),
+  const colWidth = lanes.length === 4 ? "258px" : "348px";
+  const laneEls = [];
+  lanes.forEach((ln, idx) => {
+    laneEls.push(
       h(
         "div",
-        { style: { display: "flex", alignItems: "center", width: "68px" } },
-        h("div", { style: { height: "3px", width: "56px", backgroundColor: color, borderRadius: "2px" } }),
-        h("div", { style: { fontSize: "18px", fontWeight: 800, color, marginLeft: "-4px" } }, ">")
+        {
+          style: {
+            display: "flex",
+            flexDirection: "column",
+            width: colWidth,
+            backgroundColor: ln.isCrux ? "#fffaf5" : "#f4f2ec",
+            border: ln.isCrux ? `2px dashed ${accent}` : "1px solid #e2dfd7",
+            borderRadius: "12px",
+            padding: "12px 14px",
+            gap: "10px",
+          },
+        },
+        h(
+          "div",
+          { style: { display: "flex", flexDirection: "column", gap: "2px" } },
+          h(
+            "div",
+            { style: { fontSize: "11px", fontWeight: 700, color: ln.isCrux ? accent : "#78716c", letterSpacing: "0.06em" } },
+            `PHASE ${idx + 1}${ln.isCrux ? " - KEY PIVOT" : ""}`
+          ),
+          h("div", { style: { fontSize: "14px", fontWeight: 700, color: "#1c1917" } }, ln.title)
+        ),
+        ...ln.boxes.map((bx) =>
+          h(
+            "div",
+            {
+              style: {
+                display: "flex",
+                alignItems: "center",
+                gap: "10px",
+                backgroundColor: bx.num === 1 ? "#18181b" : "#ffffff",
+                color: bx.num === 1 ? "#faf9f5" : "#18181b",
+                border: bx.crux ? `2px solid ${accent}` : "1px solid #d6d3cb",
+                borderRadius: "9px",
+                padding: "10px 12px",
+              },
+            },
+            h(
+              "div",
+              {
+                style: {
+                  width: "22px",
+                  height: "22px",
+                  borderRadius: "999px",
+                  backgroundColor: bx.crux ? accent : bx.num === 1 ? "#faf9f5" : "#18181b",
+                  color: bx.num === 1 && !bx.crux ? "#18181b" : "#ffffff",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  fontSize: "12px",
+                  fontWeight: 700,
+                },
+              },
+              String(bx.num)
+            ),
+            h("div", { style: { fontSize: "15px", fontWeight: 600 } }, bx.label)
+          )
+        )
       )
     );
+    if (idx < lanes.length - 1) {
+      laneEls.push(
+        h(
+          "div",
+          { style: { display: "flex", alignItems: "center", justifyContent: "center", width: "26px", color: "#a8a29e", fontSize: "20px", fontWeight: 700 } },
+          "->"
+        )
+      );
+    }
+  });
 
   const tree = h(
     "div",
@@ -134,210 +255,71 @@ export async function renderOgPngBuffer(d = "ai", ep = "latest", rootDir = proce
         display: "flex",
         flexDirection: "column",
         justifyContent: "space-between",
-        backgroundColor: "#0b0e14",
-        color: "#f8fafc",
-        padding: "28px 48px 24px 48px",
+        backgroundColor: "#faf9f5",
+        color: "#18181b",
+        padding: "26px 40px 20px 40px",
         fontFamily: "sans-serif",
-        borderTop: `8px solid ${accent}`,
+        borderTop: `6px solid ${accent}`,
       },
     },
-    // Top Header Bar
     h(
       "div",
-      {
-        style: {
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "center",
-          width: "1104px",
-        },
-      },
+      { style: { display: "flex", flexDirection: "column", gap: "8px", width: "1120px" } },
       h(
         "div",
-        { style: { display: "flex", alignItems: "center", gap: "14px" } },
+        { style: { display: "flex", justifyContent: "space-between", alignItems: "center", width: "1120px" } },
+        h("div", { style: { fontSize: "14px", color: "#57534e", fontWeight: 600 } }, `${domainName}  |  ${sourceName}`),
         h(
           "div",
           {
             style: {
-              backgroundColor: "#161e2e",
-              color: "#f8fafc",
-              padding: "6px 14px",
-              borderRadius: "6px",
-              fontSize: "15px",
+              backgroundColor: verdict.bg,
+              border: `1px solid ${verdict.border}`,
+              color: verdict.fg,
+              padding: "4px 12px",
+              borderRadius: "999px",
+              fontSize: "12px",
               fontWeight: 700,
-              letterSpacing: "0.07em",
-              border: `1.5px solid ${accent}`,
             },
           },
-          domainName
-        ),
-        h(
-          "div",
-          { style: { color: "#94a3b8", fontSize: "16px", fontWeight: 500 } },
-          `Source: ${sourceName}`
+          `HYPE CHECK: ${verdict.label} (${rungText})`
         )
       ),
-      h(
-        "div",
-        {
-          style: {
-            display: "flex",
-            alignItems: "center",
-            backgroundColor: verdict.bg,
-            border: `1.5px solid ${verdict.border}`,
-            color: verdict.fg,
-            padding: "6px 16px",
-            borderRadius: "999px",
-            fontSize: "14px",
-            fontWeight: 700,
-            letterSpacing: "0.05em",
-          },
-        },
-        `HYPE CHECK: ${verdict.label} / ${rungText}`
-      )
+      h("div", { style: { fontSize: "31px", fontWeight: 800, lineHeight: 1.14, color: "#18181b" } }, headline),
+      h("div", { style: { fontSize: "16px", lineHeight: 1.32, color: "#44403c" } }, oneLine)
     ),
-    // Headline + Summary
-    h(
-      "div",
-      { style: { display: "flex", flexDirection: "column", gap: "10px", width: "1104px" } },
-      h(
-        "div",
-        {
-          style: {
-            fontSize: "36px",
-            fontWeight: 800,
-            lineHeight: 1.14,
-            color: "#ffffff",
-            letterSpacing: "-0.02em",
-          },
-        },
-        headline
-      ),
-      h(
-        "div",
-        {
-          style: {
-            fontSize: "19px",
-            lineHeight: 1.36,
-            color: "#cbd5e1",
-          },
-        },
-        oneLine
-      )
-    ),
-    // 3-Node Causal Spine Diagram (1104px total width -> 44px side pad -> 1016px inner)
     h(
       "div",
       {
         style: {
           display: "flex",
-          alignItems: "center",
+          alignItems: "stretch",
           justifyContent: "space-between",
-          width: "1104px",
-          backgroundColor: "#111622",
-          border: "1px solid #1e293b",
+          width: "1120px",
+          backgroundColor: "#ffffff",
+          border: "1px solid #e5e2da",
           borderRadius: "14px",
-          padding: "14px 20px",
+          padding: "16px 18px",
         },
       },
-      h(
-        "div",
-        {
-          style: {
-            display: "flex",
-            flexDirection: "column",
-            width: "282px",
-            backgroundColor: "#161d2e",
-            border: "1.5px solid #334155",
-            borderRadius: "10px",
-            padding: "12px 16px",
-            gap: "4px",
-          },
-        },
-        h("div", { style: { fontSize: "12px", fontWeight: 700, color: "#94a3b8", letterSpacing: "0.06em" } }, chain[0].step),
-        h("div", { style: { fontSize: "20px", fontWeight: 700, color: "#f1f5f9" } }, chain[0].label),
-        h("div", { style: { fontSize: "14px", color: "#94a3b8" } }, chain[0].sub)
-      ),
-      arrowBox(edgeLabels[0], accent),
-      h(
-        "div",
-        {
-          style: {
-            display: "flex",
-            flexDirection: "column",
-            width: "306px",
-            backgroundColor: "#1c1917",
-            border: `2px solid ${accent}`,
-            borderRadius: "10px",
-            padding: "12px 16px",
-            gap: "4px",
-          },
-        },
-        h("div", { style: { fontSize: "12px", fontWeight: 700, color: accent, letterSpacing: "0.06em" } }, chain[1].step),
-        h("div", { style: { fontSize: "20px", fontWeight: 800, color: "#ffffff" } }, chain[1].label),
-        h("div", { style: { fontSize: "14px", color: "#fde68a" } }, chain[1].sub)
-      ),
-      arrowBox(edgeLabels[1], "#38bdf8"),
-      h(
-        "div",
-        {
-          style: {
-            display: "flex",
-            flexDirection: "column",
-            width: "282px",
-            backgroundColor: "#161d2e",
-            border: "1.5px solid #334155",
-            borderRadius: "10px",
-            padding: "12px 16px",
-            gap: "4px",
-          },
-        },
-        h("div", { style: { fontSize: "12px", fontWeight: 700, color: "#38bdf8", letterSpacing: "0.06em" } }, chain[2].step),
-        h("div", { style: { fontSize: "20px", fontWeight: 700, color: "#f1f5f9" } }, chain[2].label),
-        h("div", { style: { fontSize: "14px", color: "#94a3b8" } }, chain[2].sub)
-      )
+      ...laneEls
     ),
-    // Methodological Catch + Brand Footer
     h(
       "div",
-      { style: { display: "flex", flexDirection: "column", gap: "12px", width: "1104px" } },
-      h(
-        "div",
-        {
-          style: {
-            display: "flex",
-            alignItems: "center",
-            width: "1104px",
-            backgroundColor: "#1f1218",
-            borderLeft: "4px solid #fb7185",
-            padding: "9px 16px",
-            borderRadius: "6px",
-            fontSize: "15px",
-            color: "#fecdd3",
-          },
+      {
+        style: {
+          display: "flex",
+          justifyContent: "space-between",
+          alignItems: "center",
+          width: "1120px",
+          borderTop: "1px solid #e5e2da",
+          paddingTop: "8px",
+          fontSize: "13px",
+          color: "#57534e",
         },
-        `Methodological Catch: ${catchText}`
-      ),
-      h(
-        "div",
-        {
-          style: {
-            display: "flex",
-            justifyContent: "space-between",
-            alignItems: "center",
-            width: "1104px",
-            color: "#94a3b8",
-            fontSize: "15px",
-          },
-        },
-        h(
-          "div",
-          { style: { display: "flex", alignItems: "center", gap: "10px" } },
-          h("span", { style: { fontWeight: 800, color: "#f8fafc", fontSize: "19px" } }, "zephyrbrief.com"),
-          h("span", { style: { color: "#64748b", fontSize: "15px" } }, "/ The Mechanism Desk")
-        ),
-        h("div", null, "Interactive System Map  |  Hover Glossary  |  Stress-Test  |  2-Host Audio")
-      )
+      },
+      h("div", { style: { fontWeight: 700, color: "#18181b" } }, "zephyrbrief.com  |  Interactive System & Mechanism Map"),
+      h("div", null, "Click any step live for Plain + Expert views & Hover Glossary ->")
     )
   );
 
@@ -348,9 +330,12 @@ export async function renderOgPngBuffer(d = "ai", ep = "latest", rootDir = proce
 export default async function handler(req, res) {
   const d = String(req.query?.d || "ai");
   const ep = String(req.query?.ep || "latest");
-  const buf = await renderOgPngBuffer(d, ep);
+  const proto = String(req.headers["x-forwarded-proto"] || "https").split(",")[0];
+  const host = String(req.headers["x-forwarded-host"] || req.headers.host || "zephyrbrief.com").split(",")[0];
+  const origin = `${proto}://${host}`;
+  const buf = await renderOgPngBuffer(d, ep, process.cwd(), origin);
   res.statusCode = 200;
   res.setHeader("Content-Type", "image/png");
-  res.setHeader("Cache-Control", "public, max-age=86400, s-maxage=604800, stale-while-revalidate=86400");
+  res.setHeader("Cache-Control", "public, max-age=3600, s-maxage=86400, stale-while-revalidate=86400");
   return res.end(buf);
 }
