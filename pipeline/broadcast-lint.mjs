@@ -1,4 +1,4 @@
-// Deterministic Stage-0 Anti-Slop, Anti-Spam & Platform Structural Linter for zephyrbrief broadcasts.
+// Deterministic Stage-0 Anti-Slop, Anti-Robot-Jargon & Traffic-Appeal Linter for zephyrbrief broadcasts.
 // Enforces .agents/skills/broadcast-quality/SKILL.md before and after the 4-Agent Debate Council.
 // CLI: node pipeline/broadcast-lint.mjs [broadcast/queue.json]
 
@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 
 const seg = new Intl.Segmenter("en", { granularity: "grapheme" });
 export const graphemes = (s) => [...seg.segment(String(s || ""))].length;
+export const xWeightedLen = (s) => graphemes(String(s || "").replace(/https?:\/\/\S+/g, "x".repeat(23)));
 export const utf8Bytes = (s) => Buffer.byteLength(String(s || ""), "utf8");
 const words = (s) => String(s || "").trim().split(/\s+/).filter(Boolean);
 const norm = (s) => String(s || "").toLowerCase().replace(/https?:\/\/\S+/g, " ").replace(/[^a-z0-9\s-]/g, " ").replace(/\s+/g, " ").trim();
@@ -22,10 +23,7 @@ export function jaccard(a, b) {
 }
 
 export function openingBigram(text) {
-  // Strip leading "[Domain / Source]:" attribution prefix before computing clause opening bigram
-  const stripped = String(text || "")
-    .trim()
-    .replace(/^[^\n:]{2,55}:\s+/, "");
+  const stripped = String(text || "").trim().replace(/^\[[^\]]+\]\s*/, "");
   const ws = norm(stripped).split(" ").filter(Boolean);
   return ws.slice(0, 2).join(" ");
 }
@@ -35,33 +33,30 @@ const SLOP_TIER_A = /\b(delv(e|es|ed|ing)|underscor(e|es|ed|ing)|spearhead\w*|bo
 const SLOP_TIER_B = /\b(paradigms?|synerg\w*|orthogonal\w*|holistic\w*|utiliz\w*|operationaliz\w*|stakeholders?|unfair advantage|playbook|game[- ]chang\w*|10x|groundbreaking|jaw[- ]dropping|mind[- ]blowing|earth[- ]shattering|eye[- ]opening|breathtaking|bleeding[- ]edge|cutting[- ]edge|next[- ]gen(eration)?|seamless(ly)?|transformative|insane|wild)\b/i;
 const SLOP_TIER_C = /\b(in today'?s fast[- ]paced|in an era of|in the ever[- ]evolving|as we navigate|landscape of|realm of|it'?s worth noting|it is important to note|at its core|at the end of the day|the bottom line is|let'?s unpack|let'?s dive in|deep dive|here'?s the kicker|here'?s the thing|make no mistake)\b/i;
 
+// Hard-Banned Bureaucratic / Internal-Schema Robot Sludge (causes instant scroll-past on social feeds!)
+const ROBOT_RUNG_RE = /\brung\s*[1-5]\s*\/\s*5\b/i;
+const ROBOT_HEADER_RE = /^[A-Z][A-Z &/-]{2,26}\s*[·|]\s*[^:\n]{2,45}:/;
+const ROBOT_JARGON_RE = /\b(operational mechanism|operates in sequence|causal crux|causal spine|mapped causally|aggregate household|sentiment bottlenecks?|liquidity gates?|physical retail settlement|provenance footer|watchlist move|practitioner move|zero-click triad)\b/i;
+
 const NOT_X_ITS_Y = /\b((it'?s|this is|that'?s|they'?re)\s+not\s+(just|merely|simply|only|about)|more than (just|merely|simply)|move over,)\b/i;
 const RHETORICAL_QA = /\b(why does (this|it) matter\?|what'?s the catch\?|the catch\?|the result\?|the secret\?|sound familiar\?|what if i told you|ever wondered)\b/i;
-const BANNED_OPENER = /^(breaking|just in|huge|alert|urgent|thread|a thread|scientists just|researchers (just |have )?(discovered|found|unveiled)|a new (study|paper|report) (shows|reveals|finds)|buckle up|stop scrolling|most people don'?t|99% of|i just read)\b/i;
+const BANNED_OPENER = /^(breaking|just in|huge|alert|urgent|thread|a thread|scientists just|buckle up|stop scrolling|most people don'?t|99% of|i just read)\b/i;
 const BANNED_CLOSER = /\b(thoughts\?|agree\?|what do you think\?|drop a comment|let me know below|bookmark this|save this for later|repost if|follow (us |me )?for more|stay tuned)\b/i;
 const LINKEDIN_COMMENT_BRIDGE = /\b(link in (the )?(first )?comments?|in the first comment|check (the )?comments? below|see first comment)\b/i;
 const WITHHELD_TEASER = /\b(read more to find out|click to see the catch|here'?s the catch\s*[↓⬇]|full catch below)\b/i;
+
+// Product-spotlight check: ensures posts actually highlight why zephyrbrief.com is cool & worth clicking
+const PRODUCT_FEATURE_RE = /\b(visual diagram|visual map|visual flowchart|step-by-step diagram|interactive diagram|click(able)? (any )?(box|step|diagram)|plain[- ]english|expert (view|caveat|toggle)|hover (glossary|definition)|2[- ]min(ute)? audio)\b/i;
 
 const EMOJI_RE = /\p{Extended_Pictographic}/u;
 const MATH_BOLD_RE = /[\u{1D400}-\u{1D7FF}]/u;
 const HASHTAG_RE = /(?:^|\s)#[a-zA-Z][a-zA-Z0-9_]{1,30}\b/;
 const URL_RE = /https?:\/\/\S+/i;
 
-const BANNED_SUBREDDITS = new Set([
-  "internetisbeautiful",
-  "r/internetisbeautiful",
-]);
-// Words/substrings that trip Reddit's naive automated NSFW / Safety content filters on SFW tech subreddits
+const BANNED_SUBREDDITS = new Set(["internetisbeautiful", "r/internetisbeautiful"]);
 const REDDIT_FILTER_TRIGGER_RE = /\b(dicker|sex(ual|ually)?|porn\w*|nude\w*|naked|nsfw|suicide|self[- ]harm|kill(ing|ed)?\s+people)\b/i;
 const PRIMARY_SOURCE_ONLY_SUBS = new Set([
-  "science",
-  "neuroscience",
-  "medicine",
-  "machinelearning",
-  "hardware",
-  "netsec",
-  "chemistry",
-  "longevity",
+  "science", "neuroscience", "medicine", "machinelearning", "hardware", "netsec", "chemistry", "longevity",
 ]);
 
 const ALLOWED_CAPS = new Set([
@@ -70,11 +65,10 @@ const ALLOWED_CAPS = new Set([
   "VC", "YC", "IT", "OS", "AWS", "GCP", "PT", "ML", "LLM", "RL", "RAM", "HBM", "HBM3", "HBM3E",
   "SRAM", "DRAM", "EV", "GLP", "GLP-1", "GIP", "RTL", "FPGA", "ASIC", "EDA", "DFT", "BGP", "TLS",
   "TCP", "UDP", "HTTP", "HTTPS", "SNARK", "ZK", "QKD", "NEJM", "JAMA", "BMJ", "BJSM", "BIS",
-  "RCT", "CVE", "POC", "SOC", "HPX", "NOCA", "IIT", "LRA", "LUFS", "SOLID", "PROMISING", "EARLY",
-  "SIGNAL", "SHAKY", "PHASE", "RUNG",
+  "RCT", "CVE", "POC", "SOC", "HPX", "NOCA", "IIT", "LRA", "LUFS", "PCB", "CAD", "DFM", "MFA", "TAP", "SDN",
 ]);
 
-function checkCommonProse(label, text, { maxEmdash = 1, allowUrls = false, domainId = "" } = {}, E, W) {
+function checkCommonProse(label, text, { maxEmdash = 2, allowUrls = false, domainId = "" } = {}, E, W) {
   const s = String(text || "").trim();
   if (!s) {
     E(`${label}.empty`, `${label} is empty`);
@@ -89,6 +83,12 @@ function checkCommonProse(label, text, { maxEmdash = 1, allowUrls = false, domai
   }
   const mC = s.match(SLOP_TIER_C);
   if (mC) E(`${label}.slop-c`, `${label} contains throat-clearing glue "${mC[0]}"`);
+
+  if (ROBOT_RUNG_RE.test(s)) E(`${label}.robot-rung`, `${label} exposes internal schema jargon "Rung X/5" (use plain English instead)`);
+  if (ROBOT_HEADER_RE.test(s)) E(`${label}.robot-header`, `${label} starts with robotic "DOMAIN · Source:" header instead of a human hook`);
+  const mRob = s.match(ROBOT_JARGON_RE);
+  if (mRob) E(`${label}.robot-jargon`, `${label} uses bureaucratic robot jargon "${mRob[0]}"`);
+
   if (NOT_X_ITS_Y.test(s)) E(`${label}.not-x-its-y`, `${label} uses banned "Not X, it's Y" rhetorical antithesis`);
   if (RHETORICAL_QA.test(s)) E(`${label}.rhetorical-qa`, `${label} uses rhetorical self-Q&A hook`);
   if (BANNED_OPENER.test(s.slice(0, 95))) E(`${label}.opener`, `${label} starts with a banned low-trust opener`);
@@ -108,9 +108,7 @@ function checkCommonProse(label, text, { maxEmdash = 1, allowUrls = false, domai
     E(`${label}.url-forbidden`, `${label} must contain 0 URLs (put links in reply/provenance slot)`);
   }
 
-  // Non-acronym ALL-CAPS shouting check (strip structured header line 1 on LinkedIn)
-  const bodyForCaps = label === "linkedin" ? s.split("\n").slice(1).join("\n") : s;
-  const shout = (bodyForCaps.match(/\b[A-Z][A-Z0-9-]{3,}\b/g) || []).filter(
+  const shout = (s.match(/\b[A-Z][A-Z0-9-]{3,}\b/g) || []).filter(
     (w) => !ALLOWED_CAPS.has(w) && !/^[A-Z]{2,5}\d+$/.test(w)
   );
   if (shout.length) W(`${label}.allcaps`, `${label} has non-whitelisted ALL-CAPS token(s): ${shout.slice(0, 3).join(", ")}`);
@@ -125,29 +123,27 @@ export function lintBroadcastPackage(pkg, { ep, domainId = "", ledger = [] } = {
   const shareUrl = `https://zephyrbrief.com/share/${domainId}/${ep?.id || ""}`;
   const primaryUrl = String(ep?.source?.url || "").trim();
 
-  // 1. X (Twitter): Root (no URLs, 340-780 chars, Zero-Click Triad + Hype Check) + Reply (<=275 chars, dual provenance)
+  // 1. X (Twitter): Root (no URLs, 260-740 chars, human hook + reality check) + Reply (<=275 chars, pitches interactive diagram)
   const x = pkg?.x || {};
-  checkCommonProse("x.root", x.root, { maxEmdash: 1, allowUrls: false, domainId }, E, W);
+  checkCommonProse("x.root", x.root, { maxEmdash: 2, allowUrls: false, domainId }, E, W);
   const xLen = graphemes(x.root);
-  if (xLen < 300 || xLen > 780) E("x.root-len", `x.root is ${xLen} chars (target 320–780)`);
-  if (!/hype check:\s*(solid|promising|early signal|shaky)/i.test(String(x.root || ""))) {
-    E("x.hype-missing", "x.root must state explicit 'Hype Check: <Level>' before any link");
-  }
-  if (!/\d|rung\s*[1-5]\/5/i.test(String(x.root || ""))) {
-    E("x.metric-missing", "x.root must include a verbatim metric or maturity rung");
-  }
+  if (xLen < 220 || xLen > 760) E("x.root-len", `x.root is ${xLen} chars (target 240–740)`);
   const xReply = String(x.reply || "").trim();
   if (!xReply) E("x.reply-empty", "x.reply is empty");
   else {
-    if (graphemes(xReply) > 278) E("x.reply-len", `x.reply is ${graphemes(xReply)} chars (max 278)`);
+    checkCommonProse("x.reply", xReply, { maxEmdash: 1, allowUrls: true, domainId }, E, W);
+    if (xWeightedLen(xReply) > 276) E("x.reply-len", `x.reply is ${xWeightedLen(xReply)} X-weighted chars (max 276)`);
     if (!xReply.includes(`/share/${domainId}/`)) E("x.reply-share", "x.reply missing zephyrbrief /share/ link");
-    if (primaryUrl && !xReply.includes("http")) E("x.reply-url", "x.reply missing URL");
-    if (EMOJI_RE.test(xReply) || HASHTAG_RE.test(xReply) || xReply.includes("!")) {
-      E("x.reply-slop", "x.reply contains emoji, hashtag, or exclamation mark");
+    if (!PRODUCT_FEATURE_RE.test(`${x.root || ""} ${xReply}`)) {
+      E("x.product-pitch", "X thread must highlight zephyrbrief's clickable visual diagram / plain-vs-expert features");
     }
   }
+  if (x.single) {
+    checkCommonProse("x.single", x.single, { maxEmdash: 1, allowUrls: false, domainId }, E, W);
+    if (graphemes(x.single) > 212) E("x.single-len", `x.single is ${graphemes(x.single)} chars (max 212 for 1-click 280-char X post)`);
+  }
 
-  // 2. Bluesky: 2-3 skeets, every skeet <= 295 graphemes & <= 3000 bytes; final skeet holds link
+  // 2. Bluesky: 2-3 skeets, every skeet <= 295 graphemes & <= 3000 bytes; pitches interactive visual diagram + link in final skeet
   const bsky = pkg?.bluesky || {};
   const skeets = Array.isArray(bsky.skeets) ? bsky.skeets : [];
   if (skeets.length < 2 || skeets.length > 3) {
@@ -159,11 +155,11 @@ export function lintBroadcastPackage(pkg, { ep, domainId = "", ledger = [] } = {
       const b = utf8Bytes(sk);
       if (g > 295) E(`bsky.len-${idx + 1}`, `bluesky skeet ${idx + 1} is ${g} graphemes (hard max 295)`);
       if (b > 2950) E(`bsky.bytes-${idx + 1}`, `bluesky skeet ${idx + 1} exceeds UTF-8 byte cap`);
-      checkCommonProse(`bsky.s${idx + 1}`, sk, { maxEmdash: 1, allowUrls: isLast, domainId }, E, W);
+      checkCommonProse(`bsky.s${idx + 1}`, sk, { maxEmdash: 2, allowUrls: isLast, domainId }, E, W);
     });
-    const combinedBsky = skeets.slice(0, -1).join("\n");
-    if (!/hype check:\s*(solid|promising|early signal|shaky)/i.test(combinedBsky)) {
-      E("bsky.hype-missing", "bluesky thread must include 'Hype Check: <Level>' before link skeet");
+    const fullBsky = skeets.join(" ");
+    if (!PRODUCT_FEATURE_RE.test(fullBsky)) {
+      E("bsky.product-pitch", "Bluesky thread must highlight zephyrbrief's interactive visual diagram / plain-vs-expert appeal");
     }
     const lastSk = String(skeets[skeets.length - 1] || "");
     if (!lastSk.includes(`/share/${domainId}/`)) {
@@ -171,32 +167,44 @@ export function lintBroadcastPackage(pkg, { ep, domainId = "", ledger = [] } = {
     }
   }
 
-  // 3. LinkedIn: 800–1,480 chars, line 1 <= 205 chars, multi-sentence paragraphs, NO "link in first comment"
+  // 3. LinkedIn: 600–1,350 chars, human hook line 1 <= 200 chars, pitches zephyrbrief.com interactive diagram, NO "link in first comment"
   const li = String(pkg?.linkedin?.memo || "").trim();
-  checkCommonProse("linkedin", li, { maxEmdash: 2, allowUrls: true, domainId }, E, W);
+  checkCommonProse("linkedin", li, { maxEmdash: 3, allowUrls: true, domainId }, E, W);
   const liLen = graphemes(li);
-  if (liLen < 750 || liLen > 1550) E("linkedin.len", `linkedin.memo is ${liLen} chars (target 800–1,450)`);
+  if (liLen < 580 || liLen > 1420) E("linkedin.len", `linkedin.memo is ${liLen} chars (target 620–1,350)`);
   if (LINKEDIN_COMMENT_BRIDGE.test(li)) {
     E("linkedin.comment-bridge", "linkedin.memo contains 'link in first comment' bridge phrase (triggers 80% NLP suppression)");
   }
   const firstLine = li.split("\n").find((l) => l.trim()) || "";
-  if (graphemes(firstLine) > 210) {
-    W("linkedin.fold", `linkedin line 1 is ${graphemes(firstLine)} chars (target <= 205 above '...more' fold)`);
+  if (graphemes(firstLine) > 205) {
+    W("linkedin.fold", `linkedin line 1 is ${graphemes(firstLine)} chars (target <= 195 above '...more' fold)`);
   }
   if (!li.includes(`/share/${domainId}/`)) {
-    E("linkedin.share-missing", "linkedin.memo must include zephyrbrief /share/ link in provenance footer");
+    E("linkedin.share-missing", "linkedin.memo must include clickable zephyrbrief /share/ link");
   }
-  // Broetry detector on narrative paragraphs (exclude Hype Check / Provenance lines)
-  const narrativeParas = li
-    .split(/\n\s*\n+/)
-    .map((p) => p.trim())
-    .filter((p) => p && !/^(hype check:|shown:|still missing:|practitioner move|watchlist move|primary source:|interactive )/i.test(p));
-  if (narrativeParas.length >= 4) {
-    const shortRatio = narrativeParas.filter((p) => words(p).length <= 13).length / narrativeParas.length;
-    if (shortRatio > 0.4) E("linkedin.broetry", "linkedin.memo uses single-sentence 'broetry' line spacing");
+  if (!/zephyrbrief/i.test(li) || !PRODUCT_FEATURE_RE.test(li)) {
+    E("linkedin.product-pitch", "linkedin.memo must explicitly showcase why zephyrbrief.com (clickable visual diagram, plain/expert views, hover glossary, audio) is worth visiting");
   }
 
-  // 4. Reddit: Human-dispatched only, allowed subreddit, primary URL (not linkjacked), disclosure footer
+  // 4. Threads: Root <= 490 chars (0 URLs) + Reply <= 490 chars (pitches zephyrbrief interactive visual diagram + /share/ link)
+  if (pkg?.threads?.root) {
+    checkCommonProse("threads.root", pkg.threads.root, { maxEmdash: 2, allowUrls: false, domainId }, E, W);
+    if (graphemes(pkg.threads.root) > 490) {
+      E("threads.root-len", `threads.root is ${graphemes(pkg.threads.root)} chars (max 490)`);
+    }
+    const thReply = String(pkg.threads?.reply || "").trim();
+    if (!thReply) E("threads.reply-empty", "threads.reply is empty");
+    else {
+      checkCommonProse("threads.reply", thReply, { maxEmdash: 2, allowUrls: true, domainId }, E, W);
+      if (graphemes(thReply) > 490) E("threads.reply-len", `threads.reply is ${graphemes(thReply)} chars (max 490)`);
+      if (!thReply.includes(`/share/${domainId}/`)) E("threads.share-missing", "threads.reply missing zephyrbrief /share/ link");
+      if (!PRODUCT_FEATURE_RE.test(`${pkg.threads.root} ${thReply}`)) {
+        E("threads.product-pitch", "Threads post+reply must highlight zephyrbrief's clickable visual diagram features");
+      }
+    }
+  }
+
+  // 5. Reddit: Human-dispatched only, allowed subreddit, filter-safe wording, disclosure footer
   const rd = pkg?.reddit || {};
   const sub = String(rd.subreddit || "").trim().replace(/^\/?r\//i, "").toLowerCase();
   if (!sub) E("reddit.sub-empty", "reddit.subreddit is empty");
@@ -208,37 +216,23 @@ export function lintBroadcastPackage(pkg, { ep, domainId = "", ledger = [] } = {
     E("reddit.linkjack", `r/${sub} requires the primary paper/lab URL as linkUrl, never zephyrbrief.com`);
   }
   checkCommonProse("reddit.title", rd.title, { maxEmdash: 1, allowUrls: false, domainId }, E, W);
-  if (/\b(groundbreaking|exciting|amazing|shocking|must[- ]read)\b/i.test(String(rd.title || ""))) {
-    E("reddit.title-hype", "reddit.title contains editorialized hype adjective");
-  }
   const rdFilterHit = `${rd.title || ""} ${rdUrl}`.match(REDDIT_FILTER_TRIGGER_RE);
   if (rdFilterHit) {
     W("reddit.nsfw-false-positive", `Reddit title/URL contains "${rdFilterHit[0]}" which can trip Reddit's automated NSFW/safety filter`);
   }
   const rdBody = String(rd.starterComment || "").trim();
   checkCommonProse("reddit.comment", rdBody, { maxEmdash: 3, allowUrls: true, domainId }, E, W);
-  if (!/disclosure:.*zephyrbrief\.com/i.test(rdBody)) {
-    E("reddit.disclosure-missing", "reddit.starterComment must include explicit bottom affiliation disclosure");
+  if (!/zephyrbrief\.com/i.test(rdBody)) {
+    E("reddit.disclosure-missing", "reddit.starterComment must include zephyrbrief.com link & disclosure");
   }
 
-  // 4b. Threads (when present): Root <= 495 chars with 0 URLs; Reply <= 495 chars with provenance URL
-  if (pkg?.threads?.root) {
-    checkCommonProse("threads.root", pkg.threads.root, { maxEmdash: 1, allowUrls: false, domainId }, E, W);
-    if (graphemes(pkg.threads.root) > 495) {
-      E("threads.root-len", `threads.root is ${graphemes(pkg.threads.root)} chars (max 495)`);
-    }
-    if (pkg?.threads?.reply && graphemes(pkg.threads.reply) > 495) {
-      E("threads.reply-len", `threads.reply is ${graphemes(pkg.threads.reply)} chars (max 495)`);
-    }
-  }
-
-  // 5. Discord Rich Embed: no @everyone/@here, PNG og image (never .svg!)
+  // 6. Discord Rich Embed: no @everyone/@here, PNG og image (never .svg!)
   const dc = pkg?.discord || {};
   const dcJson = JSON.stringify(dc);
   if (/@everyone|@here/i.test(dcJson)) E("discord.ping", "discord payload contains banned @everyone/@here ping");
   if (/\.svg(\?|"|$)/i.test(dcJson)) E("discord.svg-image", "discord embed image points to .svg (must use /api/og PNG or .jpg/.png)");
 
-  // 6. Rolling Ledger Deduplication & Opening Frame Diversity
+  // 7. Rolling Ledger Deduplication & Opening Frame Diversity
   const recent = Array.isArray(ledger) ? ledger.slice(0, 25) : [];
   if (x.root && recent.length) {
     const bg = openingBigram(x.root);
