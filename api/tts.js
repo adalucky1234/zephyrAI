@@ -9,7 +9,9 @@ const TRUSTED_CLIENT_TOKEN = "6A5AA1D4EAFF4E9FB37E23D68491D6F4";
 const CHROMIUM_FULL_VERSION = "143.0.3650.75";
 const CHROMIUM_MAJOR = "143";
 const SEC_MS_GEC_VERSION = `2-${CHROMIUM_FULL_VERSION}`;
-const OUTPUT_FORMAT = "audio-24khz-96kbitrate-mono-mp3"; // 96 kbps 24kHz mono (288 bytes per 24ms MPEG-2 L3 frame)
+const OUTPUT_FORMAT = "audio-24khz-96kbitrate-mono-mp3"; // Tier-2 fallback format (Edge TTS)
+const GEMINI_TTS_MODELS = ["gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts"];
+const VOCAL_TAG_RE = /<(?:laugh|laughter|chuckle|chuckles|sigh|sighs|breath|heavy breath|exhales|gasp|groan|snicker|phew|pff|tsk|cough|throat-clearing|short pause|long pause)>/gi;
 
 // Verified 2026 live [FemaleVoice, MaleVoice] pairs across 81 language codes (75 unique base languages)
 export const VOICE_PAIRS = {
@@ -286,11 +288,132 @@ function encodeWsTextFrame(str) {
 const xmlEsc = (s) => String(s).replace(/[&<>'"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "'": "&apos;", '"': "&quot;" }[c]));
 
 function cleanSpoken(text, lang) {
-  let t = String(text || "").replace(/[*_`#]+/g, "").replace(/\s*[—–]\s*/g, ", ").replace(/…/g, "...");
+  let t = String(text || "").replace(VOCAL_TAG_RE, " ").replace(/\|mhm\|/gi, " ").replace(/[*_`#]+/g, "").replace(/\s*[—–]\s*/g, ", ").replace(/…/g, "...");
   if (/^en/i.test(lang)) {
     t = t.replace(/\bvs\.?\b/gi, "versus").replace(/\be\.g\.,?/gi, "for example,").replace(/\bi\.e\.,?/gi, "that is,").replace(/%/g, " percent");
   }
   return t.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, " ").replace(/\s{2,}/g, " ").trim();
+}
+
+function cleanGeminiTranscriptTurn(text) {
+  // Keep valid Gemini 3.8 inline vocal tags (<laugh>, <chuckle>, <sigh>, <short pause>, etc.), clean markdown, turn em-dashes into '--'
+  return String(text || "")
+    .replace(/[*_`#]+/g, "")
+    .replace(/\s*[—–]\s*/g, " -- ")
+    .replace(/…/g, "...")
+    .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, " ")
+    .replace(/\s{2,}/g, " ")
+    .trim();
+}
+
+// Infuses natural human acting metadata + subtle vocal bursts (<chuckle>, <laugh>, <sigh>, <short pause>, <breath>)
+// so both brand-new scripts AND all 1,500+ existing/translated episodes sound like two real humans chatting off-the-cuff.
+function buildExpressiveGeminiTurns(turns, lang) {
+  return turns.map((t, idx) => {
+    let txt = cleanGeminiTranscriptTurn(t.body);
+    const hasTag = VOCAL_TAG_RE.test(txt);
+    VOCAL_TAG_RE.lastIndex = 0;
+    const h = jitter(`${lang}:${idx}:${txt.slice(0, 32)}`, 0, 99);
+    const isAva = t.spk === "ava";
+
+    let style;
+    if (isAva && idx === 0) {
+      style = "warm, casual, intriguing podcast host chatting spontaneously with a close friend across a coffee table, natural everyday rhythm, never newsreader";
+      if (!hasTag) {
+        // Add a subtle conversational pause at the first natural clause break
+        const m = txt.match(/^(.{10,55}?(?:[,，?？!！]|--|\.\.\.))(\s*.{10,})$/);
+        if (m) txt = `${m[1]} <short pause> ${m[2].trimStart()}`;
+      }
+    } else if (!isAva && idx === 1) {
+      style = "animated, fast-talking, excited Silicon Valley geek jumping into the conversation with infectious curiosity and lively pitch variation";
+      if (!hasTag) {
+        txt = `${h % 2 === 0 ? "<chuckle>" : "<breath>"} ${txt}`;
+      }
+    } else if (isAva) {
+      style = "amused, playful, dry sarcastic wit, laughing lightly while teasing her geeky co-host on an unscripted chat show";
+      if (!hasTag) {
+        txt = `${h % 3 === 0 ? "<laugh>" : "<chuckle>"} ${txt}`;
+      }
+    } else {
+      style = "good-natured smile in voice, relaxed conversational landing, playfully conceding to a friend before dropping a practical insight";
+      if (!hasTag) {
+        const m = txt.match(/^(.{2,24}?[,，.。!！])(\s*.{10,})$/);
+        txt = m ? `${h % 2 === 0 ? "<sigh>" : "<chuckle>"} ${m[1]} <short pause> ${m[2].trimStart()}` : `${h % 2 === 0 ? "<sigh>" : "<chuckle>"} ${txt}`;
+      }
+    }
+
+    return {
+      type: "text",
+      text: txt,
+      annotations: [{
+        type: "speech_metadata",
+        speaker: isAva ? "Ava" : "Brian",
+        style,
+      }],
+    };
+  });
+}
+
+export async function synthesizeGeminiStudioWav(text, lang = "en", apiKey = process.env.GEMINI_API_KEY) {
+  if (!apiKey) return null;
+  const turns = parseDialogueTurns(text);
+  if (!turns.length) return null;
+
+  // Ensure both speakers exist if single-turn text was passed
+  const hasAva = turns.some((t) => t.spk === "ava");
+  const hasBrian = turns.some((t) => t.spk === "brian");
+  const content = buildExpressiveGeminiTurns(turns, lang);
+  const speechConfig = (hasAva && hasBrian)
+    ? {
+        speakers: [
+          { speaker: "Ava", voice: "Aoede" },
+          { speaker: "Brian", voice: "Puck" },
+        ],
+      }
+    : [{ voice: hasAva ? "Aoede" : "Puck" }];
+
+  let lastErr = null;
+  for (const model of GEMINI_TTS_MODELS) {
+    try {
+      const payload = {
+        model,
+        store: false,
+        input: [{ type: "user_input", content }],
+        response_format: { type: "audio" },
+        generation_config: { speech_config: speechConfig },
+      };
+      const res = await fetch("https://generativelanguage.googleapis.com/v1beta/interactions", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-goog-api-key": apiKey.trim(),
+        },
+        body: JSON.stringify(payload),
+        signal: AbortSignal.timeout(48000),
+      });
+      const data = await res.json();
+      if (!res.ok || data?.error) {
+        lastErr = new Error(`${model} HTTP ${res.status}: ${data?.error?.message || "failed"}`);
+        continue;
+      }
+      const audioParts = (data.steps || [])
+        .filter((s) => s.type === "model_output")
+        .flatMap((s) => s.content || [])
+        .filter((c) => c.type === "audio" && c.data);
+      const last = audioParts[audioParts.length - 1];
+      if (last?.data) {
+        const wavBuf = Buffer.from(last.data, "base64");
+        if (wavBuf.length > 1024) {
+          return { buffer: wavBuf, mimeType: last.mime_type || "audio/wav", engine: model };
+        }
+      }
+      lastErr = new Error(`${model}: empty audio output`);
+    } catch (e) {
+      lastErr = e;
+    }
+  }
+  if (lastErr) console.warn("Gemini 3.8 TTS fallback to Edge TTS:", lastErr.message);
+  return null;
 }
 
 function jitter(seed, lo, hi) {
@@ -636,10 +759,25 @@ export default async function handler(req, res) {
       res.statusCode = 400;
       return res.end("Missing text");
     }
+
+    // Tier 1: Studio NotebookLM-grade multi-speaker acting via Gemini 3.8 Flash TTS (130+ languages, <laugh>/<sigh>/<short pause>)
+    const geminiOut = await synthesizeGeminiStudioWav(text, lang);
+    if (geminiOut?.buffer) {
+      res.setHeader("Content-Type", geminiOut.mimeType);
+      res.setHeader("Content-Length", String(geminiOut.buffer.length));
+      res.setHeader("Accept-Ranges", "bytes");
+      res.setHeader("X-TTS-Engine", geminiOut.engine);
+      res.setHeader("Cache-Control", "public, max-age=31536000, s-maxage=31536000, immutable");
+      res.statusCode = 200;
+      return res.end(geminiOut.buffer);
+    }
+
+    // Tier 2: Zero-cost 81-language 96kbps Edge Neural TTS fallback
     const mp3 = await synthesizeDualHostMp3(text, lang);
     res.setHeader("Content-Type", "audio/mpeg");
     res.setHeader("Content-Length", String(mp3.length));
     res.setHeader("Accept-Ranges", "bytes");
+    res.setHeader("X-TTS-Engine", "edge-neural");
     res.setHeader("Cache-Control", "public, max-age=31536000, s-maxage=31536000, immutable");
     res.statusCode = 200;
     return res.end(mp3);

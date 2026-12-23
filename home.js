@@ -1,6 +1,6 @@
 // zephyrbrief Home: 3-Act Editorial Magazine Layout (Cover Spread -> Spotlight Trio -> Stream + Sticky Rail)
 import { DOMAINS, renderTabs } from "./domains.js?v=30";
-import { LANG_STORAGE, langOptionsHtml } from "./langs.js?v=40";
+import { LANG_STORAGE, langOptionsHtml } from "./langs.js?v=41";
 import { applyAccent } from "./theme.js?v=30";
 import "./auth.js?v=27";
 import { renderSponsorSlot } from "./ads.js";

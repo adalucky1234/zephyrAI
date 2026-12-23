@@ -253,13 +253,16 @@ export const LANGS = [
 
 const escAttr = (s) => String(s ?? "").replace(/[&<>"]/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[m]));
 
-// 81 language codes supported by /api/tts with genuine 2-host (Female + Male) 24kHz 96kbps Neural studio voices
+// 135+ language codes supported by /api/tts (Gemini 3.8 Flash multi-speaker TTS + Edge Neural fallback)
 export const NEURAL_TTS_CODES = new Set([
-  "af", "am", "ar", "az", "bg", "bn", "bs", "ca", "cs", "cy", "da", "de", "el", "en", "es", "et",
-  "fa", "fi", "fil", "fr", "ga", "gl", "gu", "he", "hi", "hr", "hu", "id", "is", "it", "iu", "iw",
-  "ja", "jv", "ka", "kk", "km", "kn", "ko", "lo", "lt", "lv", "mk", "ml", "mn", "mr", "ms", "mt",
-  "my", "nb", "ne", "nl", "no", "pl", "ps", "pt", "ro", "ru", "si", "sk", "sl", "so", "sq", "sr",
-  "su", "sv", "sw", "ta", "te", "th", "tl", "tr", "uk", "ur", "uz", "vi", "yue", "zh", "zh-cn", "zh-tw", "zu",
+  "ace", "af", "ak", "am", "ar", "as", "awa", "az", "ba", "ban", "be", "bem", "bg", "bho", "bn", "bs", "ca",
+  "ceb", "ckb", "crh", "cs", "cy", "da", "de", "dyu", "dz", "el", "en", "es", "et", "eu", "fa", "fa-af", "fi",
+  "fil", "fr", "ga", "gl", "gn", "gu", "ha", "he", "hi", "hr", "ht", "hu", "hy", "id", "ig", "ilo", "is", "it",
+  "iu", "iw", "ja", "jv", "jw", "ka", "kg", "kk", "km", "kn", "ko", "ks", "ky", "lg", "ln", "lo", "lt", "ltg",
+  "lv", "mag", "mai", "min", "mk", "ml", "mn", "mni-mtei", "mr", "ms", "mt", "my", "nb", "ne", "nl", "nn", "no",
+  "nso", "ny", "oc", "or", "pa", "pag", "pl", "ps", "pt", "ro", "ru", "rw", "sat", "sd", "si", "sk", "sl", "so",
+  "sq", "sr", "ss", "st", "su", "sv", "sw", "ta", "te", "tg", "th", "ti", "tl", "tr", "ug", "uk", "ur", "uz",
+  "vi", "yue", "zh", "zh-cn", "zh-tw", "zu",
 ]);
 
 export function hasNeuralTts(lang) {

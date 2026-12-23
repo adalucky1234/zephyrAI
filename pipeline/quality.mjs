@@ -258,8 +258,10 @@ export function lintEpisode(ep, d = {}, source = {}) {
   if (Number(crx.maturity?.activeRung) <= 2 && adv.actionability && adv.actionability !== "watchlist") W("means.actionability", "early evidence (rung ≤ 2) should be a watchlist");
 
   // ---------- Narration (all scenes) ----------
+  const VOCAL_TAG_RE = /<(?:laugh|laughter|chuckle|chuckles|sigh|sighs|breath|heavy breath|exhales|gasp|groan|snicker|phew|pff|tsk|cough|throat-clearing|short pause|long pause)>/gi;
   ep.scenes.forEach((s, i) => {
-    const n = String(s.narration || "").replace(/([^\n])\s+(?=(?:Ava|Brian)\s*[:：])/gi, "$1\n");
+    const rawN = String(s.narration || "").replace(/([^\n])\s+(?=(?:Ava|Brian)\s*[:：])/gi, "$1\n");
+    const n = rawN.replace(VOCAL_TAG_RE, " ").replace(/\|mhm\|/gi, " ").replace(/[ \t]{2,}/g, " ");
     const turns = n.split(/\n+/).map((l) => l.trim()).filter(Boolean);
     const spk = turns.map((l) => (l.match(/^(Ava|Brian)\s*:/i) || [])[1]?.toLowerCase());
     const validPattern = (turns.length === 3 && spk.join() === "ava,brian,ava") || (turns.length === 4 && spk.join() === "ava,brian,ava,brian");

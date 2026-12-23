@@ -1,7 +1,7 @@
 // zephyrbrief scene player: Flowchart-first 3-scene interactive briefing
 // (1. System & Mechanism Map -> 2. Hype Check -> 3. What It Means).
 import { DOMAINS, domain, nextDomain, setActiveDomain, renderTabs } from "./domains.js?v=30";
-import { LANGS, LANG_STORAGE, hasNeuralTts, langOptionsHtml as buildLangOptionsHtml } from "./langs.js?v=40";
+import { LANGS, LANG_STORAGE, hasNeuralTts, langOptionsHtml as buildLangOptionsHtml } from "./langs.js?v=41";
 import { renderSponsorSlot } from "./ads.js";
 import { mountArticleBar } from "./social.js?v=33";
 import { loadGlossary, termify, newScope, mountGlossaryTips } from "./glossary.js?v=35";
@@ -1225,14 +1225,18 @@ function pauseVoice() {
   stopVoice();
   return false;
 }
+const VOCAL_TAG_RE = /<(?:laugh|laughter|chuckle|chuckles|sigh|sighs|breath|heavy breath|exhales|gasp|groan|snicker|phew|pff|tsk|cough|throat-clearing|short pause|long pause)>/gi;
+const stripVocalTags = (s) => String(s || "").replace(VOCAL_TAG_RE, " ").replace(/\|mhm\|/gi, " ").replace(/[ \t]{2,}/g, " ").trim();
+
 function stripSpeakerTags(text) {
-  return String(text || "").replace(/^\s*(Ava|Brian|艾娃|布莱恩)\s*[:：]\s*/gim, "");
+  return stripVocalTags(String(text || "").replace(/^\s*(Ava|Brian|艾娃|布莱恩)\s*[:：]\s*/gim, ""));
 }
 
 function formatTranscriptHtml(text) {
-  const lines = String(text || "").split(/\n+/).map((l) => l.trim()).filter(Boolean);
+  const cleanedText = String(text || "").replace(VOCAL_TAG_RE, "").replace(/\|mhm\|/gi, "").replace(/[ \t]{2,}/g, " ");
+  const lines = cleanedText.split(/\n+/).map((l) => l.trim()).filter(Boolean);
   const hasSpeakers = lines.some((l) => /^(Ava|Brian|艾娃|布莱恩)\s*[:：]/i.test(l));
-  if (!hasSpeakers) return `<p class="tr-plain">${esc(text || "")}</p>`;
+  if (!hasSpeakers) return `<p class="tr-plain">${esc(cleanedText.trim())}</p>`;
   return `<div class="dlg-list">` + lines.map((line) => {
     const m = line.match(/^(Ava|Brian|艾娃|布莱恩)\s*[:：]\s*([\s\S]*)$/i);
     if (!m) return `<div class="dlg-turn"><span class="dlg-txt">${esc(line)}</span></div>`;
@@ -1240,13 +1244,13 @@ function formatTranscriptHtml(text) {
     const isAva = /^(ava|艾娃)$/i.test(rawSpk);
     const label = isAva ? "Ava" : "Brian";
     const roleTip = isAva ? "Sharp Pop-Culture & Reality Check Host" : "First-Principles Mars Geek Host";
-    return `<div class="dlg-turn"><span class="dlg-spk ${isAva ? "spk-ava" : "spk-brian"}" title="${roleTip}">${label}</span><span class="dlg-txt">${esc(m[2])}</span></div>`;
+    return `<div class="dlg-turn"><span class="dlg-spk ${isAva ? "spk-ava" : "spk-brian"}" title="${roleTip}">${label}</span><span class="dlg-txt">${esc(m[2].trim())}</span></div>`;
   }).join("") + `</div>`;
 }
 
 function buildTtsUrl(lang, dialogueText) {
   const clean = String(dialogueText || "").trim().slice(0, 3200);
-  return `/api/tts?v=1&lang=${encodeURIComponent(lang || "en")}&text=${encodeURIComponent(clean)}`;
+  return `/api/tts?v=2&lang=${encodeURIComponent(lang || "en")}&text=${encodeURIComponent(clean)}`;
 }
 
 function getCachedDialogue(scene, sceneIdx, lang) {
@@ -1288,8 +1292,8 @@ function speakBrowserDualHost(dialogueText, lang, done, myReqId) {
     .filter(Boolean);
   const turns = lines.map((line, i) => {
     const m = line.match(/^(Ava|Brian|艾娃|布莱恩)\s*[:：]\s*([\s\S]*)$/i);
-    if (m) return { isAva: /^(ava|艾娃)$/i.test(m[1]), body: m[2].trim() };
-    return { isAva: i % 2 === 0, body: line };
+    if (m) return { isAva: /^(ava|艾娃)$/i.test(m[1]), body: stripVocalTags(m[2]) };
+    return { isAva: i % 2 === 0, body: stripVocalTags(line) };
   }).filter((t) => t.body);
 
   const pool = voicesForLang(lang);
@@ -1323,8 +1327,12 @@ function speakBrowserDualHost(dialogueText, lang, done, myReqId) {
 }
 
 function playNeuralAudioUrl(url, fallbackDialogue, lang, done, myReqId, allowApiRetry = false) {
+  if ($("#play") && playing) $("#play").textContent = "⏳ Studio voices…";
   audioEl.src = url;
   audioEl.load();
+  audioEl.onplaying = () => {
+    if (myReqId === speakReqId && $("#play") && playing) $("#play").textContent = "⏸ Pause";
+  };
   audioEl.onended = () => {
     if (myReqId !== speakReqId) return;
     done();
@@ -1338,13 +1346,11 @@ function playNeuralAudioUrl(url, fallbackDialogue, lang, done, myReqId, allowApi
     console.warn("neural /api/tts fallback to device speech:", lang);
     speakBrowserDualHost(fallbackDialogue, lang, done, myReqId);
   };
-  // Pre-warm next chapter in background while current chapter plays
+  // Only once the listener actually clicks Play, pre-warm the next chapter so multi-chapter listening is seamless
   if (ep?.scenes?.length > 1) {
     prewarmSceneAudio((idx + 1) % ep.scenes.length, lang);
   }
-  audioEl.play().then(() => {
-    if (myReqId === speakReqId && $("#play") && playing) $("#play").textContent = "⏸ Pause";
-  }).catch((err) => {
+  audioEl.play().catch((err) => {
     if (myReqId !== speakReqId) return;
     console.warn("audio play blocked:", err?.name || err);
     playing = false;
@@ -1439,10 +1445,10 @@ async function translateText(text, tl) {
     for (const line of lines) {
       const m = line.match(/^(Ava|Brian)\s*[:：]\s*([\s\S]*)$/i);
       if (m) {
-        const tr = await translateOneTurn(m[2], tl);
+        const tr = await translateOneTurn(stripVocalTags(m[2]), tl);
         outLines.push(`${m[1][0].toUpperCase() + m[1].slice(1).toLowerCase()}: ${tr}`);
       } else {
-        outLines.push(await translateOneTurn(line, tl));
+        outLines.push(await translateOneTurn(stripVocalTags(line), tl));
       }
     }
     full = outLines.join("\n");
@@ -1464,14 +1470,12 @@ async function renderTranscript(s) {
   if (curLang === "en") {
     box.hidden = true;
     box.innerHTML = "";
-    prewarmSceneAudio(idx, "en");
     return;
   }
   box.hidden = false;
   const prebaked = s.i18n?.[curLang];
   if (prebaked && isCompleteTranslation(s.narration, prebaked, curLang)) {
     box.innerHTML = formatTranscriptHtml(prebaked);
-    prewarmSceneAudio(idx, curLang);
     return;
   }
   const reqId = ++trReqId;
@@ -1480,7 +1484,6 @@ async function renderTranscript(s) {
     const translated = await translateText(s.narration, curLang);
     if (reqId !== trReqId) return;
     box.innerHTML = formatTranscriptHtml(translated);
-    prewarmSceneAudio(idx, curLang);
   } catch {
     if (reqId !== trReqId) return;
     box.innerHTML = prebaked ? formatTranscriptHtml(prebaked) : `<span class="tr-loading">Could not load translation right now.</span>`;

@@ -3,7 +3,8 @@ import { lintEpisode } from "./quality.mjs";
 import { repairEpisode } from "./repair.mjs";
 import { reviseWithCritic } from "./critic.mjs";
 
-const wc = (s) => String(s || "").trim().split(/\s+/).filter(Boolean).length;
+const VOCAL_TAG_RE = /<(?:laugh|laughter|chuckle|chuckles|sigh|sighs|breath|heavy breath|exhales|gasp|groan|snicker|phew|pff|tsk|cough|throat-clearing|short pause|long pause)>/gi;
+const wc = (s) => String(s || "").replace(VOCAL_TAG_RE, " ").trim().split(/\s+/).filter(Boolean).length;
 const speakers = (n) => String(n || "").split(/\n+/).map((l) => l.trim()).filter(Boolean).map((l) => (l.match(/^(Ava|Brian)\s*:/i) || [])[1]?.toLowerCase()).join();
 const narrationOk = (n) => {
   const norm = String(n || "").replace(/([^\n])\s+(?=(?:Ava|Brian)\s*[:：])/gi, "$1\n");
@@ -41,7 +42,7 @@ ${sceneFacts(ep, i)}
 CURRENT NARRATION (too short/long or wrong shape):
 ${s.narration || ""}
 
-Write 4 electric, humorous back-and-forth turns in strict newline order: Ava, Brian, Ava, Brian. Total 80-115 words (each turn 16-30 words; both hosts get punchy lines). Spoken style: contractions, first-principles geek awe from Brian, sharp reality-check comebacks from Ava, short sentences (<18 words each), at most one "!" per turn. Spell out numbers and scaling words ("ninety-eight percent", "tenfold"—NEVER write digits like "10x"). No digits, symbols, parentheses, markdown or emojis. Do not add any fact or number that is not in the FACTS.
+Write 4 unscripted-sounding, coffee-table conversational turns in strict newline order: Ava, Brian, Ava, Brian. Total 80-115 spoken words (each turn 16-30 words). ZERO textbook/newsreader phrasing: start with natural spoken reactions ("Wait, hold on...", "Okay, hear me out--", "Honestly?"), include 2-3 inline vocal tags (<chuckle>, <laugh>, <sigh>, <short pause>), use contractions, short sentences (<16 words each), at most one "!" per turn. Spell out numbers and scaling words ("ninety-eight percent", "tenfold"—NEVER write digits like "10x"). No digits, symbols, parentheses, markdown or emojis. Do not add any fact or number that is not in the FACTS.
 Return ONLY JSON: {"narration":"Ava: ...\\nBrian: ...\\nAva: ...\\nBrian: ..."}`;
     for (let attempt = 0; attempt < 2; attempt++) {
       let cand = "";

@@ -412,16 +412,17 @@ const PROMPT = (d, candidates) => {
   return `You are producing zephyrbrief, an addictive, high-chemistry two-host frontier podcast in ${d.name} starring two iconic, contrasting personalities (keep exact speaker tags "Ava:" and "Brian:"):
 - **Ava (The Sharp Pop-Culture & Reality-Check Queen)**: Effortlessly cool, razor-witted, grounded in real human life, pop-culture savvy, allergic to Silicon Valley hype. She drops unforgettable everyday metaphors and playfully roasts Brian whenever he tries to launch everything to Mars ("Take off the spacesuit for two seconds, Brian—they're fixing hospital billing, not terraforming red dust").
 - **Brian (The First-Principles Mars Geek)**: Hyper-curious Silicon Valley physics & engineering obsessive who thinks in first principles, thermodynamic limits, orders of magnitude, rockets, and planetary-scale compute ("Wait—from first principles, if you crush that bottleneck tenfold, what stops us from scaling this straight to autonomous orbital fabs?").
-AUDIO NARRATION STYLE (CRITICAL — MUST SOUND LIKE ELECTRIC TWO-HOST BANTER, NEVER A ROBOTIC MONOLOGUE):
-- Every scene's "narration" MUST be a 4-turn dialogue (80-115 words total across all 4 turns) formatted strictly with real newline characters:
+AUDIO NARRATION STYLE (CRITICAL — MUST SOUND LIKE TWO REAL HUMANS CHATTING UNSCRIPTED ON NOTEBOOKLM, NEVER LIKE A WRITTEN ARTICLE):
+- Every scene's "narration" MUST be a 4-turn dialogue (80-115 spoken words total) formatted strictly with real newline characters:
   Ava: ...
   Brian: ...
   Ava: ...
   Brian: ...
-- BOTH hosts MUST have substantive, punchy lines (each turn 16-30 words; total 80-115 words so it NEVER exceeds 125 words).
-- Chemistry: electric contrast between Brian's first-principles cosmic geekery and Ava's grounded, witty reality checks—while staying 100% accurate to the actual research!
-- Write strictly for the EAR: always use natural contractions ("you're", "it's", "don't", "here's", "that's", "wouldn't"), keep sentences short (under 18 words each), allow AT MOST ONE exclamation mark per turn. Never read lists, never use emojis, markdown, parentheses, digits, or symbols. Spell out every number and scaling phrase in plain words ("ninety-eight percent", "tenfold", "an order of magnitude"—NEVER write digits like "10x" or "98%").
-- "i18n.zh-CN" MUST preserve the exact 4-turn "Ava: ...\\nBrian: ...\\nAva: ...\\nBrian: ..." format translated into lively, humorous, idiomatic spoken Simplified Chinese keeping Brian's "第一性原理/数量级/火星极客" vibe and Ava's "人间清醒/犀利女王吐槽" comeback energy!
+- ZERO WRITTEN/TEXTBOOK STIFFNESS: Never write dense academic noun-stacks that no human would ever say out loud at a coffee shop! Start turns with natural human spoken reactions ("Wait, hold on...", "Okay, hear me out--", "Come on,", "Honestly?", "Right, so basically..."), use casual interruptions, ellipses "...", and "--" mid-sentence pivots.
+- INCLUDE 2-3 NATURAL GEMINI 3.8 INLINE VOCAL TAGS PER SCENE placed inline in angle brackets at real emotional moments: ONLY from <chuckle>, <laugh>, <sigh>, <breath>, <short pause> (e.g., "Wait, hold on... <short pause> they seriously dropped that?", "<laugh> Take off the spacesuit for two seconds, Brian!").
+- BOTH hosts MUST have substantive, punchy lines (each turn 16-30 words; total 80-115 words).
+- Write strictly for the EAR: always use natural contractions ("you're", "it's", "don't", "here's", "that's"), keep sentences short and conversational (<16 words each), allow AT MOST ONE exclamation mark per turn. Never use emojis, markdown, parentheses, digits, or symbols. Spell out numbers and scaling words ("ninety-eight percent", "tenfold"—NEVER write digits like "10x" or "98%").
+- "i18n.zh-CN" MUST preserve the exact 4-turn "Ava: ...\\nBrian: ...\\nAva: ...\\nBrian: ..." format AND MUST NOT BE LITERAL TRANSLATIONESE (严禁书面翻译腔和长定语如"强制实施上下文无关文法约束会带来延迟开销"！必须写成两个中国科技圈好朋友在咖啡馆聊天互怼的纯正大白话口语，多用"不是，等会儿..."、"哎你听我说，"、"说白了就是"、"合着..."、"行行行，"，把硬核概念拆成口语短句，并同样保留 <chuckle>、<laugh>、<sigh>、<short pause> 气口标签！)
 
 STEP 1 — PICK THE SINGLE MOST TRENDING, HIGHEST-IMPACT STORY:
 Candidates below are pre-ranked by real-time popularity (Hacker News points/comments, multi-source coverage across popular outlets, source authority, and recency). STRONGLY prefer the #1–#3 most trending, widely discussed breakthrough or major release from popular/frontier sources (e.g., flagship model launches, major product/research breakthroughs, landmark clinical trials, physical discoveries, or major regulatory/market shifts) over minor customer case studies, obscure preprints, or stale posts — skip only if a top-ranked item is pure personal drama/rant with zero technical or industry substance.${lens.pickRule ? "\nDOMAIN FILTER: " + lens.pickRule : ""}
