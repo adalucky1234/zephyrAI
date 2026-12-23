@@ -11,8 +11,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=49">
-<link rel="stylesheet" href="dark.css?v=49">
+<link rel="stylesheet" href="styles.css?v=50">
+<link rel="stylesheet" href="dark.css?v=50">
 <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9488031212961563" crossorigin="anonymous"></script>
 </head>
 <body>
@@ -28,19 +28,27 @@
       </label>
       <button id="saved-btn" class="ghost-btn saved-trigger" type="button" aria-expanded="false">☆ Saved <span class="saved-cnt">0</span></button>
       <button id="account-btn" class="ghost-btn account-trigger" type="button">Sign in</button>
-      <a class="nav-link back" href="read.html">← Latest briefing</a>
     </div>
   </div>
 </header>
 <main class="archive-main">
-  <div class="hero">
-    <div class="eyebrow" id="arch-eyebrow">Archive</div>
-    <h1>Briefing Archive</h1>
+  <div class="arch-hero">
+    <div class="arch-hero-top">
+      <div class="arch-kicker"><span class="t-dot" id="arch-dot"></span><span id="arch-eyebrow">Archive</span></div>
+      <a class="arch-latest-pill" id="arch-latest-link" href="read.html">Read latest →</a>
+    </div>
+    <h1 id="arch-title">Briefing Archive</h1>
+    <p class="arch-sub" id="arch-sub">Loading briefings…</p>
   </div>
+
   <div class="archive-toolbar">
-    <input id="q" class="search" type="search" placeholder="Filter by headline or source…">
-    <button id="pin-filter" class="pin-filter-btn" type="button" aria-pressed="false">☆ Pinned only</button>
+    <div class="arch-search-wrap">
+      <svg class="arch-search-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.8" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="m16.2 16.2 4.1 4.1" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      <input id="q" class="search arch-search" type="search" placeholder="Search headline or source…">
+    </div>
+    <button id="pin-filter" class="pin-filter-btn" type="button" aria-pressed="false">☆ Saved</button>
   </div>
+
   <div id="list" class="archive-list">Loading…</div>
   <aside id="sponsor-slot" class="sponsor-slot" aria-label="Sponsored" hidden></aside>
   <nav class="site-meta-links" aria-label="Site info">
@@ -48,15 +56,19 @@
   </nav>
 </main>
 <script type="module">
-import { domain, renderTabs } from "./domains.js?v=47";
+import { domain, renderTabs } from "./domains.js?v=50";
 import { LANG_STORAGE, langOptionsHtml, syncHeaderLangPill } from "./langs.js?v=49";
 import { renderSponsorSlot } from "./ads.js";
 import { isPinned, togglePin, getProgress, renderProgressBadgeHtml, mountSavedDrawer } from "./reading.js?v=47";
 import "./auth.js?v=27";
+
 renderTabs("archive.html");
 renderSponsorSlot();
 mountSavedDrawer();
+
 const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[m]));
+
 const hl = $("#header-lang");
 if (hl) {
   const cur = localStorage.getItem(LANG_STORAGE) || "en";
@@ -68,48 +80,124 @@ if (hl) {
     syncHeaderLangPill(hl.value || "en");
   };
 }
+
+document.title = `${domain.name} Archive — zephyrbrief`;
+$("#arch-dot").style.setProperty("--c", domain.color);
+document.querySelector(".archive-main").style.setProperty("--c", domain.color);
 $("#arch-eyebrow").textContent = `${domain.name} · Archive`;
-$("h1").textContent = `${domain.name} Briefings`;
-$(".back").href = `read.html?d=${domain.id}`;
-const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[m]));
+$("#arch-title").textContent = `${domain.name} Briefings`;
+$("#arch-latest-link").href = `read.html?d=${encodeURIComponent(domain.id)}`;
+
 let eps = [], onlyPinned = false;
+
 function parseEpDate(e) {
   const t = Date.parse(e?.generatedAt || "");
   if (!Number.isNaN(t)) return new Date(t);
   const m = String(e?.id || "").match(/^(\d{4}-\d{2}-\d{2})T(\d{2})(?:-(\d{2}))?/);
   return m ? new Date(`${m[1]}T${m[2]}:${m[3] || "00"}:00Z`) : null;
 }
-const ptDayFmt = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Los_Angeles", year: "numeric", month: "2-digit", day: "2-digit" });
+
+const ptKeyFmt = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Los_Angeles", year: "numeric", month: "2-digit", day: "2-digit" });
+const ptHumanDayFmt = new Intl.DateTimeFormat("en-US", { timeZone: "America/Los_Angeles", weekday: "short", month: "short", day: "numeric", year: "numeric" });
 const ptTimeFmt = new Intl.DateTimeFormat("en-US", { timeZone: "America/Los_Angeles", hour: "numeric", minute: "2-digit", timeZoneName: "short" });
+
+const todayPtKey = ptKeyFmt.format(new Date());
+const yesterdayPtKey = ptKeyFmt.format(new Date(Date.now() - 86400000));
+
+function formatDayHeading(dayKey, dt) {
+  if (!dt || Number.isNaN(dt.getTime())) return `${dayKey} · PT`;
+  const base = ptHumanDayFmt.format(dt);
+  if (dayKey === todayPtKey) return `Today · ${base.replace(/,\s*\d{4}$/, "")}`;
+  if (dayKey === yesterdayPtKey) return `Yesterday · ${base.replace(/,\s*\d{4}$/, "")}`;
+  return base;
+}
+
+function splitSource(src) {
+  const parts = String(src || "").split(" — ");
+  if (parts.length > 1) {
+    return { title: parts.slice(0, -1).join(" — ").trim(), pub: parts[parts.length - 1].trim() };
+  }
+  return { title: String(src || "").trim(), pub: "" };
+}
+
 function render() {
-  const f = $("#q").value.toLowerCase();
+  const f = $("#q").value.trim().toLowerCase();
   const rows = eps.filter((e) => {
     if (onlyPinned && !isPinned(domain.id, e.id)) return false;
-    return (e.headline + e.source).toLowerCase().includes(f);
+    return !f || (String(e.headline || "") + " " + String(e.source || "")).toLowerCase().includes(f);
   });
-  let day = "", html = "";
+
+  const subEl = $("#arch-sub");
+  if (subEl) {
+    if (f || onlyPinned) {
+      subEl.textContent = `Showing ${rows.length} of ${eps.length} briefings in ${domain.name} · Pacific Time`;
+    } else {
+      subEl.textContent = `${eps.length} briefing${eps.length === 1 ? "" : "s"} archived · Pacific Time (PT)`;
+    }
+  }
+
+  if (!rows.length) {
+    $("#list").innerHTML = `<p class="arch-empty">${onlyPinned ? "No saved briefings in this domain yet — tap ☆ on any article to save it." : "No matching briefings found."}</p>`;
+    return;
+  }
+
+  // Group cleanly by PT calendar day
+  const groups = [];
   for (const e of rows) {
     const dt = parseEpDate(e);
     const valid = dt && !Number.isNaN(dt.getTime());
-    const d = valid ? ptDayFmt.format(dt) : e.id.slice(0, 10);
-    if (d !== day) { day = d; html += `<div class="day">${d} (PT)</div>`; }
-    const timeLabel = valid ? ptTimeFmt.format(dt) : e.id.slice(11).replace("-", ":");
-    const thumb = e.image ? `<img class="ep-thumb" src="${esc(e.image)}" alt="" loading="lazy">` : "";
-    const pinned = isPinned(domain.id, e.id);
-    const { pct } = getProgress(domain.id, e.id);
-    html +=
-      `<div class="ep-row">` +
-        `<a class="ep" href="read.html?d=${domain.id}&ep=${encodeURIComponent(e.id)}">` +
-          `${thumb}<span class="ep-time">${timeLabel}</span>` +
-          `<div class="ep-body"><b>${esc(e.headline)}</b><small>${esc(e.source)}</small><div class="ep-stat-row">${renderProgressBadgeHtml(pct)}</div></div>` +
-          `<span class="ep-arr">→</span>` +
-        `</a>` +
-        `<button type="button" class="card-pin-btn${pinned ? " on" : ""}" data-id="${esc(e.id)}" aria-label="${pinned ? "Unpin article" : "Pin article"}" title="${pinned ? "Pinned" : "Pin to favorites"}">${pinned ? "★" : "☆"}</button>` +
-      `</div>`;
+    const dKey = valid ? ptKeyFmt.format(dt) : String(e.id || "").slice(0, 10);
+    if (!groups.length || groups[groups.length - 1].key !== dKey) {
+      groups.push({ key: dKey, label: formatDayHeading(dKey, valid ? dt : null), items: [] });
+    }
+    groups[groups.length - 1].items.push({ e, dt, valid });
   }
-  $("#list").innerHTML = html || `<p class="empty">${onlyPinned ? "No pinned briefings in this domain yet." : "No briefings found."}</p>`;
-  $("#list").querySelectorAll(".card-pin-btn").forEach((btn) => {
-    btn.onclick = () => {
+
+  let html = "";
+  for (const g of groups) {
+    html +=
+      `<section class="arch-day-group">` +
+        `<div class="arch-day-head">` +
+          `<span class="arch-day-label">${esc(g.label)}</span>` +
+          `<span class="arch-day-cnt">${g.items.length} ${g.items.length === 1 ? "briefing" : "briefings"}</span>` +
+        `</div>` +
+        `<div class="arch-day-rows">` +
+          g.items.map(({ e, dt, valid }) => {
+            const timeLabel = valid ? ptTimeFmt.format(dt) : String(e.id || "").slice(11).replace("-", ":");
+            const { title: srcTitle, pub } = splitSource(e.source);
+            const showDek = srcTitle && srcTitle.toLowerCase() !== String(e.headline || "").trim().toLowerCase();
+            const pinned = isPinned(domain.id, e.id);
+            const { pct } = getProgress(domain.id, e.id);
+            const artHtml = e.image
+              ? `<div class="arch-orb" data-emoji="${esc(domain.emoji || "◆")}"><img src="${esc(e.image)}" alt="" loading="lazy"></div>`
+              : `<div class="arch-orb arch-orb-fallback"><span>${esc(domain.emoji || "◆")}</span></div>`;
+            return (
+              `<article class="arch-row">` +
+                `<a class="arch-link" href="read.html?d=${encodeURIComponent(domain.id)}&ep=${encodeURIComponent(e.id)}">` +
+                  `<div class="arch-body">` +
+                    `<div class="arch-meta">` +
+                      `<span class="arch-time">${esc(timeLabel)}</span>` +
+                      (pub ? `<span class="ed-dot-sep">·</span><span class="arch-pub">${esc(pub)}</span>` : "") +
+                    `</div>` +
+                    `<h2 class="arch-h">${esc(e.headline)}</h2>` +
+                    (showDek ? `<p class="arch-dek">${esc(srcTitle)}</p>` : "") +
+                    `<div class="arch-foot">${renderProgressBadgeHtml(pct)}<span class="arch-cue">Open briefing →</span></div>` +
+                  `</div>` +
+                  artHtml +
+                `</a>` +
+                `<button type="button" class="ed-pin arch-pin-btn${pinned ? " on" : ""}" data-id="${esc(e.id)}" aria-label="${pinned ? "Unpin article" : "Pin article"}" title="${pinned ? "Saved" : "Save for later"}">${pinned ? "★" : "☆"}</button>` +
+              `</article>`
+            );
+          }).join("") +
+        `</div>` +
+      `</section>`;
+  }
+
+  $("#list").innerHTML = html;
+  $("#list").querySelectorAll(".arch-pin-btn").forEach((btn) => {
+    btn.onclick = (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
       const hit = eps.find((x) => x.id === btn.dataset.id);
       if (!hit) return;
       togglePin({
@@ -124,25 +212,31 @@ function render() {
     };
   });
 }
+
 $("#pin-filter").onclick = () => {
   onlyPinned = !onlyPinned;
   $("#pin-filter").classList.toggle("on", onlyPinned);
   $("#pin-filter").setAttribute("aria-pressed", String(onlyPinned));
-  $("#pin-filter").textContent = onlyPinned ? "★ Pinned only" : "☆ Pinned only";
+  $("#pin-filter").textContent = onlyPinned ? "★ Saved" : "☆ Saved";
   render();
 };
+
 window.addEventListener("zephyr:pins", render);
 window.addEventListener("zephyr:progress", render);
-fetch(`episodes/${domain.id}/index.json`, { cache: "no-store" }).then((r) => r.ok ? r.json() : []).then((d) => {
-  const seen = new Set();
-  eps = d.sort((a, b) => b.id.localeCompare(a.id)).filter((e) => {
-    const k = (e.url || e.headline || e.id).toLowerCase();
-    if (seen.has(k)) return false;
-    seen.add(k);
-    return true;
+
+fetch(`episodes/${domain.id}/index.json`, { cache: "no-store" })
+  .then((r) => (r.ok ? r.json() : []))
+  .then((d) => {
+    const seen = new Set();
+    eps = d.sort((a, b) => b.id.localeCompare(a.id)).filter((e) => {
+      const k = (e.url || e.headline || e.id).toLowerCase();
+      if (seen.has(k)) return false;
+      seen.add(k);
+      return true;
+    });
+    render();
   });
-  render();
-});
+
 $("#q").oninput = render;
 </script>
 <script>

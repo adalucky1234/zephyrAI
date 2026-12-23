@@ -33,7 +33,7 @@ export function renderTabs(page, { home = false } = {}) {
       (home ? `` : `<a href="index.html" class="mobile-home-btn" aria-label="Back to Home">${HOME_SVG}<span>Home</span></a>`) +
       `<button type="button" id="all-topics-btn" class="topics-trigger" aria-expanded="false" aria-controls="topics-drawer">` +
         (home ? `<span class="topics-cur">${HOME_SVG}<span>Home</span></span>` : `<span class="t-dot" style="--c:${domain.color}"></span><span class="topics-cur">${domain.name}</span>`) +
-        `<span class="topics-meta">${home ? `All ${DOMAINS.length} topics ▾` : `${DOMAINS.length} topics ▾`}</span>` +
+        `<span class="topics-meta">${home ? `All ${DOMAINS.length} topics ▾` : `Topics ▾`}</span>` +
       `</button>` +
       (home ? `` : `<div class="topics-step">` +
         `<a href="${page}?d=${prev.id}" aria-label="Previous topic: ${prev.name}" title="${prev.name}">‹</a>` +
@@ -56,7 +56,7 @@ export function renderTabs(page, { home = false } = {}) {
 
   const btn = nav.querySelector("#all-topics-btn");
   const drawer = nav.querySelector("#topics-drawer");
-  const closedLabel = home ? `All ${DOMAINS.length} topics ▾` : `${DOMAINS.length} topics ▾`;
+  const closedLabel = home ? `All ${DOMAINS.length} topics ▾` : `Topics ▾`;
   const setOpen = (open) => {
     drawer.hidden = !open;
     btn.setAttribute("aria-expanded", String(open));
