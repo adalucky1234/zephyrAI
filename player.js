@@ -1,7 +1,7 @@
 // zephyrbrief scene player: Flowchart-first 3-scene interactive briefing
 // (1. System & Mechanism Map -> 2. Hype Check -> 3. What It Means).
-import { DOMAINS, domain, nextDomain, setActiveDomain, renderTabs } from "./domains.js?v=30";
-import { LANGS, LANG_STORAGE, hasNeuralTts, langOptionsHtml as buildLangOptionsHtml } from "./langs.js?v=46";
+import { DOMAINS, domain, nextDomain, setActiveDomain, renderTabs } from "./domains.js?v=47";
+import { LANGS, LANG_STORAGE, hasNeuralTts, langOptionsHtml as buildLangOptionsHtml } from "./langs.js?v=47";
 import { renderSponsorSlot } from "./ads.js";
 import { mountArticleBar } from "./social.js?v=33";
 import { loadGlossary, termify, newScope, mountGlossaryTips } from "./glossary.js?v=35";
@@ -15,7 +15,7 @@ import {
   renderHeroRingSvg,
   mountSavedDrawer,
   mountStreakChip,
-} from "./reading.js?v=46";
+} from "./reading.js?v=47";
 
 const adoptedBoot = window.__zephyrAdoptedAudio || null;
 window.__zephyrAdoptedAudio = null;
@@ -1604,7 +1604,7 @@ async function translateText(text, tl) {
 async function renderTranscript(s) {
   const box = stage.querySelector(".tr-sub");
   if (!box) return;
-  document.querySelectorAll(".lang-select").forEach((sel) => { sel.value = curLang; });
+  document.querySelectorAll(".lang-select, #header-lang").forEach((sel) => { sel.value = curLang; });
   if (curLang === "en") {
     box.hidden = true;
     box.innerHTML = "";
@@ -1631,6 +1631,7 @@ async function renderTranscript(s) {
 function setLang(code) {
   curLang = code;
   localStorage.setItem(LANG_STORAGE, code);
+  document.querySelectorAll(".lang-select, #header-lang").forEach((sel) => { sel.value = curLang; });
   if (ep) {
     renderTranscript(ep.scenes[idx]);
     if (playing) speak(ep.scenes[idx].narration, onSceneAudioDone, ep.scenes[idx].audio);
@@ -2091,6 +2092,12 @@ async function renderMoreStories() {
   $("#play").onclick = () => setPlaying(!playing);
   const fl = $("#footer-lang");
   if (fl) { fl.innerHTML = langOptionsHtml(); fl.onchange = (ev) => setLang(ev.target.value); }
+  const hl = $("#header-lang");
+  if (hl) {
+    if (!hl.options.length) hl.innerHTML = langOptionsHtml();
+    hl.value = curLang;
+    hl.onchange = (ev) => setLang(ev.target.value);
+  }
   window.addEventListener("popstate", async () => {
     if (!/read\.html$/i.test(location.pathname)) {
       stopVoice();

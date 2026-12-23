@@ -1,6 +1,6 @@
-// Automatic Day / Night read mode:
-// Default mode is "auto" — follows OS/browser dark mode live AND switches to night mode during local evening/night hours (7:00 PM – 6:30 AM).
-// Clicking the header button cycles: Auto -> opposite manual theme -> other manual theme -> Auto.
+// Automatic Day / Night screen mode:
+// Automatically adapts between bright warm-paper Day mode (6:30 AM – 7:00 PM local time)
+// and low-glare Night mode (7:00 PM – 6:30 AM local time), with no manual toggle required.
 const MODE_KEY = "zephyr_theme_mode";
 
 function isLocalNight() {
@@ -10,19 +10,10 @@ function isLocalNight() {
 }
 
 function resolveAutoTheme() {
-  let osDark = false;
-  try { osDark = matchMedia("(prefers-color-scheme: dark)").matches; } catch {}
-  return osDark || isLocalNight() ? "dark" : "light";
+  return isLocalNight() ? "dark" : "light";
 }
 
-export function getThemeMode() {
-  try {
-    const m = localStorage.getItem(MODE_KEY);
-    if (m === "light" || m === "dark" || m === "auto") return m;
-  } catch {}
-  return "auto";
-}
-
+export const getThemeMode = () => "auto";
 export const getTheme = () => (document.documentElement.dataset.theme === "dark" ? "dark" : "light");
 
 function mix(hex, pct) {
@@ -40,69 +31,27 @@ export function applyAccent(color) {
   document.documentElement.style.setProperty("--accent", getTheme() === "dark" ? mix(accentBase, 0.28) : accentBase);
 }
 
-function paint() {
-  const mode = getThemeMode();
-  const dark = getTheme() === "dark";
-  document.documentElement.dataset.themeMode = mode;
-  document.querySelectorAll(".theme-btn").forEach((b) => {
-    if (mode === "auto") {
-      b.innerHTML = `<span aria-hidden="true">${dark ? "🌙" : "☀️"}</span><span class="th-lbl">Auto</span>`;
-      b.title = `Auto day/night mode (currently ${dark ? "Night" : "Day"}) — click to switch manually`;
-    } else if (mode === "dark") {
-      b.innerHTML = `<span aria-hidden="true">🌙</span><span class="th-lbl">Night</span>`;
-      b.title = "Night mode pinned — click for Day mode (or again for Auto)";
-    } else {
-      b.innerHTML = `<span aria-hidden="true">☀️</span><span class="th-lbl">Day</span>`;
-      b.title = "Day mode pinned — click to return to Auto day/night";
-    }
-    b.setAttribute("aria-label", b.title);
-    b.setAttribute("aria-pressed", String(dark));
-  });
-  const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.setAttribute("content", dark ? "#151513" : "#faf9f5");
-  applyAccent();
-}
-
 export function applyCurrentMode(emit = false) {
-  const mode = getThemeMode();
+  try { localStorage.removeItem(MODE_KEY); } catch {}
   const prev = document.documentElement.dataset.theme;
-  const resolved = mode === "dark" ? "dark" : mode === "light" ? "light" : resolveAutoTheme();
+  const resolved = resolveAutoTheme();
   document.documentElement.dataset.theme = resolved;
-  paint();
+  document.documentElement.dataset.themeMode = "auto";
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute("content", resolved === "dark" ? "#151513" : "#faf9f5");
+  applyAccent();
   if (emit || prev !== resolved) {
-    window.dispatchEvent(new CustomEvent("zephyr:theme", { detail: { theme: resolved, mode } }));
+    window.dispatchEvent(new CustomEvent("zephyr:theme", { detail: { theme: resolved, mode: "auto" } }));
   }
 }
 
-export function setThemeMode(mode) {
-  const valid = mode === "dark" || mode === "light" ? mode : "auto";
-  try { localStorage.setItem(MODE_KEY, valid); } catch {}
+export function setThemeMode() {
   applyCurrentMode(true);
 }
 
-function cycleThemeMode() {
-  const mode = getThemeMode();
-  const autoNow = resolveAutoTheme();
-  const opposite = autoNow === "dark" ? "light" : "dark";
-  // Cycle: auto -> opposite of auto (immediate visual flip) -> same as auto (pinned) -> back to auto
-  if (mode === "auto") setThemeMode(opposite);
-  else if (mode === opposite) setThemeMode(autoNow);
-  else setThemeMode("auto");
-}
-
-document.querySelectorAll(".theme-btn").forEach((b) => { b.onclick = cycleThemeMode; });
-
-try {
-  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {
-    if (getThemeMode() === "auto") applyCurrentMode(true);
-  });
-} catch {}
-
 document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState === "visible" && getThemeMode() === "auto") applyCurrentMode(false);
+  if (document.visibilityState === "visible") applyCurrentMode(false);
 });
-setInterval(() => {
-  if (getThemeMode() === "auto") applyCurrentMode(false);
-}, 60 * 1000)?.unref?.();
+setInterval(() => applyCurrentMode(false), 60 * 1000)?.unref?.();
 
 applyCurrentMode(false);

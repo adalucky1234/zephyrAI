@@ -1,12 +1,12 @@
 // zephyrbrief Home: 3-Act Editorial Magazine Layout (Cover Spread -> Spotlight Trio -> Stream + Sticky Rail)
-import { DOMAINS, renderTabs } from "./domains.js?v=30";
-import { LANG_STORAGE, hasNeuralTts, langOptionsHtml } from "./langs.js?v=46";
-import { applyAccent } from "./theme.js?v=30";
+import { DOMAINS, renderTabs } from "./domains.js?v=47";
+import { LANG_STORAGE, hasNeuralTts, langOptionsHtml } from "./langs.js?v=47";
+import { applyAccent } from "./theme.js?v=47";
 import "./auth.js?v=27";
 import { renderSponsorSlot } from "./ads.js";
 import {
   isPinned, togglePin, getProgress, renderProgressBadgeHtml, mountSavedDrawer,
-} from "./reading.js?v=46";
+} from "./reading.js?v=47";
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[m]));
@@ -19,9 +19,9 @@ renderSponsorSlot();
 $("#home-count").textContent = DOMAINS.length;
 $("#home-date").textContent = new Date().toLocaleDateString("en-US", { timeZone: "America/Los_Angeles", weekday: "long", month: "long", day: "numeric" }) + " · Tech & Markets 1h · Science 4h (PT)";
 
-// Global 240-language selector synced across top pill, rail card, and reader
+// Global 240-language selector synced across top header pill, rail card, and reader
 let homeLang = localStorage.getItem(LANG_STORAGE) || "en";
-const langSelects = [$("#home-lang"), $("#home-top-lang")].filter(Boolean);
+const langSelects = [$("#header-lang"), $("#home-lang")].filter(Boolean);
 function syncLangSelects() {
   for (const sel of langSelects) {
     if (!sel.options.length) sel.innerHTML = langOptionsHtml(homeLang);
@@ -29,15 +29,16 @@ function syncLangSelects() {
   }
 }
 syncLangSelects();
+function onHomeLangChange(e) {
+  homeLang = e.currentTarget.value || "en";
+  localStorage.setItem(LANG_STORAGE, homeLang);
+  syncLangSelects();
+  if (homePlayer.state === "playing" || homePlayer.state === "loading") {
+    startHomePreview(homePlayer.entry, true);
+  }
+}
 for (const sel of langSelects) {
-  sel.addEventListener("change", () => {
-    homeLang = sel.value || "en";
-    localStorage.setItem(LANG_STORAGE, homeLang);
-    syncLangSelects();
-    if (homePlayer.state === "playing" || homePlayer.state === "loading") {
-      startHomePreview(homePlayer.entry, true);
-    }
-  });
+  sel.addEventListener("change", onHomeLangChange);
 }
 
 const GROUPS = [
@@ -899,6 +900,7 @@ async function openSeamlessReader(entry) {
   persistSessionHandoff(entry);
 
   clearInterval(homeRefreshTimer);
+  for (const sel of langSelects) sel.removeEventListener("change", onHomeLangChange);
   window.removeEventListener("zephyr:pins", render);
   window.removeEventListener("zephyr:progress", render);
   clearTimeout(homePlayer.synthTimer);
@@ -940,6 +942,14 @@ async function openSeamlessReader(entry) {
   document.body.classList.remove("home-page");
   const hr = document.querySelector(".header-right");
   if (hr) {
+    if (!hr.querySelector("#home-nav")) {
+      const hm = document.createElement("a");
+      hm.id = "home-nav";
+      hm.className = "ghost-btn home-nav-btn";
+      hm.href = "index.html";
+      hm.innerHTML = `<svg class="hm-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.8 10.6 12 3.8l8.2 6.8M6.2 9.3V19a1.2 1.2 0 0 0 1.2 1.2h9.2A1.2 1.2 0 0 0 17.8 19V9.3" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Home</span>`;
+      hr.prepend(hm);
+    }
     const archLink = hr.querySelector("a.nav-link");
     if (archLink) archLink.id = "arch";
     if (!hr.querySelector("#alerts-btn")) {
@@ -962,7 +972,7 @@ async function openSeamlessReader(entry) {
   }
   history.pushState({ spaReader: true, d: d.id, ep: item.id }, "", href(d, item.id));
   window.scrollTo(0, 0);
-  await import("./player.js?v=46");
+  await import("./player.js?v=47");
 }
 
 renderFilters();
