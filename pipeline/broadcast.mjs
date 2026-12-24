@@ -168,7 +168,10 @@ export async function runFourAgentDebate({ domain, ep, ledger = [], apiKey }) {
   const targetSub = SUBREDDIT_MAP[domain.id] || "SideProject";
   const recentOpeners = ledger
     .slice(0, 15)
-    .map((x) => String(x?.x?.root || "").slice(0, 65))
+    .flatMap((x) => [
+      String(x?.linkedinOpener || "").slice(0, 95),
+      String(x?.x?.root || "").slice(0, 80),
+    ])
     .filter(Boolean);
 
   const slimEp = {
@@ -197,19 +200,19 @@ export async function runFourAgentDebate({ domain, ep, ledger = [], apiKey }) {
     },
   };
 
-  const builderPrompt = ({ patchContext = "" } = {}) => `You are Agent 1 (The Human Builder & Visual Storyteller) for zephyrbrief.com ("Frontier Research, Explained Visually").
-Draft a traffic-driving, genuinely fascinating, 100% human-sounding social broadcast package for "${domain.name}" (${domain.id}).
+  const builderPrompt = ({ patchContext = "" } = {}) => `You are Agent 1 (The First-Person Solo Builder & Storyteller) for zephyrbrief.com ("Frontier Research, Explained Visually").
+Draft an authentic, touching, 100% handwritten-feeling first-person builder story & broadcast package for "${domain.name}" (${domain.id}).
 
-BRAND CONSTITUTION:
+BRAND CONSTITUTION (FOLLOW THE 5-BEAT FIRST-PERSON BUILDER NARRATIVE ARC):
 ${brandSection}
 
 GENERATION CHECKLIST (STRICT):
 ${checklistSection}
 
-RECENT OPENING PHRASES TO AVOID REPEATING:
+RECENT OPENING PHRASES TO AVOID REPEATING (USE A FRESH PERSONAL MOMENT):
 ${recentOpeners.join("\n") || "(none yet)"}
 
-VERIFIED EPISODE GROUND TRUTH (NEVER INVENT NUMBERS):
+VERIFIED EPISODE GROUND TRUTH (NEVER INVENT NUMBERS OR TOOLS):
 ${JSON.stringify(slimEp)}
 
 URLS & TARGETS:
@@ -218,13 +221,20 @@ URLS & TARGETS:
 - Real System Map Diagram PNG URL: ${ogUrl}
 - Target Reddit Subreddit: r/${targetSub}
 
-CRITICAL VOICE & ANTI-ROBOT RULES:
-1. Write like a real, curious software engineer sharing a mind-bending breakthrough from the site you built (zephyrbrief.com).
-2. NEVER write "Rung 1/5".."Rung 5/5" anywhere! State the reality check in normal human words.
-3. NEVER start with robotic stamps like "${domain.name.toUpperCase()} · [Source]:" or "[Source]:". Open with an effortless, vivid everyday sentence anyone understands in 2 seconds.
-4. NEVER use bureaucratic LLM sludge ("operational mechanism", "operates in sequence", "causal crux", "aggregate household", "liquidity gates", "provenance footer", "practitioner move"). Use a simple real-world analogy instead.
-5. ALWAYS spotlight why zephyrbrief.com is cool & fun to click: turns dense frontier papers across 18 fields into clickable step-by-step visual diagrams where you click any box for plain-English vs. expert views, hover definitions, an honest Hype Check, and 2-minute audio (free, no login wall).
-6. ZERO emojis, ZERO hashtags, ZERO "!", ZERO "...", ZERO "Not X, it's Y", ZERO "link in first comment".
+CRITICAL FIRST-PERSON BUILDER STORYTELLING RULES:
+1. ALWAYS narrate in intimate first-person ("I", "my", "me") as a real engineer/builder juggling work and life. NEVER write like a third-person news wire, press release, or AI summary bot.
+2. Follow the 5-beat founder narrative naturally:
+   - Beat 1 (My Lived Frustration / Pain Point): Open with a relatable personal struggle tied to "${domain.name}" — getting tired of falling behind on frontier papers between work and life, staring at a dense 30-page PDF with no time to parse it, drowning in walls-of-text news aggregators, or having unread arXiv/journal tabs piling up. Vary the opening wording every single time.
+   - Beat 2 (Why I Built zephyrbrief.com & What Clicked in Today's Paper): Explain why I built an automated hourly pipeline (zephyrbrief.com) to turn dense releases into something I can actually digest in a couple of minutes — and use TODAY'S paper/release as the real example I was reading today (explain its core problem, mechanism/analogy, and verified concrete number in plain language, plus weave ONE honest limitation/caveat naturally into first-person reflection like "The one caveat I noticed when digging into the data is..." — NEVER write the canned label "Reality check:" or "Rung 1/5".."Rung 5/5").
+   - Beat 3 (How the Site Helps Us): Share the practical benefits clearly (on LinkedIn, 3 crisp "•" bullets work great, or natural builder prose):
+     • Plain-language breakdown: Pulls the latest research and rewrites the core problem, mechanism, and real-world takeaway without walls of text.
+     • Interactive clickable diagrams + audio: Step-by-step architecture/mechanism diagrams (like the attached PNG) synced with 2-host audio narration, so you can listen on a commute or pause and click any node to toggle plain-English intuition vs. expert details and hover definitions.
+     • 240+ languages: Native transcripts and audio across 240+ languages (free, no login wall) so non-English speakers don't have to wait for translated summaries.
+     (Note: NEVER claim React Flow, Remotion, or libraries not in the ground truth — describe our actual clickable interactive visual diagrams, 2-host TTS audio, and 240+ languages.)
+   - Beat 4 (Touching Builder Vulnerability): Share one humble behind-the-scenes challenge ("The trickiest part so far has been..." — e.g., keeping explanations engaging and clear without oversimplifying the real math, architecture, or experimental caveats behind a paper like this).
+   - Beat 5 (Sincere Ask for Feedback & Peer Advice): Close warmly by sharing the link in case it helps others here, asking how everyone else keeps up with releases in ${domain.name.toLowerCase()}, and humbly asking for honest feedback or suggestions on what to improve.
+3. NEVER use bureaucratic LLM sludge ("operational mechanism", "operates in sequence", "causal crux", "aggregate household", "liquidity gates", "provenance footer", "practitioner move", "Reality check:").
+4. ZERO emojis, ZERO hashtags, ZERO "!", ZERO "...", ZERO "Not X, it's Y", ZERO rhetorical "The catch?", ZERO "link in first comment".
 
 ${patchContext}
 
@@ -232,37 +242,37 @@ Return ONLY valid JSON with this exact shape:
 {
   "claimLedger": [{"claim": "...", "sourceField": "...", "verbatimEvidence": "..."}],
   "x": {
-    "single": "STRICTLY <=205 chars, ZERO URLs. Complete sentences only. Vivid plain-English hook + 1 concrete fact + short plain-English reality check (for 1-click 280-char X posts).",
-    "root": "260-520 chars, ZERO URLs. Vivid human hook + simple everyday analogy explaining how it works + 1 honest plain-English reality check on what is still unproven.",
-    "reply": "<=255 chars. Invite readers to click through the interactive step-by-step visual diagram (plain-English + expert views, hover glossary & 2-min audio, free) on zephyrbrief: ${shareUrl}\\nSource: ${primaryUrl}"
+    "single": "STRICTLY <=200 chars, ZERO URLs. First-person ('I' / 'my') mini builder hook: why parsing today's ${domain.name.toLowerCase()} paper by hand felt brutal + the core plain-English takeaway I mapped (complete sentences).",
+    "root": "280-540 chars, ZERO URLs. First-person builder story ('I' / 'my'): my frustration keeping up with dense ${domain.name.toLowerCase()} papers between work and life, what clicked when my zephyrbrief pipeline broke today's paper down into a visual map (plain-English mechanism + verified fact), and 1 honest caveat I noticed in the data (NO 'Reality check:' label).",
+    "reply": "<=255 chars. Built clickable diagrams (plain-English vs expert node views), 2-host audio & 240+ languages here — would genuinely love feedback on what to improve: ${shareUrl}\\nSource: ${primaryUrl}"
   },
   "bluesky": {
     "skeets": [
-      "Skeet 1: STRICTLY <=280 chars, ZERO URLs. Vivid human hook + simple everyday explanation of how this breakthrough works (the real System Map diagram PNG is attached right to this post).",
-      "Skeet 2: STRICTLY <=280 chars, ZERO URLs. Honest plain-English reality check on what headlines skip + why I built zephyrbrief.com (clickable visual diagrams across 18 fields with plain-English & expert views).",
-      "Skeet 3: STRICTLY <=265 chars. Click any box in the interactive visual diagram (with hover glossary & 2-min audio, free): ${shareUrl}\\nSource: ${primaryUrl}"
+      "Skeet 1: STRICTLY <=280 chars, ZERO URLs. First-person ('I' / 'my') pain point keeping up with dense ${domain.name.toLowerCase()} papers + what clicked when I mapped today's breakthrough into an interactive diagram (attached PNG).",
+      "Skeet 2: STRICTLY <=280 chars, ZERO URLs. One honest caveat I noticed in the paper (no 'Reality check:' label) + why I built zephyrbrief.com (clickable diagrams, 2-host audio, 240+ languages) and what's been trickiest to tune.",
+      "Skeet 3: STRICTLY <=265 chars. Sharing the interactive diagram here in case it saves you PDF-squinting — would love your feedback or suggestions: ${shareUrl}\\nSource: ${primaryUrl}"
     ]
   },
   "threads": {
-    "root": "<=460 chars, ZERO URLs. Vivid human hook + intuitive everyday analogy + 1-sentence plain-English reality check (paired with the real System Map diagram image attached to this post).",
-    "reply": "<=320 chars. Explore the clickable step-by-step visual diagram on zephyrbrief.com (toggle plain-English vs expert views, hover definitions & 2-min audio, no login wall): ${shareUrl}\\nSource: ${primaryUrl}"
+    "root": "<=455 chars, ZERO URLs. First-person ('I' / 'my') builder story: my frustration trying to parse 30-page ${domain.name.toLowerCase()} PDFs between work and life, what clicked when I turned today's paper into an interactive diagram (plain-English takeaway + honest caveat), and what was trickiest to explain.",
+    "reply": "<=325 chars. I built zephyrbrief.com so you can click any diagram box (plain-English vs expert details), listen via 2-host audio in 240+ languages, free. Would love your honest feedback or advice: ${shareUrl}\\nSource: ${primaryUrl}"
   },
   "linkedin": {
-    "memo": "680-1150 chars. Line 1 (<=185 chars above '...more' fold) MUST be a compelling human hook in plain everyday English (NEVER 'DOMAIN · Source:'). Paragraph 2 explains how the breakthrough works using a vivid everyday analogy + concrete fact from the source. Paragraph 3 gives 1 honest plain-English reality check on what still isn't proven (NEVER write 'Rung X/5'). Paragraph 4 proudly introduces zephyrbrief.com — how it turns dense papers across 18 fields into clickable step-by-step visual diagrams (shown in the attached image) where you click any box for plain-English intuition vs expert caveats, hover glossary, and 2-minute audio, free with no login wall: ${shareUrl} (Primary source: ${primaryUrl}). NEVER write 'link in first comment'."
+    "memo": "850-1650 chars. Must read like an authentic, touching handwritten LinkedIn post from a solo engineer ('I' / 'my'). Line 1 (<=185 chars above '...more') opens in first-person with my personal frustration & why I built an automated pipeline for interactive diagrams + audio. Paragraph 2 shares the real human pain point (between work and life, 30-page PDFs & walls-of-text news feeds are brutal) and uses TODAY'S ${domain.name.toLowerCase()} paper as the concrete example I was exploring today (plain-language mechanism, verified number, and 1 natural caveat without 'Reality check:'). Next, walk through how zephyrbrief.com helps (3 clean '•' bullets: plain-language breakdown, interactive clickable diagrams synced with 2-host audio, and 240+ languages) with ${shareUrl} and primary source (${primaryUrl}). Then 1 humble sentence on 'The trickiest part so far...' (keeping explanations engaging without oversimplifying the real math/architecture). Close with a warm question asking how others keep up + inviting honest feedback and suggestions on the site. NEVER write 'link in first comment'."
   },
   "reddit": {
     "mode": "human_only",
     "subreddit": "${targetSub}",
     "linkUrl": "${primaryUrl}",
-    "title": "Clear, intriguing, jargon-free human title explaining what the breakthrough accomplishes (zero ALL-CAPS words, zero '!')",
-    "starterComment": "Short, intuitive 3-paragraph Markdown comment: (1) Simple analogy + 3 plain-English steps of how it works, (2) Honest Reality Check on what wasn't proven yet, (3) Friendly maker note: Built the interactive version of this step-by-step visual diagram on https://zephyrbrief.com (${shareUrl}) — free hourly visual briefings across 18 fields with plain-English + expert toggles and 2-minute audio (primary source: ${primaryUrl})."
+    "title": "Clear, intriguing, jargon-free human title explaining what the study or engineering release accomplishes (zero ALL-CAPS words, zero '!')",
+    "starterComment": "Humble 3-paragraph first-person Markdown comment: (1) Why this paper caught my eye + plain-English walkthrough of the problem and 3-step mechanism, (2) One honest limitation/caveat in the evidence (never write 'Reality check:'), (3) Transparent builder note: Between work and life I kept falling behind on dense PDFs, so I built an interactive clickable diagram + 2-host audio breakdown (with 240+ languages) for this paper on https://zephyrbrief.com (${shareUrl}) alongside the primary source (${primaryUrl}) — would genuinely appreciate any critique or suggestions on what feels clunky."
   },
   "discord": {
-    "title": "<=85 chars vivid plain-English headline",
-    "description": "1-2 vivid plain-English sentences on what changed and why it is cool",
-    "cruxField": "How it works in plain English (step by step)",
-    "hypeField": "Plain-English Reality Check: what was shown vs what is still unproven",
-    "moveField": "Click any step in the interactive visual diagram (Plain + Expert views, hover glossary & 2m audio)"
+    "title": "<=85 chars clear plain-English headline",
+    "description": "1-2 first-person builder sentences on why this paper caught my eye and the pain point it addresses",
+    "cruxField": "First-person plain-English walkthrough of how the mechanism works step by step",
+    "hypeField": "One honest caveat I noticed in the paper's evidence (no 'Reality check:' prefix)",
+    "moveField": "Click any box in the interactive diagram (Plain + Expert views, 2-host audio & 240+ languages) — feedback welcome"
   }
 }`;
 
@@ -286,7 +296,7 @@ Return ONLY JSON: {"epistemic_fidelity": 0, "veto": null, "indictments": [{"plat
         apiKey
       ),
       callGeminiJson(
-        `You are Agent 3 (Human-Clarity & Anti-Slop Editor). Kill ANY dry bureaucratic robot prose ("operational mechanism", "Rung 3/5", "DOMAIN · Source:"), academic word-salad, or cheesy AI clichés.
+        `You are Agent 3 (First-Person Builder Authenticity & Anti-Slop Editor). Kill ANY third-person news-anchor tone, canned "Reality check:" labels, dry bureaucratic robot prose ("operational mechanism", "Rung 3/5", "DOMAIN · Source:"), or fake marketing hype. Every post MUST feel like a real, humble engineer ("I" / "my") narrating their lived frustration with dense PDFs/walls of text, what clicked in today's paper, and what has been tricky to build.
 RUBRIC:
 ${rubricSection}
 DETERMINISTIC LINT REPORT:
@@ -294,12 +304,12 @@ ${JSON.stringify({ errors: lintRes.errors, warns: lintRes.warns })}
 CANDIDATE PACKAGE:
 ${JSON.stringify(candidatePkg)}
 
-Score human_clarity_and_hook (0-25) and platform_fit (0-10). Trigger "VETO-3" if the post reads like dry corporate/academic AI slop instead of a vivid, effortless human explanation.
-Return ONLY JSON: {"human_clarity_and_hook": 0, "platform_fit": 0, "veto": null, "indictments": [{"platform":"...","flaw":"...","requiredFix":"..."}]}`,
+Score builder_story_and_empathy (0-25) and platform_fit (0-10). Trigger "VETO-3" if ANY post reads like an AI news summary or corporate marketing template instead of an intimate, touching first-person builder story.
+Return ONLY JSON: {"builder_story_and_empathy": 0, "platform_fit": 0, "veto": null, "indictments": [{"platform":"...","flaw":"...","requiredFix":"..."}]}`,
         apiKey
       ),
       callGeminiJson(
-        `You are Agent 4 (Traffic & Product-Appeal Judge). Your job is to ensure people scrolling LinkedIn, Bluesky, Threads, and X say "Whoa, that's fascinating — and zephyrbrief.com looks awesome, let me click it".
+        `You are Agent 4 (Builder Benefit & Community Feedback Judge). Ensure readers scrolling LinkedIn, Bluesky, Threads, and X feel a genuine human connection to the builder: they immediately grasp why I built zephyrbrief.com, how clickable diagrams + 2-host audio + 240+ languages save them from 30-page walls of text, and feel warmly invited to try it and share honest feedback/suggestions.
 RUBRIC:
 ${rubricSection}
 SOURCE & EPISODE:
@@ -307,8 +317,8 @@ ${JSON.stringify({ source: ep.source, headline: ep.headline })}
 CANDIDATE PACKAGE:
 ${JSON.stringify(candidatePkg)}
 
-Score product_traffic_appeal (0-25) and signal_worthiness (0-15). Trigger "VETO-4" if the underlying story is boring routine business/shopping news or vendor PR, OR if the post fails to highlight why zephyrbrief.com's clickable visual diagrams are cool to visit.
-Return ONLY JSON: {"product_traffic_appeal": 0, "signal_worthiness": 0, "veto": null, "indictments": [{"platform":"...","flaw":"...","requiredFix":"..."}]}`,
+Score product_benefit_and_feedback_ask (0-25) and signal_worthiness (0-15). Trigger "VETO-4" if the underlying story is boring routine business/shopping news or vendor PR, OR if the post lacks a genuine first-person builder reason + humble ask for feedback/suggestions.
+Return ONLY JSON: {"product_benefit_and_feedback_ask": 0, "signal_worthiness": 0, "veto": null, "indictments": [{"platform":"...","flaw":"...","requiredFix":"..."}]}`,
         apiKey
       ),
     ]);
@@ -316,8 +326,8 @@ Return ONLY JSON: {"product_traffic_appeal": 0, "signal_worthiness": 0, "veto": 
     const vetoes = [a2?.veto, a3?.veto, a4?.veto].filter(Boolean);
     const breakdown = {
       epistemic_fidelity: Math.min(25, Math.max(0, Number(a2?.epistemic_fidelity) || 0)),
-      human_clarity_and_hook: Math.min(25, Math.max(0, Number(a3?.human_clarity_and_hook) || 0)),
-      product_traffic_appeal: Math.min(25, Math.max(0, Number(a4?.product_traffic_appeal) || 0)),
+      builder_story_and_empathy: Math.min(25, Math.max(0, Number(a3?.builder_story_and_empathy) || 0)),
+      product_benefit_and_feedback_ask: Math.min(25, Math.max(0, Number(a4?.product_benefit_and_feedback_ask) || 0)),
       signal_worthiness: Math.min(15, Math.max(0, Number(a4?.signal_worthiness) || 0)),
       platform_fit: Math.min(10, Math.max(0, Number(a3?.platform_fit) || 0)),
     };
@@ -335,7 +345,7 @@ Return ONLY JSON: {"product_traffic_appeal": 0, "signal_worthiness": 0, "veto": 
   const hasVeto4 = audit.vetoes.some((v) => String(v?.code || v).includes("VETO-4"));
   if (!hasVeto4 && (audit.rawScore < MIN_DEBATE_SCORE || !audit.lintRes.ok || audit.vetoes.length > 0)) {
     const patchInstructions = `SURGICAL REVISION REQUIRED (Round 2).
-Eliminate EVERY deterministic lint error first, make the language 100% vivid everyday human English (zero robot sludge, zero 'Rung X/5'), and make zephyrbrief.com's clickable visual diagram experience irresistible to click:
+Eliminate EVERY deterministic lint error first, rewrite into an authentic, touching first-person builder story ('I' / 'my' — lived frustration with dense PDFs/walls of text -> why I built zephyrbrief.com & what clicked in today's paper + natural caveat with ZERO 'Reality check:' label -> clickable diagrams / 2-host audio / 240+ languages benefits -> humble 'trickiest part' reflection -> sincere ask for feedback/suggestions):
 
 DETERMINISTIC LINT ERRORS TO ELIMINATE:
 ${JSON.stringify(audit.lintRes.errors)}
@@ -378,25 +388,25 @@ export function attachDiscordEmbed(pkg, { domain, ep, shareUrl, primaryUrl, ogUr
   const colorInt = Number.parseInt(hex, 16) || 0xc96442;
   const scoreTag = debateScore ? ` · ${debateScore}/100` : "";
   const embed = {
-    author: { name: `${domain?.name || domain?.id} · zephyrbrief.com` },
+    author: { name: `${domain?.name || domain?.id} · Builder Note · zephyrbrief.com` },
     title: String(d.title || ep?.headline || "").replace(/!/g, "").slice(0, 240),
     url: shareUrl,
     color: colorInt,
     description: String(d.description || ep?.scenes?.[0]?.explain?.oneLine || "").replace(/!/g, "").slice(0, 400),
     fields: [
       {
-        name: "How It Works (Step by Step)",
+        name: "What Clicked When I Mapped It",
         value: String(d.cruxField || ep?.scenes?.[0]?.hook || "").slice(0, 950),
         inline: false,
       },
       {
-        name: "Reality Check",
+        name: "One Honest Caveat in the Data",
         value: String(d.hypeField || ep?.scenes?.[1]?.caveat || "").slice(0, 950),
         inline: false,
       },
       {
-        name: "Explore Interactive Visual Diagram",
-        value: `[Click Any Step on zephyrbrief.com (Plain + Expert Views & 2m Audio)](${shareUrl}) · [Primary Source](${primaryUrl})`,
+        name: "Try It & Tell Me What to Improve",
+        value: `[Clickable Diagram + 2-Host Audio in 240+ Languages](${shareUrl}) · [Primary Source](${primaryUrl})`,
         inline: false,
       },
     ],
@@ -644,7 +654,7 @@ async function publishToBluesky(pkg, { domain, ep, shareUrl }, ledger, { force =
         external: {
           uri: shareUrl,
           title: `${ep.headline} · zephyrbrief`,
-          description: "Click any box in the interactive visual diagram for Plain-English + Expert views, hover glossary & 2-min audio.",
+          description: "I built an interactive diagram + 2-host audio breakdown (240+ languages) for this paper — feedback welcome.",
           ...(thumbBlob ? { thumb: thumbBlob } : {}),
         },
       };
@@ -1016,6 +1026,7 @@ async function main() {
           headline: item.headline,
           debateScore: item.debateScore,
           deliveries: item.deliveries,
+          linkedinOpener: String(pkg.linkedin?.memo || "").slice(0, 110),
           x: { root: pkg.x.root },
         });
       }
@@ -1089,18 +1100,21 @@ async function main() {
         package: pkg,
       };
       newlyCleared.push(item);
-      ledger.unshift({
-        id: item.id,
-        broadcastAt: item.broadcastAt,
-        slot: item.slot,
-        domain: item.domain,
-        episodeId: item.episodeId,
-        headline: item.headline,
-        debateScore: item.debateScore,
-        deliveries: item.deliveries,
-        x: { root: pkg.x.root },
-      });
-      break;
+      if (!dryRun) {
+        ledger.unshift({
+          id: item.id,
+          broadcastAt: item.broadcastAt,
+          slot: item.slot,
+          domain: item.domain,
+          episodeId: item.episodeId,
+          headline: item.headline,
+          debateScore: item.debateScore,
+          deliveries: item.deliveries,
+          linkedinOpener: String(pkg.linkedin?.memo || "").slice(0, 110),
+          x: { root: pkg.x.root },
+        });
+      }
+      if (!dryRun || !replaceQueue || newlyCleared.length >= 2) break;
     }
   }
 

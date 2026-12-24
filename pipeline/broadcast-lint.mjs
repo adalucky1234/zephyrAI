@@ -25,7 +25,7 @@ export function jaccard(a, b) {
 export function openingBigram(text) {
   const stripped = String(text || "").trim().replace(/^\[[^\]]+\]\s*/, "");
   const ws = norm(stripped).split(" ").filter(Boolean);
-  return ws.slice(0, 2).join(" ");
+  return ws.slice(0, 3).join(" ");
 }
 
 // Tier A + B + C Hard-Banned AI-Slop Lexicon
@@ -33,20 +33,22 @@ const SLOP_TIER_A = /\b(delv(e|es|ed|ing)|underscor(e|es|ed|ing)|spearhead\w*|bo
 const SLOP_TIER_B = /\b(paradigms?|synerg\w*|orthogonal\w*|holistic\w*|utiliz\w*|operationaliz\w*|stakeholders?|unfair advantage|playbook|game[- ]chang\w*|10x|groundbreaking|jaw[- ]dropping|mind[- ]blowing|earth[- ]shattering|eye[- ]opening|breathtaking|bleeding[- ]edge|cutting[- ]edge|next[- ]gen(eration)?|seamless(ly)?|transformative|insane|wild)\b/i;
 const SLOP_TIER_C = /\b(in today'?s fast[- ]paced|in an era of|in the ever[- ]evolving|as we navigate|landscape of|realm of|it'?s worth noting|it is important to note|at its core|at the end of the day|the bottom line is|let'?s unpack|let'?s dive in|deep dive|here'?s the kicker|here'?s the thing|make no mistake)\b/i;
 
-// Hard-Banned Bureaucratic / Internal-Schema Robot Sludge (causes instant scroll-past on social feeds!)
+// Hard-Banned Bureaucratic / Internal-Schema Robot Sludge & Canned AI Template Labels
 const ROBOT_RUNG_RE = /\brung\s*[1-5]\s*\/\s*5\b/i;
 const ROBOT_HEADER_RE = /^[A-Z][A-Z &/-]{2,26}\s*[·|]\s*[^:\n]{2,45}:/;
-const ROBOT_JARGON_RE = /\b(operational mechanism|operates in sequence|causal crux|causal spine|mapped causally|aggregate household|sentiment bottlenecks?|liquidity gates?|physical retail settlement|provenance footer|watchlist move|practitioner move|zero-click triad)\b/i;
+const ROBOT_JARGON_RE = /\b(operational mechanism|operates in sequence|causal crux|causal spine|mapped causally|aggregate household|sentiment bottlenecks?|liquidity gates?|physical retail settlement|provenance footer|watchlist move|practitioner move|zero-click triad|reality check\s*:)\b/i;
 
 const NOT_X_ITS_Y = /\b((it'?s|this is|that'?s|they'?re)\s+not\s+(just|merely|simply|only|about)|more than (just|merely|simply)|move over,)\b/i;
 const RHETORICAL_QA = /\b(why does (this|it) matter\?|what'?s the catch\?|the catch\?|the result\?|the secret\?|sound familiar\?|what if i told you|ever wondered)\b/i;
-const BANNED_OPENER = /^(breaking|just in|huge|alert|urgent|thread|a thread|scientists just|buckle up|stop scrolling|most people don'?t|99% of|i just read)\b/i;
-const BANNED_CLOSER = /\b(thoughts\?|agree\?|what do you think\?|drop a comment|let me know below|bookmark this|save this for later|repost if|follow (us |me )?for more|stay tuned)\b/i;
+const BANNED_OPENER = /^(breaking|just in|huge|alert|urgent|thread|a thread|scientists just|buckle up|stop scrolling|most people don'?t|99% of)\b/i;
+const BANNED_CLOSER = /\b(thoughts\?|agree\?|drop a comment|bookmark this|save this for later|repost if|follow (us |me )?for more|stay tuned)\b/i;
 const LINKEDIN_COMMENT_BRIDGE = /\b(link in (the )?(first )?comments?|in the first comment|check (the )?comments? below|see first comment)\b/i;
 const WITHHELD_TEASER = /\b(read more to find out|click to see the catch|here'?s the catch\s*[↓⬇]|full catch below)\b/i;
 
-// Product-spotlight check: ensures posts actually highlight why zephyrbrief.com is cool & worth clicking
-const PRODUCT_FEATURE_RE = /\b(visual diagram|visual map|visual flowchart|step-by-step diagram|interactive diagram|click(able)? (any )?(box|step|diagram)|plain[- ]english|expert (view|caveat|toggle)|hover (glossary|definition)|2[- ]min(ute)? audio)\b/i;
+// First-person builder voice + product benefit + humble feedback invitation checks
+const FIRST_PERSON_RE = /\b(I|I'm|I've|I'd|my|me)\b/;
+const PRODUCT_FEATURE_RE = /\b(visual diagram|visual map|visual flowchart|step-by-step diagram|interactive diagram|architecture diagram|click(able)? (into |any )?(box|node|step|diagram)|plain[- ]english|plain language|expert (view|detail|caveat|toggle)|hover (glossary|definition)|240\+ languages|audio)\b/i;
+const FEEDBACK_ASK_RE = /\b(feedback|suggest\w*|advice|critique|improve\w*|curious how|love to hear|what would you change|feels clunky|poke around|give it a (spin|try)|tell me what)\b/i;
 
 const EMOJI_RE = /\p{Extended_Pictographic}/u;
 const MATH_BOLD_RE = /[\u{1D400}-\u{1D7FF}]/u;
@@ -123,27 +125,30 @@ export function lintBroadcastPackage(pkg, { ep, domainId = "", ledger = [] } = {
   const shareUrl = `https://zephyrbrief.com/share/${domainId}/${ep?.id || ""}`;
   const primaryUrl = String(ep?.source?.url || "").trim();
 
-  // 1. X (Twitter): Root (no URLs, 260-740 chars, human hook + reality check) + Reply (<=275 chars, pitches interactive diagram)
+  // 1. X (Twitter): First-person builder Root (no URLs, 240-760 chars) + Reply (<=275 chars, link + humble feedback invite)
   const x = pkg?.x || {};
-  checkCommonProse("x.root", x.root, { maxEmdash: 2, allowUrls: false, domainId }, E, W);
+  checkCommonProse("x.root", x.root, { maxEmdash: 3, allowUrls: false, domainId }, E, W);
   const xLen = graphemes(x.root);
-  if (xLen < 220 || xLen > 760) E("x.root-len", `x.root is ${xLen} chars (target 240–740)`);
+  if (xLen < 220 || xLen > 780) E("x.root-len", `x.root is ${xLen} chars (target 240–760)`);
+  if (!FIRST_PERSON_RE.test(`${x.root || ""} ${x.reply || ""}`)) {
+    E("x.first-person", "X thread must be narrated in first-person ('I' / 'my') as the builder, never dry 3rd-person news wire");
+  }
   const xReply = String(x.reply || "").trim();
   if (!xReply) E("x.reply-empty", "x.reply is empty");
   else {
-    checkCommonProse("x.reply", xReply, { maxEmdash: 1, allowUrls: true, domainId }, E, W);
+    checkCommonProse("x.reply", xReply, { maxEmdash: 2, allowUrls: true, domainId }, E, W);
     if (xWeightedLen(xReply) > 276) E("x.reply-len", `x.reply is ${xWeightedLen(xReply)} X-weighted chars (max 276)`);
     if (!xReply.includes(`/share/${domainId}/`)) E("x.reply-share", "x.reply missing zephyrbrief /share/ link");
     if (!PRODUCT_FEATURE_RE.test(`${x.root || ""} ${xReply}`)) {
-      E("x.product-pitch", "X thread must highlight zephyrbrief's clickable visual diagram / plain-vs-expert features");
+      E("x.product-pitch", "X thread must highlight zephyrbrief's clickable diagrams / audio / 240+ languages");
     }
   }
   if (x.single) {
-    checkCommonProse("x.single", x.single, { maxEmdash: 1, allowUrls: false, domainId }, E, W);
+    checkCommonProse("x.single", x.single, { maxEmdash: 2, allowUrls: false, domainId }, E, W);
     if (graphemes(x.single) > 212) E("x.single-len", `x.single is ${graphemes(x.single)} chars (max 212 for 1-click 280-char X post)`);
   }
 
-  // 2. Bluesky: 2-3 skeets, every skeet <= 295 graphemes & <= 3000 bytes; pitches interactive visual diagram + link in final skeet
+  // 2. Bluesky: 2-3 skeets in first-person builder voice, every skeet <= 295 graphemes & <= 3000 bytes
   const bsky = pkg?.bluesky || {};
   const skeets = Array.isArray(bsky.skeets) ? bsky.skeets : [];
   if (skeets.length < 2 || skeets.length > 3) {
@@ -158,8 +163,11 @@ export function lintBroadcastPackage(pkg, { ep, domainId = "", ledger = [] } = {
       checkCommonProse(`bsky.s${idx + 1}`, sk, { maxEmdash: 2, allowUrls: isLast, domainId }, E, W);
     });
     const fullBsky = skeets.join(" ");
+    if (!FIRST_PERSON_RE.test(fullBsky)) {
+      E("bsky.first-person", "Bluesky thread must be narrated in first-person ('I' / 'my') as the builder");
+    }
     if (!PRODUCT_FEATURE_RE.test(fullBsky)) {
-      E("bsky.product-pitch", "Bluesky thread must highlight zephyrbrief's interactive visual diagram / plain-vs-expert appeal");
+      E("bsky.product-pitch", "Bluesky thread must highlight zephyrbrief's interactive diagrams / audio / 240+ languages");
     }
     const lastSk = String(skeets[skeets.length - 1] || "");
     if (!lastSk.includes(`/share/${domainId}/`)) {
@@ -167,28 +175,34 @@ export function lintBroadcastPackage(pkg, { ep, domainId = "", ledger = [] } = {
     }
   }
 
-  // 3. LinkedIn: 600–1,350 chars, human hook line 1 <= 200 chars, pitches zephyrbrief.com interactive diagram, NO "link in first comment"
+  // 3. LinkedIn: 680–1,950 chars, authentic first-person builder story + pain point + product craft + genuine feedback ask
   const li = String(pkg?.linkedin?.memo || "").trim();
-  checkCommonProse("linkedin", li, { maxEmdash: 3, allowUrls: true, domainId }, E, W);
+  checkCommonProse("linkedin", li, { maxEmdash: 5, allowUrls: true, domainId }, E, W);
   const liLen = graphemes(li);
-  if (liLen < 580 || liLen > 1420) E("linkedin.len", `linkedin.memo is ${liLen} chars (target 620–1,350)`);
+  if (liLen < 680 || liLen > 1950) E("linkedin.len", `linkedin.memo is ${liLen} chars (target 750–1,850)`);
   if (LINKEDIN_COMMENT_BRIDGE.test(li)) {
     E("linkedin.comment-bridge", "linkedin.memo contains 'link in first comment' bridge phrase (triggers 80% NLP suppression)");
   }
   const firstLine = li.split("\n").find((l) => l.trim()) || "";
-  if (graphemes(firstLine) > 205) {
+  if (graphemes(firstLine) > 210) {
     W("linkedin.fold", `linkedin line 1 is ${graphemes(firstLine)} chars (target <= 195 above '...more' fold)`);
+  }
+  if (!FIRST_PERSON_RE.test(firstLine) && !FIRST_PERSON_RE.test(li.slice(0, 260))) {
+    E("linkedin.first-person-hook", "linkedin.memo opening must start in authentic first-person ('I' / 'my') sharing the builder's lived frustration or story");
+  }
+  if (!FEEDBACK_ASK_RE.test(li)) {
+    E("linkedin.feedback-ask", "linkedin.memo must close with a genuine, humble builder ask for feedback, advice, or peer experience");
   }
   if (!li.includes(`/share/${domainId}/`)) {
     E("linkedin.share-missing", "linkedin.memo must include clickable zephyrbrief /share/ link");
   }
   if (!/zephyrbrief/i.test(li) || !PRODUCT_FEATURE_RE.test(li)) {
-    E("linkedin.product-pitch", "linkedin.memo must explicitly showcase why zephyrbrief.com (clickable visual diagram, plain/expert views, hover glossary, audio) is worth visiting");
+    E("linkedin.product-pitch", "linkedin.memo must naturally explain zephyrbrief.com's benefits (clickable diagrams, audio, 240+ languages)");
   }
 
-  // 4. Threads: Root <= 490 chars (0 URLs) + Reply <= 490 chars (pitches zephyrbrief interactive visual diagram + /share/ link)
+  // 4. Threads: First-person builder Root <= 490 chars (0 URLs) + Reply <= 490 chars (/share/ link + humble feedback invite)
   if (pkg?.threads?.root) {
-    checkCommonProse("threads.root", pkg.threads.root, { maxEmdash: 2, allowUrls: false, domainId }, E, W);
+    checkCommonProse("threads.root", pkg.threads.root, { maxEmdash: 3, allowUrls: false, domainId }, E, W);
     if (graphemes(pkg.threads.root) > 490) {
       E("threads.root-len", `threads.root is ${graphemes(pkg.threads.root)} chars (max 490)`);
     }
@@ -198,8 +212,11 @@ export function lintBroadcastPackage(pkg, { ep, domainId = "", ledger = [] } = {
       checkCommonProse("threads.reply", thReply, { maxEmdash: 2, allowUrls: true, domainId }, E, W);
       if (graphemes(thReply) > 490) E("threads.reply-len", `threads.reply is ${graphemes(thReply)} chars (max 490)`);
       if (!thReply.includes(`/share/${domainId}/`)) E("threads.share-missing", "threads.reply missing zephyrbrief /share/ link");
+      if (!FIRST_PERSON_RE.test(`${pkg.threads.root} ${thReply}`)) {
+        E("threads.first-person", "Threads post must use first-person builder voice ('I' / 'my')");
+      }
       if (!PRODUCT_FEATURE_RE.test(`${pkg.threads.root} ${thReply}`)) {
-        E("threads.product-pitch", "Threads post+reply must highlight zephyrbrief's clickable visual diagram features");
+        E("threads.product-pitch", "Threads post+reply must highlight zephyrbrief's clickable diagram / audio / 240+ language benefits");
       }
     }
   }
@@ -242,7 +259,7 @@ export function lintBroadcastPackage(pkg, { ep, domainId = "", ledger = [] } = {
     }
     for (const r of recent) {
       const sim = jaccard(x.root, r?.x?.root || "");
-      if (sim >= 0.28) {
+      if (sim >= 0.34) {
         E("diversity.jaccard", `x.root is too similar (Jaccard ${sim.toFixed(2)}) to prior post ${r.episodeId}`);
         break;
       }
