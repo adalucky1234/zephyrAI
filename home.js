@@ -555,10 +555,9 @@ function startHomePreview(entry, forceRestart = false) {
   fallbackHomeDeviceSpeech(entry, lang, myReqId);
 }
 
-function circleArt(d, item, cls = "ed-orb", { embedPin = false } = {}) {
+function circleArt(d, item, cls = "ed-orb") {
   const emoji = esc(d.emoji || "◆");
   const k = esc(orbKey(d.id, item.id));
-  const pinOverlay = embedPin ? pinBtn(d, item, "ed-pin-glass") : "";
   const playOverlay =
     `<span role="button" tabindex="0" class="orb-play-btn" data-d="${esc(d.id)}" data-ep="${esc(item.id)}" aria-label="Play 35s audio preview" aria-pressed="false" title="Listen to 35s preview">` +
       `<svg class="orb-ring" viewBox="0 0 44 44" aria-hidden="true">` +
@@ -568,9 +567,19 @@ function circleArt(d, item, cls = "ed-orb", { embedPin = false } = {}) {
       `<span class="orb-play-ico" aria-hidden="true">${SVG_PLAY_OUTLINE}</span>` +
     `</span>`;
   if (item.image) {
-    return `<div class="${cls}" style="--c:${esc(d.color)}" data-emoji="${emoji}" data-orb-key="${k}"><img src="${esc(item.image)}" alt="${esc(item.headline)}" loading="lazy">${pinOverlay}${playOverlay}</div>`;
+    return (
+      `<div class="${cls}" style="--c:${esc(d.color)}" data-emoji="${emoji}" data-orb-key="${k}">` +
+        `<div class="ed-orb-disc"><img src="${esc(item.image)}" alt="${esc(item.headline)}" loading="lazy"></div>` +
+        playOverlay +
+      `</div>`
+    );
   }
-  return `<div class="${cls} ed-orb-fallback" style="--c:${esc(d.color)}" data-orb-key="${k}"><span class="ed-orb-emoji">${emoji}</span>${pinOverlay}${playOverlay}</div>`;
+  return (
+    `<div class="${cls} ed-orb-fallback" style="--c:${esc(d.color)}" data-orb-key="${k}">` +
+      `<div class="ed-orb-disc"><span class="ed-orb-emoji">${emoji}</span></div>` +
+      playOverlay +
+    `</div>`
+  );
 }
 
 function leadHtml(entry, hook) {
@@ -596,8 +605,9 @@ function leadHtml(entry, hook) {
             renderProgressBadgeHtml(pct) +
           `</div>` +
         `</div>` +
-        `<div class="ed-lead-visual">${circleArt(d, item, "ed-orb ed-orb-lg", { embedPin: true })}</div>` +
+        `<div class="ed-lead-visual">${circleArt(d, item, "ed-orb ed-orb-lg")}</div>` +
       `</a>` +
+      pinBtn(d, item) +
     `</div>`
   );
 }
@@ -609,12 +619,15 @@ function spotlightCardHtml(entry) {
   return (
     `<article class="ed-spot-card" style="--c:${esc(d.color)}">` +
       `<a class="ed-spot-link" href="${href(d, item.id)}">` +
-        circleArt(d, item, "ed-orb ed-orb-md", { embedPin: true }) +
-        `<div class="ed-eyebrow ed-spot-meta"><span class="ed-dom"><span class="t-dot" style="--c:${esc(d.color)}"></span>${esc(d.name)}</span><span class="ed-dot-sep">·</span><span class="ed-time">${esc(ago(ts(item)))}</span></div>` +
+        `<div class="ed-spot-top">` +
+          `<div class="ed-eyebrow"><span class="ed-dom"><span class="t-dot" style="--c:${esc(d.color)}"></span>${esc(d.name)}</span><span class="ed-time">${esc(ago(ts(item)))}</span></div>` +
+          circleArt(d, item, "ed-orb ed-orb-md") +
+        `</div>` +
         `<h3 class="ed-spot-h">${esc(item.headline)}</h3>` +
         `<p class="ed-spot-src">${esc(srcTitleOf(item.source))}</p>` +
         `<div class="ed-row-foot">${renderProgressBadgeHtml(pct)}${pub ? `<span class="ed-pub">${esc(pub)}</span>` : ""}</div>` +
       `</a>` +
+      pinBtn(d, item) +
     `</article>`
   );
 }
