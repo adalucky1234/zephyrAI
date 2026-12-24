@@ -17,7 +17,7 @@ mountSavedDrawer();
 renderSponsorSlot();
 
 $("#home-count").textContent = DOMAINS.length;
-$("#home-date").textContent = new Date().toLocaleDateString("en-US", { timeZone: "America/Los_Angeles", weekday: "long", month: "long", day: "numeric" }) + " · Tech & Markets 1h · Science 4h (PT)";
+$("#home-date").textContent = new Date().toLocaleDateString("en-US", { timeZone: "America/Los_Angeles", weekday: "short", month: "short", day: "numeric" }) + " · Tech 1h · Science 4h (PT)";
 
 // Global 240-language selector synced across top header pill, rail card, and reader
 let homeLang = localStorage.getItem(LANG_STORAGE) || "en";
@@ -70,9 +70,12 @@ const href = (d, id) => `read.html?d=${encodeURIComponent(d.id)}&ep=${encodeURIC
 const pubOf = (src) => { const p = String(src || "").split(" — "); return p.length > 1 ? p[p.length - 1] : ""; };
 const srcTitleOf = (src) => String(src || "").split(" — ")[0];
 
-function pinBtn(d, item) {
+const SVG_STAR_OFF = `<svg class="pin-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3.9 2.45 4.97 5.48.8-3.96 3.86.93 5.46L12 16.4l-4.9 2.58.93-5.46-3.96-3.86 5.48-.8L12 3.9Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>`;
+const SVG_STAR_ON = `<svg class="pin-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3.9 2.45 4.97 5.48.8-3.96 3.86.93 5.46L12 16.4l-4.9 2.58.93-5.46-3.96-3.86 5.48-.8L12 3.9Z" fill="currentColor" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>`;
+
+function pinBtn(d, item, extraCls = "") {
   const on = isPinned(d.id, item.id);
-  return `<button type="button" class="ed-pin story-pin-btn${on ? " on" : ""}" data-d="${esc(d.id)}" data-ep="${esc(item.id)}" aria-label="${on ? "Unpin" : "Pin"} article" title="${on ? "Pinned" : "Save for later"}">${on ? "★" : "☆"}</button>`;
+  return `<button type="button" class="ed-pin story-pin-btn${extraCls ? " " + extraCls : ""}${on ? " on" : ""}" data-d="${esc(d.id)}" data-ep="${esc(item.id)}" aria-label="${on ? "Unpin" : "Pin"} article" title="${on ? "Saved" : "Save for later"}">${on ? SVG_STAR_ON : SVG_STAR_OFF}</button>`;
 }
 
 // ---- Homepage 35s Part-1 Mother-Tongue Audio Preview Controller (Streaming-grade SVG UI + iOS/Bluetooth hardened) ----
@@ -87,6 +90,7 @@ document.body.appendChild(homeAudio);
 
 // Pure geometric vector icons — prevents iOS Apple Color Emoji from rendering chunky blue [⏸️]/[⏭️] emoji squares
 const SVG_PLAY = `<svg class="ico-svg ico-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8.2 5.5c0-.76.84-1.22 1.48-.81l9.05 5.72c.6.38.6 1.26 0 1.64l-9.05 5.72c-.64.41-1.48-.05-1.48-.81V5.5Z" fill="currentColor"/></svg>`;
+const SVG_PLAY_OUTLINE = `<svg class="ico-svg ico-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8.4 5.85c0-.68.74-1.09 1.31-.72l8.65 5.55c.53.34.53 1.1 0 1.44l-8.65 5.55c-.57.37-1.31-.04-1.31-.72V5.85Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/></svg>`;
 const SVG_PAUSE = `<svg class="ico-svg ico-pause" viewBox="0 0 24 24" aria-hidden="true"><rect x="7.1" y="5.3" width="3.1" height="13.4" rx="1.4" fill="currentColor"/><rect x="13.8" y="5.3" width="3.1" height="13.4" rx="1.4" fill="currentColor"/></svg>`;
 const SVG_SPIN = `<svg class="ico-svg ico-spin" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-dasharray="32 20"/></svg>`;
 const SVG_NEXT = `<svg class="ico-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M5.8 6.4c0-.68.75-1.09 1.32-.72l7.55 4.84c.53.34.53 1.12 0 1.46l-7.55 4.84c-.57.37-1.32-.04-1.32-.72V6.4Z" fill="currentColor"/><rect x="16.4" y="5.85" width="2" height="12.3" rx="1" fill="currentColor"/></svg>`;
@@ -328,7 +332,7 @@ function syncOrbButtons() {
     btn.setAttribute("aria-pressed", String(isPlaying || isLoading));
     btn.setAttribute("aria-label", isPlaying ? "Pause 35s audio preview" : isLoading ? "Loading audio preview" : isPaused ? "Resume 35s audio preview" : "Play 35s audio preview");
     const ico = btn.querySelector(".orb-play-ico");
-    if (ico) ico.innerHTML = isLoading ? SVG_SPIN : isPlaying ? SVG_PAUSE : SVG_PLAY;
+    if (ico) ico.innerHTML = isLoading ? SVG_SPIN : isPlaying ? SVG_PAUSE : SVG_PLAY_OUTLINE;
     const arc = btn.querySelector(".orb-ring-prog");
     if (arc) arc.style.strokeDashoffset = active ? offset : String(RING_CIRC);
   });
@@ -551,21 +555,22 @@ function startHomePreview(entry, forceRestart = false) {
   fallbackHomeDeviceSpeech(entry, lang, myReqId);
 }
 
-function circleArt(d, item, cls = "ed-orb") {
+function circleArt(d, item, cls = "ed-orb", { embedPin = false } = {}) {
   const emoji = esc(d.emoji || "◆");
   const k = esc(orbKey(d.id, item.id));
+  const pinOverlay = embedPin ? pinBtn(d, item, "ed-pin-glass") : "";
   const playOverlay =
     `<span role="button" tabindex="0" class="orb-play-btn" data-d="${esc(d.id)}" data-ep="${esc(item.id)}" aria-label="Play 35s audio preview" aria-pressed="false" title="Listen to 35s preview">` +
       `<svg class="orb-ring" viewBox="0 0 44 44" aria-hidden="true">` +
         `<circle class="orb-ring-track" cx="22" cy="22" r="20"/>` +
         `<circle class="orb-ring-prog" cx="22" cy="22" r="20" stroke-dasharray="${RING_CIRC}" stroke-dashoffset="${RING_CIRC}"/>` +
       `</svg>` +
-      `<span class="orb-play-ico" aria-hidden="true">${SVG_PLAY}</span>` +
+      `<span class="orb-play-ico" aria-hidden="true">${SVG_PLAY_OUTLINE}</span>` +
     `</span>`;
   if (item.image) {
-    return `<div class="${cls}" style="--c:${esc(d.color)}" data-emoji="${emoji}" data-orb-key="${k}"><img src="${esc(item.image)}" alt="${esc(item.headline)}" loading="lazy">${playOverlay}</div>`;
+    return `<div class="${cls}" style="--c:${esc(d.color)}" data-emoji="${emoji}" data-orb-key="${k}"><img src="${esc(item.image)}" alt="${esc(item.headline)}" loading="lazy">${pinOverlay}${playOverlay}</div>`;
   }
-  return `<div class="${cls} ed-orb-fallback" style="--c:${esc(d.color)}" data-orb-key="${k}"><span class="ed-orb-emoji">${emoji}</span>${playOverlay}</div>`;
+  return `<div class="${cls} ed-orb-fallback" style="--c:${esc(d.color)}" data-orb-key="${k}"><span class="ed-orb-emoji">${emoji}</span>${pinOverlay}${playOverlay}</div>`;
 }
 
 function leadHtml(entry, hook) {
@@ -591,9 +596,8 @@ function leadHtml(entry, hook) {
             renderProgressBadgeHtml(pct) +
           `</div>` +
         `</div>` +
-        `<div class="ed-lead-visual">${circleArt(d, item, "ed-orb ed-orb-lg")}</div>` +
+        `<div class="ed-lead-visual">${circleArt(d, item, "ed-orb ed-orb-lg", { embedPin: true })}</div>` +
       `</a>` +
-      pinBtn(d, item) +
     `</div>`
   );
 }
@@ -605,15 +609,12 @@ function spotlightCardHtml(entry) {
   return (
     `<article class="ed-spot-card" style="--c:${esc(d.color)}">` +
       `<a class="ed-spot-link" href="${href(d, item.id)}">` +
-        `<div class="ed-spot-top">` +
-          `<div class="ed-eyebrow"><span class="ed-dom"><span class="t-dot" style="--c:${esc(d.color)}"></span>${esc(d.name)}</span><span class="ed-time">${esc(ago(ts(item)))}</span></div>` +
-          circleArt(d, item, "ed-orb ed-orb-md") +
-        `</div>` +
+        circleArt(d, item, "ed-orb ed-orb-md", { embedPin: true }) +
+        `<div class="ed-eyebrow ed-spot-meta"><span class="ed-dom"><span class="t-dot" style="--c:${esc(d.color)}"></span>${esc(d.name)}</span><span class="ed-dot-sep">·</span><span class="ed-time">${esc(ago(ts(item)))}</span></div>` +
         `<h3 class="ed-spot-h">${esc(item.headline)}</h3>` +
         `<p class="ed-spot-src">${esc(srcTitleOf(item.source))}</p>` +
         `<div class="ed-row-foot">${renderProgressBadgeHtml(pct)}${pub ? `<span class="ed-pub">${esc(pub)}</span>` : ""}</div>` +
       `</a>` +
-      pinBtn(d, item) +
     `</article>`
   );
 }
