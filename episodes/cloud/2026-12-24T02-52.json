@@ -1,0 +1,527 @@
+{
+  "headline": "AWS ElastiCache Unlocks Custom Metric Auto Scaling for Valkey",
+  "scenes": [
+    {
+      "type": "system",
+      "title": "Custom Metric Feedback Loop for In-Memory Clusters",
+      "narration": "Ava: Wait, hold on. <short pause> Amazon is finally letting ElastiCache auto scale Valkey and Redis clusters using real custom metrics instead of generic CPU percentages?\nBrian: <chuckle> Exactly! From first principles, CPU usage isn't a good proxy for memory saturation when heavy cache fragmentation or client queue depth explodes.\nAva: Right, so instead of guessing, your infrastructure actually watches custom database queues and triggers new shards before customer requests start failing.\nBrian: Precisely! Custom target tracking adjusts cluster capacity dynamically around actual operational bottlenecks. <breath> It turns reactive scaling into true closed loop feedback control.",
+      "i18n": {
+        "zh-CN": "艾娃：等一下，等一下。 <短暂停顿> Amazon 最终允许 ElastiCache 使用真正的自定义指标而不是通用 CPU 百分比来自动扩展 Valkey 和 Redis 集群？\n布莱恩：<轻笑>没错！从第一原则来看，当大量缓存碎片或客户端队列深度爆炸时，CPU 使用率并不能很好地代表内存饱和度。\nAva: 是的，所以您的基础设施实际上不是猜测，而是监视自定义数据库队列并在客户请求开始失败之前触发新分片。\n布莱恩：正是如此！自定义目标跟踪围绕实际操作瓶颈动态调整集群容量。 <breath> 它将反应性缩放转变为真正的闭环反馈控制。"
+      },
+      "hook": "Traditional CPU-based cache scaling misses memory fragmentation and hot key saturation until client requests fail.",
+      "signals": [],
+      "layers": [
+        {
+          "id": "l1",
+          "label": "Edge & Traffic",
+          "boundary": false
+        },
+        {
+          "id": "l2",
+          "label": "Control & Routing Plane",
+          "boundary": true
+        },
+        {
+          "id": "l3",
+          "label": "Compute Execution",
+          "boundary": false
+        },
+        {
+          "id": "l4",
+          "label": "State, WAL & Consensus",
+          "boundary": false
+        }
+      ],
+      "nodes": [
+        {
+          "id": "n1",
+          "layer": "l1",
+          "label": "Application Workload",
+          "badge": "CLIENT",
+          "tone": "input",
+          "crux": false,
+          "plainName": "Incoming App Requests",
+          "plain": "Sends traffic to the cache and generates custom performance signals.",
+          "intuition": "Think of this as customers entering a busy bakery, placing orders that fill up the waiting room.",
+          "deep": "Application workloads generate operational telemetry beyond host-level CPU metrics. Under uneven access patterns, request throughput creates custom metric specification indicators like hotkey saturation that standard host metrics miss entirely. Monitoring these custom application signals ensures target tracking triggers capacity before memory limits degrade client responses.",
+          "mechanism": "Streams user queries into the cache tier while emitting custom workload counters.",
+          "constraint": "Bursty traffic patterns can saturate cache memory before CPU utilization triggers basic alarms."
+        },
+        {
+          "id": "n2",
+          "layer": "l1",
+          "label": "Metric Collector",
+          "badge": "EDGE",
+          "tone": "core",
+          "crux": false,
+          "plainName": "Metrics Collector",
+          "plain": "Gathers application database signals like memory fragmentation and queue depth.",
+          "intuition": "This acts like a manager taking headcounts and measuring line lengths every few seconds.",
+          "deep": "The metric collector periodically samples application-defined metrics and publishes them into cloudwatch metrics. It captures memory fragmentation ratio fluctuations and internal buffer build-ups before system performance is degraded. This continuous telemetry stream bridges internal cache state with cloud scaling policies, enabling preemptive resource provisioning.",
+          "mechanism": "Extracts telemetry from client SDKs and database stats, transmitting data points to CloudWatch.",
+          "constraint": "Sampling intervals must be tight enough to detect bursts without causing metric storage overhead."
+        },
+        {
+          "id": "n3",
+          "layer": "l2",
+          "label": "CloudWatch Engine",
+          "badge": "ROUTER",
+          "tone": "guard",
+          "crux": false,
+          "plainName": "CloudWatch Monitor",
+          "plain": "Tracks metric thresholds and relays signals to scaling controllers.",
+          "intuition": "This acts like an alarm system watching the manager's live counts against safety thresholds.",
+          "deep": "CloudWatch processes published custom metrics against target values. If client queue depth exceeds configured bounds, the alarm engine updates metric states to trigger dynamic scaling adjustments. By evaluating raw data streams against policy definitions, it reliably detects operational stress across memory and network queues.",
+          "mechanism": "Evaluates incoming data streams against capacity limit threshold definitions to raise scaling signals.",
+          "constraint": "Metric publishing lag can delay alarm transitions during unexpected flash traffic."
+        },
+        {
+          "id": "n4",
+          "layer": "l2",
+          "label": "Target Evaluator",
+          "badge": "WORKER",
+          "tone": "lever",
+          "crux": true,
+          "plainName": "Scaling Strategy Evaluator",
+          "plain": "Calculates exactly how many database nodes or shards need to be added.",
+          "intuition": "This acts like a thermostat computing how many extra baking ovens to turn on right now.",
+          "deep": "The evaluator executes a dynamic metric evaluator loop inside the target tracking policy. Instead of step scaling, it computes continuous proportional node adjustments to keep metrics near target values. This mechanism calculates exact capacity additions, preventing severe over-provisioning while ensuring adequate overhead during operational spikes.",
+          "mechanism": "Translates custom metric deltas into precise required shard or replica counts.",
+          "constraint": "Incorrect target values cause infinite scaling loops or cluster instability under noisy signals."
+        },
+        {
+          "id": "n5",
+          "layer": "l3",
+          "label": "Scaling Controller",
+          "badge": "WORKER",
+          "tone": "core",
+          "crux": false,
+          "plainName": "Cluster Adjuster",
+          "plain": "Executes shard or replica provision commands on the cluster.",
+          "intuition": "This acts like the construction team instantly rolling in a new mobile kitchen unit.",
+          "deep": "Receives scaling target demands and initiates shard auto scaling workflows. It coordinates provision requests across compute nodes while maintaining uninterrupted operational connectivity. The controller issues direct AWS control plane commands to expand cluster node topology without interrupting active client reader or writer connections.",
+          "mechanism": "Issues control plane API calls to apply scaling step action operations on ElastiCache clusters.",
+          "constraint": "Node spin-up time creates a transient window where cache nodes absorb load during scaling."
+        },
+        {
+          "id": "n6",
+          "layer": "l4",
+          "label": "Valkey Cluster Shards",
+          "badge": "STORAGE",
+          "tone": "outcome",
+          "crux": false,
+          "plainName": "Valkey Database Shards",
+          "plain": "Spreads data across added shards to restore fast query performance.",
+          "intuition": "This acts like opening three new cash registers so lines shrink back to normal.",
+          "deep": "Expanded cluster node topology distributes key space across added database nodes. It alleviates internal memory strain and scales read replica provisioning to maintain fast query responses. Rebalancing slot allocations across newly provisioned instances balances traffic load evenly across the entire infrastructure cache footprint.",
+          "mechanism": "Rebalances slot ranges across new database shards to absorb read and write pressure.",
+          "constraint": "Data slot rebalancing consumes temporary bandwidth during active node additions."
+        },
+        {
+          "id": "n7",
+          "layer": "l4",
+          "label": "In Memory Cache State",
+          "badge": "CACHE",
+          "tone": "outcome",
+          "crux": false,
+          "plainName": "Cache Memory Pool",
+          "plain": "Maintains low latency and prevents out-of-memory errors.",
+          "intuition": "This is the clean, uncrowded store shelf keeping items ready for immediate pickup.",
+          "deep": "The in-memory storage engine maintains balanced RAM utilization across all cluster members. Consistent state updates combined with efficient write-ahead logging protect cache health under heavy traffic. Dynamic capacity expansion ensures high cache hit ratios while eliminating unexpected out-of-memory key evictions.",
+          "mechanism": "Stores active data items in high-speed RAM while offloading evicted keys safely.",
+          "constraint": "High eviction rates drop cache hit ratio if cluster scaling lags behind memory pressure."
+        }
+      ],
+      "edges": [
+        {
+          "from": "n1",
+          "to": "n2",
+          "label": "emits metrics",
+          "effect": "flow"
+        },
+        {
+          "from": "n2",
+          "to": "n3",
+          "label": "publishes data",
+          "effect": "flow"
+        },
+        {
+          "from": "n3",
+          "to": "n4",
+          "label": "triggers target",
+          "effect": "flow"
+        },
+        {
+          "from": "n4",
+          "to": "n5",
+          "label": "requests capacity",
+          "effect": "flow"
+        },
+        {
+          "from": "n5",
+          "to": "n6",
+          "label": "provisions shards",
+          "effect": "flow"
+        },
+        {
+          "from": "n6",
+          "to": "n7",
+          "label": "balances memory",
+          "effect": "flow"
+        },
+        {
+          "from": "n1",
+          "to": "n7",
+          "label": "saturates memory",
+          "effect": "fault"
+        }
+      ],
+      "flow": [
+        "n1",
+        "n2",
+        "n3",
+        "n4",
+        "n5",
+        "n6",
+        "n7"
+      ],
+      "explain": {
+        "oneLine": "AWS ElastiCache can now automatically scale Valkey and Redis using custom application metrics like queue depth instead of standard CPU usage.",
+        "analogy": "Think of it like a restaurant hiring extra waiters based on line length at the door rather than kitchen temperature.",
+        "flowSummary": "Workload telemetry feeds custom metric data into CloudWatch, where target tracking algorithms compute exact capacity needed, triggering shard scaling to keep in-memory caches healthy.",
+        "flowPhases": [
+          {
+            "title": "Collecting Application Signal Metrics",
+            "nodeIds": [
+              "n1",
+              "n2"
+            ],
+            "detail": "Application traffic generates real-time operational telemetry beyond simple host stats. The system gathers metric signals using a custom metric specification strategy, publishing telemetry into cloudwatch metrics to monitor memory pressure early. This continuous monitoring ensures custom application signals like request queue depth are captured before internal bottlenecks degrade overall cluster performance."
+          },
+          {
+            "title": "Evaluating Dynamic Target Policies",
+            "nodeIds": [
+              "n3",
+              "n4"
+            ],
+            "detail": "CloudWatch continuously monitors metric thresholds against defined goals. The target tracking policy acts as a dynamic metric evaluator, calculating exact cluster adjustments required before memory limits freeze operations. By tracking custom metrics continuously, the policy calculates exact shard or replica requirements needed to stabilize database cluster utilization without manual operator intervention."
+          },
+          {
+            "title": "Provisioning Active Shards and Replicas",
+            "nodeIds": [
+              "n5",
+              "n6",
+              "n7"
+            ],
+            "detail": "The auto scaling engine issues scaling step action commands to adjust capacity. It expands cluster node topology with read replica provisioning, preventing out-of-memory crashes in the in-memory storage engine. Adding database shards dynamically rebalances slot distributions across active nodes, preserving fast response times and maintaining robust write-ahead logging reliability."
+          }
+        ],
+        "whyCare": "Your cache clusters won't crash from memory fragmentation or queue backlogs during sudden traffic spikes."
+      },
+      "glossary": [
+        {
+          "term": "custom metric specification",
+          "def": "A user-defined operational data point published to CloudWatch, such as database memory fragmentation or client connection counts.",
+          "aka": [
+            "custom metrics",
+            "custom cloudwatch metric"
+          ]
+        },
+        {
+          "term": "target tracking policy",
+          "def": "An auto scaling rule that automatically increases or decreases cluster nodes to maintain a specific target metric value.",
+          "aka": [
+            "target tracking scaling policies",
+            "target tracking"
+          ]
+        },
+        {
+          "term": "memory fragmentation ratio",
+          "def": "The ratio of allocated memory by the operating system versus active memory used by stored cache keys.",
+          "aka": [
+            "cache fragmentation",
+            "fragmentation"
+          ]
+        },
+        {
+          "term": "client queue depth",
+          "def": "The total count of pending request commands waiting in line to be executed by database cache engine threads.",
+          "aka": [
+            "queue depth",
+            "database queues"
+          ]
+        },
+        {
+          "term": "shard auto scaling",
+          "def": "The process of dynamically adding or removing database cluster shards to balance operational workload distribution.",
+          "aka": [
+            "shard scaling",
+            "scaling shards"
+          ]
+        },
+        {
+          "term": "cloudwatch metrics",
+          "def": "Amazon Web Services monitoring service that stores, visualizes, and triggers actions based on time-series system operational data.",
+          "aka": [
+            "cloudwatch",
+            "cloudwatch alarms"
+          ]
+        },
+        {
+          "term": "cluster node topology",
+          "def": "The arrangement and structural distribution of primary and replica nodes across an in-memory database cluster.",
+          "aka": [
+            "cluster topology",
+            "node topology"
+          ]
+        },
+        {
+          "term": "cache hit ratio",
+          "def": "The percentage of incoming request queries successfully served directly out of fast RAM memory instead of falling back to primary databases.",
+          "aka": [
+            "hit ratio",
+            "hit rate"
+          ]
+        },
+        {
+          "term": "hotkey saturation",
+          "def": "A scenario where a small subset of database keys receives disproportionately high traffic, bottlenecking single nodes.",
+          "aka": [
+            "key hotness",
+            "hot keys"
+          ]
+        },
+        {
+          "term": "dynamic metric evaluator",
+          "def": "The internal calculation engine that continuously computes required node changes based on live metric deviations.",
+          "aka": [
+            "metric evaluator",
+            "evaluator engine"
+          ]
+        },
+        {
+          "term": "scaling step action",
+          "def": "The concrete administrative execution of adding or removing nodes in response to scaling policy decisions.",
+          "aka": [
+            "step scaling",
+            "scaling steps"
+          ]
+        },
+        {
+          "term": "read replica provisioning",
+          "def": "The automatic allocation of additional read-only cache nodes to handle heavy read traffic spikes.",
+          "aka": [
+            "replica provisioning",
+            "read replicas"
+          ]
+        },
+        {
+          "term": "in-memory storage engine",
+          "def": "The core software structure, like Valkey or Redis, that manages data directly inside system RAM.",
+          "aka": [
+            "memory engine",
+            "cache engine"
+          ]
+        },
+        {
+          "term": "write-ahead logging",
+          "def": "A logging mechanism where database changes are written sequentially to a journal before being applied.",
+          "aka": [
+            "wal",
+            "logging stream"
+          ]
+        },
+        {
+          "term": "capacity limit threshold",
+          "def": "The pre-set maximum operational capacity boundary beyond which auto scaling intervention must trigger.",
+          "aka": [
+            "limit threshold",
+            "safety threshold"
+          ]
+        }
+      ],
+      "stress": {
+        "label": "What if custom metric reporting experiences a lag spike?",
+        "targetNode": "n2",
+        "path": [
+          "n2",
+          "n3",
+          "n4"
+        ],
+        "outcome": "exposed",
+        "detail": "If application telemetry stops publishing to CloudWatch, the evaluator stays idle. Cache memory fills up unmonitored until host CPU finally spikes or out-of-memory evictions occur."
+      }
+    },
+    {
+      "type": "crux",
+      "title": "Is custom metric scaling worth setting up for Valkey?",
+      "narration": "Ava: So Brian, is this custom metric scaling for Valkey actually solid, or is it just another standard cloud management feature?\nBrian: <chuckle> Honestly, it's structurally sound! By feeding custom operational metrics directly into CloudWatch target tracking policies, system latency stabilizes under wild bursts.\nAva: <laugh> Take off the spacesuit for two seconds, Brian! They're fixing cash register database crashes during flash sales, not launching orbital relays.\nBrian: Fair enough, but removing static threshold limits means cluster topology dynamically matches real traffic load without manual human intervention. <short pause> That's huge!",
+      "i18n": {
+        "zh-CN": "Ava: Brian，Valkey 的这种自定义指标扩展实际上是可靠的，还是只是另一个标准的云管理功能？\nBrian: <轻笑>说实话，它的结构很合理！通过将自定义操作指标直接输入到 CloudWatch 目标跟踪策略中，系统延迟可以在突发情况下保持稳定。\n艾娃：<笑>脱掉宇航服两秒钟，布莱恩！他们正在修复闪购期间收银机数据库崩溃的问题，而不是启动轨道中继。\nBrian: 这很公平，但是消除静态阈值限制意味着集群拓扑动态匹配实际流量负载，无需人工干预。 <短暂停顿>那是巨大的！"
+      },
+      "verdict": {
+        "level": "solid",
+        "stage": 3,
+        "headline": "Live AWS feature — but metrics require user setup and CloudWatch config.",
+        "why": "Amazon ElastiCache officially launched target tracking auto scaling powered by custom CloudWatch metrics across all commercial regions."
+      },
+      "maturity": {
+        "rungs": [
+          "1 · Architecture Paper",
+          "2 · Single-Node Bench",
+          "3 · Open Runtime",
+          "4 · Multi-Region Prod",
+          "5 · Battle-Tested Scale"
+        ],
+        "activeRung": 4,
+        "evidenceNote": "AWS Official GA Feature for ElastiCache for Valkey and Redis OSS"
+      },
+      "claimCheck": {
+        "claim": "ElastiCache automatically scales Valkey and Redis clusters using application custom metrics.",
+        "shown": "AWS enabled target tracking auto scaling using user-defined CloudWatch metrics for shard and replica count adjustments.",
+        "missing": "Teams must still publish custom metric streams and fine-tune target values for their workload."
+      },
+      "watch": {
+        "up": "AWS publishes pre-configured CloudWatch metric templates tailored for Valkey fragmentation.",
+        "down": "Metric delivery delays cause laggy auto scaling decisions during rapid order spikes."
+      },
+      "caveat": "Custom metric scaling prevents crashes from unmonitored bottlenecks, but poorly set target thresholds can cause continuous node flapping."
+    },
+    {
+      "type": "advantage",
+      "title": "What this means for you",
+      "narration": "Ava: Okay, hear me out-- if you're running massive Valkey or Redis clusters, what's the actual move here for engineering leads?\nBrian: Stop relying on generic CPU alarms! <chuckle> Define custom metrics like memory fragmentation and queue depth, then link them directly to dynamic scaling targets.\nAva: Right, so your on-call SREs don't get woken up at three in the morning when cache memory fills up unexpectedly.\nBrian: Exactly, and FinOps teams avoid over-provisioning idle shards continuously just to survive sudden traffic spikes. <breath> It minimizes both latency and cloud spend!",
+      "i18n": {
+        "zh-CN": "Ava: 好的，听我说——如果您正在运行大规模的 Valkey 或 Redis 集群，那么工程主管的实际举措是什么？\nBrian: 停止依赖通用 CPU 警报！ <chuckle> 定义内存碎片和队列深度等自定义指标，然后将它们直接链接到动态扩展目标。\nAva: 是的，这样当缓存内存意外填满时，您的待命 SRE 就不会在凌晨三点被唤醒。\nBrian: 没错，FinOps 团队会避免持续过度配置闲置分片，以应对突发的流量高峰。 <breath> 它最大限度地减少了延迟和云支出！"
+      },
+      "actionability": "engineering",
+      "directions": [
+        {
+          "persona": "01 · Distributed Sys Eng",
+          "oldWay": {
+            "headline": "Scaling Cache on CPU Percentages",
+            "steps": [
+              "Monitor CPU usage",
+              "Miss memory fragmentation",
+              "Saturate cache and crash"
+            ],
+            "friction": "Generic CPU metrics stay low while memory hits out-of-memory thresholds, causing key evictions."
+          },
+          "newWay": {
+            "headline": "Custom Metric Target Scaling",
+            "steps": [
+              "Emit application queue stats",
+              "Link to target tracking",
+              "Scale shards preemptively"
+            ],
+            "delta": "Clusters scale based on actual memory pressure and queue depth before outages happen."
+          },
+          "diffExplainer": "Standard CPU metrics are blind to memory bloat and hot keys. Custom target tracking adjusts nodes based on actual bottleneck indicators.",
+          "blueprint": {
+            "move": "Publish custom memory fragmentation and request queue depth metrics directly to CloudWatch and create target tracking policies.",
+            "metric": "Cache eviction rate and memory fragmentation",
+            "guardrail": "Apply when: running unpredictable workloads · Skip/Watch out when: custom metric publishing cost exceeds capacity savings."
+          }
+        },
+        {
+          "persona": "02 · SRE & On-Call Lead",
+          "oldWay": {
+            "headline": "Manual Shard Provisioning",
+            "steps": [
+              "Receive high memory alert",
+              "Scramble to add shards",
+              "Suffer drop in hit rate"
+            ],
+            "friction": "On-call engineers must manually evaluate cluster health and click to scale while traffic spikes."
+          },
+          "newWay": {
+            "headline": "Automated Target Tracking",
+            "steps": [
+              "Set target queue depth",
+              "Auto-trigger shard adds",
+              "Maintain sub-ms response"
+            ],
+            "delta": "Zero manual intervention during unexpected traffic surges; automated expansion keeps hit rates high."
+          },
+          "diffExplainer": "Manual intervention leaves systems vulnerable to sudden spikes. Automated target tracking scales out capacity before performance drops.",
+          "blueprint": {
+            "move": "Audit existing ElastiCache alarms and replace static threshold alerts with CloudWatch dynamic scaling policies.",
+            "metric": "Mean time to resolution for cache alerts",
+            "guardrail": "Apply when: on-call pages stem from memory exhaustion · Skip/Watch out when: workload surges dissipate before shard initialization completes."
+          }
+        },
+        {
+          "persona": "03 · Platform FinOps",
+          "oldWay": {
+            "headline": "Over-Provisioning Idle Nodes",
+            "steps": [
+              "Pay for max peak nodes",
+              "Run low average CPU",
+              "Waste cloud spend continuously"
+            ],
+            "friction": "Teams over-provision cache nodes by double or triple to stay safe during unpredictable traffic peak hours."
+          },
+          "newWay": {
+            "headline": "Elastic Dynamic Resizing",
+            "steps": [
+              "Run slim baseline cluster",
+              "Scale out on demand",
+              "Scale in when traffic drops"
+            ],
+            "delta": "Reduces idle cluster footprint while maintaining safety buffer for peak traffic events."
+          },
+          "diffExplainer": "Static high node counts waste money during slow hours. Dynamic target tracking scales in aggressively when metric bounds relax.",
+          "blueprint": {
+            "move": "Review baseline node reservation counts and lower static capacity in favor of dynamic metric target tracking.",
+            "metric": "Monthly ElastiCache cluster compute expenditure",
+            "guardrail": "Apply when: cluster traffic exhibits high peak-to-trough variation · Skip/Watch out when: continuous node churning triggers API rate limits."
+          }
+        }
+      ],
+      "tldr": "Custom metric auto scaling lets Valkey and Redis clusters adjust capacity based on actual memory and queue pressure."
+    }
+  ],
+  "faq": [
+    {
+      "q": "What is new with Amazon ElastiCache for Valkey and Redis OSS?",
+      "a": "AWS introduced support for auto scaling ElastiCache Valkey and Redis OSS clusters using custom CloudWatch metrics. Teams can now scale clusters based on application-specific signals like queue depth or memory fragmentation rather than generic CPU or memory metrics."
+    },
+    {
+      "q": "Why were default CPU and memory metrics insufficient for scaling?",
+      "a": "Default CPU metrics often remain low during memory fragmentation or hot key bottlenecks. As a result, static CPU scaling rules failed to provision nodes in time, leading to out-of-memory evictions and dropped requests."
+    },
+    {
+      "q": "How does custom metric auto scaling work under the hood?",
+      "a": "Applications publish custom metric data points to CloudWatch. ElastiCache target tracking policies monitor these values against defined targets and automatically issue control plane calls to add or remove shards or replicas."
+    },
+    {
+      "q": "What should engineering teams watch out for when implementing this?",
+      "a": "Teams must ensure their custom metrics publish with low latency and select realistic target thresholds. Poorly configured target values can cause oscillatory node scaling or delay responses during sudden traffic bursts."
+    }
+  ],
+  "quality": {
+    "score": 80,
+    "scoreBefore": 59,
+    "revised": true,
+    "steps": [
+      "editor1:16"
+    ],
+    "errors": [
+      "hype.overrated"
+    ],
+    "warnings": [
+      "exp.oneLine-grade",
+      "gloss.missing-concept",
+      "gloss.missing-concept",
+      "voice.contractions"
+    ]
+  },
+  "id": "2026-12-24T02-52",
+  "generatedAt": "2026-12-24T02:52:50.908Z",
+  "domain": "cloud",
+  "source": {
+    "title": "Auto scale Amazon ElastiCache for Valkey and Redis OSS on custom metrics - Amazon Web Services — Google News Trending",
+    "url": "https://news.google.com/rss/articles/CBMisAFBVV95cUxPa3U1RVo3cWNSNkNNTncxVkt2Rlo5RW9JX2hXaVlMOEVFdGdNLXF3SG5vTnJ3U05GVGVETTdhOHJ4U3Z1WGo4Rld6VXFUNnplLURzTjlRdmo4ODB2Y2hqc1FXYnlxN1ZEWHVWOHF6X2NaZ19HNGNUUWotOTQwU0RkaVlxUTZzSm5ZSW8yZ0M3b0VrZnR0MTd4ZnBwM2lsdk1EUlVjeVNYb21ocy1sd2xYYg?oc=5&hl=en-US&gl=US&ceid=US:en"
+  },
+  "image": "episodes/cloud/img/photo-15-power-cooling.jpg"
+}
