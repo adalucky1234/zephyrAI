@@ -1,0 +1,510 @@
+{
+  "headline": "Rust 1.101 Adds Per-Function Optimization Controls",
+  "scenes": [
+    {
+      "type": "system",
+      "title": "Per-Function Optimization and Profile Pipeline",
+      "narration": "Ava: Wait, hold on.. <short pause> did Rust seriously just give us micro-level surgery for binary bloat without rewriting our build scripts?\nBrian: Absolutely! Thinking from first principles, applying global compiler flags across an entire crate wastes severe thermal and memory overhead on cold paths.\nAva: <laugh> Okay, take off the spacesuit for two seconds, Brian! Most developers just want quick iteration times without hospital-level debugging setup pain.\nBrian: Fair enough, but per-function overrides let compilers optimize critical compute loops while shrinking everything else down to pure baseline specs!",
+      "i18n": {
+        "zh-CN": "Ava: 等等，等等……<短暂停顿>Rust 真的只是在不重写我们的构建脚本的情况下为我们提供了针对二进制膨胀的微观手术吗？\n布莱恩：当然！从首要原则出发，在整个包中应用全局编译器标志会在冷路径上浪费严重的热量和内存开销。\n艾娃：<笑>好吧，脱掉宇航服两秒钟，布莱恩！大多数开发人员只希望快速迭代，而不需要医院级别的调试设置痛苦。\nBrian: 这很公平，但是每个函数的覆盖可以让编译器优化关键的计算循环，同时将其他所有内容缩小到纯粹的基线规格！"
+      },
+      "hook": "Global optimization flags force an all-or-nothing trade-off between binary size and execution speed across an entire codebase.",
+      "signals": [
+        {
+          "value": "v1.101.0",
+          "label": "Rust compiler release version"
+        }
+      ],
+      "layers": [
+        {
+          "id": "l1",
+          "label": "Source Code & Config",
+          "boundary": false
+        },
+        {
+          "id": "l2",
+          "label": "Compiler Pass & Engine",
+          "boundary": true
+        },
+        {
+          "id": "l3",
+          "label": "LLVM IR Backend",
+          "boundary": false
+        },
+        {
+          "id": "l4",
+          "label": "Executable Guarantee",
+          "boundary": false
+        }
+      ],
+      "nodes": [
+        {
+          "id": "n1",
+          "layer": "l1",
+          "label": "Function Opt Attributes",
+          "badge": "SOURCE",
+          "tone": "input",
+          "crux": false,
+          "plainName": "Function Opt Tag",
+          "plain": "Marks specific code functions with customized size or speed compiler preferences.",
+          "intuition": "Think of this like attaching a label to a box telling the packer whether to fold it tight or pad it for speed.",
+          "deep": "Developers mark cold functions with optimize attribute controls to shrink binary footprint. This prevents bloated code generation pass outputs across release profile builds. Practitioners verify that opt-level zero builds ignore these annotations completely.",
+          "mechanism": "Specifies fine-grained optimize attribute directives per-function.",
+          "constraint": "Ignored entirely when compiling under opt-level zero settings."
+        },
+        {
+          "id": "n2",
+          "layer": "l1",
+          "label": "Build Profile Config",
+          "badge": "COMPILER",
+          "tone": "core",
+          "crux": false,
+          "plainName": "Build Profile Setting",
+          "plain": "Configures global cargo build defaults and debug options across workspaces.",
+          "intuition": "Think of this like setting the default temperature dial for the whole house before adjusting individual rooms.",
+          "deep": "Setting build.profile within configuration files overrides default compilation parameters across dev profile commands. This alters global debuginfo generation and tunes compiler pass flags. Teams check that cargo profile settings match CI build expectations.",
+          "mechanism": "Controls workspace-wide build options via cargo profile.",
+          "constraint": "Requires explicit file overrides to alter default dev profile behaviors."
+        },
+        {
+          "id": "n3",
+          "layer": "l2",
+          "label": "Per-Function Opt Engine",
+          "badge": "COMPILER",
+          "tone": "lever",
+          "crux": true,
+          "plainName": "Function Fine Tuner",
+          "plain": "Overrides global compilation rules for specific marked functions during optimization.",
+          "intuition": "Think of this like a traffic controller directing heavy trucks to slow scenic routes while routing race cars to express lanes.",
+          "deep": "The compiler applies per-function optimization passes during intermediate code synthesis. It overrides global flags to aggressively reduce binary footprint on cold code path functions or boost throughput on hot code path targets. The primary risk involves unintended inlining heuristic interactions across module boundaries.",
+          "mechanism": "Evaluates fine-grained compiler options for per-function optimization routines.",
+          "constraint": "Inlining across function boundaries can override per-function size goals."
+        },
+        {
+          "id": "n4",
+          "layer": "l2",
+          "label": "Debuginfo Reducer Pass",
+          "badge": "COMPILER",
+          "tone": "guard",
+          "crux": false,
+          "plainName": "Debug Info Pruner",
+          "plain": "Strips unnecessary debug data during development builds to accelerate compilation.",
+          "intuition": "Think of this like printing a quick draft without full resolution images to save ink and printer time.",
+          "deep": "Reductions in debuginfo generation streamline compilation speed during iteration cycles. By omitting unnecessary symbol table details in dev profile runs, build times drop significantly. Developers ensure full symbol table support when needed by setting explicit configuration overrides.",
+          "mechanism": "Minimizes default debuginfo generation to accelerate developer iteration cycles.",
+          "constraint": "Reduces interactive debugger support unless explicitly overridden."
+        },
+        {
+          "id": "n5",
+          "layer": "l3",
+          "label": "LLVM Code Generation",
+          "badge": "KERNEL",
+          "tone": "core",
+          "crux": false,
+          "plainName": "LLVM IR Generator",
+          "plain": "Translates optimized code representations into tailored target machine instructions.",
+          "intuition": "Think of this like taking tailored blueprints and machining exact physical parts for each section.",
+          "deep": "The LLVM backend transforms annotated functions into targeted machine instructions. Each function receives specific compiler pass optimizations without forcing global re-compilation. Practitioners verify that LLVM backend passes respect per-function optimization constraints.",
+          "mechanism": "Generates machine code through the LLVM backend pipeline.",
+          "constraint": "Backend optimization passes increase total compilation time slightly."
+        },
+        {
+          "id": "n6",
+          "layer": "l4",
+          "label": "Tuned Binary Artifact",
+          "badge": "GUARANTEE",
+          "tone": "outcome",
+          "crux": false,
+          "plainName": "Optimized Target Binary",
+          "plain": "Delivers a compact executable with maximized speed on critical path logic.",
+          "intuition": "Think of this like receiving a sports car with stripped extra seats for lightness and an upgraded turbocharger.",
+          "deep": "The resulting executable achieves a minimized binary footprint while preserving performance across hot code path routines. Using release profile defaults ensures optimized outputs without manual link-time split flags. Teams confirm performance via automated benchmark suites.",
+          "mechanism": "Produces binary artifacts with per-function tuned machine code.",
+          "constraint": "Requires rigorous regression testing to ensure no unexpected performance dips."
+        }
+      ],
+      "edges": [
+        {
+          "from": "n1",
+          "to": "n3",
+          "label": "passes attributes",
+          "effect": "flow"
+        },
+        {
+          "from": "n2",
+          "to": "n3",
+          "label": "provides config",
+          "effect": "flow"
+        },
+        {
+          "from": "n2",
+          "to": "n4",
+          "label": "tunes debuginfo",
+          "effect": "flow"
+        },
+        {
+          "from": "n3",
+          "to": "n5",
+          "label": "emits tailored IR",
+          "effect": "flow"
+        },
+        {
+          "from": "n4",
+          "to": "n5",
+          "label": "reduces debug bloat",
+          "effect": "inhibit"
+        },
+        {
+          "from": "n5",
+          "to": "n6",
+          "label": "links binary",
+          "effect": "flow"
+        }
+      ],
+      "flow": [
+        "n1",
+        "n3",
+        "n5",
+        "n6"
+      ],
+      "explain": {
+        "oneLine": "Rust one point one hundred and one lets developers fine-tune individual functions for size or speed while streamlining dev build profiles.",
+        "analogy": "Think of it like tuning a sports car: you strip extra weight off the seats and doors while keeping the turbo engine fully unconstrained.",
+        "flowSummary": "Rust one point one hundred and one introduces granular per-function optimization controls and streamlined dev profile defaults. Developers annotate source code to optimize for size or speed, while cargo profile settings tune debuginfo generation down the pipeline.",
+        "flowPhases": [
+          {
+            "title": "Configuring Attributes and Profiles",
+            "nodeIds": [
+              "n1",
+              "n2"
+            ],
+            "detail": "Developers set source-level optimize attribute annotations and specify build.profile options in configuration files. These inputs configure both the cargo profile setup and the initial dev profile defaults, establishing fine-grained compilation flags before invocation."
+          },
+          {
+            "title": "Processing Fine-Grained Optimization Passes",
+            "nodeIds": [
+              "n3",
+              "n4"
+            ],
+            "detail": "The compiler invokes per-function optimization logic to handle individual functions, while simultaneously managing debuginfo generation pruning. This turning point balances binary footprint reduction on cold code path logic with rapid developer build speeds."
+          },
+          {
+            "title": "Generating Tuned Executable Binaries",
+            "nodeIds": [
+              "n5",
+              "n6"
+            ],
+            "detail": "Next, the LLVM backend generates targeted machine instructions according to the per-function controls. The final release profile output achieves optimal execution speed on hot code path functions without binary bloat."
+          }
+        ],
+        "whyCare": "Developers can now shrink compiled binary sizes and speed up inner iteration loops without sacrificing execution performance."
+      },
+      "glossary": [
+        {
+          "term": "optimize attribute",
+          "def": "Source attribute specifying size, speed, or zero optimization for individual functions.",
+          "aka": [
+            "#[optimize]",
+            "optimize attributes",
+            "optimize(size)"
+          ]
+        },
+        {
+          "term": "cargo profile",
+          "def": "Configuration settings in Cargo defining compilation parameters for dev, release, or custom builds.",
+          "aka": [
+            "cargo profiles",
+            "build.profile"
+          ]
+        },
+        {
+          "term": "per-function optimization",
+          "def": "Compiler mechanism applying distinct optimization passes to individual functions rather than whole crates.",
+          "aka": [
+            "per-function optimizations",
+            "per-function controls"
+          ]
+        },
+        {
+          "term": "debuginfo generation",
+          "def": "Creation of debugging symbol metadata during compilation used by debuggers.",
+          "aka": [
+            "debuginfo",
+            "debug info"
+          ]
+        },
+        {
+          "term": "LLVM backend",
+          "def": "The intermediate and machine code generation engine underlying the Rust compiler.",
+          "aka": [
+            "LLVM",
+            "LLVM IR"
+          ]
+        },
+        {
+          "term": "binary footprint",
+          "def": "The final byte size of a compiled executable artifact.",
+          "aka": [
+            "binary size",
+            "executable size"
+          ]
+        },
+        {
+          "term": "release profile",
+          "def": "Cargo build mode enabling compiler optimizations for production deployment.",
+          "aka": [
+            "optimized build",
+            "optimized builds"
+          ]
+        },
+        {
+          "term": "dev profile",
+          "def": "Default Cargo build mode tuned for fast compilation speed and interactive debugging.",
+          "aka": [
+            "development profile"
+          ]
+        },
+        {
+          "term": "opt-level zero",
+          "def": "Compiler setting disabling optimization passes to maximize build speed.",
+          "aka": [
+            "opt-level=0",
+            "unoptimized build"
+          ]
+        },
+        {
+          "term": "hot code path",
+          "def": "Frequently executed code sections where execution throughput is critical.",
+          "aka": [
+            "hot function",
+            "hot loops"
+          ]
+        },
+        {
+          "term": "cold code path",
+          "def": "Rarely executed code paths like error handlers where small code size is preferred over raw speed.",
+          "aka": [
+            "cold functions",
+            "cold code"
+          ]
+        },
+        {
+          "term": "inlining heuristic",
+          "def": "Compiler decision logic determining whether to expand function calls inline.",
+          "aka": [
+            "inlining",
+            "inline passes"
+          ]
+        },
+        {
+          "term": "symbol table",
+          "def": "Data structure mapping program identifiers to memory locations for debugging.",
+          "aka": [
+            "symbols",
+            "debug symbols"
+          ]
+        },
+        {
+          "term": "code generation pass",
+          "def": "Compiler pipeline phase translating high-level code representations into target machine code.",
+          "aka": [
+            "codegen",
+            "code generation"
+          ]
+        },
+        {
+          "term": "compiler pass",
+          "def": "Individual transformation or analysis steps within the compilation pipeline.",
+          "aka": [
+            "compiler passes"
+          ]
+        }
+      ],
+      "stress": {
+        "label": "What if inline expansions cross optimization boundaries?",
+        "targetNode": "n3",
+        "path": [
+          "n1",
+          "n3",
+          "n5"
+        ],
+        "outcome": "contained",
+        "detail": "The compiler prioritizes the caller function optimization settings during inline expansion. Downstream code generation preserves overall target module invariants without crashing."
+      }
+    },
+    {
+      "type": "crux",
+      "title": "Is Per-Function Optimization Ready for Production?",
+      "narration": "Ava: So, Brian, is this per-function magic actually ready for production today, or is it just another fancy compiler enthusiast toy?\nBrian: <chuckle> It's officially stable right now in mainline Rust one point one hundred and one, though it only triggers during optimized builds.\nAva: Right, so if somebody drops these attributes into unoptimized development builds, literally nothing happens <short pause> and build performance remains untouched.\nBrian: Exactly, but when you switch to release builds, fine-grained control eliminates binary bloat across all your core microservices instantly!",
+      "i18n": {
+        "zh-CN": "Ava: 那么，Brian，这个每个函数的魔法今天是否真的已经准备好投入生产了，或者它只是另一个奇特的编译器爱好者玩具？\nBrian: <轻笑>它现在在主线 Rust 中已经正式稳定了一点一百零一，尽管它只在优化构建期间触发。\nAva: 是的，所以如果有人将这些属性放入未优化的开发构建中，实际上什么也不会发生<短暂的停顿>并且构建性能保持不变。\nBrian: 没错，但是当您切换到发布版本时，细粒度的控制会立即消除所有核心微服务中的二进制膨胀！"
+      },
+      "verdict": {
+        "level": "solid",
+        "stage": 3,
+        "headline": "Official and stable — per-function optimization attributes are live in mainline Rust.",
+        "why": "Rust 1.101 officially stabilizes per-function attributes for size, speed, and disabled optimizations in release builds."
+      },
+      "maturity": {
+        "rungs": [
+          "1 · Formal Proof / Theory",
+          "2 · Reference Prototype",
+          "3 · Artifact Verified",
+          "4 · Mainline Compiler/OS",
+          "5 · Production Standard"
+        ],
+        "activeRung": 3,
+        "evidenceNote": "Stabilized in official Rust compiler release v1.101.0"
+      },
+      "claimCheck": {
+        "claim": "Rust 1.101 enables per-function optimization strategy overrides across codebases.",
+        "shown": "Stabilized attributes #[optimize(size)], #[optimize(speed)], and #[optimize(none)] in release builds.",
+        "missing": "Automatic profile-guided inference for optimal per-function attribute placement."
+      },
+      "watch": {
+        "up": "Widespread adoption in major core ecosystem crates like tokio, serde, or hyper.",
+        "down": "Unexpected LLVM pass interaction bugs causing optimization regressions in complex generic code."
+      },
+      "caveat": "Per-function optimization attributes have no effect on unoptimized development builds with opt-level zero."
+    },
+    {
+      "type": "advantage",
+      "title": "What This Means for Engineering Teams",
+      "narration": "Ava: Alright, so how should actual software engineering teams update their daily development workflows around Rust one point one hundred and one?\nBrian: Systems programmers should mark rare error handling paths with size attributes, while keeping performance critical loops optimized for maximum speed.\nAva: <sigh> Exactly, so stop manually chopping up cargo configurations into five different files when clean function attributes do it better!\nBrian: <chuckle> Spot on! Precision optimization keeps server binary footprints slim while maintaining raw hardware compute performance across all target deployments.",
+      "i18n": {
+        "zh-CN": "Ava: 行行行，那咱们工程师到底该怎么根据新版本调整日常开发流程？\nBrian: 系统程序员应该给罕见的异常处理加上尺寸优化，同时放开手脚让核心计算循环全速飚起来。\nAva: <sigh> 可别再为了这点事去瞎改复杂的构建配置文件了，明明加个干净的函数标记就能轻松解决！\nBrian: <chuckle> 说的太对了！精准优化既能把二进制体积控制得死死的，又能给生产部署榨干每一分硬件性能！"
+      },
+      "actionability": "engineering",
+      "directions": [
+        {
+          "persona": "01 · Systems Programmer",
+          "oldWay": {
+            "headline": "Crate-wide compiler flag tuning",
+            "steps": [
+              "Set global opt-level in Cargo",
+              "Trade speed for binary size",
+              "Settle for bloated binaries"
+            ],
+            "friction": "Cold error paths bloat binary footprint while hot loops miss target throughput bounds."
+          },
+          "newWay": {
+            "headline": "Per-function attribute annotations",
+            "steps": [
+              "Annotate cold helper routines",
+              "Keep hot path speed active",
+              "Minimize executable size"
+            ],
+            "delta": "Fine-grained control shrinks cold code footprint without hurting hot loop performance."
+          },
+          "diffExplainer": "The old approach forces a blanket trade-off across millions of lines of code. The modern move lets you target cold functions for size reduction while keeping computational loops fully uninhibited.",
+          "blueprint": {
+            "move": "Audit large binary dependencies and apply optimize size attributes to cold initialization or error routines.",
+            "metric": "Target binary size reduction",
+            "guardrail": "Apply when: building space-constrained microservices · Skip/Watch out when: function is called inside hot loop."
+          }
+        },
+        {
+          "persona": "02 · Formal / PL Architect",
+          "oldWay": {
+            "headline": "Complex Cargo profile splits",
+            "steps": [
+              "Create custom Cargo profiles",
+              "Duplicate configuration files",
+              "Manage build matrix bloat"
+            ],
+            "friction": "Maintaining multiple Cargo profile variants creates build configuration drift across teams."
+          },
+          "newWay": {
+            "headline": "Declarative function attributes",
+            "steps": [
+              "Standardize in-code annotations",
+              "Use standard release profile",
+              "Centralize build config"
+            ],
+            "delta": "In-code optimization metadata simplifies workspace configuration and CI pipelines."
+          },
+          "diffExplainer": "Maintaining external build matrix scripts creates unnecessary operational complexity. Declarative attribute tags keep optimization Intent adjacent to the source code itself.",
+          "blueprint": {
+            "move": "Establish codebase guidelines for when to apply optimize attributes across domain crates.",
+            "metric": "Workspace config simplicity",
+            "guardrail": "Apply when: managing large multi-crate workspaces · Skip/Watch out when: team lacks clear profiling data."
+          }
+        },
+        {
+          "persona": "03 · R&D Tech Lead",
+          "oldWay": {
+            "headline": "Accepting slow dev compile cycles",
+            "steps": [
+              "Generate full debug symbols",
+              "Wait on long dev builds",
+              "Context switch during iteration"
+            ],
+            "friction": "Heavy default debuginfo generation bogs down rapid developer iteration cycles."
+          },
+          "newWay": {
+            "headline": "Profile config build tuning",
+            "steps": [
+              "Set build.profile in Cargo",
+              "Reduce default debuginfo",
+              "Accelerate iteration speed"
+            ],
+            "delta": "Streamlined dev profile defaults shorten inner-loop compile times significantly."
+          },
+          "diffExplainer": "Full debug metadata generation on every minor code edit wastes thousands of developer hours. Overriding dev profile debuginfo settings speeds up developer loop turnarounds.",
+          "blueprint": {
+            "move": "Configure build.profile settings across repository configurations to reduce unnecessary dev debuginfo.",
+            "metric": "Dev compile iteration latency",
+            "guardrail": "Apply when: local compile times block rapid iteration · Skip/Watch out when: developer relies on deep interactive debugging."
+          }
+        }
+      ],
+      "tldr": "Rust 1.101 replaces coarse global compiler trade-offs with surgical per-function optimization control."
+    }
+  ],
+  "faq": [
+    {
+      "q": "What are the new per-function attributes introduced in Rust 1.101?",
+      "a": "Rust 1.101 stabilizes three forms of function attributes: #[optimize(size)], #[optimize(speed)], and #[optimize(none)]. These allow developers to specify optimization goals for individual functions independently of crate-wide settings."
+    },
+    {
+      "q": "Do these per-function attributes affect unoptimized development builds?",
+      "a": "No, these attributes only take effect when compilation optimizations are enabled. Under opt-level zero (unoptimized builds), the attributes have no effect on code generation."
+    },
+    {
+      "q": "How does Rust 1.101 improve dev profile build times?",
+      "a": "Rust 1.101 introduces the build.profile configuration setting to customize default command profiles, helping reduce default debuginfo generation to accelerate developer iteration."
+    },
+    {
+      "q": "What happens when an optimized function is inlined into another function?",
+      "a": "Inlining decisions are guided by compiler heuristics, where the caller function's optimization profile generally governs inline code synthesis during intermediate pass passes."
+    }
+  ],
+  "quality": {
+    "score": 90,
+    "scoreBefore": 90,
+    "revised": false,
+    "steps": [],
+    "errors": [],
+    "warnings": [
+      "map.label-len",
+      "map.label-len",
+      "map.badge-repeat",
+      "map.edge-len",
+      "idea.numbers",
+      "voice.contractions",
+      "voice.contractions",
+      "voice.contractions"
+    ]
+  },
+  "id": "2026-12-24T14-54",
+  "generatedAt": "2026-12-24T14:54:02.205Z",
+  "domain": "computer",
+  "source": {
+    "title": "Rust 1.101 Released With Per-Function Configurable Optimizations - Phoronix — Hacker News",
+    "url": "https://blog.rust-lang.org/2026/12/24/Rust-1.101.0/"
+  },
+  "image": "episodes/computer/img/dyn-2026-12-24T14-54.jpg",
+  "imageRemote": "https://cdn.stocksnap.io/img-thumbs/960w/9YQOWPBCGM.jpg",
+  "imageSourceId": "openverse:136f9a04-02b7-49cc-b89f-88080625b664",
+  "imageAlt": "Openverse (Cpu Processor)"
+}
