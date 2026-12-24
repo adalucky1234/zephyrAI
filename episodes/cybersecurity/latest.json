@@ -1,34 +1,43 @@
 {
-  "headline": "Unpatched Windows SMB Flaw Breaks AES-GMAC Signing Integrity",
+  "headline": "itch.io Breach Exposes Legacy Bcrypt Password Hashes",
   "scenes": [
     {
       "type": "system",
-      "title": "Windows SMB AES-GMAC Signing Compromise Flow",
-      "narration": "Ava: Wait, hold on. <short pause> Microsoft just announced that Windows eleven has an unpatched flaw in its network file signing?\nBrian: Right, so basically, if an attacker intercepts your file traffic using the new AES GMAC cipher, they can forge data packets completely undetected.\nAva: <sigh> Great, so the cryptographic handshake meant to guarantee traffic integrity actually lets unauthenticated strangers rewrite server files.\nBrian: Exactly, from first principles, when cryptographic verification breaks at the transport layer, your entire authentication barrier instantly evaporates into thin air.",
+      "title": "Legacy Server Extraction and Hash Exposure Flow",
+      "narration": "Ava: <sigh> Old digital ghosts are coming back to haunt indie gaming, Brian! Attackers breached a forgotten server from twenty fifteen.\nBrian: Right, but look at the mechanism! <short pause> They've hit low work factor bcrypt hashes, making brute-force cracking trivial on today's fast GPUs.\nAva: So stale verification links and weak hashes let 'em grab external keys and game purchase records? <chuckle>\nBrian: Exactly, though quick session invalidation and key reversals contained the blast radius before main infrastructure was ever touched.",
       "i18n": {
-        "zh-CN": "Ava: 等下，别动。<short pause> 微客微软刚宣布，Windows 11 的网络文件签名里有个一直没补的漏洞？\nBrian: 对啊，简单来说，要是黑客用那个什么新型的 AES GMAC 加密算法拦截了你的文件传输，就能神不知鬼不觉地伪造数据包。\nAva: <sigh> 绝了，也就是说本来用来保证传输完整性的那个加密握手，结果反倒成了让陌生人随便篡改服务器文件的后门。\nBrian: 妥妥的呗，从底层逻辑来看，一旦传输层的加密验证崩了，你整套身份认证的防线立马就得原地蒸发。"
+        "zh-CN": "Ava: <sigh> 哎呀，老掉牙的数字幽灵又来祸害独立游戏圈啦，布莱恩！黑客居然攻破了一台2015年的僵尸服务器。\nBrian: 对是没错，但你看这技术细节！<short pause> 他们用的是那种工作因子超低的 bcrypt 哈希，现在拿顶配显卡去暴力破解，简直跟玩儿一样。\nAva: 所以说，就是靠那些没失效的验证链接加上弱哈希，让他们顺走了外部密钥和买游戏的记录呗？<chuckle>\nBrian: 纯纯就是这样，不过好在立马作废了会话、倒查了密钥，核心基建压根没被碰着，把雷给排了。"
       },
-      "hook": "An unpatched logic flaw in Windows SMB signing allows attackers intercepting AES-GMAC sessions to tamper with network file transfers without server credentials.",
-      "signals": [],
+      "hook": "Forgotten server backup exposes legacy bcrypt hashes vulnerable to modern hardware cracking.",
+      "signals": [
+        {
+          "value": "575",
+          "label": "unauthorized purchase claims"
+        },
+        {
+          "value": "April 2015",
+          "label": "legacy database cutoff date"
+        }
+      ],
       "layers": [
         {
           "id": "l1",
-          "label": "Adversary Interception Surface",
+          "label": "Adversary & Surface",
           "boundary": false
         },
         {
           "id": "l2",
-          "label": "SMB Integrity Trust Gate",
+          "label": "Trust Boundary Gate",
           "boundary": true
         },
         {
           "id": "l3",
-          "label": "Session Execution Engine",
+          "label": "Execution / Crypto Core",
           "boundary": false
         },
         {
           "id": "l4",
-          "label": "Target File Assets",
+          "label": "Protected Assets",
           "boundary": false
         }
       ],
@@ -36,144 +45,136 @@
         {
           "id": "n1",
           "layer": "l1",
-          "label": "Network Interception",
+          "label": "Legacy Server Exposure",
           "badge": "ADVERSARY",
           "tone": "input",
           "crux": false,
-          "plainName": "Eavesdropping Network Stream",
-          "plain": "An attacker intercepts live network file sharing traffic between a user and a server.",
-          "intuition": "Think of it like a rogue postal agent intercepting mail packages right as they leave the warehouse.",
-          "deep": "The adversary establishes Session Interception on active Server Message Block streams using standard adversary positioning. By monitoring network file sharing traffic, the attacker isolates ongoing client and server communications. This positioning enables inline packet inspection to capture unencrypted protocol frames before cryptographic verification occurs.",
-          "mechanism": "Intercepts raw TCP packets carrying active file share operations.",
-          "constraint": "Requires network positioning capable of inline packet inspection."
+          "plainName": "Forgotten Backup Server",
+          "plain": "Attackers gained unauthorized entry to an old unused backend server containing pre-twenty-fifteen user data.",
+          "intuition": "Think of it like leaving an old house key hidden under a mat at your former apartment.",
+          "deep": "An unmonitored legacy server hosted an unarchived historical database copy containing account details prior to April twenty fifteen. Intruders gained entry to this isolated server and extracted stored website source code along with unencrypted metadata. Because legacy assets lacked modern endpoint monitoring, the unauthorized access remained undetected until historical data was exposed.",
+          "mechanism": "Exposes unmonitored server perimeter to remote data extraction.",
+          "constraint": "Legacy assets lack modern endpoint monitoring and centralized access logging."
         },
         {
           "id": "n2",
           "layer": "l1",
-          "label": "SMB Session Framing",
+          "label": "Stale Link Replay",
           "badge": "SURFACE",
           "tone": "core",
           "crux": false,
-          "plainName": "File Sharing Data Stream",
-          "plain": "The active network session packages commands and file data into standard request blocks.",
-          "intuition": "Think of it like sorting packages into labeled standardized delivery boxes before shipping.",
-          "deep": "Handles protocol negotiation and stream framing for Server Message Block transfers across client and server ends. It formats incoming file commands into structural frames ready for SMB signing. Proper framing ensures that every packet is prepared for transport security before passing to the message authentication code verifier.",
-          "mechanism": "Formats file commands into transport structures ready for signing.",
-          "constraint": "Must adhere strictly to standard protocol headers."
+          "plainName": "Expired Verification Links",
+          "plain": "Intruders reused outdated email validation links stored in the old database to access accounts.",
+          "intuition": "Like finding an old unexpired claim slip and taking someone else's coat from dry cleaning.",
+          "deep": "Static email verification link parameters stored in the legacy database lacked strict expiration limits. Attackers reused these historical verification link strings to log into ten accounts without knowing the user passwords. This link replay maneuver allowed access to user profiles and earnings logs while bypassing active password verification prompts completely.",
+          "mechanism": "Replays stored verification links to bypass primary password prompts.",
+          "constraint": "Historical token formats did not enforce strict cryptographic expiration limits."
         },
         {
           "id": "n3",
           "layer": "l2",
-          "label": "AES GMAC Signing Check",
+          "label": "Low Work-Factor Bcrypt",
           "badge": "TRUST GATE",
           "tone": "lever",
           "crux": true,
-          "plainName": "Digital Seal Verifier",
-          "plain": "The system validates the cryptographic digital seal meant to prevent message tampering.",
-          "intuition": "Think of it like a high-tech tamper-evident wax seal that is supposed to show if a package was opened.",
-          "deep": "Executes cryptographic verification using the AES-GMAC algorithm to enforce SMB signing rules. It calculates authentication tags to verify session frame integrity during network transmission. Under normal conditions, any unauthorized modification to signed frames causes the verifier to reject the packet and terminate the session.",
-          "mechanism": "Calculates authentication tags to verify session frame integrity.",
-          "constraint": "Fails to correctly reject modified frames when AES-GMAC is active."
+          "plainName": "Weak Password Hashing",
+          "plain": "Historical user passwords were hashed using a low cost parameter, making them vulnerable to rapid offline cracking.",
+          "intuition": "Think of putting a cheap three-digit lock on a safe that modern tools can snap instantly.",
+          "deep": "The compromised database used bcrypt password hashing with a low work factor standard back in twenty fifteen. Modern GPU acceleration enables rapid offline hash cracking against these historical digests at minimal computational cost. Without forced password updates, attackers can recover plain-text credentials and launch credential stuffing campaigns across other online platforms.",
+          "mechanism": "Reduces mathematical work needed for dictionary attacks during offline recovery.",
+          "constraint": "Increasing cost factors retroactively requires active user login events."
         },
         {
           "id": "n4",
           "layer": "l2",
-          "label": "Key Validation Bypass",
-          "badge": "DETECTOR",
+          "label": "Session Invalidation",
+          "badge": "SANDBOX",
           "tone": "guard",
           "crux": false,
-          "plainName": "Broken Integrity Shield",
-          "plain": "A software flaw makes the system miscalculate digital signature checks on modified messages.",
-          "intuition": "Think of it like a security scanner that accidentally approves forged security stamps without verifying signatures.",
-          "deep": "Flawed key validation routines permit modified payloads to pass through without tripping integrity check alarms. An unpatched bug present in Windows 11 and Windows Server driver routines miscalculates signature validity. Consequently, the transport layer fails to enforce traffic tamper protections on active file streams.",
-          "mechanism": "Bypasses signature mismatch rejection logic in driver routines.",
-          "constraint": "Unpatched bug present in Windows 11 and Windows Server builds."
+          "plainName": "Emergency Token Revocation",
+          "plain": "Security teams revoked stale tokens and forced passkey updates to stop ongoing account access.",
+          "intuition": "Changing all the locks on your doors immediately after realizing key copies are missing.",
+          "deep": "Platform operators triggered immediate session token revocation and required password resets for all affected legacy accounts. System defenses invalidated compromised authentication states while executing key reversal routines to cancel unauthorized license activations. This proactive containment contained the breach impact before attackers could move deeper into modern production databases.",
+          "mechanism": "Terminates active session tokens and revokes fraudulently claimed items.",
+          "constraint": "Requires mandatory user intervention to set new strong credentials."
         },
         {
           "id": "n5",
           "layer": "l3",
-          "label": "Payload Forgery",
+          "label": "Stolen Key Extraction",
           "badge": "CRYPTO",
           "tone": "core",
           "crux": false,
-          "plainName": "Tampered Command Injection",
-          "plain": "The attacker modifies file contents or inserts fake commands directly into the signed stream.",
-          "intuition": "Think of it like replacing the contents of a sealed package with brick weights while keeping the outer label intact.",
-          "deep": "Generates a malicious session payload with forged packet data that mimics legitimate signed network frames. The attacker injects manipulated payload bytes directly into the active stream without triggering verification failures. This enables packet forgery that alters message content while bypassing cryptographic verification.",
-          "mechanism": "Injects manipulated payload bytes into the validated SMB stream.",
-          "constraint": "Requires active traffic modification capabilities."
+          "plainName": "Digital License Theft",
+          "plain": "Attackers used hijacked accounts to claim store keys and read historic buyer order logs.",
+          "intuition": "Using a stolen receipt to claim merchandise right off the store shelf.",
+          "deep": "Intruders utilized compromised accounts to submit unauthorized purchase claim operations across multiple store items. Using these stolen accounts, attackers successfully generated five hundred seventy-five digital product redemptions and retrieved external key items. However, itch.io identified the anomalous store activity and notified affected game developers immediately.",
+          "mechanism": "Automates unauthorized retrieval of external key items from store inventory.",
+          "constraint": "API rate limits were bypassed via legitimate stolen session tokens."
         },
         {
           "id": "n6",
-          "layer": "l3",
-          "label": "Execution Without Auth",
-          "badge": "SANDBOX",
-          "tone": "core",
-          "crux": false,
-          "plainName": "Unchecked Command Execution",
-          "plain": "The server processes the forged commands assuming they came directly from the authenticated user.",
-          "intuition": "Think of it like a bank teller completing a wire transfer request because the letter envelope looked official.",
-          "deep": "Grants unauthenticated access rights to execute operations under the context of the intercepted session user. The server processes the injected payload assuming it originated from a legitimate authenticated client. Because execution proceeds without valid server credentials, arbitrary user commands run unchecked on local file execution paths.",
-          "mechanism": "Passes forged commands directly into local file execution paths.",
-          "constraint": "Limited strictly to permissions of the targeted signed-in user."
-        },
-        {
-          "id": "n7",
           "layer": "l4",
-          "label": "Shared File Storage",
+          "label": "Asset Key Revocation",
           "badge": "ASSET",
           "tone": "outcome",
           "crux": false,
-          "plainName": "Server Files Tampered",
-          "plain": "Attacker successfully reads, changes, or deletes remote files hosted on the file server.",
-          "intuition": "Think of it like an intruder successfully altering or stealing confidential documents stored inside a secure vault.",
-          "deep": "Performs arbitrary file system modification or unauthorized data exfiltration on the remote server host. Because the integrity check was bypassed, the attacker can silently read, change, or delete sensitive data. The resulting compromise impacts all target file assets accessible to the targeted signed-in user.",
-          "mechanism": "Overwrites or reads remote files with traffic tamper actions.",
-          "constraint": "Requires active network user interaction on the target share."
+          "plainName": "Inventory Key Recovery",
+          "plain": "Stolen game keys were cancelled and returned to developers before long-term monetization occurred.",
+          "intuition": "Cancelling stolen gift card codes before anyone can spend them.",
+          "deep": "Security teams executed precise key reversal operations to invalidate all five hundred seventy-five unauthorized claims. Digital storefront systems revoked the stolen external key codes at the distribution layer before they could be monetized. Developers were promptly notified of the cancelled activations, successfully neutralizing the financial impact of the credential abuse.",
+          "mechanism": "Invalidates stolen external key strings at the distribution layer.",
+          "constraint": "User notification overhead creates minor temporary support friction."
         }
       ],
       "edges": [
         {
           "from": "n1",
           "to": "n2",
-          "label": "captures session",
+          "label": "leaks tokens",
+          "effect": "flow"
+        },
+        {
+          "from": "n1",
+          "to": "n3",
+          "label": "exposes hashes",
           "effect": "flow"
         },
         {
           "from": "n2",
-          "to": "n3",
-          "label": "requests signing",
+          "to": "n5",
+          "label": "bypasses auth",
           "effect": "flow"
         },
         {
           "from": "n3",
-          "to": "n4",
-          "label": "fails integrity",
+          "to": "n5",
+          "label": "enables cracking",
           "effect": "fault"
         },
         {
           "from": "n4",
           "to": "n5",
-          "label": "allows payload",
-          "effect": "flow"
+          "label": "blocks replay",
+          "effect": "inhibit"
         },
         {
           "from": "n5",
           "to": "n6",
-          "label": "executes tampered",
+          "label": "triggers rollbacks",
           "effect": "flow"
         },
         {
-          "from": "n6",
-          "to": "n7",
-          "label": "modifies share",
+          "from": "n2",
+          "to": "n3",
+          "label": "drives",
           "effect": "flow"
         },
         {
-          "from": "n5",
-          "to": "n7",
-          "label": "cascades",
-          "effect": "fault"
+          "from": "n3",
+          "to": "n4",
+          "label": "drives",
+          "effect": "flow"
         }
       ],
       "flow": [
@@ -182,148 +183,137 @@
         "n3",
         "n4",
         "n5",
-        "n6",
-        "n7"
+        "n6"
       ],
       "explain": {
-        "oneLine": "A flaw in Windows AES-GMAC SMB signing lets network attackers forge traffic and modify server files without credentials.",
-        "analogy": "Think of it like a rogue courier intercepting sealed packages, replacing the contents inside, and slipping them past a broken security stamp checker.",
-        "flowSummary": "The attack begins when an inline adversary intercepts an active Server Message Block session. Standard protocol framing passes through the integrity check verifier, where flawed key validation allows injected forged packet payloads to execute unauthenticated access commands directly on remote file shares.",
+        "oneLine": "Hackers stole old account data from an unused server, but quick security resets stopped them from taking over active accounts.",
+        "analogy": "Think of it like an old filing cabinet left in a basement containing spare apartment keys that lock pickers easily opened.",
+        "flowSummary": "Breached legacy server data exposed outdated verification links and low cost password hashes. Attackers leveraged these to claim product keys until rapid session invalidation and key reversal blocked further access.",
         "flowPhases": [
           {
-            "title": "Traffic Capture and Interception",
+            "title": "Perimeter breach and data leakage",
             "nodeIds": [
               "n1",
               "n2"
             ],
-            "detail": "Adversaries monitor live network file sharing traffic to perform Session Interception on active Server Message Block streams. The system establishes standard protocol framing, preparing request packets for transport security validation. Inline attackers capture data streams as they travel between client endpoints and remote file servers, establishing the foundation for packet forgery."
+            "detail": "Attackers gained unauthorized access to an unmonitored legacy server hosting unarchived website source code and database backups from prior to April twenty fifteen. This perimeter exposure leaked historical account records, user metadata, and static verification link tokens that lacked automated expiration mechanisms, allowing intruders to bypass standard entry controls."
           },
           {
-            "title": "Integrity Check Bypass",
+            "title": "Cryptographic check and containment",
             "nodeIds": [
               "n3",
               "n4"
             ],
-            "detail": "During transport validation, the AES-GMAC algorithm check fails due to flawed key validation logic in driver routines. Instead of rejecting tampered frames, the system miscalculates SMB signing integrity and passes modified traffic. This cryptographic verification breakdown disables the primary integrity check shield protecting file transfers across Windows 11 and Windows Server."
+            "detail": "The exposed legacy database contained password digests created with a low bcrypt work factor standard a decade ago. Security teams responded by invalidating active session token states and mandating password resets for affected users, stopping offline hash cracking attempts from compromising active accounts across current production infrastructure."
           },
           {
-            "title": "Payload Ingestion and Execution",
+            "title": "Asset abuse and key revocation",
             "nodeIds": [
               "n5",
               "n6"
             ],
-            "detail": "With transport integrity checks failing, the adversary executes packet forgery to inject a tampered session payload directly into the active stream. The target file server ingests these manipulated commands and grants unauthenticated access to process requests under the identity context of the legitimate signed-in user without requiring server credentials."
-          },
-          {
-            "title": "File System Compromise",
-            "nodeIds": [
-              "n7"
-            ],
-            "detail": "The tampered session stream reaches target storage assets, enabling unauthorized file system modification on remote file servers. Attackers leverage active traffic tamper maneuvers to read, change, or delete sensitive documents. The operational scope of file deletion or modification remains bound strictly to the permissions of the intercepted user account."
+            "detail": "Intruders leveraged compromised access to submit automated purchase claim requests, fraudulently acquiring five hundred seventy-five external key items across various game titles. itch.io contained the theft by executing immediate key reversal protocols, disabling the stolen redemption codes and alerting impacted developers before long-term exploitation could occur."
           }
         ],
-        "whyCare": "If your network relies on Windows SMB file sharing, attacker interception can silently alter or delete sensitive company files."
+        "whyCare": "Old accounts on unmonitored servers can expose reused passwords and license keys even years after you stopped using a service."
       },
       "glossary": [
         {
-          "term": "Server Message Block",
-          "def": "A network file sharing protocol used in Windows environments to access files and printers.",
+          "term": "legacy server",
+          "def": "An older compute instance or storage system left online without current monitoring or security updates.",
           "aka": [
-            "SMB"
+            "decommissioned backend"
           ]
         },
         {
-          "term": "AES-GMAC algorithm",
-          "def": "A cryptographic Galois Message Authentication Code mode used for fast data authentication.",
+          "term": "bcrypt",
+          "def": "A password hashing function based on the Blowfish cipher designed to resist hardware-accelerated attacks.",
           "aka": [
-            "AES-GMAC",
-            "AES GMAC"
+            "bcrypt hash"
           ]
         },
         {
-          "term": "SMB signing",
-          "def": "A security feature that digitally signs SMB packets to prevent man-in-the-middle tampering."
-        },
-        {
-          "term": "Session Interception",
-          "def": "A technique where an attacker secretly intercepts and relays communications between two parties.",
+          "term": "work factor",
+          "def": "A numerical setting controlling how many computational rounds a key derivation function runs to slow down guessing.",
           "aka": [
-            "man-in-the-middle"
+            "cost factor",
+            "cost parameter"
           ]
         },
         {
-          "term": "packet forgery",
-          "def": "The creation or alteration of network data packets to impersonate legitimate session traffic.",
+          "term": "verification link",
+          "def": "A unique URL containing a single-use token sent to confirm ownership of an email account.",
           "aka": [
-            "forged packet",
-            "forge session traffic"
+            "validation link"
           ]
         },
         {
-          "term": "message authentication code",
-          "def": "A short piece of information used to authenticate a message and confirm its integrity.",
+          "term": "hash cracking",
+          "def": "The process of testing millions of candidate passwords against a cryptographic digest until a match is found.",
           "aka": [
-            "MAC"
+            "cracking hashes"
           ]
         },
         {
-          "term": "cryptographic verification",
-          "def": "The mathematical process of confirming that data has not been altered using secret keys."
-        },
-        {
-          "term": "integrity check",
-          "def": "A security process that verifies transmitted data remains unchanged during transit."
-        },
-        {
-          "term": "unauthenticated access",
-          "def": "Gaining system or file permissions without providing valid proof of identity credentials."
-        },
-        {
-          "term": "file system modification",
-          "def": "Reading, writing, changing, or deleting files stored on a remote server directory."
-        },
-        {
-          "term": "session payload",
-          "def": "The main operational command or data content delivered within a network session packet."
-        },
-        {
-          "term": "traffic tamper",
-          "def": "Unauthorized modification of network packets while they travel between host endpoints.",
+          "term": "purchase claim",
+          "def": "A transaction request that binds a digital license or external game key to a user profile.",
           "aka": [
-            "tamper",
-            "tampering"
+            "claim operation"
           ]
         },
         {
-          "term": "key validation",
-          "def": "The programmatic check verifying that cryptographic keys and signatures match expected parameters."
+          "term": "external key",
+          "def": "A redemption token for activating software or games on third-party digital distribution storefronts.",
+          "aka": [
+            "store key"
+          ]
+        },
+        {
+          "term": "session token",
+          "def": "A temporary cryptographic identifier proving a client's authenticated state during web application sessions.",
+          "aka": [
+            "stolen token"
+          ]
+        },
+        {
+          "term": "credential stuffing",
+          "def": "Automated attacks injecting stolen username and password pairs into website login forms to gain illegal access.",
+          "aka": [
+            "stuffed credentials"
+          ]
+        },
+        {
+          "term": "key reversal",
+          "def": "The administrative process of invalidating previously generated digital product keys upon detecting fraudulent activity.",
+          "aka": [
+            "license cancellation"
+          ]
         }
       ],
       "stress": {
-        "label": "What if an attacker injects a malicious file write?",
+        "label": "What if dictionary cracking speed increases?",
         "targetNode": "n3",
         "path": [
           "n3",
-          "n4",
           "n5",
-          "n7"
+          "n6"
         ],
-        "outcome": "exposed",
-        "detail": "Because the AES-GMAC verification logic fails, the tampered packet slips past integrity checks and overwrites host files without raising any security alerts."
+        "outcome": "contained",
+        "detail": "If high-performance GPUs rapidly crack weak bcrypt hashes, attackers quickly gain account access. Global password resets and automatic key reversal routines neutralize the stolen licenses."
       }
     },
     {
       "type": "crux",
-      "title": "Is your SMB traffic actually vulnerable right now?",
-      "narration": "Ava: Wait, hold on. before everybody freaks out, are we actually vulnerable right now? Or is Microsoft just issuing an unpatched Windows eleven advisory?\nBrian: Honestly? Microsoft confirmed that sessions negotiated with AES-GMAC signing fail under active interception. <chuckle> But an attacker needs an inline man-in-the-middle position first.\nAva: Right, so interceptors can tamper with remote files without credentials! <sigh> But widespread automated exploit kits still remain unproven. We need to watch for updates.\nBrian: Look, we should watch for Microsoft's cumulative update fixing the driver bug. <laugh> Or security researchers building trivial script-kiddie tools that automate network-wide session hijacks.",
+      "title": "Are Ten-Year-Old Hashes a Ticking Timebomb?",
+      "narration": "Ava: <laugh> Brian, they left nine-year-old bcrypt hashes sitting in an unmonitored server corner! Is anyone actually surprised?\nBrian: Look at the math! <short pause> A work factor chosen back in twenty fifteen runs thousands of times faster on modern hardware today.\nAva: So unless platforms re-hash user passwords on active login, don't these legacy tables stay prime targets?\nBrian: Exactly. But since modern core databases were separated, they've limited the blast radius to obsolete records and quickly revoked keys.",
       "i18n": {
-        "zh-CN": "Ava: 等下，先别慌。咱现在到底算不算裸奔？还是说微软又在发那个没补丁的 Win 11 通告？\nBrian: 说实话？微软都证实了，用 AES-GMAC 签名协商出来的会话，在主动拦截下会直接穿帮。<chuckle> 但黑客得先卡进中间人的位置才行啊。\nAva: 行吧，也就是说中间人不用凭据就能篡改远程文件了呗！<sigh> 不过那种大规模的傻瓜式利用工具目前还没影呢。咱们得盯着点更新。\nBrian: 听着，咱们就等微软发累积更新把这驱动漏洞补上呗。<laugh> 或者等安全大牛们搞出那种一键搞定全网会话劫持的脚本小子工具。"
+        "zh-CN": "Ava: <laugh> 拜托，他们居然把九年前的 bcrypt 哈希值扔在一个没人管的服务器角落里！这谁能不笑死？\nBrian: 你算算这账就知道了！<short pause> 2015年选那个加密强度，放到现在的硬件上，跑起来比以前快成千上万倍。\nAva: 所以只要平台不在用户登录时顺手重新哈希一遍，这些老黄历的数据库不就永远是活靶子吗？\nBrian: 可不就是嘛。不过好在现在的核心数据库早就做隔离了，就算出事也就是些过时的数据，而且密钥也立马作废了，没酿成大祸。"
       },
       "verdict": {
         "level": "solid",
         "stage": 3,
-        "headline": "Confirmed unpatched flaw in Windows 11 SMB signing, but real-world exploitation requires an inline network interceptor.",
-        "why": "Microsoft released an official security advisory warning that AES-GMAC session signing in Windows 11 and Windows Server carries an unpatched integrity bypass."
+        "headline": "Real breach on legacy systems — contained before hitting main modern infrastructure.",
+        "why": "Official public disclosure confirms historical server data was compromised, but rapid key revocation and session clearing prevented modern database entry."
       },
       "maturity": {
         "rungs": [
@@ -333,158 +323,151 @@
           "4 · Active Wild CVE",
           "5 · Patched / Standard"
         ],
-        "activeRung": 3,
-        "evidenceNote": "Official Microsoft security advisory detailing unpatched SMB signing flaw."
+        "activeRung": 5,
+        "evidenceNote": "Official breach disclosure, key reversals completed, session tokens cleared"
       },
       "claimCheck": {
-        "claim": "Interceptors can bypass Windows SMB signing and tamper with remote files without credentials.",
-        "shown": "Microsoft confirmed that sessions negotiated with AES-GMAC signing fail to protect traffic integrity against active interception.",
-        "missing": "Official patch deployment timelines and evidence of automated widespread weaponized exploit kits."
+        "claim": "Attacker extracted legacy databases but failed to compromise modern user infrastructure.",
+        "shown": "Breach affected pre-April 2015 records; bcrypt hashes were stolen alongside historical order logs.",
+        "missing": "Unknown how many total users had weak passwords successfully cracked offline."
       },
       "watch": {
-        "up": "Microsoft releases an official cumulative Windows update addressing the AES-GMAC signing verification driver bug.",
-        "down": "Security researchers demonstrate trivial script-kiddie exploit tools automating network-wide SMB session hijacks."
+        "up": "Independent audit verifies all legacy secondary databases are decommissioned or re-encrypted.",
+        "down": "Reports emerge of active credential stuffing attacks using cracked plaintext passwords on other platforms."
       },
-      "caveat": "Exploitation requires an attacker to already possess an inline man-in-the-middle network position between client and server."
+      "caveat": "Low bcrypt cost parameters mean anyone with the leaked hash file can attempt offline dictionary cracking without triggering web application firewalls."
     },
     {
       "type": "advantage",
-      "title": "How to defend your file shares before the patch",
-      "narration": "Ava: Okay, so if old-school reliance on standard SMB signing is cooked, what should team leads do right now?\nBrian: First-principles fix: fallback to AES CMAC or enforce SMB over QUIC to bypass vulnerable TCP signing channels entirely.\nAva: <chuckle> Exactly! Don't just sit around waiting for patch Tuesday when you can tweak your cipher negotiation policies today.\nBrian: Right, audit your SMB server configuration rules immediately and restrict untrusted network path exposure.",
+      "title": "What This Means For You",
+      "narration": "Ava: So what's the takeaway before everyone panics about their ancient gaming accounts? <chuckle>\nBrian: Stop letting forgotten backup servers linger without automated secret rotation or modern cost factor hashing.\nAva: Right! CISOs need to scrub stale endpoints, and developers must bump hash cost parameters dynamically.\nBrian: If you don't audit legacy database snapshots, attackers will use today's cheap GPUs to crack yesterday's defense.",
       "i18n": {
-        "zh-CN": "Ava: 行，既然原先盲目信任默认 SMB 签名的老套路踩雷了，那现在各家团队该干啥？\nBrian: 纯底层逻辑看：要么降级使用 AES CMAC，要么直接在 TLS 上跑 SMB over QUIC 绕开漏洞。\nAva: <chuckle> 太对了！与其干等微软补丁更新，不如今天就把加密套件协商策略改了！\nBrian: 没错，立刻审查你的网络共享配置，在受影响系统上限制不信任的网络路径接驳。"
+        "zh-CN": "Ava: 所以在大家为自己那堆老古董游戏账号恐慌之前，到底该吸取啥教训？<chuckle>\nBrian: 别再让那些被人遗忘的备份服务器在那儿裸奔了，赶紧加上自动密钥轮换或者现代的加盐哈希算法。\nAva: 就是！CISO（信息安全主管）得赶紧清理那些僵尸终端，开发人员也得动态调高哈希成本参数。\nBrian: 你要是不去审计那些祖传的数据库快照，黑客分分钟用现在白菜价的GPU把你昨天的防线给冲烂。"
       },
       "actionability": "protocol",
       "directions": [
         {
           "persona": "01 · CISO & Threat Lead",
           "oldWay": {
-            "headline": "Relying on Default SMB Signing",
+            "headline": "Ignoring Unmonitored Legacy Backups",
             "steps": [
-              "Enable default SMB signing",
-              "Assume network integrity holds",
-              "Ignore cipher suite selection"
+              "Leave decommissioned servers live",
+              "Rely on old network boundaries",
+              "Assume legacy data is harmless"
             ],
-            "friction": "Leaves systems vulnerable to undetected file tampering via unpatched AES-GMAC signing flaws."
+            "friction": "Stale credentials and weak hashes remain exposed on unmonitored infrastructure."
           },
           "newWay": {
-            "headline": "Enforce CMAC Fallback Policy",
+            "headline": "Enforcing Asset Deprecation Audits",
             "steps": [
-              "Audit cipher negotiation settings",
-              "Prioritize AES-CMAC over GMAC",
-              "Monitor network session integrity"
+              "Inventory offline database dumps",
+              "Purge unneeded historical data",
+              "Isolate isolated legacy subnets"
             ],
-            "delta": "Eliminates exposure to the AES-GMAC signing bypass while maintaining protocol encryption."
+            "delta": "Eliminates surprise breach entry points across forgotten network perimeters."
           },
-          "diffExplainer": "The old approach trusts default Windows signing blindly, which fails under AES-GMAC mode. The new move forces secure cipher negotiation to prevent stream alteration.",
+          "diffExplainer": "Leaving old databases active on forgotten servers guarantees an easy target for attackers. Systematically deleting or isolating legacy storage removes the attack surface entirely.",
           "blueprint": {
-            "move": "Enforce AES-128-CMAC or AES-256-CMAC cipher policies across Domain Group Policy Objects for all Windows 11 endpoints.",
-            "metric": "Zero SMB sessions using unpatched AES-GMAC signing algorithms",
-            "guardrail": "Apply when: Managing Windows 11 and Server 2022/2025 shares · Skip/Watch out when: Legacy clients require obsolete SMBv1 dialects."
+            "move": "Audit all active database backups for legacy password hash formats and decommission unmonitored storage nodes.",
+            "metric": "Number of active unmonitored legacy backup servers",
+            "guardrail": "Apply when: Managing historical platform data backups · Skip when: All user stores are centralized and modern."
           }
         },
         {
           "persona": "02 · AppSec & Detection",
           "oldWay": {
-            "headline": "Passive Network Monitoring",
+            "headline": "Static Password Cost Parameters",
             "steps": [
-              "Log standard SMB auth events",
-              "Ignore signed session packets",
-              "Assume verified packets are safe"
+              "Set bcrypt work factor once",
+              "Never update hashing settings",
+              "Allow static verification links"
             ],
-            "friction": "Fails to flag forged file writes delivered over tampered yet 'validly signed' SMB streams."
+            "friction": "Hashing schemes become increasingly vulnerable as GPU cracking speeds multiply over time."
           },
           "newWay": {
-            "headline": "Inline Packet & Anomaly Inspection",
+            "headline": "Dynamic Hash Upgrade Protocols",
             "steps": [
-              "Inspect SMB cipher handshakes",
-              "Alert on unexpected GMAC usage",
-              "Track unauthenticated file edits"
+              "Re-hash on user authentication",
+              "Enforce strict token timeouts",
+              "Increase cost parameters"
             ],
-            "delta": "Detects man-in-the-middle session interception attempts targeting Windows file shares."
+            "delta": "Upgrades weak hashes to modern standards automatically whenever users log in."
           },
-          "diffExplainer": "Passive logging misses malicious modifications within signed sessions. Active cipher tracking alerts on risky protocol negotiation instantly.",
+          "diffExplainer": "Static password hashing degrades in strength as hardware accelerates. Re-hashing credentials during user authentication constantly maintains cryptographic defenses.",
           "blueprint": {
-            "move": "Deploy intrusion detection signatures flagging SMB3 negotiation frames requesting AES-GMAC on unpatched subnets.",
-            "metric": "100% detection rate of forced AES-GMAC cipher fallbacks",
-            "guardrail": "Apply when: Operating inline network threat detection tools · Skip/Watch out when: High throughput storage networks suffer performance overhead."
+            "move": "Implement automatic algorithm cost parameter checks that upgrade password hashes during login operations.",
+            "metric": "Percentage of database hashes updated to current cost factors",
+            "guardrail": "Apply when: Processing active user login sessions · Skip when: Users are dormant and cannot be prompted."
           }
         },
         {
           "persona": "03 · Infra Maintainer",
           "oldWay": {
-            "headline": "Unrestricted SMB Network Access",
+            "headline": "Long-Lived Verification Tokens",
             "steps": [
-              "Expose port 445 globally",
-              "Wait for vendor patches",
-              "Maintain broad network trust"
+              "Issue indefinite link parameters",
+              "Store tokens in plaintext logs",
+              "Skip automatic token cleanup"
             ],
-            "friction": "Exposes endpoints to localized man-in-the-middle attacks across shared physical or virtual switches."
+            "friction": "Stale email verification URLs allow authorization bypass years after issuance."
           },
           "newWay": {
-            "headline": "Zero-Trust Network Segmentation",
+            "headline": "Short-Lived Ephemeral Token Auth",
             "steps": [
-              "Restrict port 445 routing",
-              "Tunnel SMB traffic over QUIC",
-              "Isolate critical file servers"
+              "Set short time-to-live limits",
+              "Hash verification link values",
+              "Auto-expire unclaimed tokens"
             ],
-            "delta": "Prevents inline attackers from gaining the network access needed to execute session interception."
+            "delta": "Prevents link replay attacks even if underlying backend logs are leaked."
           },
-          "diffExplainer": "Broad network exposure leaves file streams open to local interception. Wrapping SMB in QUIC or network segmentation blocks inline tampering.",
+          "diffExplainer": "Storing long-lived verification tokens invites link replay exploits. Applying strict time limits ensures stolen token strings expire quickly.",
           "blueprint": {
-            "move": "Configure SMB over QUIC for remote access endpoints to encapsulate file share traffic inside TLS 1.3 channels.",
-            "metric": "Complete isolation of file share ports from untrusted LAN segments",
-            "guardrail": "Apply when: Supporting remote or hybrid workforce infrastructure · Skip/Watch out when: Internal firewalls block UDP port 443 traffic."
+            "move": "Set maximum expiration bounds on all email verification tokens and scrub expired tokens from logs daily.",
+            "metric": "Maximum lifespan of active authentication link tokens",
+            "guardrail": "Apply when: Issuing account activation links · Skip when: Using stateless passwordless infrastructure."
           }
         }
       ],
-      "tldr": "Disable AES-GMAC cipher negotiation in SMB settings to shield Windows file shares until Microsoft issues a patch."
+      "tldr": "Audit legacy server storage, upgrade outdated password hashes dynamically, and revoke stale access credentials."
     }
   ],
   "faq": [
     {
-      "q": "What is the core flaw in Windows SMB signing?",
-      "a": "An unpatched logic flaw in Windows 11 and Windows Server allows attackers who intercept AES-GMAC signed sessions to forge traffic and tamper with remote files without providing server credentials."
+      "q": "What data was exposed in the itch.io breach?",
+      "a": "The breach exposed usernames, email addresses, legacy bcrypt password hashes, and purchase histories for accounts created before April 2015. Payment card information and modern infrastructure databases were not accessed."
     },
     {
-      "q": "Why does SMB signing fail to protect files in this scenario?",
-      "a": "When sessions negotiate the AES-GMAC signing algorithm, a key validation error prevents the system from properly verifying packet integrity, letting tampered frames pass as valid authenticated traffic."
+      "q": "Why were the bcrypt password hashes vulnerable?",
+      "a": "The stolen password hashes used a lower computational work factor standard in 2015. Modern GPU hardware can process these old hashes fast enough to execute rapid offline dictionary cracking."
     },
     {
-      "q": "What is the biggest limitation for an attacker trying to exploit this flaw?",
-      "a": "An attacker must already hold an active man-in-the-middle position on the network path between the victim client and the file server to intercept and modify live SMB session packets."
+      "q": "How did the attackers claim game keys?",
+      "a": "Intruders replayed old email verification links and used compromised credentials to access historic account records. They then automated purchase claim requests to steal external product keys before platform security contained the incident."
     },
     {
-      "q": "How can administrators mitigate the risk before an official patch is released?",
-      "a": "Administrators can configure domain policies to disable AES-GMAC cipher negotiation, fallback to AES-CMAC signing, or wrap SMB traffic inside encrypted channels like SMB over QUIC."
+      "q": "What immediate steps were taken to contain the incident?",
+      "a": "itch.io invalidated active session tokens for affected accounts, requested password updates for users with legacy hashes, and reversed the unauthorized purchase claims to disable stolen external product keys."
     }
   ],
   "quality": {
-    "score": 93,
-    "scoreBefore": 59,
+    "score": 94,
+    "scoreBefore": 75,
     "revised": true,
     "steps": [
-      "narration×1",
-      "editor1:16"
+      "editor1:13"
     ],
     "errors": [],
     "warnings": [
-      "exp.grade",
       "gloss.box-thin",
-      "voice.contractions",
-      "voice.contractions",
-      "voice.contractions"
+      "gloss.box-thin"
     ]
   },
-  "id": "2026-12-24T07-05",
-  "generatedAt": "2026-12-24T07:05:37.050Z",
+  "id": "2026-12-24T08-20",
+  "generatedAt": "2026-12-24T08:20:14.557Z",
   "domain": "cybersecurity",
   "source": {
-    "title": "Microsoft Warns of Unpatched SMB Flaw That Defeats Signing in Windows 11 and Windows Server — The Hacker News",
-    "url": "https://thehackernews.com/2026/12/microsoft-warns-of-unpatched-smb-flaw.html"
+    "title": "Game marketplace itch.io discloses data breach affecting early users — BleepingComputer",
+    "url": "https://www.bleepingcomputer.com/news/security/game-marketplace-itchio-discloses-data-breach-affecting-early-users/"
   },
-  "image": "episodes/cybersecurity/img/dyn-2026-12-24T07-05.jpg",
-  "imageRemote": "https://live.staticflickr.com/233/450303689_9970b01798_b.jpg",
-  "imageSourceId": "openverse:dc9391e1-9031-4670-addd-0200cd9d0bbc",
-  "imageAlt": "Openverse (Data storm)"
+  "image": "episodes/cybersecurity/img/photo-07-crypto-lock.jpg"
 }
