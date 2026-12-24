@@ -1,0 +1,498 @@
+{
+  "headline": "Software-Defined Temporal Super-Resolution of GPU Power",
+  "scenes": [
+    {
+      "type": "system",
+      "title": "GPU Power Super-Resolution Pipeline",
+      "narration": "Ava: Wait, hold on. <short pause> Aren't data centers basically guessing power spikes until a fuse blows? They're just fusing request logs with slow sensor data?\nBrian: Pretty much! <chuckle> Prompts trigger phase tracking in serving logs. A lightweight neural model fuses that with baseline telemetry to rebuild high-frequency traces.\nAva: Honestly? <sigh> That's like giving data centers a real-time pulse check. So we can pack in AI workloads safely without tripping limits?\nBrian: Exactly! Reconstructing high-frequency traces in software unlocks effective closed-loop capping. It's how we run heavy models safely.",
+      "i18n": {
+        "zh-CN": "艾娃：等一下，等一下。 <短暂停顿>数据中心基本上不是在猜测电源峰值直到保险丝熔断吗？他们只是将请求日志与缓慢的传感器数据融合？\n布莱恩：差不多了！ <chuckle> 提示在服务日志中进行触发阶段跟踪。轻量级神经模型将其与基线遥测相融合，以重建高频轨迹。\n艾娃：说实话？ <叹息> 这就像给数据中心进行实时脉冲检查。那么我们可以安全地打包人工智能工作负载而不会超出限制吗？\n布莱恩：没错！在软件中重建高频迹线可以解锁有效的闭环上限。这就是我们安全运行重型模型的方式。"
+      },
+      "hook": "Software-defined temporal super-resolution reconstructs high-frequency GPU power traces from coarse telemetry and request logs.",
+      "signals": [
+        {
+          "value": "71%",
+          "label": "power estimation error reduction"
+        },
+        {
+          "value": "89%",
+          "label": "energy attribution error reduction"
+        },
+        {
+          "value": "20 Hz",
+          "label": "reconstructed trace frequency"
+        }
+      ],
+      "layers": [
+        {
+          "id": "l1",
+          "label": "Edge & Traffic",
+          "boundary": false
+        },
+        {
+          "id": "l2",
+          "label": "Control & Routing Plane",
+          "boundary": true
+        },
+        {
+          "id": "l3",
+          "label": "Compute Execution",
+          "boundary": false
+        },
+        {
+          "id": "l4",
+          "label": "State, WAL & Consensus",
+          "boundary": false
+        }
+      ],
+      "nodes": [
+        {
+          "id": "n1",
+          "layer": "l1",
+          "label": "Inference Request",
+          "badge": "CLIENT",
+          "tone": "input",
+          "crux": false,
+          "plainName": "incoming user prompt",
+          "plain": "An incoming user prompt arrives at the serving cluster and enters the batch queue.",
+          "intuition": "Think of customers walking into a coffee shop and placing different sized orders at the counter.",
+          "deep": "Incoming requests enter the serving engine where batching decisions group prompts into prefill and decode phases. These execution stages create distinct electrical swings on the underlying hardware.",
+          "mechanism": "Captures raw request arrival timestamps and batch composition metadata.",
+          "constraint": "Varying prompt lengths create unpredictable queuing delays."
+        },
+        {
+          "id": "n2",
+          "layer": "l2",
+          "label": "Telemetry Collector",
+          "badge": "ROUTER",
+          "tone": "core",
+          "crux": false,
+          "plainName": "slow sensor reading",
+          "plain": "The on-board sensor interface reports coarse windowed averages at one second intervals.",
+          "intuition": "Imagine a speedometer that only updates once every minute, missing all the rapid acceleration between checks.",
+          "deep": "The monitoring interface samples hardware telemetry at coarse time windows, creating an incomplete picture of fast electrical transients. This coarse telemetry cannot capture the sharp transitions between compute and memory phases.",
+          "mechanism": "Gathers baseline hardware power metrics at low sampling frequencies.",
+          "constraint": "Windowed averaging smooths out millisecond power spikes."
+        },
+        {
+          "id": "n3",
+          "layer": "l2",
+          "label": "MLP Super-Res Engine",
+          "badge": "WORKER",
+          "tone": "lever",
+          "crux": true,
+          "plainName": "neural reconstruction model",
+          "plain": "A lightweight neural network fuses coarse sensor readings with request logs to reconstruct high-frequency power traces.",
+          "intuition": "Like enhancing a blurry photo by using motion clues from surrounding frames to reconstruct missing details.",
+          "deep": "A lightweight multilayer perceptron processes hardware telemetry alongside serving engine logs to predict power draw. This model reconstructs high-rate traces at runtime without physical hardware probes.",
+          "mechanism": "Fuses telemetry and request metadata to predict high-frequency power.",
+          "constraint": "Model accuracy depends on offline calibration against physical sensor hardware."
+        },
+        {
+          "id": "n4",
+          "layer": "l3",
+          "label": "Serving Engine Logs",
+          "badge": "CACHE",
+          "tone": "guard",
+          "crux": false,
+          "plainName": "execution stage tracker",
+          "plain": "Request logs track phase transitions between compute-bound prefill and memory-bound decode.",
+          "intuition": "A kitchen ticket system that records exactly when chefs switch from chopping ingredients to baking dishes.",
+          "deep": "The serving engine logs timestamps during prefill and decode transitions to record workload state. These execution logs provide temporal context to capture electrical transients for per-request attribution.",
+          "mechanism": "Logs execution phase durations and batch scheduling events.",
+          "constraint": "Log overhead must remain negligible relative to inference latency."
+        },
+        {
+          "id": "n5",
+          "layer": "l3",
+          "label": "Reconstructed Trace",
+          "badge": "WORKER",
+          "tone": "core",
+          "crux": false,
+          "plainName": "high-rate power graph",
+          "plain": "High-frequency power traces reveal millisecond fluctuations across the serving cluster.",
+          "intuition": "Switching from a blurry snapshot to a high-speed video that captures every fast movement.",
+          "deep": "The system outputs detailed power traces at high sampling rates, exposing hidden electrical swings during inference execution. These high-rate traces enable precise energy accounting and proactive power management across multi-tenant clusters.",
+          "mechanism": "Produces fine-grained power estimates for downstream analysis.",
+          "constraint": "Reconstruction errors can accumulate during extended bursty workloads."
+        },
+        {
+          "id": "n6",
+          "layer": "l4",
+          "label": "Closed-Loop Capper",
+          "badge": "CONSENSUS",
+          "tone": "outcome",
+          "crux": false,
+          "plainName": "power capping controller",
+          "plain": "A power controller uses high-frequency estimates to detect violations and enforce safety limits.",
+          "intuition": "An automatic circuit breaker that shuts off heavy appliances before the main fuse blows.",
+          "deep": "A closed-loop controller uses high-rate traces for power capping when transient threshold breaches occur. By catching spikes early, it applies voltage and frequency scaling to protect delivery infrastructure.",
+          "mechanism": "Applies voltage and frequency scaling based on super-resolved power signals.",
+          "constraint": "Aggressive capping can impact inference throughput and latency SLAs."
+        }
+      ],
+      "edges": [
+        {
+          "from": "n1",
+          "to": "n4",
+          "label": "triggers",
+          "effect": "flow"
+        },
+        {
+          "from": "n2",
+          "to": "n3",
+          "label": "supplies",
+          "effect": "flow"
+        },
+        {
+          "from": "n4",
+          "to": "n3",
+          "label": "feeds logs",
+          "effect": "flow"
+        },
+        {
+          "from": "n3",
+          "to": "n5",
+          "label": "reconstructs",
+          "effect": "flow"
+        },
+        {
+          "from": "n5",
+          "to": "n6",
+          "label": "informs",
+          "effect": "flow"
+        },
+        {
+          "from": "n6",
+          "to": "n2",
+          "label": "regulates",
+          "effect": "inhibit"
+        },
+        {
+          "from": "n4",
+          "to": "n2",
+          "label": "drives",
+          "effect": "flow"
+        },
+        {
+          "from": "n3",
+          "to": "n6",
+          "label": "cascades",
+          "effect": "inhibit"
+        }
+      ],
+      "flow": [
+        "n1",
+        "n4",
+        "n2",
+        "n3",
+        "n5",
+        "n6"
+      ],
+      "explain": {
+        "oneLine": "Software merges slow sensor data with request logs to estimate fast GPU power spikes.",
+        "analogy": "Think of it like enhancing a blurry security camera video by matching movement clues with activity logs to see every fast motion clearly.",
+        "flowSummary": "Incoming inference prompts trigger phase tracking in serving engine logs while coarse sensors capture baseline telemetry. A lightweight neural model fuses these streams to reconstruct high-frequency power traces, enabling effective closed-loop power capping.",
+        "flowPhases": [
+          {
+            "title": "Capturing coarse telemetry and request schedules",
+            "nodeIds": [
+              "n1",
+              "n4"
+            ],
+            "detail": "Incoming user prompts enter the serving engine where logs record phase transitions between prefill and decode. These execution records capture timing and hand metadata to the multilayer perceptron."
+          },
+          {
+            "title": "Fusing data streams via neural super-resolution",
+            "nodeIds": [
+              "n2",
+              "n3"
+            ],
+            "detail": "Coarse sensor readings provide baseline hardware telemetry while serving logs supply fine-grained timing markers. The multilayer perceptron fuses these inputs to bridge the gap between slow windowed averages and fast electrical transients."
+          },
+          {
+            "title": "Reconstructing traces and enforcing power caps",
+            "nodeIds": [
+              "n5",
+              "n6"
+            ],
+            "detail": "The framework outputs high-rate traces that reveal electrical swings across the cluster. These reconstructed signals feed into a closed-loop controller that uses voltage and frequency scaling for power capping."
+          }
+        ],
+        "whyCare": "Better power visibility helps data centers pack more AI workloads safely without tripping power limits."
+      },
+      "glossary": [
+        {
+          "term": "high-rate traces",
+          "def": "Detailed GPU power traces reconstructed at high sampling frequencies up to 20 Hz.",
+          "aka": [
+            "high-rate trace",
+            "high-frequency power traces",
+            "high-frequency traces"
+          ]
+        },
+        {
+          "term": "multilayer perceptron",
+          "def": "A lightweight feedforward neural network architecture used here to map telemetry and request logs to power traces.",
+          "aka": [
+            "mlp"
+          ]
+        },
+        {
+          "term": "power capping",
+          "def": "A hardware or software mechanism that restricts maximum electrical power draw to protect data center infrastructure.",
+          "aka": [
+            "power cap"
+          ]
+        },
+        {
+          "term": "windowed averages",
+          "def": "Coarse telemetry measurements that smooth out rapid fluctuations over a fixed time interval.",
+          "aka": [
+            "windowed average"
+          ]
+        },
+        {
+          "term": "electrical transients",
+          "def": "Rapid, short-lived spikes in electrical current and power draw during hardware state changes.",
+          "aka": [
+            "transient",
+            "transients"
+          ]
+        },
+        {
+          "term": "prefill and decode",
+          "def": "The two distinct execution phases of large language model inference with very different hardware profiles.",
+          "aka": [
+            "compute-bound prefill",
+            "memory-bound decode"
+          ]
+        },
+        {
+          "term": "closed-loop controller",
+          "def": "A feedback control system that adjusts operational parameters automatically based on real-time sensor estimates.",
+          "aka": [
+            "capping controller"
+          ]
+        },
+        {
+          "term": "hardware telemetry",
+          "def": "On-board sensor metrics reported by hardware management interfaces regarding temperature and power.",
+          "aka": [
+            "nvml telemetry"
+          ]
+        },
+        {
+          "term": "serving engine",
+          "def": "The software runtime responsible for managing request queues, batching, and model execution.",
+          "aka": [
+            "vllm serving engine"
+          ]
+        },
+        {
+          "term": "voltage and frequency scaling",
+          "def": "A power management technique that adjusts processor voltage and clock speed to limit energy draw.",
+          "aka": [
+            "dvfs"
+          ]
+        },
+        {
+          "term": "electrical swings",
+          "def": "Large, rapid variations in power draw between compute-heavy and memory-heavy operations.",
+          "aka": [
+            "power swings"
+          ]
+        }
+      ],
+      "stress": {
+        "label": "What if sudden bursty traffic saturates the serving queue?",
+        "targetNode": "n3",
+        "path": [
+          "n1",
+          "n4",
+          "n3",
+          "n6"
+        ],
+        "outcome": "contained",
+        "detail": "Sudden bursty traffic causes sharp transient spikes that threaten power delivery. The super-resolution model captures these rapid fluctuations and triggers the capping controller before a hardware trip occurs."
+      }
+    },
+    {
+      "type": "crux",
+      "title": "Can software really replace physical power sensors?",
+      "narration": "Ava: Okay, hear me out-- <short pause> claiming software eliminates physical power hardware sounds like pure hype. They just reconstructed twenty hertz power traces from coarse telemetry and serving logs.\nBrian: Honestly, the math is promising! Offline replay showed real runtime accuracy gains. But models trained on specific hardware require recalibration when deployed on newer GPU architectures.\nAva: <chuckle> Exactly, that's the catch. Long-term production validation across diverse multi-tenant cloud environments is still unproven. Plus, accuracy degrades significantly under novel architectures or irregular batching strategies.\nBrian: Wait, hold on-- <short pause> the real test isn't here yet. Watch for an independent cloud provider deploying this super-resolution framework. It must run in a multi-tenant production cluster.",
+      "i18n": {
+        "zh-CN": "艾娃：好的，听我说完——<短暂停顿>声称软件消除了物理电源硬件听起来纯粹是炒作。他们刚刚从粗略的遥测和服务日志中重建了二十赫兹的功率轨迹。\n布莱恩：说实话，数学很有前途！离线重放显示出真正的运行时准确度提升。但在特定硬件上训练的模型在部署到较新的 GPU 架构上时需要重新校准。\n艾娃：<轻笑>没错，这就是问题所在。跨不同多租户云环境的长期生产验证尚未得到证实。另外，在新颖的架构或不规则的批处理策略下，准确性会显着降低。\nBrian: 等等，等等——<短暂停顿>真正的测试还没有到来。留意部署此超分辨率框架的独立云提供商。它必须在多租户生产集群中运行。"
+      },
+      "verdict": {
+        "level": "promising",
+        "stage": 2,
+        "headline": "Real runtime accuracy gains — but tested in offline replay.",
+        "why": "The approach successfully reconstructs high-frequency power traces from software logs, though real-world deployment requires ongoing calibration."
+      },
+      "maturity": {
+        "rungs": [
+          "1 · Architecture Paper",
+          "2 · Single-Node Bench",
+          "3 · Open Runtime",
+          "4 · Multi-Region Prod",
+          "5 · Battle-Tested Scale"
+        ],
+        "activeRung": 3,
+        "evidenceNote": "Evaluated on serving workloads using neural models trained against physical hardware sensors."
+      },
+      "claimCheck": {
+        "claim": "Software super-resolution eliminates the need for physical power monitoring hardware.",
+        "shown": "A lightweight neural model reconstructs twenty hertz power traces from coarse telemetry and serving logs.",
+        "missing": "Long-term production validation across diverse multi-tenant cloud environments with varying hardware."
+      },
+      "watch": {
+        "up": "An independent cloud provider deploys the super-resolution framework in a multi-tenant production cluster.",
+        "down": "Model accuracy degrades significantly under novel model architectures or irregular batching strategies."
+      },
+      "caveat": "Reconstruction models trained on specific hardware configurations may require recalibration when deployed on newer GPU architectures."
+    },
+    {
+      "type": "advantage",
+      "title": "What this means for your infrastructure",
+      "narration": "Ava: Wait, hold on. before everyone panics, listen up. Engineers can't just ignore this—merging request logs with sensor telemetry gives high-frequency tracking!\nBrian: Okay, hear me out—this transforms cloud energy management! <chuckle> SREs don't need hardware probes anymore when configuring closed-loop power controllers.\nAva: Honestly? <sigh> My favorite part's for platform FinOps. They're able to incorporate per-request energy metrics directly into tenant cost attribution pipelines.\nBrian: Right, exactly! Software super-resolution unlocks high-frequency power visibility straight from existing logs. It's going to change how we provision clusters.",
+      "i18n": {
+        "zh-CN": "艾娃：等一下，等一下。在大家惊慌失措之前，请听好。工程师不能忽视这一点——将请求日志与传感器遥测合并可以实现高频跟踪！\nBrian: 好的，听我说——这改变了云能源管理！ <chuckle> 在配置闭环电源控制器时，SRE 不再需要硬件探针。\n艾娃：说实话？ <叹气> 我最喜欢的部分是 FinOps 平台。他们能够将每个请求的能源指标直接纳入租户成本归因管道。\n布莱恩：对，完全正确！软件超分辨率可直接从现有日志中解锁高频功率可见性。它将改变我们配置集群的方式。"
+      },
+      "actionability": "engineering",
+      "directions": [
+        {
+          "persona": "01 · Distributed Sys Eng",
+          "oldWay": {
+            "headline": "Blind server provisioning",
+            "steps": [
+              "Provision peak power",
+              "Rely on coarse averages",
+              "Risk unexpected trips"
+            ],
+            "friction": "Data centers over-provision electrical capacity because coarse telemetry hides millisecond spikes."
+          },
+          "newWay": {
+            "headline": "Software-defined visibility",
+            "steps": [
+              "Capture request logs",
+              "Run super-resolution model",
+              "Track per-request energy"
+            ],
+            "delta": "Reduces power estimation error by seventy-one percent using existing software telemetry."
+          },
+          "diffExplainer": "Guessing cluster power needs leads to wasted capacity and risky overloads. Software super-resolution reveals hidden spikes so you can pack workloads efficiently without hardware upgrades.",
+          "blueprint": {
+            "move": "Integrate request-level execution logs with coarse sensor telemetry to establish high-frequency power tracking.",
+            "metric": "Seventy-one percent reduction in power estimation mean absolute error",
+            "guardrail": "Apply when managing dense AI inference clusters · Skip when hardware probes are already mandated."
+          }
+        },
+        {
+          "persona": "02 · SRE & On-Call Lead",
+          "oldWay": {
+            "headline": "Reactive power management",
+            "steps": [
+              "Wait for sensor alerts",
+              "Miss transient spikes",
+              "Throttle entire nodes"
+            ],
+            "friction": "On-call engineers miss rapid power violations because slow monitoring tools smooth out critical anomalies."
+          },
+          "newWay": {
+            "headline": "Proactive closed-loop capping",
+            "steps": [
+              "Detect rapid violations",
+              "Apply targeted scaling",
+              "Protect power delivery"
+            ],
+            "delta": "Detects sixty-four percent of power cap violations compared to forty-two percent for raw sensors."
+          },
+          "diffExplainer": "Waiting for slow alarms leaves your power infrastructure vulnerable to sudden spikes. Proactive super-resolution catches violations instantly and prevents hardware trips before they escalate.",
+          "blueprint": {
+            "move": "Configure closed-loop power controllers to respond to super-resolved high-frequency power traces.",
+            "metric": "Sixty-four percent violation detection rate versus forty-two percent",
+            "guardrail": "Apply when running bursty inference workloads · Skip when traffic is perfectly steady."
+          }
+        },
+        {
+          "persona": "03 · Platform FinOps",
+          "oldWay": {
+            "headline": "Flat cost allocation",
+            "steps": [
+              "Estimate shared power",
+              "Ignore request variance",
+              "Misallocate cloud bills"
+            ],
+            "friction": "Tenant billing relies on rough averages that fail to reflect the true energy cost of heavy queries."
+          },
+          "newWay": {
+            "headline": "Granular energy attribution",
+            "steps": [
+              "Track per-request energy",
+              "Attribute tenant costs",
+              "Optimize pricing tiers"
+            ],
+            "delta": "Reduces per-request energy attribution error by eighty-nine percent."
+          },
+          "diffExplainer": "Splitting electricity bills evenly penalizes efficient users and subsidizes heavy query loads. Granular energy attribution charges tenants fairly based on their actual computational power draw.",
+          "blueprint": {
+            "move": "Incorporate super-resolved per-request energy metrics into tenant cost attribution pipelines.",
+            "metric": "Eighty-nine percent reduction in energy attribution error",
+            "guardrail": "Apply in multi-tenant serving environments · Skip in single-tenant dedicated deployments."
+          }
+        }
+      ],
+      "tldr": "Software-defined temporal super-resolution unlocks high-frequency power visibility from existing logs, transforming cloud energy management."
+    }
+  ],
+  "faq": [
+    {
+      "q": "How does software-defined temporal super-resolution reconstruct high-frequency GPU power traces?",
+      "a": "A lightweight multilayer perceptron fuses coarse one-second NVML sensor readings with fine-grained request execution logs from the serving engine to estimate power at twenty hertz."
+    },
+    {
+      "q": "Why do traditional on-board sensor interfaces fail to capture GPU power spikes during AI inference?",
+      "a": "Interfaces like NVML report windowed averages at intervals of up to one second, which smooths out rapid millisecond power swings between compute-bound prefill and memory-bound decode phases."
+    },
+    {
+      "q": "What are the primary limitations of relying on software-based power super-resolution?",
+      "a": "The neural models require offline calibration against physical hardware sensors and may experience accuracy drift if underlying hardware architectures or workload patterns change significantly."
+    },
+    {
+      "q": "How does high-frequency power visibility improve multi-tenant cloud operations?",
+      "a": "It enables per-request energy attribution with high accuracy and powers closed-loop controllers to detect cap violations and protect data center power delivery infrastructure."
+    }
+  ],
+  "quality": {
+    "score": 80,
+    "scoreBefore": 16,
+    "revised": true,
+    "steps": [
+      "narration×3",
+      "editor1:10"
+    ],
+    "errors": [],
+    "warnings": [
+      "map.phase-detail",
+      "map.phase-detail",
+      "exp.deep-thin",
+      "exp.deep-thin",
+      "exp.deep-thin",
+      "exp.deep-thin",
+      "gloss.missing-concept",
+      "means.guardrail"
+    ]
+  },
+  "id": "2026-12-24T09-56",
+  "generatedAt": "2026-12-24T09:56:16.999Z",
+  "domain": "cloud",
+  "source": {
+    "title": "Software-Defined Temporal Super-Resolution of GPU Power Sensing for LLM Inference — arXiv cs.DC",
+    "url": "https://arxiv.org/abs/2612.38030"
+  },
+  "image": "episodes/cloud/img/dyn-2026-12-24T09-56.jpg",
+  "imageRemote": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/5a/Palit_GeForce_RTX_5090_Gamerock_20250530_HOF4166_RAW-Export.png/960px-Palit_GeForce_RTX_5090_Gamerock_20250530_HOF4166_RAW-Export.png?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+  "imageSourceId": "wiki:Palit_GeForce_RTX_5090_Gamerock_20250530_HOF4166_RAW-Export.png",
+  "imageAlt": "Wikipedia (Graphics card): Expansion card which generates a feed of output images to a display device"
+}
