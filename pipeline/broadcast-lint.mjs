@@ -33,10 +33,11 @@ const SLOP_TIER_A = /\b(delv(e|es|ed|ing)|underscor(e|es|ed|ing)|spearhead\w*|bo
 const SLOP_TIER_B = /\b(paradigms?|synerg\w*|orthogonal\w*|holistic\w*|utiliz\w*|operationaliz\w*|stakeholders?|unfair advantage|playbook|game[- ]chang\w*|10x|groundbreaking|jaw[- ]dropping|mind[- ]blowing|earth[- ]shattering|eye[- ]opening|breathtaking|bleeding[- ]edge|cutting[- ]edge|next[- ]gen(eration)?|seamless(ly)?|transformative|insane|wild)\b/i;
 const SLOP_TIER_C = /\b(in today'?s fast[- ]paced|in an era of|in the ever[- ]evolving|as we navigate|landscape of|realm of|it'?s worth noting|it is important to note|at its core|at the end of the day|the bottom line is|let'?s unpack|let'?s dive in|deep dive|here'?s the kicker|here'?s the thing|make no mistake)\b/i;
 
-// Hard-Banned Bureaucratic / Internal-Schema Robot Sludge & Canned AI Template Labels
+// Hard-Banned Bureaucratic / Academic-Essay / Formal-Brochure Sludge & Canned AI Template Labels
 const ROBOT_RUNG_RE = /\brung\s*[1-5]\s*\/\s*5\b/i;
 const ROBOT_HEADER_RE = /^[A-Z][A-Z &/-]{2,26}\s*[·|]\s*[^:\n]{2,45}:/;
-const ROBOT_JARGON_RE = /\b(operational mechanism|operates in sequence|causal crux|causal spine|mapped causally|aggregate household|sentiment bottlenecks?|liquidity gates?|physical retail settlement|provenance footer|watchlist move|practitioner move|zero-click triad|reality check\s*:)\b/i;
+const ROBOT_JARGON_RE = /\b(operational mechanism|operates in sequence|causal crux|causal spine|mapped causally|aggregate household|sentiment bottlenecks?|liquidity gates?|physical retail settlement|provenance footer|watchlist move|practitioner move|zero-click triad|reality check\s*:|underlying mechanisms?|primary research|tight schedules|observational traits|electrophysiological|endophenotypes?|moreover|furthermore|consequently|subsequently|additionally|facilitat(e|es|ed|ing)|demonstrat(e|es|ed|ing)|isolat(e|es|ed|ing) distinct|stratified)\b/i;
+const FORMAL_BROCHURE_BULLET_RE = /(?:^|\n)\s*[•\-*]\s*[A-Z][A-Za-z0-9 +&/-]{2,34}:\s+/;
 
 const NOT_X_ITS_Y = /\b((it'?s|this is|that'?s|they'?re)\s+not\s+(just|merely|simply|only|about)|more than (just|merely|simply)|move over,)\b/i;
 const RHETORICAL_QA = /\b(why does (this|it) matter\?|what'?s the catch\?|the catch\?|the result\?|the secret\?|sound familiar\?|what if i told you|ever wondered)\b/i;
@@ -45,10 +46,10 @@ const BANNED_CLOSER = /\b(thoughts\?|agree\?|drop a comment|bookmark this|save t
 const LINKEDIN_COMMENT_BRIDGE = /\b(link in (the )?(first )?comments?|in the first comment|check (the )?comments? below|see first comment)\b/i;
 const WITHHELD_TEASER = /\b(read more to find out|click to see the catch|here'?s the catch\s*[↓⬇]|full catch below)\b/i;
 
-// First-person builder voice + product benefit + humble feedback invitation checks
+// First-person casual friend voice + light product mention + casual feedback ask
 const FIRST_PERSON_RE = /\b(I|I'm|I've|I'd|my|me)\b/;
-const PRODUCT_FEATURE_RE = /\b(visual diagram|visual map|visual flowchart|step-by-step diagram|interactive diagram|architecture diagram|click(able)? (into |any )?(box|node|step|diagram)|plain[- ]english|plain language|expert (view|detail|caveat|toggle)|hover (glossary|definition)|240\+ languages|audio)\b/i;
-const FEEDBACK_ASK_RE = /\b(feedback|suggest\w*|advice|critique|improve\w*|curious how|love to hear|what would you change|feels clunky|poke around|give it a (spin|try)|tell me what)\b/i;
+const PRODUCT_FEATURE_RE = /\b(diagram\w*|flowchart\w*|visual map|audio|listen\w*|240\+ languages)\b/i;
+const FEEDBACK_ASK_RE = /\b(feedback|suggest\w*|advice|critique|improve\w*|curious how|how do you|what feels (off|clunky|annoying|weird)|poke around|give it a (spin|try|look)|tell me (what|honestly|brutally)|what sucks|rough around the edges)\b/i;
 
 const EMOJI_RE = /\p{Extended_Pictographic}/u;
 const MATH_BOLD_RE = /[\u{1D400}-\u{1D7FF}]/u;
@@ -68,7 +69,35 @@ const ALLOWED_CAPS = new Set([
   "SRAM", "DRAM", "EV", "GLP", "GLP-1", "GIP", "RTL", "FPGA", "ASIC", "EDA", "DFT", "BGP", "TLS",
   "TCP", "UDP", "HTTP", "HTTPS", "SNARK", "ZK", "QKD", "NEJM", "JAMA", "BMJ", "BJSM", "BIS",
   "RCT", "CVE", "POC", "SOC", "HPX", "NOCA", "IIT", "LRA", "LUFS", "PCB", "CAD", "DFM", "MFA", "TAP", "SDN",
+  "PDFS", "ARXIV", "TLDR",
 ]);
+
+function checkCasualBrevity(label, text, { maxParaChars = 235, maxSentenceWords = 24, requireLineBreaks = false } = {}, E, W) {
+  const s = String(text || "").trim();
+  if (!s) return;
+  if (FORMAL_BROCHURE_BULLET_RE.test(s)) {
+    E(`${label}.formal-bullets`, `${label} uses formal brochure bullets ('• Feature: ...') — write casual short friend-chat lines instead`);
+  }
+  const strippedUrls = s.replace(/https?:\/\/\S+/g, "").trim();
+  const paras = strippedUrls.split(/\n+/).map((p) => p.trim()).filter(Boolean);
+  if (requireLineBreaks && paras.length < 3) {
+    E(`${label}.no-linebreaks`, `${label} is lumped into ${paras.length} block(s) — break thoughts into short airy lines (3–14 words per line)`);
+  }
+  for (const p of paras) {
+    if (graphemes(p) > maxParaChars) {
+      E(`${label}.wall-of-text`, `${label} has a dense ${graphemes(p)}-char paragraph (max ${maxParaChars}) — split into short casual lines`);
+      break;
+    }
+  }
+  const sentences = strippedUrls.split(/[.?\n]+/).map((x) => x.trim()).filter(Boolean);
+  for (const sent of sentences) {
+    const wc = words(sent).length;
+    if (wc > maxSentenceWords) {
+      E(`${label}.long-sentence`, `${label} has a formal ${wc}-word sentence (max ${maxSentenceWords} words) — talk in short casual sentences like texting a friend`);
+      break;
+    }
+  }
+}
 
 function checkCommonProse(label, text, { maxEmdash = 2, allowUrls = false, domainId = "" } = {}, E, W) {
   const s = String(text || "").trim();
@@ -125,11 +154,12 @@ export function lintBroadcastPackage(pkg, { ep, domainId = "", ledger = [] } = {
   const shareUrl = `https://zephyrbrief.com/share/${domainId}/${ep?.id || ""}`;
   const primaryUrl = String(ep?.source?.url || "").trim();
 
-  // 1. X (Twitter): First-person builder Root (no URLs, 240-760 chars) + Reply (<=275 chars, link + humble feedback invite)
+  // 1. X (Twitter): Short casual friend-chat Root (no URLs, 110-360 chars) + Reply (<=275 chars, link + casual feedback ask)
   const x = pkg?.x || {};
   checkCommonProse("x.root", x.root, { maxEmdash: 3, allowUrls: false, domainId }, E, W);
+  checkCasualBrevity("x.root", x.root, { maxParaChars: 210, maxSentenceWords: 23, requireLineBreaks: true }, E, W);
   const xLen = graphemes(x.root);
-  if (xLen < 220 || xLen > 780) E("x.root-len", `x.root is ${xLen} chars (target 240–760)`);
+  if (xLen < 100 || xLen > 380) E("x.root-len", `x.root is ${xLen} chars (target 120–340 short casual lines)`);
   if (!FIRST_PERSON_RE.test(`${x.root || ""} ${x.reply || ""}`)) {
     E("x.first-person", "X thread must be narrated in first-person ('I' / 'my') as the builder, never dry 3rd-person news wire");
   }
@@ -158,9 +188,10 @@ export function lintBroadcastPackage(pkg, { ep, domainId = "", ledger = [] } = {
       const isLast = idx === skeets.length - 1;
       const g = graphemes(sk);
       const b = utf8Bytes(sk);
-      if (g > 295) E(`bsky.len-${idx + 1}`, `bluesky skeet ${idx + 1} is ${g} graphemes (hard max 295)`);
+      if (g > 275) E(`bsky.len-${idx + 1}`, `bluesky skeet ${idx + 1} is ${g} graphemes (keep breezy <= 275)`);
       if (b > 2950) E(`bsky.bytes-${idx + 1}`, `bluesky skeet ${idx + 1} exceeds UTF-8 byte cap`);
       checkCommonProse(`bsky.s${idx + 1}`, sk, { maxEmdash: 2, allowUrls: isLast, domainId }, E, W);
+      checkCasualBrevity(`bsky.s${idx + 1}`, sk, { maxParaChars: 215, maxSentenceWords: 23 }, E, W);
     });
     const fullBsky = skeets.join(" ");
     if (!FIRST_PERSON_RE.test(fullBsky)) {
@@ -175,11 +206,12 @@ export function lintBroadcastPackage(pkg, { ep, domainId = "", ledger = [] } = {
     }
   }
 
-  // 3. LinkedIn: 680–1,950 chars, authentic first-person builder story + pain point + product craft + genuine feedback ask
+  // 3. LinkedIn: 220–720 prose chars (excluding URLs), ultra-casual short-line friend chat ("how I feel" + short lines + zero brochure bullets)
   const li = String(pkg?.linkedin?.memo || "").trim();
-  checkCommonProse("linkedin", li, { maxEmdash: 5, allowUrls: true, domainId }, E, W);
-  const liLen = graphemes(li);
-  if (liLen < 680 || liLen > 1950) E("linkedin.len", `linkedin.memo is ${liLen} chars (target 750–1,850)`);
+  checkCommonProse("linkedin", li, { maxEmdash: 4, allowUrls: true, domainId }, E, W);
+  checkCasualBrevity("linkedin", li, { maxParaChars: 225, maxSentenceWords: 23, requireLineBreaks: true }, E, W);
+  const liProseLen = graphemes(li.replace(/https?:\/\/\S+/g, "").trim());
+  if (liProseLen < 220 || liProseLen > 740) E("linkedin.len", `linkedin.memo prose is ${liProseLen} chars excluding URLs (target 260–680 short casual lines, never a long formal essay)`);
   if (LINKEDIN_COMMENT_BRIDGE.test(li)) {
     E("linkedin.comment-bridge", "linkedin.memo contains 'link in first comment' bridge phrase (triggers 80% NLP suppression)");
   }
@@ -200,11 +232,12 @@ export function lintBroadcastPackage(pkg, { ep, domainId = "", ledger = [] } = {
     E("linkedin.product-pitch", "linkedin.memo must naturally explain zephyrbrief.com's benefits (clickable diagrams, audio, 240+ languages)");
   }
 
-  // 4. Threads: First-person builder Root <= 490 chars (0 URLs) + Reply <= 490 chars (/share/ link + humble feedback invite)
+  // 4. Threads: Short airy friend-chat Root <= 360 chars (0 URLs) + Reply <= 340 chars (/share/ link + casual feedback ask)
   if (pkg?.threads?.root) {
     checkCommonProse("threads.root", pkg.threads.root, { maxEmdash: 3, allowUrls: false, domainId }, E, W);
-    if (graphemes(pkg.threads.root) > 490) {
-      E("threads.root-len", `threads.root is ${graphemes(pkg.threads.root)} chars (max 490)`);
+    checkCasualBrevity("threads.root", pkg.threads.root, { maxParaChars: 215, maxSentenceWords: 23, requireLineBreaks: true }, E, W);
+    if (graphemes(pkg.threads.root) > 370) {
+      E("threads.root-len", `threads.root is ${graphemes(pkg.threads.root)} chars (max 370 — keep it short & casual)`);
     }
     const thReply = String(pkg.threads?.reply || "").trim();
     if (!thReply) E("threads.reply-empty", "threads.reply is empty");
@@ -239,6 +272,7 @@ export function lintBroadcastPackage(pkg, { ep, domainId = "", ledger = [] } = {
   }
   const rdBody = String(rd.starterComment || "").trim();
   checkCommonProse("reddit.comment", rdBody, { maxEmdash: 3, allowUrls: true, domainId }, E, W);
+  checkCasualBrevity("reddit.comment", rdBody, { maxParaChars: 260, maxSentenceWords: 24, requireLineBreaks: true }, E, W);
   if (!/zephyrbrief\.com/i.test(rdBody)) {
     E("reddit.disclosure-missing", "reddit.starterComment must include zephyrbrief.com link & disclosure");
   }

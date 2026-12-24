@@ -200,41 +200,39 @@ export async function runFourAgentDebate({ domain, ep, ledger = [], apiKey }) {
     },
   };
 
-  const builderPrompt = ({ patchContext = "" } = {}) => `You are Agent 1 (The First-Person Solo Builder & Storyteller) for zephyrbrief.com ("Frontier Research, Explained Visually").
-Draft an authentic, touching, 100% handwritten-feeling first-person builder story & broadcast package for "${domain.name}" (${domain.id}).
+  const builderPrompt = ({ patchContext = "" } = {}) => `You are Agent 1 (A Tired, Curious Engineer Texting a Close Friend) for zephyrbrief.com.
+Write an ultra-casual, short-line social post package for "${domain.name}" (${domain.id}) that reads 100% like you're texting a close friend about HOW YOU FEEL today.
 
-BRAND CONSTITUTION (FOLLOW THE 5-BEAT FIRST-PERSON BUILDER NARRATIVE ARC):
+BRAND CONSTITUTION (READ THE REFERENCE VIBE CAREFULLY):
 ${brandSection}
 
 GENERATION CHECKLIST (STRICT):
 ${checklistSection}
 
-RECENT OPENING PHRASES TO AVOID REPEATING (USE A FRESH PERSONAL MOMENT):
+RECENT OPENERS TO AVOID REPEATING (PICK A FRESH MOOD / TIME OF DAY):
 ${recentOpeners.join("\n") || "(none yet)"}
 
-VERIFIED EPISODE GROUND TRUTH (NEVER INVENT NUMBERS OR TOOLS):
+EPISODE CONTEXT (ONLY FOR 1 CASUAL EVERYDAY LINE — DO NOT DUMP JARGON):
 ${JSON.stringify(slimEp)}
 
 URLS & TARGETS:
 - Primary Source URL: ${primaryUrl}
-- ZephyrBrief Interactive Visual Diagram URL: ${shareUrl}
-- Real System Map Diagram PNG URL: ${ogUrl}
+- ZephyrBrief Link: ${shareUrl}
+- Diagram PNG URL: ${ogUrl}
 - Target Reddit Subreddit: r/${targetSub}
 
-CRITICAL FIRST-PERSON BUILDER STORYTELLING RULES:
-1. ALWAYS narrate in intimate first-person ("I", "my", "me") as a real engineer/builder juggling work and life. NEVER write like a third-person news wire, press release, or AI summary bot.
-2. Follow the 5-beat founder narrative naturally:
-   - Beat 1 (My Lived Frustration / Pain Point): Open with a relatable personal struggle tied to "${domain.name}" — getting tired of falling behind on frontier papers between work and life, staring at a dense 30-page PDF with no time to parse it, drowning in walls-of-text news aggregators, or having unread arXiv/journal tabs piling up. Vary the opening wording every single time.
-   - Beat 2 (Why I Built zephyrbrief.com & What Clicked in Today's Paper): Explain why I built an automated hourly pipeline (zephyrbrief.com) to turn dense releases into something I can actually digest in a couple of minutes — and use TODAY'S paper/release as the real example I was reading today (explain its core problem, mechanism/analogy, and verified concrete number in plain language, plus weave ONE honest limitation/caveat naturally into first-person reflection like "The one caveat I noticed when digging into the data is..." — NEVER write the canned label "Reality check:" or "Rung 1/5".."Rung 5/5").
-   - Beat 3 (How the Site Helps Us): Share the practical benefits clearly (on LinkedIn, 3 crisp "•" bullets work great, or natural builder prose):
-     • Plain-language breakdown: Pulls the latest research and rewrites the core problem, mechanism, and real-world takeaway without walls of text.
-     • Interactive clickable diagrams + audio: Step-by-step architecture/mechanism diagrams (like the attached PNG) synced with 2-host audio narration, so you can listen on a commute or pause and click any node to toggle plain-English intuition vs. expert details and hover definitions.
-     • 240+ languages: Native transcripts and audio across 240+ languages (free, no login wall) so non-English speakers don't have to wait for translated summaries.
-     (Note: NEVER claim React Flow, Remotion, or libraries not in the ground truth — describe our actual clickable interactive visual diagrams, 2-host TTS audio, and 240+ languages.)
-   - Beat 4 (Touching Builder Vulnerability): Share one humble behind-the-scenes challenge ("The trickiest part so far has been..." — e.g., keeping explanations engaging and clear without oversimplifying the real math, architecture, or experimental caveats behind a paper like this).
-   - Beat 5 (Sincere Ask for Feedback & Peer Advice): Close warmly by sharing the link in case it helps others here, asking how everyone else keeps up with releases in ${domain.name.toLowerCase()}, and humbly asking for honest feedback or suggestions on what to improve.
-3. NEVER use bureaucratic LLM sludge ("operational mechanism", "operates in sequence", "causal crux", "aggregate household", "liquidity gates", "provenance footer", "practitioner move", "Reality check:").
-4. ZERO emojis, ZERO hashtags, ZERO "!", ZERO "...", ZERO "Not X, it's Y", ZERO rhetorical "The catch?", ZERO "link in first comment".
+NON-NEGOTIABLE FRIEND-CHAT RULES:
+1. WRITE LIKE YOU TEXT A FRIEND:
+   - Super short sentences. Super short fragments ("30 pages.", "Closed the tab.", "Two minutes with coffee.", "Brain was fried.").
+   - Put almost every sentence on its own line ("\\n" or "\\n\\n").
+   - EVERY paragraph block MUST be <= 200 chars, and EVERY sentence MUST be <= 20 words!
+   - NEVER write formal paragraphs. NEVER write formal "• Title: Description" bullets. NEVER lecture like a professor or science journalist.
+2. 80% HOW I FEEL, 20% THE PAPER:
+   - Focus on your mood: feeling behind, tired after work, annoyed by 30-page PDFs or walls of text, relieved when clicking through your little weekend project (zephyrbrief.com) + listening to the 2-minute audio finally made it click, feeling a bit vulnerable sharing something rough.
+   - Mention today's paper in JUST ONE casual, everyday sentence a 15-year-old friend gets instantly + a quick casual caveat ("though it's still early / small sample"). Zero scientific jargon!
+   - Casually mention clicking the diagram, listening to the audio, or 240+ languages in normal spoken words — never like an ad.
+   - End like asking a friend over coffee: admit it's still kinda rough ("tbh hardest part is...") and ask them honestly what feels clunky/off or how they keep up.
+3. ZERO emojis, ZERO hashtags, ZERO "!", ZERO "...", ZERO "Reality check:", ZERO "Rung X/5", ZERO "Not X, it's Y", ZERO "link in first comment".
 
 ${patchContext}
 
@@ -242,37 +240,37 @@ Return ONLY valid JSON with this exact shape:
 {
   "claimLedger": [{"claim": "...", "sourceField": "...", "verbatimEvidence": "..."}],
   "x": {
-    "single": "STRICTLY <=200 chars, ZERO URLs. First-person ('I' / 'my') mini builder hook: why parsing today's ${domain.name.toLowerCase()} paper by hand felt brutal + the core plain-English takeaway I mapped (complete sentences).",
-    "root": "280-540 chars, ZERO URLs. First-person builder story ('I' / 'my'): my frustration keeping up with dense ${domain.name.toLowerCase()} papers between work and life, what clicked when my zephyrbrief pipeline broke today's paper down into a visual map (plain-English mechanism + verified fact), and 1 honest caveat I noticed in the data (NO 'Reality check:' label).",
-    "reply": "<=255 chars. Built clickable diagrams (plain-English vs expert node views), 2-host audio & 240+ languages here — would genuinely love feedback on what to improve: ${shareUrl}\\nSource: ${primaryUrl}"
+    "single": "STRICTLY <=170 chars, ZERO URLs. 2-3 super short spoken sentences ('I' / 'my') about feeling too fried for a 30-page ${domain.name.toLowerCase()} PDF today + the 10-word gist I got from mapping it.",
+    "root": "140-310 chars, ZERO URLs, MUST have '\\n' line breaks between short lines (3-14 words per line, max 20 words/sentence). How I felt opening today's ${domain.name.toLowerCase()} paper + 1 dead-simple line on what clicked (and why it's still early).",
+    "reply": "<=235 chars. Ran it through my little weekend tool (simple diagram + 2-min audio in 240+ languages). Still rough tbh — tell me what feels off? ${shareUrl}\\nPaper: ${primaryUrl}"
   },
   "bluesky": {
     "skeets": [
-      "Skeet 1: STRICTLY <=280 chars, ZERO URLs. First-person ('I' / 'my') pain point keeping up with dense ${domain.name.toLowerCase()} papers + what clicked when I mapped today's breakthrough into an interactive diagram (attached PNG).",
-      "Skeet 2: STRICTLY <=280 chars, ZERO URLs. One honest caveat I noticed in the paper (no 'Reality check:' label) + why I built zephyrbrief.com (clickable diagrams, 2-host audio, 240+ languages) and what's been trickiest to tune.",
-      "Skeet 3: STRICTLY <=265 chars. Sharing the interactive diagram here in case it saves you PDF-squinting — would love your feedback or suggestions: ${shareUrl}\\nSource: ${primaryUrl}"
+      "Skeet 1: 110-230 chars, ZERO URLs, short '\\n' lines. My mood today (brain fried / too many tabs) + opening today's ${domain.name.toLowerCase()} paper and getting the simple gist.",
+      "Skeet 2: 110-230 chars, ZERO URLs, short '\\n' lines. Quick honest caveat + why I ran it through my little diagram & audio site (240+ languages). Still kinda rough tbh.",
+      "Skeet 3: <=240 chars. If you have 30 seconds to poke around, tell me honestly what feels clunky? ${shareUrl}\\nPaper: ${primaryUrl}"
     ]
   },
   "threads": {
-    "root": "<=455 chars, ZERO URLs. First-person ('I' / 'my') builder story: my frustration trying to parse 30-page ${domain.name.toLowerCase()} PDFs between work and life, what clicked when I turned today's paper into an interactive diagram (plain-English takeaway + honest caveat), and what was trickiest to explain.",
-    "reply": "<=325 chars. I built zephyrbrief.com so you can click any diagram box (plain-English vs expert details), listen via 2-host audio in 240+ languages, free. Would love your honest feedback or advice: ${shareUrl}\\nSource: ${primaryUrl}"
+    "root": "140-300 chars, ZERO URLs, short '\\n' lines (3-13 words per line). How I felt staring at another dense ${domain.name.toLowerCase()} paper today + the 1-line everyday takeaway (and quick caveat) once I mapped it out.",
+    "reply": "<=260 chars. Built zephyrbrief.com for myself so I can click around a simple diagram + listen in 240+ languages instead of reading walls of text. Still rough — would love honest feedback: ${shareUrl}\\nPaper: ${primaryUrl}"
   },
   "linkedin": {
-    "memo": "850-1650 chars. Must read like an authentic, touching handwritten LinkedIn post from a solo engineer ('I' / 'my'). Line 1 (<=185 chars above '...more') opens in first-person with my personal frustration & why I built an automated pipeline for interactive diagrams + audio. Paragraph 2 shares the real human pain point (between work and life, 30-page PDFs & walls-of-text news feeds are brutal) and uses TODAY'S ${domain.name.toLowerCase()} paper as the concrete example I was exploring today (plain-language mechanism, verified number, and 1 natural caveat without 'Reality check:'). Next, walk through how zephyrbrief.com helps (3 clean '•' bullets: plain-language breakdown, interactive clickable diagrams synced with 2-host audio, and 240+ languages) with ${shareUrl} and primary source (${primaryUrl}). Then 1 humble sentence on 'The trickiest part so far...' (keeping explanations engaging without oversimplifying the real math/architecture). Close with a warm question asking how others keep up + inviting honest feedback and suggestions on the site. NEVER write 'link in first comment'."
+    "memo": "360-740 chars TOTAL (SHORT!). 8 to 13 breezy, short '\\n' / '\\n\\n' lines (3-15 words per line, ZERO bullets, ZERO dense paragraphs >200 chars, ZERO sentences >20 words). Line 1: casual 'how I feel' mood ('Honestly, I've been feeling so behind lately.' / 'My brain was completely fried after work today.'). Next few short lines: opening today's paper, seeing a wall of text, almost closing the tab. Next short lines: running it through my little weekend project (${shareUrl}) — 2 minutes clicking the diagram + listening to the audio, plus 1 super casual sentence on what the paper showed (and why it's still early), works in 240+ languages too. Next 2 short lines: 'Still kinda rough tbh. Hardest part is...' + warm casual ask ('If you poke around for 30s, tell me what feels annoying or off?') + '(Paper: ${primaryUrl})'."
   },
   "reddit": {
     "mode": "human_only",
     "subreddit": "${targetSub}",
     "linkUrl": "${primaryUrl}",
-    "title": "Clear, intriguing, jargon-free human title explaining what the study or engineering release accomplishes (zero ALL-CAPS words, zero '!')",
-    "starterComment": "Humble 3-paragraph first-person Markdown comment: (1) Why this paper caught my eye + plain-English walkthrough of the problem and 3-step mechanism, (2) One honest limitation/caveat in the evidence (never write 'Reality check:'), (3) Transparent builder note: Between work and life I kept falling behind on dense PDFs, so I built an interactive clickable diagram + 2-host audio breakdown (with 240+ languages) for this paper on https://zephyrbrief.com (${shareUrl}) alongside the primary source (${primaryUrl}) — would genuinely appreciate any critique or suggestions on what feels clunky."
+    "title": "Simple, conversational human title on what the paper found (zero ALL-CAPS, zero '!')",
+    "starterComment": "3-4 short, casual paragraphs (each <=230 chars, every sentence <=20 words, like chatting in comments): (1) Why I clicked this paper + 2 simple sentences on how it works, (2) Quick honest caveat on what's still unproven, (3) Casual dev note: my brain gets fried by 30-page PDFs after work, so I built a little diagram + 2-min audio page for it on https://zephyrbrief.com (${shareUrl}, 240+ languages, paper: ${primaryUrl}). Still rough — tell me brutally what feels clunky."
   },
   "discord": {
-    "title": "<=85 chars clear plain-English headline",
-    "description": "1-2 first-person builder sentences on why this paper caught my eye and the pain point it addresses",
-    "cruxField": "First-person plain-English walkthrough of how the mechanism works step by step",
-    "hypeField": "One honest caveat I noticed in the paper's evidence (no 'Reality check:' prefix)",
-    "moveField": "Click any box in the interactive diagram (Plain + Expert views, 2-host audio & 240+ languages) — feedback welcome"
+    "title": "<=75 chars casual everyday title",
+    "description": "1-2 short casual sentences on my mood opening this paper today",
+    "cruxField": "1-2 short casual sentences explaining the gist like telling a friend over coffee",
+    "hypeField": "1 short casual sentence on why it is still early or limited",
+    "moveField": "Poke around the diagram + 2-min audio (240+ languages) and tell me what feels off"
   }
 }`;
 
@@ -283,7 +281,7 @@ Return ONLY valid JSON with this exact shape:
     const lintRes = lintBroadcastPackage(candidatePkg, { ep, domainId: domain.id, ledger });
     const [a2, a3, a4] = await Promise.all([
       callGeminiJson(
-        `You are Agent 2 (Source Fact-Checker). Audit this broadcast package against the episode ground truth.
+        `You are Agent 2 (Light-Touch Fact Checker). Verify ONLY that the casual 1-line paper gist & casual caveat do not invent fake numbers or contradict the episode ground truth. IMPORTANT: We WANT ultra-short, casual, jargon-free friend-chat — NEVER penalize a post for omitting technical details or academic terms.
 RUBRIC:
 ${rubricSection}
 EPISODE GROUND TRUTH:
@@ -291,12 +289,13 @@ ${JSON.stringify(slimEp)}
 CANDIDATE PACKAGE:
 ${JSON.stringify(candidatePkg)}
 
-Score epistemic_fidelity (0-25). Trigger "VETO-1" if any number/claim is fabricated; trigger "VETO-2" if personal medical/financial advice appears.
+Score epistemic_fidelity (0-25). Trigger "VETO-1" ONLY if a stated fact/number directly contradicts the source; trigger "VETO-2" if personal medical/financial advice appears.
 Return ONLY JSON: {"epistemic_fidelity": 0, "veto": null, "indictments": [{"platform":"...","flaw":"...","requiredFix":"..."}]}`,
         apiKey
       ),
       callGeminiJson(
-        `You are Agent 3 (First-Person Builder Authenticity & Anti-Slop Editor). Kill ANY third-person news-anchor tone, canned "Reality check:" labels, dry bureaucratic robot prose ("operational mechanism", "Rung 3/5", "DOMAIN · Source:"), or fake marketing hype. Every post MUST feel like a real, humble engineer ("I" / "my") narrating their lived frustration with dense PDFs/walls of text, what clicked in today's paper, and what has been tricky to build.
+        `You are Agent 3 (Casual Friend-Chat Rhythm & Mood Judge). Ask one ruthless question: "Would a normal engineer actually send this to a close friend, or is it formal essay / AI summary / corporate brochure text?"
+We want SUPER SHORT lines (3-14 words per line), lots of line breaks, spoken contractions (I've, I'm, it's, don't, tbh, kinda), and 80% focus on HOW I FEEL (tired, behind on tabs, relieved over coffee, nervous sharing something rough).
 RUBRIC:
 ${rubricSection}
 DETERMINISTIC LINT REPORT:
@@ -304,12 +303,12 @@ ${JSON.stringify({ errors: lintRes.errors, warns: lintRes.warns })}
 CANDIDATE PACKAGE:
 ${JSON.stringify(candidatePkg)}
 
-Score builder_story_and_empathy (0-25) and platform_fit (0-10). Trigger "VETO-3" if ANY post reads like an AI news summary or corporate marketing template instead of an intimate, touching first-person builder story.
+Score builder_story_and_empathy (0-25) and platform_fit (0-10). Trigger "VETO-3" if ANY post has dense formal paragraphs, academic lecture wording, or formal "• Feature:" bullets instead of breezy friend-chat lines.
 Return ONLY JSON: {"builder_story_and_empathy": 0, "platform_fit": 0, "veto": null, "indictments": [{"platform":"...","flaw":"...","requiredFix":"..."}]}`,
         apiKey
       ),
       callGeminiJson(
-        `You are Agent 4 (Builder Benefit & Community Feedback Judge). Ensure readers scrolling LinkedIn, Bluesky, Threads, and X feel a genuine human connection to the builder: they immediately grasp why I built zephyrbrief.com, how clickable diagrams + 2-host audio + 240+ languages save them from 30-page walls of text, and feel warmly invited to try it and share honest feedback/suggestions.
+        `You are Agent 4 (Warm Vibe & Honest Feedback-Ask Judge). Ensure the post feels genuinely endearing and relatable — my little diagram + audio project (zephyrbrief.com, 240+ languages) comes up naturally as something I built to save my own sanity, and the closing question feels like a real friend asking "tell me honestly what feels clunky or off?".
 RUBRIC:
 ${rubricSection}
 SOURCE & EPISODE:
@@ -317,7 +316,7 @@ ${JSON.stringify({ source: ep.source, headline: ep.headline })}
 CANDIDATE PACKAGE:
 ${JSON.stringify(candidatePkg)}
 
-Score product_benefit_and_feedback_ask (0-25) and signal_worthiness (0-15). Trigger "VETO-4" if the underlying story is boring routine business/shopping news or vendor PR, OR if the post lacks a genuine first-person builder reason + humble ask for feedback/suggestions.
+Score product_benefit_and_feedback_ask (0-25) and signal_worthiness (0-15). Trigger "VETO-4" if the topic is boring wire/PR news OR if the post sounds like a formal sales pitch instead of a friend sharing a rough weekend project.
 Return ONLY JSON: {"product_benefit_and_feedback_ask": 0, "signal_worthiness": 0, "veto": null, "indictments": [{"platform":"...","flaw":"...","requiredFix":"..."}]}`,
         apiKey
       ),
@@ -345,7 +344,7 @@ Return ONLY JSON: {"product_benefit_and_feedback_ask": 0, "signal_worthiness": 0
   const hasVeto4 = audit.vetoes.some((v) => String(v?.code || v).includes("VETO-4"));
   if (!hasVeto4 && (audit.rawScore < MIN_DEBATE_SCORE || !audit.lintRes.ok || audit.vetoes.length > 0)) {
     const patchInstructions = `SURGICAL REVISION REQUIRED (Round 2).
-Eliminate EVERY deterministic lint error first, rewrite into an authentic, touching first-person builder story ('I' / 'my' — lived frustration with dense PDFs/walls of text -> why I built zephyrbrief.com & what clicked in today's paper + natural caveat with ZERO 'Reality check:' label -> clickable diagrams / 2-host audio / 240+ languages benefits -> humble 'trickiest part' reflection -> sincere ask for feedback/suggestions):
+Fix EVERY lint error first, cut ALL formal paragraphs/academic words/bullets, and rewrite into super short, breezy friend-chat lines (3-14 words per line, max 20 words per sentence, 80% about HOW I FEEL today):
 
 DETERMINISTIC LINT ERRORS TO ELIMINATE:
 ${JSON.stringify(audit.lintRes.errors)}
