@@ -1,0 +1,516 @@
+{
+  "headline": "Unpatched Windows SMB Flaw Exposes File Shares to Forgery",
+  "scenes": [
+    {
+      "type": "system",
+      "title": "AES-GMAC Nonce Reuse in SMB 3.1.1 Signing",
+      "narration": "Ava: Wait, hold on. <short pause> Microsoft just warned about an unpatched zero day in their network file sharing protocol?\nBrian: Exactly, Ava. When systems negotiate the AES GMAC algorithm, a nonce reuse flaw lets an attacker forge valid session signatures.\nAva: <chuckle> So an adversary sitting in the middle can just rewrite shared files without even having a password?\nBrian: Spot on. Without unique nonces, message authentication completely breaks down, granting full unauthenticated access to sensitive network storage.",
+      "i18n": {
+        "zh-CN": "Ava: 等下，先别划。<short pause> 微星……不对，微软刚发了警报说他们那个网络文件共享协议里有个没补的零日漏洞？\nBrian: 答对了，Ava。系统在协商那个啥 AES GMAC 算法的时候，随机数重用有个硬伤，黑客能直接伪造出有效的会话签名。\nAva: <chuckle> 意思是中间人搁那儿一坐，不用密码就能把共享文件随便改了？\nBrian: 绝了，完全在点上。随机数一旦不带变的，消息认证当场就得歇菜，等于直接把敏感的网络存储大门敞开，谁来都能随便进。"
+      },
+      "hook": "Nonce reuse in SMB session signing allows attackers to forge signatures and manipulate network file traffic without credentials.",
+      "signals": [],
+      "layers": [
+        {
+          "id": "l1",
+          "label": "Adversary & Surface",
+          "boundary": false
+        },
+        {
+          "id": "l2",
+          "label": "Trust Boundary Gate",
+          "boundary": true
+        },
+        {
+          "id": "l3",
+          "label": "Execution / Crypto Core",
+          "boundary": false
+        },
+        {
+          "id": "l4",
+          "label": "Protected Assets",
+          "boundary": false
+        }
+      ],
+      "nodes": [
+        {
+          "id": "n1",
+          "layer": "l1",
+          "label": "Adversary Intercept",
+          "badge": "ADVERSARY",
+          "tone": "input",
+          "crux": false,
+          "plainName": "Network Traffic Interceptor",
+          "plain": "An attacker intercepts network traffic passing between the client and file server.",
+          "intuition": "Think of it like a sneaky bystander listening in on a conversation between two people in a hallway.",
+          "deep": "An adversary positions themselves as a man in the middle on the local network protocol path to capture session binding packets between client and server. By inspecting initial connection handshakes, the threat actor prepares to alter unencrypted message streams. This intercept vector enables subsequent signature forgery attacks without requiring valid user credentials.",
+          "mechanism": "Intercepts network protocol packets during session establishment.",
+          "constraint": "Requires network positioning between victim and file server."
+        },
+        {
+          "id": "n2",
+          "layer": "l1",
+          "label": "Traffic Inspection",
+          "badge": "SURFACE",
+          "tone": "input",
+          "crux": false,
+          "plainName": "Session Monitor",
+          "plain": "The attacker watches the negotiation of security settings during session setup.",
+          "intuition": "Like checking what language two people agree to speak before sharing secrets.",
+          "deep": "The network inspection vector monitors session negotiation parameters to identify when client and server select vulnerable cipher suite options. The adversary watches for the negotiation of the AES-GMAC algorithm across network file-sharing protocol traffic. Identifying this cipher choice is critical before proceeding with packet injection.",
+          "mechanism": "Exposes session negotiation parameters to adversary inspection.",
+          "constraint": "Limited to unencrypted protocol negotiation headers."
+        },
+        {
+          "id": "n3",
+          "layer": "l2",
+          "label": "Session Negotiation",
+          "badge": "TRUST GATE",
+          "tone": "lever",
+          "crux": false,
+          "plainName": "Security Handshake",
+          "plain": "Client and server agree on cryptographic signing algorithms for the session.",
+          "intuition": "Like picking a specific seal stamp that both parties agree to place on every letter.",
+          "deep": "The trust gate manages session negotiation for cipher suite selection, evaluating whether client and server agree on AES-GMAC signing parameters. During session binding, cryptographic capabilities are exchanged across the network protocol. If the endpoints negotiate vulnerable signing settings, the session becomes susceptible to nonce reuse.",
+          "mechanism": "Establishes session negotiation rules for encryption and signing.",
+          "constraint": "Must select algorithms supported by both client and server."
+        },
+        {
+          "id": "n4",
+          "layer": "l2",
+          "label": "Nonce Generation",
+          "badge": "CRYPTO",
+          "tone": "guard",
+          "crux": true,
+          "plainName": "Unique Code Generator",
+          "plain": "The server generates single-use numbers to secure every signed message.",
+          "intuition": "Like stamping each document with a unique sequential badge number that must never repeat.",
+          "deep": "The cryptographic engine creates a cryptographic nonce for every signed packet, but implementation flaws trigger repeated nonce reuse during session binding. Reusing nonces under the same key fundamentally undermines session signing security. This weakness allows an unauthenticated threat actor to bypass tamper protection mechanisms.",
+          "mechanism": "Generates cryptographic nonce values for session signing.",
+          "constraint": "Fails when implementation flaw allows repeated nonce reuse."
+        },
+        {
+          "id": "n5",
+          "layer": "l3",
+          "label": "AES-GMAC Engine",
+          "badge": "CRYPTO",
+          "tone": "core",
+          "crux": false,
+          "plainName": "Signature Calculation",
+          "plain": "The algorithm computes authentication codes using session keys and nonces.",
+          "intuition": "The mathematical machine that seals each package using the agreed stamp and fresh code.",
+          "deep": "The gmac algorithm relies on unique cryptographic nonce inputs to maintain security. When nonce reuse occurs during session binding, the underlying keying material is compromised, breaking message authentication. This mathematical degradation allows an attacker to generate valid signatures for arbitrary network protocol messages.",
+          "mechanism": "Computes message authentication codes for session traffic.",
+          "constraint": "Security completely degrades if nonces repeat under the same key."
+        },
+        {
+          "id": "n6",
+          "layer": "l3",
+          "label": "Signature Forgery",
+          "badge": "DETECTOR",
+          "tone": "core",
+          "crux": false,
+          "plainName": "Packet Forgery",
+          "plain": "The attacker uses repeated nonces to forge valid digital signatures.",
+          "intuition": "Copying the exact layout of a repeated stamp to create convincing fake approvals.",
+          "deep": "By exploiting nonce reuse in the gmac algorithm, an attacker performs packet injection with valid forged signatures without account credentials. The adversary manipulates active message streams directly on the wire. Bypassing session signing controls enables unauthorized modification of command traffic.",
+          "mechanism": "Executes signature forgery on intercepted session packets.",
+          "constraint": "Only works on sessions negotiating vulnerable signing modes."
+        },
+        {
+          "id": "n7",
+          "layer": "l4",
+          "label": "Shared File Core",
+          "badge": "ASSET",
+          "tone": "outcome",
+          "crux": false,
+          "plainName": "Protected Enterprise Files",
+          "plain": "Forged commands let attackers read, change, or delete shared file storage.",
+          "intuition": "The central bank vault where all company files and documents are stored.",
+          "deep": "The file system share accepts forged requests, granting unauthenticated access to read, modify, or delete sensitive asset data. Because session signing verification was bypassed at the protocol layer, the server trusts the tampered traffic. This results in complete exposure of protected files on enterprise storage.",
+          "mechanism": "Stores protected data targeted by unauthenticated access.",
+          "constraint": "Exposed directly if session signing verification is bypassed."
+        }
+      ],
+      "edges": [
+        {
+          "from": "n1",
+          "to": "n2",
+          "label": "intercepts traffic",
+          "effect": "flow"
+        },
+        {
+          "from": "n2",
+          "to": "n3",
+          "label": "requests session",
+          "effect": "flow"
+        },
+        {
+          "from": "n3",
+          "to": "n4",
+          "label": "selects gmac",
+          "effect": "flow"
+        },
+        {
+          "from": "n4",
+          "to": "n5",
+          "label": "reuses nonce",
+          "effect": "fault"
+        },
+        {
+          "from": "n5",
+          "to": "n6",
+          "label": "calculates hash",
+          "effect": "flow"
+        },
+        {
+          "from": "n6",
+          "to": "n7",
+          "label": "forges commands",
+          "effect": "fault"
+        },
+        {
+          "from": "n1",
+          "to": "n6",
+          "label": "injects packets",
+          "effect": "flow"
+        }
+      ],
+      "flow": [
+        "n1",
+        "n2",
+        "n3",
+        "n4",
+        "n5",
+        "n6",
+        "n7"
+      ],
+      "explain": {
+        "oneLine": "An unpatched Windows file sharing bug lets network attackers fake security signatures and tamper with enterprise files without passwords.",
+        "analogy": "Think of it like a security guard stamping visitor badges using identical sequential numbers for every guest. Once a sneaky observer figures out the repeating badge number pattern, they can print fake credentials and walk right into the vault.",
+        "flowSummary": "The exploit begins when an attacker intercepts session negotiation on the network protocol layer. Nonce reuse in the gmac algorithm breaks message authentication, allowing signature forgery and direct unauthenticated access to any file system share.",
+        "flowPhases": [
+          {
+            "title": "Intercepting Negotiation Traffic",
+            "nodeIds": [
+              "n1",
+              "n2"
+            ],
+            "detail": "An attacker acts as a man in the middle on the network protocol layer to intercept initial client and server communication. They carefully examine incoming traffic to detect active session binding handshakes between network endpoints. By capturing these initial negotiation packets, the adversary identifies whether endpoints intend to negotiate security parameters for file sharing."
+          },
+          {
+            "title": "Negotiating AES-GMAC Nonces",
+            "nodeIds": [
+              "n3",
+              "n4"
+            ],
+            "detail": "During session negotiation, the client and server select active cipher suite algorithms to enforce message authentication. However, protocol implementation weaknesses cause repeated nonce reuse of the cryptographic nonce across session binding attempts. This cryptographic failure directly compromises the integrity of the AES-GMAC signing engine, leaving the session open to exploitation."
+          },
+          {
+            "title": "Forging Authenticated Commands",
+            "nodeIds": [
+              "n5",
+              "n6",
+              "n7"
+            ],
+            "detail": "The gmac algorithm fails under nonce reuse, enabling signature forgery and packet injection without valid user credentials. An unauthenticated adversary on the wire can forge valid SMB requests and responses for the active session. This bypasses tamper protection entirely, granting full unauthenticated access to read, modify, or delete files on the file system share."
+          }
+        ],
+        "whyCare": "Unauthenticated network attackers can tamper with or wipe shared network files across enterprise Windows systems."
+      },
+      "glossary": [
+        {
+          "term": "man in the middle",
+          "def": "An attack position where an adversary secretly intercepts and relays communications between two systems.",
+          "aka": [
+            "man-in-the-middle",
+            "mitm"
+          ]
+        },
+        {
+          "term": "session binding",
+          "def": "The process of associating established security contexts and authentication keys with a specific network connection.",
+          "aka": [
+            "session bind",
+            "session binds"
+          ]
+        },
+        {
+          "term": "network protocol",
+          "def": "A set of rules governing how data packets are transmitted and verified across network connections.",
+          "aka": [
+            "network file-sharing protocol",
+            "protocol"
+          ]
+        },
+        {
+          "term": "cipher suite",
+          "def": "A standardized set of algorithms used to secure network connections through encryption and authentication.",
+          "aka": [
+            "cipher suites"
+          ]
+        },
+        {
+          "term": "nonce reuse",
+          "def": "A cryptographic flaw where a unique number is mistakenly used more than once under the same key.",
+          "aka": [
+            "nonce-reuse",
+            "nonce reusing"
+          ]
+        },
+        {
+          "term": "cryptographic nonce",
+          "def": "A random or unique number generated for a single cryptographic operation to prevent replay attacks.",
+          "aka": [
+            "nonce",
+            "nonces"
+          ]
+        },
+        {
+          "term": "message authentication",
+          "def": "A security mechanism verifying that a received packet originated from an authorized sender and was unchanged.",
+          "aka": [
+            "authentication",
+            "authenticated"
+          ]
+        },
+        {
+          "term": "gmac algorithm",
+          "def": "Galois Message Authentication Code mode, a fast cryptographic signing method relying on strict nonce uniqueness.",
+          "aka": [
+            "aes-gmac",
+            "gmac"
+          ]
+        },
+        {
+          "term": "signature forgery",
+          "def": "Creating a mathematically valid authentication signature without possessing the secret cryptographic key.",
+          "aka": [
+            "forgery",
+            "forge signatures"
+          ]
+        },
+        {
+          "term": "packet injection",
+          "def": "Inserting forged or unauthorized data packets into an active network communication stream.",
+          "aka": [
+            "inject packets",
+            "injected packets"
+          ]
+        },
+        {
+          "term": "tamper protection",
+          "def": "Cryptographic signing applied to file sharing traffic to ensure packets cannot be altered in transit.",
+          "aka": [
+            "smb signing",
+            "session signing"
+          ]
+        },
+        {
+          "term": "unauthenticated access",
+          "def": "Gaining authorization to read or modify protected resources without providing valid user credentials.",
+          "aka": [
+            "unauthenticated",
+            "unauthenticated threat actors"
+          ]
+        },
+        {
+          "term": "file system share",
+          "def": "A network directory or storage resource made accessible to remote client machines over SMB.",
+          "aka": [
+            "shared files",
+            "file shares",
+            "smb shares"
+          ]
+        }
+      ],
+      "stress": {
+        "label": "What if adversary forces AES-GMAC fallback?",
+        "targetNode": "n3",
+        "path": [
+          "n3",
+          "n4",
+          "n5",
+          "n6"
+        ],
+        "outcome": "exposed",
+        "detail": "If an attacker forces session negotiation to select AES-GMAC, nonce reuse instantly triggers signature forgery. The trust boundary fails, permitting unauthorized file modification."
+      }
+    },
+    {
+      "type": "crux",
+      "title": "Is the SMB Signing Vulnerability Exploitable?",
+      "narration": "Ava: Okay, hear me out-- <short pause> how practical is a man in the middle attack on enterprise file sharing traffic?\nBrian: From first principles, it requires position on the network to intercept session binding traffic, but zero account credentials are required.\nAva: <laugh> So an attacker doesn't even need to crack a password, just sit on the wire and forge signatures!\nBrian: Exactly. Samba already patched their implementation, but Windows clients and servers remain unpatched until Microsoft releases official security updates.",
+      "i18n": {
+        "zh-CN": "Ava: 听我说哈——<short pause> 中间人攻击企业文件共享流量，这招到底有多可行？\nBrian: 从底层逻辑来看，这得在网络里占个位子去拦截会话绑定流量，但完全不需要任何账号凭证。\nAva: <laugh> 所以攻击者连密码都不用破解，直接在网线上一蹲就能伪造签名了呗！\nBrian: 没跑。Samba 那边倒是把漏洞补了，可 Windows 客户端和服务器还得等微软发官方安全补丁呢。"
+      },
+      "verdict": {
+        "level": "solid",
+        "stage": 2,
+        "headline": "Real and confirmed — flaw verified by Samba and acknowledged by Microsoft advisory.",
+        "why": "Official advisories from Microsoft and Samba confirm that protocol-level nonce reuse enables signature forgery without credentials."
+      },
+      "maturity": {
+        "rungs": [
+          "1 · Math Theory",
+          "2 · Lab PoC",
+          "3 · Weaponized Exploit",
+          "4 · Active Wild CVE",
+          "5 · Patched / Standard"
+        ],
+        "activeRung": 4,
+        "evidenceNote": "Microsoft advisory CVE-2026-126983 and Samba security releases 4.25.3, 4.24.10, 4.23.14"
+      },
+      "claimCheck": {
+        "claim": "Unauthenticated attackers can forge SMB signatures and read, modify, or delete shared files.",
+        "shown": "Samba confirmed nonce reuse on session binds in protocol spec; Microsoft published advisory advising customer mitigations.",
+        "missing": "Automated patch binary for Windows endpoints is currently in development by Microsoft."
+      },
+      "watch": {
+        "up": "Microsoft releases official security updates fixing nonce generation across Windows client and server platforms.",
+        "down": "Public proof of concept exploit code surfaces, triggering automated mass exploitation attempts on local networks."
+      },
+      "caveat": "Exploitation requires an attacker to achieve man-in-the-middle network placement to intercept active SMB 3.1.1 sessions negotiating AES-GMAC."
+    },
+    {
+      "type": "advantage",
+      "title": "What this means for your infrastructure",
+      "narration": "Ava: So while we wait for Microsoft to release an official patch, what's the play for security teams right now?\nBrian: <sigh> The immediate mitigation is disabling AES GMAC negotiation or restricting unencrypted SMB traffic at the network boundary.\nAva: Right, so AppSec teams need to audit cipher suite preferences immediately instead of assuming signing saves them.\nBrian: <chuckle> Exactly. If your cryptographic boundaries fail at the protocol layer, all downstream storage controls are completely bypassed.",
+      "i18n": {
+        "zh-CN": "Ava: 微软官方补丁还没出这会儿，安全团队到底该怎么搞？\nBrian: <sigh> 眼下最快的缓解办法就是关掉 AES GMAC 协商，或者直接在网关那头把没加密的 SMB 流量全卡死。\nAva: 行，那应用安全团队得赶紧去把密码套件的偏好设置翻个底朝天，别总指望加个签名就能万事大吉。\nBrian: <chuckle> 就是嘛。协议层面的加解密边界一旦失守，后面的那些存储控制全都是摆设。"
+      },
+      "actionability": "protocol",
+      "directions": [
+        {
+          "persona": "01 · CISO & Threat Lead",
+          "oldWay": {
+            "headline": "Relying on Default SMB Signing",
+            "steps": [
+              "Enable standard signing",
+              "Assume traffic is untampered",
+              "Ignore algorithm negotiations"
+            ],
+            "friction": "Leaves shares vulnerable to man in the middle tampering when AES GMAC is negotiated."
+          },
+          "newWay": {
+            "headline": "Enforce Algorithm Mitigations",
+            "steps": [
+              "Audit network SMB configs",
+              "Disable AES GMAC signing",
+              "Require secure cipher suites"
+            ],
+            "delta": "Mitigates CVE-2026-126983 signature forgery before official vendor patches land."
+          },
+          "diffExplainer": "The old way assumes any signed session is tamper-proof, leaving a blind spot for nonce-reuse flaws. The smarter move disables vulnerable algorithm negotiation at the gateway level.",
+          "blueprint": {
+            "move": "Audit all domain controllers and file servers to enforce SMB signing policies that prohibit AES-GMAC algorithm negotiation until vendor updates are deployed.",
+            "metric": "Zero exposed SMB shares accepting AES GMAC",
+            "guardrail": "Apply when managing Windows Server 2022/2025 or Windows 23H2 clients · Watch out when legacy clients rely on default signing fallbacks"
+          }
+        },
+        {
+          "persona": "02 · AppSec & Detection",
+          "oldWay": {
+            "headline": "Passive Protocol Monitoring",
+            "steps": [
+              "Log basic SMB connections",
+              "Filter by user IP address",
+              "Disregard cipher negotiations"
+            ],
+            "friction": "Fails to detect signature forgery because requests appear validly authenticated."
+          },
+          "newWay": {
+            "headline": "Cryptographic Anomaly Detection",
+            "steps": [
+              "Inspect SMB session binds",
+              "Detect repeated nonce values",
+              "Alert on GMAC session reuse"
+            ],
+            "delta": "Flags unauthorized packet injection attempts in real-time."
+          },
+          "diffExplainer": "Standard network logging treats forged packets as legitimate authenticated traffic. Active detection looks for nonce reuse anomalies directly inside session handshakes.",
+          "blueprint": {
+            "move": "Deploy network detection rules targeting repeated nonce fields in SMB 3.1.1 session bind packets.",
+            "metric": "Real-time detection of forged SMB session binds",
+            "guardrail": "Apply when monitoring high-value internal file networks · Watch out when high throughput causes packet drop in deep packet inspection"
+          }
+        },
+        {
+          "persona": "03 · Infra Maintainer",
+          "oldWay": {
+            "headline": "Waiting for Scheduled Patching",
+            "steps": [
+              "Defer mitigation steps",
+              "Wait for Patch Tuesday",
+              "Keep default SMB defaults"
+            ],
+            "friction": "Leaves enterprise network storage open to unauthenticated file modification."
+          },
+          "newWay": {
+            "headline": "Proactive Policy Mitigation",
+            "steps": [
+              "Apply Samba updates on Linux",
+              "Restrict GMAC via Group Policy",
+              "Isolate vulnerable file shares"
+            ],
+            "delta": "Eliminates man in the middle exploit surface across hybrid client fleets."
+          },
+          "diffExplainer": "Waiting passively for the next patch cycle leaves servers exposed to active zero-day exploitation. Proactive policy tweaks block the vulnerable cipher path immediately.",
+          "blueprint": {
+            "move": "Update Samba servers to version 4.25.3 or higher and apply Group Policy objects to restrict Windows SMB algorithm selection.",
+            "metric": "One hundred percent coverage of mitigated file servers",
+            "guardrail": "Apply across all Windows and Samba file infrastructure · Watch out for legacy application incompatibility when altering cipher suite preferences"
+          }
+        }
+      ],
+      "tldr": "Disable AES-GMAC negotiation on Windows SMB sessions immediately to block signature forgery until Microsoft releases updates."
+    }
+  ],
+  "faq": [
+    {
+      "q": "What is the core vulnerability in CVE-2026-126983?",
+      "a": "The vulnerability stems from a nonce-reuse flaw in SMB 3.1.1 when negotiating the AES-GMAC signing algorithm. An unauthenticated attacker intercepting network traffic can reuse nonces to forge valid SMB signatures and manipulate files."
+    },
+    {
+      "q": "Why does standard SMB signing fail to protect against this attack?",
+      "a": "Standard signing relies on cryptographic nonces being unique for each session packet. Because the AES-GMAC implementation reuses nonces during session binds, attackers can mathematically deduce the signing key material and forge valid signatures without knowing account credentials."
+    },
+    {
+      "q": "Which platforms and implementations are affected by this flaw?",
+      "a": "The protocol specification flaw affects Windows 23H2 or later, Windows Server 2022, Windows Server 2025, and Samba implementations prior to versions 4.25.3, 4.24.10, and 4.23.14."
+    },
+    {
+      "q": "What immediate mitigations can administrators apply before Microsoft releases patches?",
+      "a": "Administrators can configure network policies to prevent SMB sessions from negotiating the AES-GMAC signing algorithm, upgrade Samba instances to patched versions, and restrict unencrypted file-sharing traffic at trust boundaries."
+    }
+  ],
+  "quality": {
+    "score": 87,
+    "scoreBefore": 63,
+    "revised": true,
+    "steps": [
+      "editor1:11"
+    ],
+    "errors": [],
+    "warnings": [
+      "exp.oneLine-grade",
+      "gloss.missing-concept",
+      "gloss.missing-concept",
+      "means.guardrail",
+      "voice.contractions",
+      "voice.contractions",
+      "voice.contractions"
+    ]
+  },
+  "id": "2026-12-24T10-57",
+  "generatedAt": "2026-12-24T10:57:26.836Z",
+  "domain": "cybersecurity",
+  "source": {
+    "title": "Microsoft shares mitigations for unpatched Windows SMB flaw — BleepingComputer",
+    "url": "https://www.bleepingcomputer.com/news/security/microsoft-shares-mitigations-for-unpatched-windows-smb-flaw/"
+  },
+  "image": "episodes/cybersecurity/img/dyn-2026-12-24T10-57.jpg",
+  "imageRemote": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b4/Golden_ratio_logo_design_technique.jpg/960px-Golden_ratio_logo_design_technique.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+  "imageSourceId": "wiki:Golden_ratio_logo_design_technique.jpg",
+  "imageAlt": "Wikipedia (Personal computer): Computer intended for use by an individual person"
+}
