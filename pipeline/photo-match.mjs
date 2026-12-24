@@ -25,6 +25,9 @@ const ROLLING_LOCAL_WINDOW = 30; // Max dyn-*.jpg files retained per domain (~22
 const BAD_FILENAME_RE = /\.(?:svg|gif|tif|tiff|pdf|webm|ogv)(?:\.png|\.jpg)?(?:\?|$)/i;
 const BAD_TITLE_RE = /\b(?:logo|wordmark|icon|emblem|coat_of_arms|flag_of|seal_of|signature|diagram|flowchart|chart|graph|plot|map_of|locator_map|screenshot|book_cover|album_cover|challenger_disaster|explosion_disaster|stubs?)\b/i;
 
+// Global in-process anti-duplicate lock so concurrent domain workers (DOMAIN_CONCURRENCY=3) never claim the same photo
+const _sessionClaimedIds = new Set();
+
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // Global gentle pacer for Unsplash public search so concurrent domain workers never trigger HTTP 429
@@ -438,7 +441,7 @@ async function renderFinal640x480Jpeg(winner) {
 }
 
 export async function collectRecentSourceIds(curDomainDir, idx = []) {
-  const used = new Set();
+  const used = new Set(_sessionClaimedIds);
   // 1) Exclude last 22 unique articles in this domain
   const seenVis = new Set();
   let count = 0;
@@ -517,6 +520,8 @@ export async function assignDynamicMatchedPhoto(dir, ep, domain, idx = [], apiKe
     const candidates = await harvestPhotoCandidates(plan, domain, recentIds);
     const winner = await judgeBestCandidateWithVision(ep, domain, plan, candidates, apiKey);
     if (!winner) return false;
+    _sessionClaimedIds.add(winner.sourceId);
+    _sessionClaimedIds.add(winner.remoteUrl);
 
     const jpgBuf = await renderFinal640x480Jpeg(winner);
     if (!jpgBuf || jpgBuf.length < 3000) return false;
