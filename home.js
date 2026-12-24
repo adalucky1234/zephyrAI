@@ -569,7 +569,7 @@ function circleArt(d, item, cls = "ed-orb") {
   if (item.image) {
     return (
       `<div class="${cls}" style="--c:${esc(d.color)}" data-emoji="${emoji}" data-orb-key="${k}">` +
-        `<div class="ed-orb-disc"><img src="${esc(item.image)}" alt="${esc(item.headline)}" loading="lazy"></div>` +
+        `<div class="ed-orb-disc"><img src="${esc(item.image)}" alt="${esc(item.headline)}" loading="lazy" referrerpolicy="no-referrer"></div>` +
         playOverlay +
       `</div>`
     );
@@ -975,7 +975,7 @@ async function openSeamlessReader(entry) {
   }
   history.pushState({ spaReader: true, d: d.id, ep: item.id }, "", href(d, item.id));
   window.scrollTo(0, 0);
-  await import("./player.js?v=56");
+  await import("./player.js?v=57");
 }
 
 renderFilters();

@@ -1,0 +1,49 @@
+name: photo-backfill
+on:
+  workflow_dispatch:
+    inputs:
+      per_domain:
+        description: "Number of recent episodes per domain to dynamically re-match with Gemini Vision (1-10)"
+        default: "2"
+        required: false
+      domains:
+        description: "Optional comma-separated domain IDs (empty = all 18)"
+        default: ""
+        required: false
+permissions:
+  contents: write
+concurrency:
+  group: photo-backfill
+  cancel-in-progress: false
+jobs:
+  match:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install dependencies
+        run: npm ci || npm install
+      - name: Run Dynamic Multi-Source Photo Matcher + Gemini Vision Judge
+        env:
+          GEMINI_API_KEY: "${{ secrets.GEMINI_API_KEY }}"
+        run: |
+          COUNT="${{ github.event.inputs.per_domain || '2' }}"
+          DOMS="${{ github.event.inputs.domains }}"
+          if [ -n "$DOMS" ]; then
+            node pipeline/photo-match.mjs --backfill "$COUNT" "--domain=$DOMS"
+          else
+            node pipeline/photo-match.mjs --backfill "$COUNT"
+          fi
+      - name: Pull latest main & push matched photos
+        run: |
+          git config user.name zephyr-bot
+          git config user.email bot@zephyr.ai
+          git pull --rebase --autostash origin main
+          git add -A episodes
+          if ! git diff --cached --quiet; then
+            git commit -m "photos: dynamic vision-verified article matches $(date -u +%FT%H-%M)Z"
+            git push origin main
+          fi

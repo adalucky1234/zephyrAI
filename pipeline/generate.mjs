@@ -5,6 +5,7 @@
 import { writeFile, mkdir, readFile, readdir } from "node:fs/promises";
 import { lintEpisode, loadSkillSection } from "./quality.mjs";
 import { polishEpisode } from "./polish.mjs";
+import { assignDynamicMatchedPhoto, pruneOldDynamicPhotos } from "./photo-match.mjs";
 
 const TEXT_MODELS = ["gemini-3.6-flash", "gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.8-flash", "gemini-3.7-flash"];
 const KEY = process.env.GEMINI_API_KEY;
@@ -795,10 +796,12 @@ function scorePhotoForEpisode(entry, headLower, bodyLower) {
   return score;
 }
 
-// Zero-API cover art selector: matches article headline/keywords against the domain's ~22 curated
-// real-world photographs in episodes/photo-catalog.json while excluding recently used Archive photos
-// (hard 12-item anti-repeat window + soft 18-item anti-repeat penalty) so adjacent repeats never occur.
+// Dynamic Multi-Source Real-Photo Matcher + Gemini Vision Judge (~$0.00018/article),
+// falling back to the local 22-photo domain catalog only if external photo APIs are unreachable.
 async function addImage(dir, ep, d, idx = []) {
+  const dynOk = await assignDynamicMatchedPhoto(dir, ep, d, idx, KEY);
+  if (dynOk) return;
+
   const catalog = await loadPhotoCatalog();
   const catEntries = Array.isArray(catalog?.[d.id]) && catalog[d.id].length ? catalog[d.id] : null;
 
@@ -944,7 +947,22 @@ async function run(d) {
 
   await writeFile(`${dir}/latest.json`, JSON.stringify(ep, null, 2));
   await writeFile(`${dir}/${ep.id}.json`, JSON.stringify(ep, null, 2));
-  idx = [{ id: ep.id, generatedAt: ep.generatedAt, headline: ep.headline, source: srcTitle, url: item.url, ...(ep.image ? { image: ep.image } : {}) }, ...idx.filter((e) => e.id !== ep.id)];
+  idx = [
+    {
+      id: ep.id,
+      generatedAt: ep.generatedAt,
+      headline: ep.headline,
+      source: srcTitle,
+      url: item.url,
+      ...(ep.image ? { image: ep.image } : {}),
+      ...(ep.imageRemote ? { imageRemote: ep.imageRemote } : {}),
+      ...(ep.imageSourceId ? { imageSourceId: ep.imageSourceId } : {}),
+    },
+    ...idx.filter((e) => e.id !== ep.id),
+  ];
+  const catalog = await loadPhotoCatalog();
+  const fallbackPool = (catalog?.[d.id] || []).map((c) => c.path);
+  await pruneOldDynamicPhotos(dir, idx, fallbackPool);
   await writeFile(`${dir}/index.json`, JSON.stringify(idx, null, 2));
   console.log(`[${d.id}] saved ${ep.id} (${usedModel}, picked #${pickIdx + 1}/${candidates.length} from ${item.sourceName}): ${ep.headline}`);
   published.push({ domain: d, ep });

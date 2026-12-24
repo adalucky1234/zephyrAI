@@ -1918,7 +1918,7 @@ async function loadEpisode(want) {
   if (cover) {
     if (ep.image) {
       cover.hidden = false;
-      cover.innerHTML = `<img src="${esc(ep.image)}" alt="${esc(ep.headline)}" loading="eager">`;
+      cover.innerHTML = `<img src="${esc(ep.image)}" alt="${esc(ep.headline)}" loading="eager" referrerpolicy="no-referrer">`;
       $("#hero").classList.add("has-art");
     } else {
       cover.hidden = true;
@@ -2036,7 +2036,7 @@ async function renderMoreStories() {
     const pub = parts.length > 1 ? parts[parts.length - 1] : dom.name;
     const srcHeadline = parts.length > 1 ? parts.slice(0, -1).join(" — ") : (item.source || "");
     const thumb = item.image
-      ? `<div class="story-thumb"><img src="${esc(item.image)}" alt="${esc(item.headline)}" loading="lazy"></div>`
+      ? `<div class="story-thumb"><img src="${esc(item.image)}" alt="${esc(item.headline)}" loading="lazy" referrerpolicy="no-referrer"></div>`
       : "";
     const pinned = isPinned(dom.id, item.id);
     const { pct } = getProgress(dom.id, item.id);
