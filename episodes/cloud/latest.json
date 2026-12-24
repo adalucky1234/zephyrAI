@@ -1,14 +1,14 @@
 {
-  "headline": "Country Road Group builds serverless AWS integration platform",
+  "headline": "United Airlines Streams Database Changes to Apache Iceberg",
   "scenes": [
     {
       "type": "system",
-      "title": "Pattern-Driven Serverless Integration Flow",
-      "narration": "Ava: Wait, hold on.. Country Road Group actually ripped out Microsoft BizTalk and went full serverless on AWS?\nBrian: Yeah, and from first principles, if you decouple your middleware into event streams, you'll eliminate heavy server idling entirely!\nAva: <laugh> Take off the spacesuit for two seconds, Brian! They just wanted their inventory data to move without crashing on a Friday night.\nBrian: Right, so the ingestion router hands off chunks straight to stateless workers, keeping throughput buttery smooth across every channel.",
+      "title": "Real-Time Change Data Capture Pipeline",
+      "narration": "Ava: Wait, hold on. <short pause> United Airlines is streaming live database changes right into Apache Iceberg tables now?\nBrian: Right, so basically they've hooked Amazon Aurora MySQL up to a change data pipeline using DMS and Kinesis.\nAva: <chuckle> Come on, that's just a huge plumbing job to view reference data.\nBrian: Oh, it's way more than plumbing—it bypasses batch lag by streaming raw updates straight into open formats!",
       "i18n": {
-        "zh-CN": "Ava: 等等，等等……Country Road Group 实际上放弃了 Microsoft BizTalk，并在 AWS 上实现了完全无服务器？\nBrian: 是的，从首要原则来看，如果您将中间件解耦到事件流中，您将完全消除严重的服务器空闲！\n艾娃：<笑>脱掉宇航服两秒钟，布莱恩！他们只是希望库存数据能够移动，而不会在周五晚上崩溃。\nBrian: 是的，因此摄取路由器将数据块直接交给无状态的工作人员，从而保持每个通道的吞吐量顺利。"
+        "zh-CN": "艾娃：等一下，等一下。 <短暂停顿> 美国联合航空公司现在正在将实时数据库更改直接传输到 Apache Iceberg 表中吗？\nBrian: 是的，基本上他们已经使用 DMS 和 Kinesis 将 Amazon Aurora MySQL 连接到变更数据管道。\nAva: <轻笑>得了吧，查看参考数据只是一项巨大的管道工作。\nBrian: 哦，这不仅仅是管道——它通过将原始更新直接传输到开放格式来绕过批处理滞后！"
       },
-      "hook": "Replacing legacy enterprise middleware with a pattern-driven serverless architecture on AWS transforms integration flow.",
+      "hook": "United Airlines built a near-real-time change data capture pipeline replicating database state into open tables.",
       "signals": [],
       "layers": [
         {
@@ -18,7 +18,7 @@
         },
         {
           "id": "l2",
-          "label": "Control & Routing Plane",
+          "label": "Control Plane",
           "boundary": true
         },
         {
@@ -28,7 +28,7 @@
         },
         {
           "id": "l4",
-          "label": "State & Consensus",
+          "label": "State & Storage",
           "boundary": false
         }
       ],
@@ -36,124 +36,118 @@
         {
           "id": "n1",
           "layer": "l1",
-          "label": "API Gateway Entry",
-          "badge": "EDGE",
+          "label": "Aurora Source DB",
+          "badge": "CLIENT",
           "tone": "input",
           "crux": false,
-          "plainName": "incoming traffic gateway",
-          "plain": "Incoming HTTP requests and integration events hit the edge gateway first.",
-          "intuition": "Think of it like the main reception desk at a massive warehouse taking incoming delivery trucks.",
-          "deep": "The entry point accepts external payloads and verifies authentication tokens before triggering downstream event routing. It acts as the primary firewall against malformed traffic bursts and denial attacks. Operators monitor ingestion rate limits and TLS handshake latencies to prevent edge saturation. Unvalidated traffic is dropped immediately at this boundary layer.",
-          "mechanism": "Ingests raw integration requests and applies basic transport security.",
-          "constraint": "Must handle sudden traffic spikes without dropping valid client payloads."
+          "plainName": "original database source",
+          "plain": "The primary database records all initial application transactions and reference data updates.",
+          "intuition": "Think of it like the main cash register at a busy store that logs every single customer purchase as it happens.",
+          "deep": "The transactional data source generates a continuous stream of row-level changes by writing updates to binary logs. Relational engines must balance transaction latency with transactional consistency while exposing mutation streams safely. Engineers monitor binlog retention windows and network throttling to ensure replication feeds never starve production queries.",
+          "mechanism": "Emits row mutation events from operational tables.",
+          "constraint": "Binlog retention limits prevent long offline recovery windows."
         },
         {
           "id": "n2",
-          "layer": "l2",
-          "label": "Pattern Event Router",
-          "badge": "ROUTER",
+          "layer": "l1",
+          "label": "DMS Ingestion Task",
+          "badge": "EDGE",
           "tone": "core",
           "crux": false,
-          "plainName": "event routing dispatcher",
-          "plain": "The router inspects message payloads and dispatches them to appropriate execution channels.",
-          "intuition": "Think of it like an automated mail sorting facility reading zip codes to send letters to the right city.",
-          "deep": "This routing core implements enterprise integration patterns by parsing message headers and evaluating topic subscriptions. It decouples event producers from downstream consumers to prevent tight coupling failures. Engineers configure routing rules to handle payload transformations and dead-letter queues gracefully. Misconfigured subscriptions can cause silent message drops or infinite retry loops.",
-          "mechanism": "Parses message headers and dispatches payloads to correct execution pipelines.",
-          "constraint": "Routing tables must remain synchronized across all availability zones."
+          "plainName": "change capture task",
+          "plain": "A migration service captures database modifications as they occur without querying tables directly.",
+          "intuition": "Think of an attentive clerk standing right beside the register, quietly copying every receipt slip the moment it prints out.",
+          "deep": "Change data capture tasks parse transaction logs asynchronously to extract insert, update, and delete statements. This mechanism avoids locking production tables during extraction phases. Engineers must tune memory buffers and task parallelism to match high-volume transactional spikes without causing lag.",
+          "mechanism": "Parses transaction logs into structured stream events.",
+          "constraint": "High write spikes can overwhelm replication task buffers."
         },
         {
           "id": "n3",
           "layer": "l2",
-          "label": "Stateful Broker Guard",
-          "badge": "CONSENSUS",
-          "tone": "guard",
+          "label": "Kinesis Stream Buffer",
+          "badge": "ROUTER",
+          "tone": "lever",
           "crux": true,
-          "plainName": "message ordering guard",
-          "plain": "The broker guard verifies sequence ordering and prevents concurrent race conditions.",
-          "intuition": "Think of it like a strict security checkpoint ensuring nobody cuts the line during rush hour.",
-          "deep": "This component manages distributed locking and exactly-once delivery semantics across asynchronous workers. It maintains partition offsets and tracks transaction logs to recover from node failures. Operators tune checkpoint intervals to balance durability guarantees against throughput overhead. A partition imbalance here causes severe tail latency spikes across the entire pipeline.",
-          "mechanism": "Enforces sequential consistency and manages durable message offsets.",
-          "constraint": "High lock contention degrades throughput under heavy concurrent writes."
+          "plainName": "event stream buffer",
+          "plain": "An elastic message buffer absorbs incoming database changes and orders them reliably across shards.",
+          "intuition": "Think of a sorting conveyor belt that holds parcels temporarily so the delivery trucks never get jammed up.",
+          "deep": "Distributed streaming layers decouple ingestion tasks from downstream analytical consumers by buffering records across partitioned shards. Shard key distribution determines parallel throughput efficiency while preventing write hotspots. Systems architects tune retention periods and shard scaling policies to survive sudden traffic surges safely.",
+          "mechanism": "Buffers and partitions raw event streams for consumption.",
+          "constraint": "Improper shard key distribution creates severe write bottlenecks."
         },
         {
           "id": "n4",
-          "layer": "l3",
-          "label": "Serverless Worker Pool",
+          "layer": "l2",
+          "label": "Firehose Delivery",
           "badge": "WORKER",
-          "tone": "lever",
+          "tone": "guard",
           "crux": false,
-          "plainName": "stateless compute workers",
-          "plain": "Stateless compute functions execute data transformations and business logic in parallel.",
-          "intuition": "Think of it like an army of temporary assembly line workers stepping in only when boxes arrive.",
-          "deep": "Ephemeral compute nodes pull partitioned tasks from the event streams and execute business transformations. Because instances scale to zero when idle, infrastructure costs drop during low-traffic periods. Developers package logic into containerized functions with strict execution timeouts. Cold start latency remains the primary performance trade-off for infrequent invocations.",
-          "mechanism": "Executes parallel data transformations on ephemeral compute instances.",
-          "constraint": "Execution time is bounded by strict platform timeout limits."
+          "plainName": "delivery router",
+          "plain": "A managed delivery service batches streaming records and flushes them efficiently into object storage.",
+          "intuition": "Think of a packing station that bundles small boxes together before loading them onto a large freight truck.",
+          "deep": "Delivery firehoses accumulate streaming records in memory before compressing and writing them out as structured object batches. This batching step prevents tiny file fragmentation in downstream data lakes while managing network overhead. Operators configure buffer sizes and timeout thresholds to balance freshness against write amplification.",
+          "mechanism": "Batches streaming messages into compressed storage objects.",
+          "constraint": "Large buffer windows increase end-to-end data latency."
         },
         {
           "id": "n5",
           "layer": "l3",
-          "label": "Transient Cache Tier",
+          "label": "Iceberg Table Engine",
           "badge": "CACHE",
           "tone": "core",
           "crux": false,
-          "plainName": "fast reference cache",
-          "plain": "In-memory caches store frequently accessed reference data to speed up lookups.",
-          "intuition": "Think of it like a chef keeping frequently used spices right on the counter instead of the pantry.",
-          "deep": "The caching layer absorbs repetitive read queries for catalog and inventory metadata. It minimizes database round trips and protects primary storage engines from read exhaustion. SREs monitor cache hit ratios and memory eviction policies under high concurrency. Stale cache entries can cause downstream workers to process outdated reference values.",
-          "mechanism": "Serves low-latency lookups for reference data to reduce database load.",
-          "constraint": "Memory capacity limits the total volume of cached reference objects."
+          "plainName": "open table format",
+          "plain": "An open table format manages file manifests and atomic metadata updates for analytical engines.",
+          "intuition": "Think of a smart library catalog that instantly updates which bookshelf holds each chapter without moving the books.",
+          "deep": "Open table formats track data file additions and deletions through immutable metadata snapshots, enabling ACID transactions on object storage. Writers append new parquet files and commit metadata pointers atomically, avoiding directory listing scans. Data engineers monitor snapshot accumulation to prevent metadata bloat and slow query planning.",
+          "mechanism": "Maintains transactional file metadata snapshots.",
+          "constraint": "Unmanaged snapshot growth degrades analytical query planning speed."
         },
         {
           "id": "n6",
           "layer": "l4",
-          "label": "Data Lake Storage",
+          "label": "Multi-Engine Analytics",
           "badge": "STORAGE",
           "tone": "outcome",
           "crux": false,
-          "plainName": "persistent analytics store",
-          "plain": "Processed integration records are persisted into durable storage for analytics.",
-          "intuition": "Think of it like the master archive room where every completed ledger is stored forever.",
-          "deep": "The final storage tier commits transformed records into columnar files for downstream reporting. It ensures long-term durability and compliance with enterprise retention mandates. Database administrators optimize partition schemes and compression codecs to accelerate analytical queries. Inefficient file layouts can severely inflate storage costs and query latency.",
-          "mechanism": "Persists final transformed records into durable columnar storage.",
-          "constraint": "Write amplification increases storage costs if batch sizes are too small."
+          "plainName": "analytical query tier",
+          "plain": "Different query tools read live storage files at the same time for fast reporting.",
+          "intuition": "Think of separate teams reading from one shared notebook at the exact same time.",
+          "deep": "Decoupled analytical engines execute concurrent queries directly against open storage files using shared metadata catalogs. Because storage and compute layers are completely independent, analytical workloads never interfere with operational database performance. Platform teams audit query concurrency limits and partition pruning efficiency to optimize cluster spend.",
+          "mechanism": "Executes concurrent reads across open table files.",
+          "constraint": "Unoptimized query scans inflate cloud storage scan costs."
         }
       ],
       "edges": [
         {
           "from": "n1",
           "to": "n2",
-          "label": "forwards payload",
+          "label": "streams binlogs",
           "effect": "flow"
         },
         {
           "from": "n2",
           "to": "n3",
-          "label": "enforces order",
+          "label": "pushes events",
           "effect": "flow"
         },
         {
           "from": "n3",
           "to": "n4",
-          "label": "triggers task",
-          "effect": "flow"
+          "label": "throttles spikes",
+          "effect": "inhibit"
         },
         {
           "from": "n4",
           "to": "n5",
-          "label": "queries cache",
+          "label": "commits files",
           "effect": "flow"
         },
         {
-          "from": "n4",
+          "from": "n5",
           "to": "n6",
-          "label": "persists state",
+          "label": "serves reads",
           "effect": "flow"
-        },
-        {
-          "from": "n3",
-          "to": "n4",
-          "label": "blocks lag",
-          "effect": "inhibit"
         }
       ],
       "flow": [
@@ -162,200 +156,156 @@
         "n3",
         "n4",
         "n5",
-        "n4",
         "n6"
       ],
       "explain": {
-        "oneLine": "Replacing old enterprise middleware with serverless AWS streams stops server idling and moves data faster.",
-        "analogy": "Think of it like replacing a clunky old factory assembly line with modular robotic stations that only turn on when boxes arrive.",
-        "flowSummary": "How Country Road Group built a pattern-driven integration solution on AWS across four processing lanes, routing traffic from API gateways through ordered broker checkpoints to stateless workers and durable storage.",
+        "oneLine": "A live pipeline streams database changes straight into open table formats for quick analysis.",
+        "analogy": "Think of it like a live conveyor belt carrying factory receipts directly into an organized digital filing cabinet for everyone to read.",
+        "flowSummary": "Transactional database changes are captured from binlogs, buffered through elastic streams, batched by delivery workers, and committed into open table metadata for concurrent analytical querying.",
         "flowPhases": [
           {
-            "title": "Ingesting and routing incoming traffic streams",
+            "title": "Capturing live database transactions",
             "nodeIds": [
               "n1",
               "n2"
             ],
-            "detail": "Incoming integration payloads hit the API gateway entry point where basic transport security and rate limits are enforced. The event router then inspects message headers to dispatch tasks to appropriate processing channels without tight coupling."
+            "detail": "The operational database emits row mutation events as applications execute updates. The change data capture task parses these transaction logs asynchronously, extracting insert and update operations without locking production tables or impacting user latency."
           },
           {
-            "title": "Enforcing sequencing and executing stateless tasks",
+            "title": "Buffering and batching event streams",
             "nodeIds": [
               "n3",
               "n4"
             ],
-            "detail": "The stateful broker guard verifies exact-once ordering and prevents race conditions before triggering stateless worker functions. Ephemeral compute nodes pull tasks in parallel, querying fast reference caches to perform rapid data transformations."
+            "detail": "Streaming buffers absorb incoming records across distributed partitions to handle traffic spikes smoothly. Delivery workers then accumulate these messages into compressed object batches, balancing data freshness against file storage fragmentation."
           },
           {
-            "title": "Persisting records into durable data storage",
+            "title": "Committing table state for queries",
             "nodeIds": [
               "n5",
               "n6"
             ],
-            "detail": "Workers finish transformations and commit the final structured records into persistent data lake storage for analytics. This storage layer uses optimized partition schemes and columnar storage to maintain high query speed. The pipeline ensures long-term durability and enterprise compliance while keeping overall system throughput reliable and processing costs predictable across all four processing lanes."
+            "detail": "The open table engine updates immutable metadata snapshots to incorporate new parquet files atomically. Multiple independent analytical query engines can then read the fresh table data concurrently without touching the primary database."
           }
         ],
-        "whyCare": "Modernizing enterprise middleware cuts operational overhead and prevents costly integration bottlenecks during peak shopping seasons."
+        "whyCare": "Real-time data pipelines let businesses analyze operational changes instantly without waiting for slow nightly batch jobs."
       },
       "glossary": [
         {
-          "term": "exact-once ordering",
-          "def": "A guarantee that every message is processed precisely one time without duplicates or misordering.",
+          "term": "parquet files",
+          "def": "Compressed columnar storage files that enable fast analytical reads across open table formats."
+        },
+        {
+          "term": "memory buffers",
+          "def": "Temporary RAM storage used by data tasks to process transaction spikes smoothly."
+        },
+        {
+          "term": "batching step",
+          "def": "The process of bundling streaming messages in memory before writing compressed object batches to storage."
+        },
+        {
+          "term": "file storage fragmentation",
+          "def": "The accumulation of tiny storage files that slows down downstream analytical query performance."
+        },
+        {
+          "term": "distributed partitions",
+          "def": "Horizontally split stream channels that distribute incoming record throughput across parallel workers."
+        },
+        {
+          "term": "row-level changes",
+          "def": "Individual database record insertions, updates, or deletions captured directly from transaction logs.",
           "aka": [
-            "exact-once delivery"
+            "mutations"
           ]
         },
         {
-          "term": "eviction policies",
-          "def": "Rules that determine which cached items are removed when memory reaches capacity.",
+          "term": "binary logs",
+          "def": "Database audit files that record every transactional modification made to the underlying data store.",
           "aka": [
-            "eviction policy"
+            "binlogs"
           ]
         },
         {
-          "term": "distributed locking",
-          "def": "A coordination mechanism that prevents multiple workers from processing the same record concurrently.",
+          "term": "transactional consistency",
+          "def": "The database guarantee that all state transitions adhere strictly to defined integrity rules and constraints."
+        },
+        {
+          "term": "replication feeds",
+          "def": "Continuous data streams that synchronize state updates from a primary database to replica targets."
+        },
+        {
+          "term": "transaction logs",
+          "def": "Sequential log files tracking all uncommitted and committed database operations for durability."
+        },
+        {
+          "term": "partitioned shards",
+          "def": "Horizontally split stream segments that distribute ingestion load across parallel computing workers.",
           "aka": [
-            "locking"
+            "shards"
           ]
         },
         {
-          "term": "topic subscriptions",
-          "def": "Publish-subscribe routing rules that match event categories with consumer endpoints.",
-          "aka": [
-            "topic subscription"
-          ]
+          "term": "write hotspots",
+          "def": "Performance bottlenecks caused by excessive write traffic concentrating on a single storage partition."
         },
         {
-          "term": "partition schemes",
-          "def": "Data organization rules that group related records to speed up lookups.",
+          "term": "file fragmentation",
+          "def": "The accumulation of numerous small storage files that degrades downstream query scan performance.",
           "aka": [
-            "partition scheme"
-          ]
-        },
-        {
-          "term": "columnar storage",
-          "def": "Data organized by columns rather than rows to optimize analytical queries.",
-          "aka": [
-            "columnar files"
-          ]
-        },
-        {
-          "term": "API gateway entry",
-          "def": "The primary network boundary that accepts external HTTP requests and applies security controls.",
-          "aka": [
-            "gateway entry"
-          ]
-        },
-        {
-          "term": "event router",
-          "def": "A routing component that inspects message headers and dispatches payloads to downstream subscribers.",
-          "aka": [
-            "pattern router"
-          ]
-        },
-        {
-          "term": "broker guard",
-          "def": "A consensus mechanism that manages partition offsets and enforces strict message ordering.",
-          "aka": [
-            "stateful broker"
-          ]
-        },
-        {
-          "term": "transient cache tier",
-          "def": "An in-memory storage layer that serves low-latency lookups for catalog and inventory metadata.",
-          "aka": [
-            "reference cache"
-          ]
-        },
-        {
-          "term": "data lake storage",
-          "def": "Durable columnar storage used for long-term record persistence and analytical querying.",
-          "aka": [
-            "persistent storage"
-          ]
-        },
-        {
-          "term": "integration patterns",
-          "def": "Standardized architectural blueprints for connecting disparate enterprise software systems.",
-          "aka": [
-            "middleware patterns"
-          ]
-        },
-        {
-          "term": "dead-letter queue",
-          "def": "A holding queue for messages that failed processing due to validation or system errors.",
-          "aka": [
-            "error queue"
-          ]
-        },
-        {
-          "term": "partition offset",
-          "def": "An integer marker tracking the consumer read position within an event stream partition.",
-          "aka": [
-            "message offset"
-          ]
-        },
-        {
-          "term": "cold start latency",
-          "def": "The initial delay incurred when spinning up a new serverless container instance.",
-          "aka": [
-            "startup delay"
-          ]
-        },
-        {
-          "term": "cache hit ratio",
-          "def": "The percentage of read requests successfully served from memory rather than the database.",
-          "aka": [
-            "hit rate"
+            "tiny file fragmentation"
           ]
         },
         {
           "term": "write amplification",
-          "def": "The phenomenon where physical bytes written to storage exceed the logical data size.",
+          "def": "The phenomenon where physical storage writes exceed the logical data volume due to batching overhead."
+        },
+        {
+          "term": "metadata snapshots",
+          "def": "Immutable pointers that record the exact file manifest state of a table at a specific point in time.",
           "aka": [
-            "storage overhead"
+            "snapshots"
           ]
         },
         {
-          "term": "rate limits",
-          "def": "Traffic thresholds used to protect backend services from denial of service and overload.",
+          "term": "metadata bloat",
+          "def": "Excessive accumulation of historical table manifests that slows down analytical query planning."
+        },
+        {
+          "term": "decoupled analytical engines",
+          "def": "Compute query clusters that read shared storage files independently without relying on a central database.",
           "aka": [
-            "throttling limits"
+            "analytical engines"
           ]
         },
         {
-          "term": "transport security",
-          "def": "Cryptographic protocols securing data in transit across network boundaries.",
-          "aka": [
-            "TLS handshake"
-          ]
+          "term": "partition pruning",
+          "def": "An optimization technique where query engines skip irrelevant data partitions based on filter conditions."
         }
       ],
       "stress": {
-        "label": "What if sudden traffic spikes saturate the message broker?",
+        "label": "What if high write traffic floods stream shards?",
         "targetNode": "n3",
         "path": [
           "n3",
           "n4",
-          "n6"
+          "n5"
         ],
         "outcome": "contained",
-        "detail": "Spike traffic creates lock contention at the broker guard, but dead-letter queues and auto-scaling limits successfully contain the cascade."
+        "detail": "Kinesis partition buffers absorb the surge temporarily while Firehose regulates downstream batch flushes to prevent Iceberg metadata locking errors."
       }
     },
     {
       "type": "crux",
-      "title": "Will pattern-driven serverless integration scale without breaking?",
-      "narration": "Ava: Okay, so they've swapped out old enterprise software for AWS serverless, but does it actually hold up under real retail pressure?\nBrian: From first principles, event-driven streaming with zero idle servers scales logarithmically compared to monolithic BizTalk setups!\nAva: <sigh> Right, until your cold start latency spikes right when Black Friday traffic hits maximum velocity, Brian.\nBrian: <short pause> That's true, but proper partition tuning and caching keep tail latencies well within enterprise SLAs.",
+      "title": "Will serverless streaming replace batch ETL?",
+      "narration": "Ava: Okay, so United built a slick streaming pipeline—is this actually replacing boring old batch jobs everywhere?\nBrian: From first principles, continuous streaming eliminates batch lag entirely by trading storage complexity for velocity. <sigh>\nAva: <laugh> Right, but watch your cloud bill spike the second your database gets hit with random traffic.\nBrian: True, buffering absorbs the shock, but you still need strict partition tuning to keep query costs down.",
       "i18n": {
-        "zh-CN": "Ava: 好的，他们已经将旧的企业软件更换为 AWS 无服务器软件，但它真的能承受真正的零售压力吗？\nBrian: 从基本原理来看，与单片 BizTalk 设置相比，零空闲服务器的事件驱动流可以呈对数扩展！\n艾娃：<叹气>好吧，直到黑色星期五流量达到最大速度时冷启动延迟达到峰值，布莱恩。\nBrian: <短暂停顿>确实如此，但适当的分区调整和缓存可以将尾部延迟控制在企业 SLA 范围内。"
+        "zh-CN": "Ava: 行吧，美联航搞了个丝滑的流式流水线——这玩意儿真能到处替代老土的批处理吗？\nBrian: 从第一原理来看，持续流式传输通过用存储复杂度换取速度，彻底消除了批处理延迟。 <sigh>\nAva: <laugh> 行行行，但你数据库一遇到突发流量，云账单绝对原地起飞。\nBrian: 确实，缓冲区能抗住冲击，但你还是得严格调优分区才能把查询成本压下去。"
       },
       "verdict": {
         "level": "solid",
         "stage": 3,
-        "headline": "Real production migration — proven in enterprise retail operations.",
-        "why": "The architecture successfully replaces legacy middleware with a fully documented serverless integration pattern operating at scale."
+        "headline": "Proven enterprise architecture — streaming database changes directly to open tables.",
+        "why": "The pattern successfully combines managed cloud services with open table formats in production environments."
       },
       "maturity": {
         "rungs": [
@@ -366,156 +316,157 @@
           "5 · Battle-Tested Scale"
         ],
         "activeRung": 4,
-        "evidenceNote": "Country Road Group production enterprise deployment documented by AWS Architecture."
+        "evidenceNote": "Production cloud architecture deployed for enterprise airline analytics."
       },
       "claimCheck": {
-        "claim": "Replacing Microsoft BizTalk with a serverless AWS integration platform boosts reliability and lowers overhead.",
-        "shown": "Successfully migrated core integration workflows to a four-lane serverless pattern on AWS infrastructure.",
-        "missing": "Detailed financial cost breakdown and long-term maintenance overhead across multi-region deployments."
+        "claim": "Streaming database changes to Apache Iceberg provides near-real-time analytics.",
+        "shown": "United Airlines successfully integrated Aurora MySQL, DMS, Kinesis, and Firehose into open Iceberg tables.",
+        "missing": "Detailed benchmarks on end-to-end latency under extreme petabyte-scale concurrency."
       },
       "watch": {
-        "up": "an independent enterprise case study verifies sustained cost reductions over twelve months of peak traffic",
-        "down": "unanticipated cold start latencies cause widespread timeout errors during peak holiday shopping surges"
+        "up": "An independent case study proves sub-second replication latency across multi-region enterprise clusters.",
+        "down": "Uncontrolled file metadata growth causes severe query slowdowns in production data lakes."
       },
-      "caveat": "Migrating core middleware requires extensive re-architecting of legacy endpoints that may expose hidden data dependencies."
+      "caveat": "Managed streaming pipelines require careful partition tuning to avoid high object storage costs and query latency."
     },
     {
       "type": "advantage",
-      "title": "What this means for your architecture team",
-      "narration": "Ava: Alright, so if you're running legacy integration glue, stop nursing ancient servers and start event-sourcing your pipelines.\nBrian: Exactly, and SREs need to watch those partition lags like hawks so worker pools don't starve!\nAva: <chuckle> Just remember to check your FinOps bills before you've spun up a thousand parallel serverless workers.\nBrian: Hey, cloud efficiency's just thermodynamics applied to compute budgets—optimize or you'll get burned.",
+      "title": "What this means for your architecture",
+      "narration": "Ava: Alright, let's break down what everyone from engineers to finance leads needs to do about this.\nBrian: Distributed systems folks should ditch batch ETL for event streams, while SREs lock down buffer monitoring.\nAva: <chuckle> And FinOps better watch those storage commits before cloud bills eat the entire software budget.\nBrian: Exactly, clean shard design keeps operational overhead low and analytical performance razor sharp.",
       "i18n": {
-        "zh-CN": "Ava: 好吧，所以如果您正在运行遗留集成胶水，请停止维护古老的服务器并开始对管道进行事件溯源。\nBrian: 没错，SRE 需要像老鹰一样观察这些分区滞后，这样工作池就不会挨饿！\nAva: <轻笑> 在启动 1000 个并行无服务器工作人员之前，请记住检查您的 FinOps 账单。\nBrian: 嘿，云效率只是应用于计算预算的热力学——优化，否则你会被烧死的。"
+        "zh-CN": "Ava: 行了，我们来盘点一下从工程师到财务负责人到底该怎么应对这事儿。\nBrian: 分布式架构师赶紧抛弃批处理上流式管道，运维负责人盯紧缓冲区监控。\nAva: <chuckle> 至于财务运维，最好在云账单吃掉整个预算前管好存储提交。\nBrian: 没毛病，干净的分区设计能把运维开销压到最低，分析性能拉满。"
       },
       "actionability": "engineering",
       "directions": [
         {
           "persona": "01 · Distributed Sys Eng",
           "oldWay": {
-            "headline": "Monolithic middleware coupling",
+            "headline": "Batch ETL overnight dump",
             "steps": [
-              "Hardcoded endpoints",
-              "Synchronous bottlenecks",
-              "Manual server provisioning"
+              "Schedule heavy queries",
+              "Saturate database replicas",
+              "Wait hours for sync"
             ],
-            "friction": " tightly coupled endpoints and manual server scaling create brittle integration pipelines that fail during traffic surges."
+            "friction": "Batch synchronization windows create massive data staleness and lock operational resources during peak hours."
           },
           "newWay": {
-            "headline": "Pattern-driven event streaming",
+            "headline": "Continuous CDC streaming",
             "steps": [
-              "Decoupled event routing",
-              "Stateless worker scaling",
-              "Automated CDK provisioning"
+              "Stream binlog events",
+              "Buffer via managed streams",
+              "Commit open table files"
             ],
-            "delta": " event-driven serverless patterns eliminate server idling and scale execution dynamically with incoming load."
+            "delta": "Achieves near-real-time data availability without impacting primary database performance."
           },
-          "diffExplainer": "Monolithic integration glue gets completely cooked when rigid bottlenecks meet sudden traffic spikes. Shifting to decoupled event streams lets stateless workers scale infinitely without manual intervention.",
+          "diffExplainer": "Batch ETL jobs get cooked because waiting around for midnight dumps leaves your analytics stale. Streaming database changes directly keeps your data fresh instantly.",
           "blueprint": {
-            "move": "Refactor synchronous API integrations into asynchronous event streams backed by managed message brokers.",
-            "metric": "Pipeline throughput and p99 latency",
-            "guardrail": "Apply when migrating legacy middleware · Skip when dealing with ultra-low latency sub-millisecond requirements.",
-            "artifact": "Event routing schema and dead-letter queue policy."
+            "move": "Replace scheduled batch extraction jobs with asynchronous change data capture pipelines tied to object storage tables.",
+            "metric": "Pipeline replication lag in seconds",
+            "guardrail": "Apply when reference data requires real-time freshness · Skip when batch simplicity suffices for static datasets.",
+            "artifact": "Stream Ingestion Checklist: verify binlog retention, tune shard keys, monitor buffer limits."
           }
         },
         {
           "persona": "02 · SRE & On-Call Lead",
           "oldWay": {
-            "headline": "Reactive server monitoring",
+            "headline": "Reactive lag firefighting",
             "steps": [
-              "Manual log scraping",
-              "Static threshold alerts",
-              "Untracked broker lag"
+              "Ignore buffer backlog",
+              "Crash replication tasks",
+              "Emergency log recovery"
             ],
-            "friction": " blind spots in message offsets and opaque worker failures lead to prolonged incident response times."
+            "friction": "Unmonitored replication lag causes silent data drift and sudden pipeline failures during traffic spikes."
           },
           "newWay": {
-            "headline": "Automated pipeline observability",
+            "headline": "Proactive stream telemetry",
             "steps": [
-              "Distributed tracing setup",
-              "Dynamic lag alarms",
-              "Automated retry loops"
+              "Track shard consumer lag",
+              "Alert on buffer pressure",
+              "Auto-scale delivery workers"
             ],
-            "delta": " comprehensive telemetry across all four processing lanes catches bottlenecks before outages occur."
+            "delta": "Eliminates unexpected replication downtime through proactive telemetry and automated throttling."
           },
-          "diffExplainer": "Staring at static server logs while your queue backs up is a recipe for a ruined weekend. Setting up automated distributed tracing gives you instant visibility into where messages stall.",
+          "diffExplainer": "Firefighting lagging pipelines at three in the morning is brutal. Setting up proactive stream telemetry catches backpressure before things melt down.",
           "blueprint": {
-            "move": "Establish proactive alerts on partition consumer lag and dead-letter queue accumulation rates.",
-            "metric": "Consumer lag offset and error rate",
-            "guardrail": "Apply during high-throughput sales events · Skip for low-volume internal staging environments.",
-            "artifact": "On-call escalation runbook for broker partition stalls."
+            "move": "Implement strict metric alarms on stream consumer lag and delivery task buffer utilization.",
+            "metric": "Consumer lag duration in milliseconds",
+            "guardrail": "Apply when handling high-throughput production feeds · Skip for low-volume internal testing clusters.",
+            "artifact": "On-Call Runbook: check shard health, verify task memory, inspect error logs."
           }
         },
         {
           "persona": "03 · Platform FinOps",
           "oldWay": {
-            "headline": "Over-provisioned idle instances",
+            "headline": "Unoptimized file accumulation",
             "steps": [
-              "Always-on server fleets",
-              "Unmonitored data transfer",
-              "Unoptimized storage tiers"
+              "Flush tiny parquet files",
+              "Inflate storage scans",
+              "Surprise cloud invoices"
             ],
-            "friction": " paying for idle compute capacity during low-traffic windows drains cloud budgets needlessly."
+            "friction": "Unmanaged file writes create massive metadata bloat and inflate analytical query scan costs."
           },
           "newWay": {
-            "headline": "Zero-idle serverless budgeting",
+            "headline": "Optimized batch compaction",
             "steps": [
-              "Ephemeral compute billing",
-              "Optimized cache sizing",
-              "Automated log retention"
+              "Tune delivery windows",
+              "Compact table manifests",
+              "Prune obsolete snapshots"
             ],
-            "delta": " paying only for active compute invocations drastically reduces baseline cloud expenditure."
+            "delta": "Reduces storage footprint and query scan costs through automated file compaction."
           },
-          "diffExplainer": "Running heavyweight servers twenty-four-seven just to catch intermittent traffic is burning money. Moving to pay-per-invocation serverless compute aligns cloud spending directly with actual business value.",
+          "diffExplainer": "Getting ambushed by massive cloud bills because of tiny file bloat hurts. Tuning your batch windows keeps storage costs predictable.",
           "blueprint": {
-            "move": "Audit serverless execution timeouts and right-size ephemeral memory allocations to prevent cost drift.",
-            "metric": "Compute cost per million requests",
-            "guardrail": "Apply when auditing monthly cloud spend · Skip when baseline workloads demand constant warm instances.",
-            "artifact": "Serverless cost allocation tagging standard."
+            "move": "Schedule regular table compaction routines and snapshot pruning to control storage footprint and query scan fees.",
+            "metric": "Average parquet file size and scan cost",
+            "guardrail": "Apply when query scan volumes scale up · Skip when data retention policies require raw permanence.",
+            "artifact": "FinOps Audit: review compaction schedules, check snapshot retention limits."
           }
         }
       ],
-      "tldr": "Adopting a pattern-driven serverless integration architecture eliminates legacy middleware bottlenecks and aligns infrastructure costs with actual traffic demand."
+      "tldr": "Streaming transactional database changes into open table formats unlocks real-time analytics without sacrificing operational stability."
     }
   ],
   "faq": [
     {
-      "q": "Why did Country Road Group replace Microsoft BizTalk with AWS?",
-      "a": "The organization migrated to replace rigid legacy middleware with a flexible, pattern-driven serverless integration platform that scales automatically with retail traffic."
+      "q": "How does United Airlines capture database changes without slowing down primary systems?",
+      "a": "The pipeline uses database migration services to read transaction binlogs asynchronously, extracting row mutations without locking operational tables."
     },
     {
-      "q": "How do the four processing lanes handle integration traffic?",
-      "a": "The architecture separates concerns across edge ingestion, control routing, stateless compute execution, and durable storage to prevent cascading bottlenecks."
+      "q": "Why use Apache Iceberg instead of traditional data warehouses for this architecture?",
+      "a": "Open table formats allow multiple independent analytical engines to query data directly from shared object storage without vendor lock-in."
     },
     {
-      "q": "What are the primary operational risks of serverless integration pipelines?",
-      "a": "Cold start latencies and unmonitored partition consumer lag can introduce performance degradation if execution timeouts and buffer sizes are misconfigured."
+      "q": "What prevents small file fragmentation when streaming database updates into object storage?",
+      "a": "Managed delivery services accumulate streaming records in memory and batch them into compressed parquet files before committing them."
     },
     {
-      "q": "How does this pattern improve operational cost efficiency?",
-      "a": "By leveraging ephemeral compute workers that scale down to zero when idle, the platform eliminates the cost overhead of always-on server fleets."
+      "q": "What is the main operational risk when implementing a real-time CDC data pipeline?",
+      "a": "Unmanaged snapshot growth and tiny file accumulation can bloat table metadata and significantly increase analytical query scan costs."
     }
   ],
   "quality": {
-    "score": 96,
-    "scoreBefore": 66,
+    "score": 97,
+    "scoreBefore": 72,
     "revised": true,
     "steps": [
-      "editor1:12"
+      "editor1:11"
     ],
     "errors": [],
     "warnings": [
-      "means.guardrail",
+      "map.edges",
+      "voice.contractions",
       "voice.contractions"
     ]
   },
-  "id": "2026-12-24T17-44",
-  "generatedAt": "2026-12-24T17:44:45.965Z",
+  "id": "2026-12-24T18-50",
+  "generatedAt": "2026-12-24T18:50:09.230Z",
   "domain": "cloud",
   "source": {
-    "title": "How Country Road Group built a pattern-driven integration solution on AWS — AWS Architecture",
-    "url": "https://aws.amazon.com/blogs/architecture/how-country-road-group-built-a-pattern-driven-integration-solution-on-aws/"
+    "title": "How United Airlines streams database changes to Apache Iceberg with Amazon Data Firehose — AWS Architecture",
+    "url": "https://aws.amazon.com/blogs/architecture/how-united-airlines-streams-database-changes-to-apache-iceberg-with-amazon-data-firehose/"
   },
-  "image": "episodes/cloud/img/dyn-2026-12-24T17-44.jpg",
-  "imageRemote": "https://live.staticflickr.com/8252/8475764430_fe071367ba_b.jpg",
-  "imageSourceId": "openverse:4c7f978b-8458-4cc1-926d-d39f4803ab74",
-  "imageAlt": "Openverse (Racks line)"
+  "image": "episodes/cloud/img/dyn-2026-12-24T18-50.jpg",
+  "imageRemote": "https://upload.wikimedia.org/wikipedia/commons/4/49/DALL%C2%B7E_2025-01-31_21.58.22_-_A_realistic_image_of_the_interior_of_a_modern_data_center._The_scene_features_long_rows_of_tall%2C_sleek_server_racks_filled_with_blinking_LED_lights._T.webp",
+  "imageSourceId": "openverse:937a51c4-16d1-41db-9223-e2c53620dfe5",
+  "imageAlt": "Openverse (DALL·E 2025-01-31 21.58.22 - A realistic image of the interior of a modern data center. The scene features long rows of tall, sleek server racks filled with blinking LED lights. T)"
 }

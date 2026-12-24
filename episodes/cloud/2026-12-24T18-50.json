@@ -1,0 +1,472 @@
+{
+  "headline": "United Airlines Streams Database Changes to Apache Iceberg",
+  "scenes": [
+    {
+      "type": "system",
+      "title": "Real-Time Change Data Capture Pipeline",
+      "narration": "Ava: Wait, hold on. <short pause> United Airlines is streaming live database changes right into Apache Iceberg tables now?\nBrian: Right, so basically they've hooked Amazon Aurora MySQL up to a change data pipeline using DMS and Kinesis.\nAva: <chuckle> Come on, that's just a huge plumbing job to view reference data.\nBrian: Oh, it's way more than plumbing—it bypasses batch lag by streaming raw updates straight into open formats!",
+      "i18n": {
+        "zh-CN": "艾娃：等一下，等一下。 <短暂停顿> 美国联合航空公司现在正在将实时数据库更改直接传输到 Apache Iceberg 表中吗？\nBrian: 是的，基本上他们已经使用 DMS 和 Kinesis 将 Amazon Aurora MySQL 连接到变更数据管道。\nAva: <轻笑>得了吧，查看参考数据只是一项巨大的管道工作。\nBrian: 哦，这不仅仅是管道——它通过将原始更新直接传输到开放格式来绕过批处理滞后！"
+      },
+      "hook": "United Airlines built a near-real-time change data capture pipeline replicating database state into open tables.",
+      "signals": [],
+      "layers": [
+        {
+          "id": "l1",
+          "label": "Edge & Traffic",
+          "boundary": false
+        },
+        {
+          "id": "l2",
+          "label": "Control Plane",
+          "boundary": true
+        },
+        {
+          "id": "l3",
+          "label": "Compute Execution",
+          "boundary": false
+        },
+        {
+          "id": "l4",
+          "label": "State & Storage",
+          "boundary": false
+        }
+      ],
+      "nodes": [
+        {
+          "id": "n1",
+          "layer": "l1",
+          "label": "Aurora Source DB",
+          "badge": "CLIENT",
+          "tone": "input",
+          "crux": false,
+          "plainName": "original database source",
+          "plain": "The primary database records all initial application transactions and reference data updates.",
+          "intuition": "Think of it like the main cash register at a busy store that logs every single customer purchase as it happens.",
+          "deep": "The transactional data source generates a continuous stream of row-level changes by writing updates to binary logs. Relational engines must balance transaction latency with transactional consistency while exposing mutation streams safely. Engineers monitor binlog retention windows and network throttling to ensure replication feeds never starve production queries.",
+          "mechanism": "Emits row mutation events from operational tables.",
+          "constraint": "Binlog retention limits prevent long offline recovery windows."
+        },
+        {
+          "id": "n2",
+          "layer": "l1",
+          "label": "DMS Ingestion Task",
+          "badge": "EDGE",
+          "tone": "core",
+          "crux": false,
+          "plainName": "change capture task",
+          "plain": "A migration service captures database modifications as they occur without querying tables directly.",
+          "intuition": "Think of an attentive clerk standing right beside the register, quietly copying every receipt slip the moment it prints out.",
+          "deep": "Change data capture tasks parse transaction logs asynchronously to extract insert, update, and delete statements. This mechanism avoids locking production tables during extraction phases. Engineers must tune memory buffers and task parallelism to match high-volume transactional spikes without causing lag.",
+          "mechanism": "Parses transaction logs into structured stream events.",
+          "constraint": "High write spikes can overwhelm replication task buffers."
+        },
+        {
+          "id": "n3",
+          "layer": "l2",
+          "label": "Kinesis Stream Buffer",
+          "badge": "ROUTER",
+          "tone": "lever",
+          "crux": true,
+          "plainName": "event stream buffer",
+          "plain": "An elastic message buffer absorbs incoming database changes and orders them reliably across shards.",
+          "intuition": "Think of a sorting conveyor belt that holds parcels temporarily so the delivery trucks never get jammed up.",
+          "deep": "Distributed streaming layers decouple ingestion tasks from downstream analytical consumers by buffering records across partitioned shards. Shard key distribution determines parallel throughput efficiency while preventing write hotspots. Systems architects tune retention periods and shard scaling policies to survive sudden traffic surges safely.",
+          "mechanism": "Buffers and partitions raw event streams for consumption.",
+          "constraint": "Improper shard key distribution creates severe write bottlenecks."
+        },
+        {
+          "id": "n4",
+          "layer": "l2",
+          "label": "Firehose Delivery",
+          "badge": "WORKER",
+          "tone": "guard",
+          "crux": false,
+          "plainName": "delivery router",
+          "plain": "A managed delivery service batches streaming records and flushes them efficiently into object storage.",
+          "intuition": "Think of a packing station that bundles small boxes together before loading them onto a large freight truck.",
+          "deep": "Delivery firehoses accumulate streaming records in memory before compressing and writing them out as structured object batches. This batching step prevents tiny file fragmentation in downstream data lakes while managing network overhead. Operators configure buffer sizes and timeout thresholds to balance freshness against write amplification.",
+          "mechanism": "Batches streaming messages into compressed storage objects.",
+          "constraint": "Large buffer windows increase end-to-end data latency."
+        },
+        {
+          "id": "n5",
+          "layer": "l3",
+          "label": "Iceberg Table Engine",
+          "badge": "CACHE",
+          "tone": "core",
+          "crux": false,
+          "plainName": "open table format",
+          "plain": "An open table format manages file manifests and atomic metadata updates for analytical engines.",
+          "intuition": "Think of a smart library catalog that instantly updates which bookshelf holds each chapter without moving the books.",
+          "deep": "Open table formats track data file additions and deletions through immutable metadata snapshots, enabling ACID transactions on object storage. Writers append new parquet files and commit metadata pointers atomically, avoiding directory listing scans. Data engineers monitor snapshot accumulation to prevent metadata bloat and slow query planning.",
+          "mechanism": "Maintains transactional file metadata snapshots.",
+          "constraint": "Unmanaged snapshot growth degrades analytical query planning speed."
+        },
+        {
+          "id": "n6",
+          "layer": "l4",
+          "label": "Multi-Engine Analytics",
+          "badge": "STORAGE",
+          "tone": "outcome",
+          "crux": false,
+          "plainName": "analytical query tier",
+          "plain": "Different query tools read live storage files at the same time for fast reporting.",
+          "intuition": "Think of separate teams reading from one shared notebook at the exact same time.",
+          "deep": "Decoupled analytical engines execute concurrent queries directly against open storage files using shared metadata catalogs. Because storage and compute layers are completely independent, analytical workloads never interfere with operational database performance. Platform teams audit query concurrency limits and partition pruning efficiency to optimize cluster spend.",
+          "mechanism": "Executes concurrent reads across open table files.",
+          "constraint": "Unoptimized query scans inflate cloud storage scan costs."
+        }
+      ],
+      "edges": [
+        {
+          "from": "n1",
+          "to": "n2",
+          "label": "streams binlogs",
+          "effect": "flow"
+        },
+        {
+          "from": "n2",
+          "to": "n3",
+          "label": "pushes events",
+          "effect": "flow"
+        },
+        {
+          "from": "n3",
+          "to": "n4",
+          "label": "throttles spikes",
+          "effect": "inhibit"
+        },
+        {
+          "from": "n4",
+          "to": "n5",
+          "label": "commits files",
+          "effect": "flow"
+        },
+        {
+          "from": "n5",
+          "to": "n6",
+          "label": "serves reads",
+          "effect": "flow"
+        }
+      ],
+      "flow": [
+        "n1",
+        "n2",
+        "n3",
+        "n4",
+        "n5",
+        "n6"
+      ],
+      "explain": {
+        "oneLine": "A live pipeline streams database changes straight into open table formats for quick analysis.",
+        "analogy": "Think of it like a live conveyor belt carrying factory receipts directly into an organized digital filing cabinet for everyone to read.",
+        "flowSummary": "Transactional database changes are captured from binlogs, buffered through elastic streams, batched by delivery workers, and committed into open table metadata for concurrent analytical querying.",
+        "flowPhases": [
+          {
+            "title": "Capturing live database transactions",
+            "nodeIds": [
+              "n1",
+              "n2"
+            ],
+            "detail": "The operational database emits row mutation events as applications execute updates. The change data capture task parses these transaction logs asynchronously, extracting insert and update operations without locking production tables or impacting user latency."
+          },
+          {
+            "title": "Buffering and batching event streams",
+            "nodeIds": [
+              "n3",
+              "n4"
+            ],
+            "detail": "Streaming buffers absorb incoming records across distributed partitions to handle traffic spikes smoothly. Delivery workers then accumulate these messages into compressed object batches, balancing data freshness against file storage fragmentation."
+          },
+          {
+            "title": "Committing table state for queries",
+            "nodeIds": [
+              "n5",
+              "n6"
+            ],
+            "detail": "The open table engine updates immutable metadata snapshots to incorporate new parquet files atomically. Multiple independent analytical query engines can then read the fresh table data concurrently without touching the primary database."
+          }
+        ],
+        "whyCare": "Real-time data pipelines let businesses analyze operational changes instantly without waiting for slow nightly batch jobs."
+      },
+      "glossary": [
+        {
+          "term": "parquet files",
+          "def": "Compressed columnar storage files that enable fast analytical reads across open table formats."
+        },
+        {
+          "term": "memory buffers",
+          "def": "Temporary RAM storage used by data tasks to process transaction spikes smoothly."
+        },
+        {
+          "term": "batching step",
+          "def": "The process of bundling streaming messages in memory before writing compressed object batches to storage."
+        },
+        {
+          "term": "file storage fragmentation",
+          "def": "The accumulation of tiny storage files that slows down downstream analytical query performance."
+        },
+        {
+          "term": "distributed partitions",
+          "def": "Horizontally split stream channels that distribute incoming record throughput across parallel workers."
+        },
+        {
+          "term": "row-level changes",
+          "def": "Individual database record insertions, updates, or deletions captured directly from transaction logs.",
+          "aka": [
+            "mutations"
+          ]
+        },
+        {
+          "term": "binary logs",
+          "def": "Database audit files that record every transactional modification made to the underlying data store.",
+          "aka": [
+            "binlogs"
+          ]
+        },
+        {
+          "term": "transactional consistency",
+          "def": "The database guarantee that all state transitions adhere strictly to defined integrity rules and constraints."
+        },
+        {
+          "term": "replication feeds",
+          "def": "Continuous data streams that synchronize state updates from a primary database to replica targets."
+        },
+        {
+          "term": "transaction logs",
+          "def": "Sequential log files tracking all uncommitted and committed database operations for durability."
+        },
+        {
+          "term": "partitioned shards",
+          "def": "Horizontally split stream segments that distribute ingestion load across parallel computing workers.",
+          "aka": [
+            "shards"
+          ]
+        },
+        {
+          "term": "write hotspots",
+          "def": "Performance bottlenecks caused by excessive write traffic concentrating on a single storage partition."
+        },
+        {
+          "term": "file fragmentation",
+          "def": "The accumulation of numerous small storage files that degrades downstream query scan performance.",
+          "aka": [
+            "tiny file fragmentation"
+          ]
+        },
+        {
+          "term": "write amplification",
+          "def": "The phenomenon where physical storage writes exceed the logical data volume due to batching overhead."
+        },
+        {
+          "term": "metadata snapshots",
+          "def": "Immutable pointers that record the exact file manifest state of a table at a specific point in time.",
+          "aka": [
+            "snapshots"
+          ]
+        },
+        {
+          "term": "metadata bloat",
+          "def": "Excessive accumulation of historical table manifests that slows down analytical query planning."
+        },
+        {
+          "term": "decoupled analytical engines",
+          "def": "Compute query clusters that read shared storage files independently without relying on a central database.",
+          "aka": [
+            "analytical engines"
+          ]
+        },
+        {
+          "term": "partition pruning",
+          "def": "An optimization technique where query engines skip irrelevant data partitions based on filter conditions."
+        }
+      ],
+      "stress": {
+        "label": "What if high write traffic floods stream shards?",
+        "targetNode": "n3",
+        "path": [
+          "n3",
+          "n4",
+          "n5"
+        ],
+        "outcome": "contained",
+        "detail": "Kinesis partition buffers absorb the surge temporarily while Firehose regulates downstream batch flushes to prevent Iceberg metadata locking errors."
+      }
+    },
+    {
+      "type": "crux",
+      "title": "Will serverless streaming replace batch ETL?",
+      "narration": "Ava: Okay, so United built a slick streaming pipeline—is this actually replacing boring old batch jobs everywhere?\nBrian: From first principles, continuous streaming eliminates batch lag entirely by trading storage complexity for velocity. <sigh>\nAva: <laugh> Right, but watch your cloud bill spike the second your database gets hit with random traffic.\nBrian: True, buffering absorbs the shock, but you still need strict partition tuning to keep query costs down.",
+      "i18n": {
+        "zh-CN": "Ava: 行吧，美联航搞了个丝滑的流式流水线——这玩意儿真能到处替代老土的批处理吗？\nBrian: 从第一原理来看，持续流式传输通过用存储复杂度换取速度，彻底消除了批处理延迟。 <sigh>\nAva: <laugh> 行行行，但你数据库一遇到突发流量，云账单绝对原地起飞。\nBrian: 确实，缓冲区能抗住冲击，但你还是得严格调优分区才能把查询成本压下去。"
+      },
+      "verdict": {
+        "level": "solid",
+        "stage": 3,
+        "headline": "Proven enterprise architecture — streaming database changes directly to open tables.",
+        "why": "The pattern successfully combines managed cloud services with open table formats in production environments."
+      },
+      "maturity": {
+        "rungs": [
+          "1 · Architecture Paper",
+          "2 · Single-Node Bench",
+          "3 · Open Runtime",
+          "4 · Multi-Region Prod",
+          "5 · Battle-Tested Scale"
+        ],
+        "activeRung": 4,
+        "evidenceNote": "Production cloud architecture deployed for enterprise airline analytics."
+      },
+      "claimCheck": {
+        "claim": "Streaming database changes to Apache Iceberg provides near-real-time analytics.",
+        "shown": "United Airlines successfully integrated Aurora MySQL, DMS, Kinesis, and Firehose into open Iceberg tables.",
+        "missing": "Detailed benchmarks on end-to-end latency under extreme petabyte-scale concurrency."
+      },
+      "watch": {
+        "up": "An independent case study proves sub-second replication latency across multi-region enterprise clusters.",
+        "down": "Uncontrolled file metadata growth causes severe query slowdowns in production data lakes."
+      },
+      "caveat": "Managed streaming pipelines require careful partition tuning to avoid high object storage costs and query latency."
+    },
+    {
+      "type": "advantage",
+      "title": "What this means for your architecture",
+      "narration": "Ava: Alright, let's break down what everyone from engineers to finance leads needs to do about this.\nBrian: Distributed systems folks should ditch batch ETL for event streams, while SREs lock down buffer monitoring.\nAva: <chuckle> And FinOps better watch those storage commits before cloud bills eat the entire software budget.\nBrian: Exactly, clean shard design keeps operational overhead low and analytical performance razor sharp.",
+      "i18n": {
+        "zh-CN": "Ava: 行了，我们来盘点一下从工程师到财务负责人到底该怎么应对这事儿。\nBrian: 分布式架构师赶紧抛弃批处理上流式管道，运维负责人盯紧缓冲区监控。\nAva: <chuckle> 至于财务运维，最好在云账单吃掉整个预算前管好存储提交。\nBrian: 没毛病，干净的分区设计能把运维开销压到最低，分析性能拉满。"
+      },
+      "actionability": "engineering",
+      "directions": [
+        {
+          "persona": "01 · Distributed Sys Eng",
+          "oldWay": {
+            "headline": "Batch ETL overnight dump",
+            "steps": [
+              "Schedule heavy queries",
+              "Saturate database replicas",
+              "Wait hours for sync"
+            ],
+            "friction": "Batch synchronization windows create massive data staleness and lock operational resources during peak hours."
+          },
+          "newWay": {
+            "headline": "Continuous CDC streaming",
+            "steps": [
+              "Stream binlog events",
+              "Buffer via managed streams",
+              "Commit open table files"
+            ],
+            "delta": "Achieves near-real-time data availability without impacting primary database performance."
+          },
+          "diffExplainer": "Batch ETL jobs get cooked because waiting around for midnight dumps leaves your analytics stale. Streaming database changes directly keeps your data fresh instantly.",
+          "blueprint": {
+            "move": "Replace scheduled batch extraction jobs with asynchronous change data capture pipelines tied to object storage tables.",
+            "metric": "Pipeline replication lag in seconds",
+            "guardrail": "Apply when reference data requires real-time freshness · Skip when batch simplicity suffices for static datasets.",
+            "artifact": "Stream Ingestion Checklist: verify binlog retention, tune shard keys, monitor buffer limits."
+          }
+        },
+        {
+          "persona": "02 · SRE & On-Call Lead",
+          "oldWay": {
+            "headline": "Reactive lag firefighting",
+            "steps": [
+              "Ignore buffer backlog",
+              "Crash replication tasks",
+              "Emergency log recovery"
+            ],
+            "friction": "Unmonitored replication lag causes silent data drift and sudden pipeline failures during traffic spikes."
+          },
+          "newWay": {
+            "headline": "Proactive stream telemetry",
+            "steps": [
+              "Track shard consumer lag",
+              "Alert on buffer pressure",
+              "Auto-scale delivery workers"
+            ],
+            "delta": "Eliminates unexpected replication downtime through proactive telemetry and automated throttling."
+          },
+          "diffExplainer": "Firefighting lagging pipelines at three in the morning is brutal. Setting up proactive stream telemetry catches backpressure before things melt down.",
+          "blueprint": {
+            "move": "Implement strict metric alarms on stream consumer lag and delivery task buffer utilization.",
+            "metric": "Consumer lag duration in milliseconds",
+            "guardrail": "Apply when handling high-throughput production feeds · Skip for low-volume internal testing clusters.",
+            "artifact": "On-Call Runbook: check shard health, verify task memory, inspect error logs."
+          }
+        },
+        {
+          "persona": "03 · Platform FinOps",
+          "oldWay": {
+            "headline": "Unoptimized file accumulation",
+            "steps": [
+              "Flush tiny parquet files",
+              "Inflate storage scans",
+              "Surprise cloud invoices"
+            ],
+            "friction": "Unmanaged file writes create massive metadata bloat and inflate analytical query scan costs."
+          },
+          "newWay": {
+            "headline": "Optimized batch compaction",
+            "steps": [
+              "Tune delivery windows",
+              "Compact table manifests",
+              "Prune obsolete snapshots"
+            ],
+            "delta": "Reduces storage footprint and query scan costs through automated file compaction."
+          },
+          "diffExplainer": "Getting ambushed by massive cloud bills because of tiny file bloat hurts. Tuning your batch windows keeps storage costs predictable.",
+          "blueprint": {
+            "move": "Schedule regular table compaction routines and snapshot pruning to control storage footprint and query scan fees.",
+            "metric": "Average parquet file size and scan cost",
+            "guardrail": "Apply when query scan volumes scale up · Skip when data retention policies require raw permanence.",
+            "artifact": "FinOps Audit: review compaction schedules, check snapshot retention limits."
+          }
+        }
+      ],
+      "tldr": "Streaming transactional database changes into open table formats unlocks real-time analytics without sacrificing operational stability."
+    }
+  ],
+  "faq": [
+    {
+      "q": "How does United Airlines capture database changes without slowing down primary systems?",
+      "a": "The pipeline uses database migration services to read transaction binlogs asynchronously, extracting row mutations without locking operational tables."
+    },
+    {
+      "q": "Why use Apache Iceberg instead of traditional data warehouses for this architecture?",
+      "a": "Open table formats allow multiple independent analytical engines to query data directly from shared object storage without vendor lock-in."
+    },
+    {
+      "q": "What prevents small file fragmentation when streaming database updates into object storage?",
+      "a": "Managed delivery services accumulate streaming records in memory and batch them into compressed parquet files before committing them."
+    },
+    {
+      "q": "What is the main operational risk when implementing a real-time CDC data pipeline?",
+      "a": "Unmanaged snapshot growth and tiny file accumulation can bloat table metadata and significantly increase analytical query scan costs."
+    }
+  ],
+  "quality": {
+    "score": 97,
+    "scoreBefore": 72,
+    "revised": true,
+    "steps": [
+      "editor1:11"
+    ],
+    "errors": [],
+    "warnings": [
+      "map.edges",
+      "voice.contractions",
+      "voice.contractions"
+    ]
+  },
+  "id": "2026-12-24T18-50",
+  "generatedAt": "2026-12-24T18:50:09.230Z",
+  "domain": "cloud",
+  "source": {
+    "title": "How United Airlines streams database changes to Apache Iceberg with Amazon Data Firehose — AWS Architecture",
+    "url": "https://aws.amazon.com/blogs/architecture/how-united-airlines-streams-database-changes-to-apache-iceberg-with-amazon-data-firehose/"
+  },
+  "image": "episodes/cloud/img/dyn-2026-12-24T18-50.jpg",
+  "imageRemote": "https://upload.wikimedia.org/wikipedia/commons/4/49/DALL%C2%B7E_2025-01-31_21.58.22_-_A_realistic_image_of_the_interior_of_a_modern_data_center._The_scene_features_long_rows_of_tall%2C_sleek_server_racks_filled_with_blinking_LED_lights._T.webp",
+  "imageSourceId": "openverse:937a51c4-16d1-41db-9223-e2c53620dfe5",
+  "imageAlt": "Openverse (DALL·E 2025-01-31 21.58.22 - A realistic image of the interior of a modern data center. The scene features long rows of tall, sleek server racks filled with blinking LED lights. T)"
+}
