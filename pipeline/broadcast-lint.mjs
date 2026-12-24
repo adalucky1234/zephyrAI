@@ -37,7 +37,7 @@ export function closingTrigram(text) {
   return ws.slice(-4).join(" ");
 }
 
-// PST Calendar & Holiday Break Awareness (Dec 24, 2026 – Jan 3, 2027 user holiday + weekends)
+// 2D PST Timezone × Calendar Schedule Matrix (America/Los_Angeles: Time-of-Day × Workday / Saturday / Sunday / Holiday)
 export function getPstLifeContext(now = new Date()) {
   const parts = Object.fromEntries(
     new Intl.DateTimeFormat("en-CA", {
@@ -47,66 +47,147 @@ export function getPstLifeContext(now = new Date()) {
       day: "2-digit",
       weekday: "short",
       hour: "2-digit",
+      minute: "2-digit",
       hour12: false,
     })
       .formatToParts(now)
       .map((p) => [p.type, p.value])
   );
   const dateStr = `${parts.year}-${parts.month}-${parts.day}`;
-  const weekday = parts.weekday || "Thu";
-  const isWeekend = weekday === "Sat" || weekday === "Sun";
-  const isHolidayBreak = dateStr >= "2026-12-24" && dateStr <= "2027-01-03";
+  const monthDay = `${parts.month}-${parts.day}`;
+  const weekday = parts.weekday || "Thu"; // Sun, Mon, Tue, Wed, Thu, Fri, Sat
+  const hourNum = Number(parts.hour ?? 12) % 24;
+  const minNum = Number(parts.minute ?? 0);
+  const hm = hourNum + minNum / 60;
+  const pstTimestamp = `${weekday} ${dateStr} ${String(hourNum).padStart(2, "0")}:${String(minNum).padStart(2, "0")} PST`;
+
+  // 1. Exact PST Time-of-Day Window
+  let timeSlot = "midday";
+  let slot = "midday"; // maps to SLOT_DOMAINS keys (morning, midday, afternoon, evening)
+  if (hm >= 5 && hm < 11.5) {
+    timeSlot = "morning";
+    slot = "morning";
+  } else if (hm >= 11.5 && hm < 14.5) {
+    timeSlot = "midday";
+    slot = "midday";
+  } else if (hm >= 14.5 && hm < 17.5) {
+    timeSlot = "afternoon";
+    slot = "afternoon";
+  } else if (hm >= 17.5 && hm < 22.25) {
+    timeSlot = "evening";
+    slot = "evening";
+  } else {
+    timeSlot = "late_night";
+    slot = "evening";
+  }
+
+  // 2. Exact PST Calendar Day Type (Holiday vs Sunday vs Saturday vs Workday)
+  const isUserHolidayBreak = dateStr >= "2026-12-24" && dateStr <= "2027-01-03";
+  const isFixedUsHoliday = ["01-01", "07-04", "12-25"].includes(monthDay);
+  const isHolidayBreak = isUserHolidayBreak || isFixedUsHoliday;
   const isJustBack = dateStr >= "2027-01-04" && dateStr <= "2027-01-06";
 
-  if (isHolidayBreak) {
-    let subPhase = "slow holiday break week between Christmas and New Year's (no work, no meetings, lazy cozy days off)";
-    if (dateStr <= "2026-12-25") {
-      subPhase = "start of holiday break / Christmas downtime (Dec 24–25 — totally off work, cozy quiet house, zero meetings)";
-    } else if (dateStr >= "2026-12-31" && dateStr <= "2027-01-02") {
-      subPhase = "New Year's holiday break (Dec 31–Jan 2 — off work, quiet year-end / fresh-start mood, tinkering & resting)";
-    } else if (dateStr === "2027-01-03") {
-      subPhase = "final quiet day of holiday break (Jan 3 — soaking up the last day off before returning tomorrow)";
-    }
-    return {
-      dateStr,
-      weekday,
-      isHolidayBreak: true,
-      isOffWork: true,
-      label: `HOLIDAY BREAK (${dateStr} PST · ${subPhase})`,
-      guidance: `The builder is ON HOLIDAY BREAK from Dec 24 through Jan 3 (today is ${dateStr}, ${subPhase}). STRICTLY FORBIDDEN to say "after work", "workday", "day job", "office", or "between meetings". Write from genuine holiday-break feelings: slow morning off, winter walk, road trip, cozy couch downtime, refusing to read 30-page PDFs on vacation, clearing old saved tabs lazily, or tinkering on zephyrbrief.com for fun over the break.`,
-    };
+  let dayType = "workday";
+  if (isHolidayBreak) dayType = "holiday";
+  else if (weekday === "Sun") dayType = "sunday";
+  else if (weekday === "Sat") dayType = "saturday";
+  const isOffWork = dayType !== "workday";
+
+  // 3. Prescribe exact 2D (DayType × TimeSlot) mood & strictly forbidden contradictions
+  const timeMoodBySlot = {
+    morning:
+      dayType === "workday"
+        ? "PST Workday Morning (morning coffee before work/standup, fresh morning curiosity before the day gets busy)"
+        : dayType === "holiday"
+        ? "PST Holiday Morning (slow holiday morning with coffee or tea, no alarm, zero meetings, quiet house)"
+        : `PST ${dayType === "sunday" ? "Sunday" : "Saturday"} Morning (slow weekend morning coffee, relaxed start to the day, zero work rush)`,
+    midday:
+      dayType === "workday"
+        ? "PST Workday Lunch / Midday Break (quick midday breather or lunch break between tasks — workday is NOT over yet)"
+        : dayType === "holiday"
+        ? "PST Holiday Midday (lazy midday during holiday break, winter walk, lunch downtime, or casual midday side-project tinkering)"
+        : `PST ${dayType === "sunday" ? "Sunday" : "Saturday"} Midday (relaxed weekend midday break, lunch, walk, or casual weekend tinkering)`,
+    afternoon:
+      dayType === "workday"
+        ? "PST Workday Afternoon (quick afternoon coffee breather or mid-afternoon mental reset — do NOT say morning coffee or late night)"
+        : dayType === "holiday"
+        ? "PST Holiday Afternoon (slow quiet afternoon on holiday break, afternoon walk/drive, or relaxed afternoon tinkering at home)"
+        : `PST ${dayType === "sunday" ? "Sunday" : "Saturday"} Afternoon (easy weekend afternoon walk, coffee, or side-project tinkering)`,
+    evening:
+      dayType === "workday"
+        ? "PST Workday Evening After Work (finally off work after a long tiring workday, unwinding on the couch or commute home, brain too tired for a 30-page PDF)"
+        : dayType === "holiday"
+        ? "PST Holiday Evening (cozy quiet holiday evening at home on the couch, totally off work, zero rush tomorrow)"
+        : dayType === "sunday"
+        ? "PST Sunday Evening (quiet Sunday evening reset at home before the new week starts tomorrow)"
+        : "PST Saturday Evening (relaxed Saturday evening unwinding at home or tinkering for fun)",
+    late_night:
+      dayType === "workday"
+        ? "PST Late Night After a Workday (quiet late-night rabbit hole before sleep, house is quiet)"
+        : "PST Quiet Late Night Off (late-night curiosity rabbit hole on a night off before sleep)",
+  };
+
+  let holidaySubNote = "";
+  if (isUserHolidayBreak) {
+    if (monthDay === "12-24") holidaySubNote = " Today is Dec 24 (Christmas Eve / start of holiday break).";
+    else if (monthDay === "12-25") holidaySubNote = " Today is Dec 25 (Christmas Day holiday break).";
+    else if (dateStr >= "2026-12-26" && dateStr <= "2026-12-30") holidaySubNote = " Today is the quiet holiday break week between Christmas and New Year's (do NOT say Christmas Eve or Christmas Day).";
+    else if (monthDay === "12-31") holidaySubNote = " Today is Dec 31 (New Year's Eve holiday break).";
+    else if (monthDay === "01-01") holidaySubNote = " Today is Jan 1 (New Year's Day holiday break).";
+    else holidaySubNote = " Final weekend of the Dec 24–Jan 3 holiday break.";
+  } else if (isJustBack && !isOffWork) {
+    holidaySubNote = " First days back from the holiday break.";
   }
-  if (isJustBack && !isWeekend) {
-    return {
-      dateStr,
-      weekday,
-      isHolidayBreak: false,
-      isOffWork: false,
-      label: `FIRST DAYS BACK FROM HOLIDAY (${dateStr} PST)`,
-      guidance: `Just returned from the Dec 24–Jan 3 holiday break (${dateStr}). Easing back into routine with tabs piled up over the break.`,
-    };
+
+  const forbiddenNotes = [];
+  if (isOffWork) {
+    forbiddenNotes.push('NEVER say "after work", "exhausted working day", "long workday", "day job", "office", or "between meetings"');
+  } else {
+    forbiddenNotes.push('NEVER say "on holiday break", "on vacation", or "weekend"');
   }
-  if (isWeekend) {
-    return {
-      dateStr,
-      weekday,
-      isHolidayBreak: false,
-      isOffWork: true,
-      label: `WEEKEND (${weekday} ${dateStr} PST)`,
-      guidance: `Today is ${weekday} (weekend off work). Do NOT say "after work today" or "long workday" — write from a relaxed weekend walk, coffee, or side-project tinkering mood.`,
-    };
+  if (timeSlot === "morning") {
+    forbiddenNotes.push('NEVER say "tonight", "this evening", "late night", "after work", "after a long day", or "lunch break" — it is MORNING in PST');
+  } else if (timeSlot === "midday" || timeSlot === "afternoon") {
+    forbiddenNotes.push('NEVER say "this morning", "morning coffee", "just woke up", "tonight", "this evening", "late night", or "after work" — it is MIDDAY/AFTERNOON in PST');
+  } else {
+    forbiddenNotes.push('NEVER say "this morning", "morning coffee", "just woke up", or "lunch break" — it is EVENING/NIGHT in PST');
   }
+
+  const label = `${dayType.toUpperCase()} · ${timeSlot.toUpperCase()} (${pstTimestamp})`;
+  const guidance = `Current PST time is ${pstTimestamp} -> ${timeMoodBySlot[timeSlot]}.${holidaySubNote} STRICT SCHEDULE RULES: ${forbiddenNotes.join("; ")}.`;
+
   return {
     dateStr,
+    monthDay,
     weekday,
-    isHolidayBreak: false,
-    isOffWork: false,
-    label: `WEEKDAY (${weekday} ${dateStr} PST)`,
-    guidance: `Regular ${weekday} (${dateStr} PST) juggling engineering work, daily life, and side-project tinkering.`,
+    hourNum,
+    minNum,
+    pstTimestamp,
+    dayType,
+    timeSlot,
+    slot,
+    isHolidayBreak,
+    isOffWork,
+    label,
+    moodSummary: timeMoodBySlot[timeSlot],
+    guidance,
   };
 }
 
-const OFF_WORK_SLIP_RE = /\b(after work|after a long workday|long workday|busy workday|my day job|at the office|from the office|between meetings|work commute)\b/i;
+const OFF_WORK_SLIP_RE = /\b(after work|after a long workday|exhausted working day|working day|long workday|busy workday|my day job|at the office|from the office|between meetings|work commute|standup meeting)\b/i;
+const ON_WORKDAY_VACATION_SLIP_RE = /\b(on holiday break|on vacation|holiday downtime|enjoying the weekend|lazy weekend)\b/i;
+const MORNING_ONLY_RE = /(?<!tomorrow )\bmorning\b|\b(woke up|just woke up)\b/i;
+const EVENING_NIGHT_ONLY_RE = /\b(tonight|this evening|late night|before bed|at bedtime|after a long day|exhausted after work|after work today)\b/i;
+const LUNCH_MIDDAY_ONLY_RE = /\b(lunch break|over lunch|midday break)\b/i;
+const WEEKDAY_NAMES = [
+  ["Sun", /\bsunday\b/i],
+  ["Mon", /\bmonday\b/i],
+  ["Tue", /\btuesday\b/i],
+  ["Wed", /\bwednesday\b/i],
+  ["Thu", /\bthursday\b/i],
+  ["Fri", /\bfriday\b/i],
+  ["Sat", /\bsaturday\b/i],
+];
 
 // Tier A + B + C Hard-Banned AI-Slop Lexicon
 const SLOP_TIER_A = /\b(delv(e|es|ed|ing)|underscor(e|es|ed|ing)|spearhead\w*|bolster\w*|foster\w*|garner\w*|illuminat\w*|unveil\w*|unleash\w*|supercharg\w*|revolutioniz\w*|democratiz\w*|reimagin\w*|transcend\w*|embark\w*|skyrocket\w*|catapult\w*|tapestry|beacon|testament to|harbinger|paradigm shift|watershed moment|holy grail|silver bullet|quantum leap|sea change|north star|secret sauce|magic bullet|dawn of)\b/i;
@@ -149,7 +230,7 @@ const ALLOWED_CAPS = new Set([
   "SRAM", "DRAM", "EV", "GLP", "GLP-1", "GIP", "RTL", "FPGA", "ASIC", "EDA", "DFT", "BGP", "TLS",
   "TCP", "UDP", "HTTP", "HTTPS", "SNARK", "ZK", "QKD", "NEJM", "JAMA", "BMJ", "BJSM", "BIS",
   "RCT", "CVE", "POC", "SOC", "HPX", "NOCA", "IIT", "LRA", "LUFS", "PCB", "CAD", "DFM", "MFA", "TAP", "SDN",
-  "PDFS", "ARXIV", "TLDR",
+  "PDFS", "ARXIV", "TLDR", "FOMO",
 ]);
 
 function checkCasualBrevity(label, text, { maxParaChars = 235, maxSentenceWords = 24, requireLineBreaks = false } = {}, E, W) {
@@ -364,25 +445,82 @@ export function lintBroadcastPackage(pkg, { ep, domainId = "", ledger = [], now 
   if (/@everyone|@here/i.test(dcJson)) E("discord.ping", "discord payload contains banned @everyone/@here ping");
   if (/\.svg(\?|"|$)/i.test(dcJson)) E("discord.svg-image", "discord embed image points to .svg (must use /api/og PNG or .jpg/.png)");
 
-  // 7. Calendar/Holiday Honesty + Rolling Ledger Deduplication (Zero Copy-Paste Templates Across Posts!)
+  // 7. 2D PST Schedule & Calendar Compliance Gate (Time-of-Day × Workday / Saturday / Sunday / Holiday)
+  const combinedSocial = [
+    x.single,
+    x.root,
+    x.reply,
+    ...(Array.isArray(bsky.skeets) ? bsky.skeets : []),
+    li,
+    pkg?.threads?.root,
+    pkg?.threads?.reply,
+    rdBody,
+    dc.description,
+  ]
+    .filter(Boolean)
+    .join("\n");
+
+  // 7a. Day-Type Compliance (Holiday / Saturday / Sunday vs Workday)
   if (lifeCtx.isOffWork) {
-    const combinedSocial = [
-      x.single,
-      x.root,
-      x.reply,
-      ...(Array.isArray(bsky.skeets) ? bsky.skeets : []),
-      li,
-      pkg?.threads?.root,
-      pkg?.threads?.reply,
-      dc.description,
-    ]
-      .filter(Boolean)
-      .join("\n");
     const slip = combinedSocial.match(OFF_WORK_SLIP_RE);
     if (slip) {
       E(
-        "calendar.off-work-slip",
-        `Post says "${slip[0]}" during ${lifeCtx.label} — builder is on holiday/time off, never claim you just finished a workday`
+        "schedule.daytype-mismatch",
+        `Post says "${slip[0]}" during ${lifeCtx.label} — builder is off work (${lifeCtx.dayType}), never mention workdays/office/after-work`
+      );
+    }
+  } else {
+    const vacSlip = combinedSocial.match(ON_WORKDAY_VACATION_SLIP_RE);
+    if (vacSlip) {
+      E(
+        "schedule.daytype-mismatch",
+        `Post says "${vacSlip[0]}" on a ${lifeCtx.label} — today is a normal workday, not weekend/vacation`
+      );
+    }
+  }
+
+  // Wrong weekday name or wrong specific holiday name check
+  for (const [wdCode, wdRe] of WEEKDAY_NAMES) {
+    if (wdCode !== lifeCtx.weekday && wdRe.test(combinedSocial)) {
+      const hit = combinedSocial.match(wdRe)?.[0];
+      E("schedule.wrong-weekday", `Post mentions "${hit}" when PST day is actually ${lifeCtx.weekday} (${lifeCtx.pstTimestamp})`);
+      break;
+    }
+  }
+  if (lifeCtx.monthDay !== "12-24" && /\bchristmas eve\b/i.test(combinedSocial)) {
+    E("schedule.wrong-holiday", `Post mentions "Christmas Eve" on ${lifeCtx.dateStr} PST`);
+  }
+  if (lifeCtx.monthDay !== "12-25" && /\bchristmas (day|morning|night)\b/i.test(combinedSocial)) {
+    E("schedule.wrong-holiday", `Post mentions Christmas Day on ${lifeCtx.dateStr} PST`);
+  }
+  if (lifeCtx.monthDay !== "12-31" && /\bnew year'?s eve\b/i.test(combinedSocial)) {
+    E("schedule.wrong-holiday", `Post mentions "New Year's Eve" on ${lifeCtx.dateStr} PST`);
+  }
+
+  // 7b. Exact PST Time-of-Day Slot Compliance (Morning vs Midday/Afternoon vs Evening/Night)
+  if (lifeCtx.timeSlot === "morning") {
+    const evHit = combinedSocial.match(EVENING_NIGHT_ONLY_RE) || combinedSocial.match(LUNCH_MIDDAY_ONLY_RE);
+    if (evHit) {
+      E(
+        "schedule.time-mismatch",
+        `Post says "${evHit[0]}" during PST MORNING (${lifeCtx.pstTimestamp}) — morning posts must fit morning mood (e.g. morning coffee), NEVER evening/after-work/lunch`
+      );
+    }
+  } else if (lifeCtx.timeSlot === "midday" || lifeCtx.timeSlot === "afternoon") {
+    const mHit = combinedSocial.match(MORNING_ONLY_RE) || combinedSocial.match(EVENING_NIGHT_ONLY_RE);
+    if (mHit) {
+      E(
+        "schedule.time-mismatch",
+        `Post says "${mHit[0]}" during PST ${lifeCtx.timeSlot.toUpperCase()} (${lifeCtx.pstTimestamp}) — midday/afternoon posts must fit midday/afternoon mood, NEVER morning or late night/after-work`
+      );
+    }
+  } else {
+    // evening or late_night
+    const amHit = combinedSocial.match(MORNING_ONLY_RE) || combinedSocial.match(LUNCH_MIDDAY_ONLY_RE);
+    if (amHit) {
+      E(
+        "schedule.time-mismatch",
+        `Post says "${amHit[0]}" during PST ${lifeCtx.timeSlot.toUpperCase()} (${lifeCtx.pstTimestamp}) — evening/night posts must fit evening mood, NEVER morning coffee or lunch`
       );
     }
   }

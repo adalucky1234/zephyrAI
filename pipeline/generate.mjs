@@ -408,22 +408,40 @@ async function fetchCandidates(d, seen, allowSeenFallback) {
   return Promise.all(picked.map(resolveAndEnrich));
 }
 
+const DIALOGUE_ENTRY_STYLES = [
+  "Open directly with a concrete, surprising real-world fact or number from the story — zero filler words before the point.",
+  "Open with an everyday real-life situation the listener recognizes immediately, then connect it straight to what this team built or found.",
+  "Open with what everyone usually assumes in this field, and how this specific finding flips or challenges that assumption.",
+  "Open mid-conversation talking about the practical bottleneck that used to break things, and what changed here.",
+  "Open with a plain-English analogy for how the core mechanism works, then test whether it holds up outside the lab.",
+  "Open with a candid, skeptical question about the headline claim, and answer directly with what the evidence actually showed.",
+  "Open with the quiet engineering or biological detail most headlines miss, and why that detail is the whole story.",
+  "Open with the real-world trade-off — what gets faster, safer, or cheaper here, and what new constraint you pay for it.",
+];
+
 const PROMPT = (d, candidates) => {
   const lens = DOMAIN_LENSES[d.id] || DOMAIN_LENSES.ai;
-  return `You are producing zephyrbrief, an addictive, high-chemistry two-host frontier podcast in ${d.name} starring two iconic, contrasting personalities (keep exact speaker tags "Ava:" and "Brian:"):
-- **Ava (The Sharp Pop-Culture & Reality-Check Queen)**: Effortlessly cool, razor-witted, grounded in real human life, pop-culture savvy, allergic to Silicon Valley hype. She drops unforgettable everyday metaphors and playfully roasts Brian whenever he tries to launch everything to Mars ("Take off the spacesuit for two seconds, Brian—they're fixing hospital billing, not terraforming red dust").
-- **Brian (The First-Principles Mars Geek)**: Hyper-curious Silicon Valley physics & engineering obsessive who thinks in first principles, thermodynamic limits, orders of magnitude, rockets, and planetary-scale compute ("Wait—from first principles, if you crush that bottleneck tenfold, what stops us from scaling this straight to autonomous orbital fabs?").
-AUDIO NARRATION STYLE (CRITICAL — MUST SOUND LIKE TWO REAL HUMANS CHATTING UNSCRIPTED ON NOTEBOOKLM, NEVER LIKE A WRITTEN ARTICLE):
+  const entryIdx = (fnv1a32(`${d.id}:${new Date().toISOString().slice(0, 13)}`) || 0) % DIALOGUE_ENTRY_STYLES.length;
+  const entryDirective = DIALOGUE_ENTRY_STYLES[entryIdx];
+  return `You are producing zephyrbrief, a sharp, natural two-host frontier briefing in ${d.name} with two grounded human co-hosts (keep exact speaker tags "Ava:" and "Brian:"):
+- **Ava**: Candid, clear-eyed, allergic to buzzwords and PR spin. She translates complex systems into vivid everyday intuition and asks the exact practical question a smart listener is thinking ("Who actually pays for the failure mode when this leaves the lab?").
+- **Brian**: Curious systems & mechanism thinker who loves unpacking how the underlying machinery, biology, or market plumbing actually works in plain spoken words — without robotic catchphrases.
+AUDIO NARRATION STYLE (CRITICAL — MUST SOUND LIKE TWO REAL HUMANS TALKING NATURALLY, ZERO PODCAST CLICHÉS OR FORCED GIGGLING):
 - Every scene's "narration" MUST be a 4-turn dialogue (80-115 spoken words total) formatted strictly with real newline characters:
   Ava: ...
   Brian: ...
   Ava: ...
   Brian: ...
-- ZERO WRITTEN/TEXTBOOK STIFFNESS: Never write dense academic noun-stacks that no human would ever say out loud at a coffee shop! Start turns with natural human spoken reactions ("Wait, hold on...", "Okay, hear me out--", "Come on,", "Honestly?", "Right, so basically..."), use casual interruptions, ellipses "...", and "--" mid-sentence pivots.
-- INCLUDE 2-3 NATURAL GEMINI 3.8 INLINE VOCAL TAGS PER SCENE placed inline in angle brackets at real emotional moments: ONLY from <chuckle>, <laugh>, <sigh>, <breath>, <short pause> (e.g., "Wait, hold on... <short pause> they seriously dropped that?", "<laugh> Take off the spacesuit for two seconds, Brian!").
-- BOTH hosts MUST have substantive, punchy lines (each turn 16-30 words; total 80-115 words).
-- Write strictly for the EAR: always use natural contractions ("you're", "it's", "don't", "here's", "that's"), keep sentences short and conversational (<16 words each), allow AT MOST ONE exclamation mark per turn. Never use emojis, markdown, parentheses, digits, or symbols. Spell out numbers and scaling words ("ninety-eight percent", "tenfold"—NEVER write digits like "10x" or "98%").
-- "i18n.zh-CN" MUST preserve the exact 4-turn "Ava: ...\\nBrian: ...\\nAva: ...\\nBrian: ..." format AND MUST NOT BE LITERAL TRANSLATIONESE (严禁书面翻译腔和长定语如"强制实施上下文无关文法约束会带来延迟开销"！必须写成两个中国科技圈好朋友在咖啡馆聊天互怼的纯正大白话口语，多用"不是，等会儿..."、"哎你听我说，"、"说白了就是"、"合着..."、"行行行，"，把硬核概念拆成口语短句，并同样保留 <chuckle>、<laugh>、<sigh>、<short pause> 气口标签！)
+- TODAY'S OPENING ANGLE (VARY EVERY EPISODE — NO FORMULAIC OPENERS): ${entryDirective}
+- HARD-BANNED TEMPLATE CLICHÉS (NEVER WRITE THESE IN ENGLISH OR CHINESE):
+  * NEVER start with "Wait, hold on...", "Wait--", "Hold on,", or "Okay, hear me out". Jump straight into a substantive, natural sentence.
+  * NEVER use recurring gimmick catchphrases like "Take off the spacesuit", "terraforming Mars", "from first principles", "I am your navigator / 我是你的导航员", or "Welcome to / 欢迎来到".
+- NATURAL PAUSES & ZERO FORCED LAUGHTER:
+  * Real people do NOT giggle before explaining technical facts! NEVER use <laugh>. Default to ZERO laughter tags; use at most ONE subtle <chuckle> in the ENTIRE episode ONLY if a line makes a genuinely funny everyday quip (and ZERO <chuckle> on clinical, disease, security, or crisis stories).
+  * Place 1-2 natural <short pause> tags per scene ONLY at genuine mid-thought pivots where a human speaker naturally pauses to think.
+- BOTH hosts MUST have substantive, conversational lines (each turn 16-30 words; total 80-115 words).
+- Write strictly for the EAR: use natural contractions ("you're", "it's", "don't", "here's", "that's"), keep sentences short and spoken (<16 words each), allow AT MOST ONE exclamation mark per scene (prefer calm periods and question marks). Never use emojis, markdown, parentheses, digits, or symbols. Spell out numbers ("ninety-eight percent", "tenfold"—NEVER write digits like "10x" or "98%").
+- "i18n.zh-CN" MUST preserve the exact 4-turn "Ava: ...\\nBrian: ...\\nAva: ...\\nBrian: ..." format in natural, idiomatic, calm spoken Simplified Chinese (两个懂行的朋友自然聊天的口语，严禁机翻腔，严禁出现"我是你的导航员"、"等等，等等"、"脱掉宇航服"、"从第一性原理出发"！严禁把 <short pause> 翻译成中文 <短暂的停顿>——如需停顿只能保留英文 <short pause>，不要乱加 <laugh>/<笑> 标签！)
 
 STEP 1 — PICK THE SINGLE MOST TRENDING, HIGHEST-IMPACT STORY:
 Candidates below are pre-ranked by real-time popularity (Hacker News points/comments, multi-source coverage across popular outlets, source authority, and recency). STRONGLY prefer the #1–#3 most trending, widely discussed breakthrough or major release from popular/frontier sources (e.g., flagship model launches, major product/research breakthroughs, landmark clinical trials, physical discoveries, or major regulatory/market shifts) over minor customer case studies, obscure preprints, or stale posts — skip only if a top-ranked item is pure personal drama/rant with zero technical or industry substance.${lens.pickRule ? "\nDOMAIN FILTER: " + lens.pickRule : ""}
@@ -446,7 +464,7 @@ EXACT JSON SCHEMA (scenes[0].nodes MUST contain 6 to 8 distinct nodes across 3 t
     {
       "type": "system",
       "title": "<=46 chars mechanism/system map title",
-      "narration": "80-115 words formatted as 4 lively turns ('Ava: ...\\nBrian: ...\\nAva: ...\\nBrian: ...')—Sharp Queen Ava & Mars Geek Brian tracing the mechanism flow and pinpointing the core twist (no digits/symbols).",
+      "narration": "80-115 words formatted as 4 natural turns ('Ava: ...\\nBrian: ...\\nAva: ...\\nBrian: ...') unpacking the core mechanism and turning point without 'Wait, hold on' or gimmick catchphrases (no digits/symbols).",
       "i18n": { "zh-CN": "Complete 4-turn 'Ava: ...\\nBrian: ...\\nAva: ...\\nBrian: ...' spoken Simplified Chinese dialogue matching the full English narration" },
       "hook": "1 crisp sentence stating the core paradox, bottleneck, or breakthrough.",
       "signals": [
@@ -495,7 +513,7 @@ EXACT JSON SCHEMA (scenes[0].nodes MUST contain 6 to 8 distinct nodes across 3 t
     {
       "type": "crux",
       "title": "<=46 chars PLAIN-ENGLISH question a curious friend would ask, e.g. 'Is this the real deal?' or 'Will it survive the factory?' (NO jargon, NO the word 'equilibrium')",
-      "narration": "80-115 words formatted as 4 lively turns ('Ava: ...\\nBrian: ...\\nAva: ...\\nBrian: ...')—Brian tests the claim from first principles while Ava delivers the grounded hype check and what would change the verdict (no digits/symbols).",
+      "narration": "80-115 words formatted as 4 natural turns ('Ava: ...\\nBrian: ...\\nAva: ...\\nBrian: ...') weighing what the evidence actually proved versus the biggest real-world caveat and what to watch next (no digits/symbols).",
       "i18n": { "zh-CN": "Complete 4-turn 'Ava: ...\\nBrian: ...\\nAva: ...\\nBrian: ...' spoken Simplified Chinese dialogue matching the full English narration" },
       "verdict": {
         "level": "solid | promising | early | shaky  (solid = independently confirmed or official record; promising = good evidence but self-reported/small/early-phase; early = preprint, animal, theory, or launch-day claim; shaky = contradicted, cherry-picked, or marketing-only)",
@@ -736,27 +754,41 @@ function validate(ep, d) {
 }
 
 async function ensureCompleteTranslations(ep) {
+  const TAG_STRIP_RE = /<(?:laugh|laughter|chuckle|chuckles|giggle|cackle|sigh|sighs|breath|heavy breath|exhales|gasp|groan|snicker|phew|pff|tsk|cough|throat-clearing|short pause|long pause|短暂的?停顿|长停顿|停顿|轻笑|笑|大笑|咯咯笑|叹气|叹息|呼吸|吸气|深呼吸|清嗓)>/gi;
   for (const s of ep.scenes || []) {
     const en = String(s.narration || "").trim();
     if (!en) continue;
     s.i18n = s.i18n || {};
-    const zh = String(s.i18n["zh-CN"] || "").trim();
-    if (zh.length >= en.length * 0.21) continue;
+    let zh = String(s.i18n["zh-CN"] || "")
+      .replace(/<(?:短暂的?停顿|停顿)>/g, "<short pause>")
+      .replace(/<(?:轻笑|笑|大笑|咯咯笑|叹气|叹息|呼吸|吸气)>/g, "")
+      .trim();
+    const hasUntranslatedEn = /(?:^|\n)(?:Ava|Brian)\s*[:：]\s*[A-Za-z]{3,}\s+[A-Za-z]{2,}/.test(zh);
+    if (zh.length >= en.length * 0.21 && !hasUntranslatedEn) {
+      s.i18n["zh-CN"] = normalizeDialogue(zh);
+      continue;
+    }
+    // 1. Primary: Colloquial Mandarin spoken dialogue via gemini-3.5-flash-lite (avoids machine translationese & broken CJK tags)
     try {
-      const u = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=zh-CN&dt=t&q=${encodeURIComponent(en)}`;
+      const cleanEn = en.replace(/<(?:laugh|laughter|giggle|cackle)>/gi, "");
+      const prompt = `把下面这段双人英文播客对话改写成自然、地道、松弛的中文口语对话（像两个懂行的朋友平时自然聊天，严禁书面机翻腔，严禁出现"我是你的导航员"、"等等，等等"、"脱掉宇航服"、"从第一性原理出发"！保留每行开头的 "Ava: " 和 "Brian: "；严禁输出中文尖括号标签如 <短暂停顿> 或 <笑>，如需自然停顿最多保留一两处英文 <short pause>）。只输出 4 行对话：\n\n${cleanEn}`;
+      const { res } = await genWithFallback(["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"], { contents: [{ parts: [{ text: prompt }] }] });
+      const out = String(res?.candidates?.[0]?.content?.parts?.[0]?.text || "")
+        .replace(/<(?:短暂的?停顿|停顿)>/g, "<short pause>")
+        .replace(/<(?:轻笑|笑|大笑|咯咯笑|叹气|叹息|呼吸|吸气)>/g, "")
+        .trim();
+      if (out.length >= en.length * 0.18) { s.i18n["zh-CN"] = normalizeDialogue(out); continue; }
+    } catch {}
+    // 2. Fallback: Google Translate GTX with vocal tags stripped first so tags never become CJK text
+    try {
+      const taglessEn = en.replace(TAG_STRIP_RE, " ").replace(/[ \t]{2,}/g, " ").trim();
+      const u = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=zh-CN&dt=t&q=${encodeURIComponent(taglessEn)}`;
       const r = await fetch(u, { signal: AbortSignal.timeout(10000) });
       if (r.ok) {
         const d = await r.json();
         const out = (d?.[0] || []).map((seg) => seg?.[0] || "").join("").trim();
-        if (out.length >= en.length * 0.2) { s.i18n["zh-CN"] = normalizeDialogue(out); continue; }
+        if (out.length >= en.length * 0.2) { s.i18n["zh-CN"] = normalizeDialogue(out); }
       }
-    } catch {}
-    // Fallback when datacenter IP hits Google Translate 429: colloquial Mandarin podcast translation via flash-lite
-    try {
-      const prompt = `Translate this 4-turn podcast banter into lively, colloquial, natural spoken Simplified Chinese (两个好朋友在咖啡馆闲聊互怼的大白话口语，严禁书面机翻腔，保留 <chuckle>/<laugh>/<sigh>/<short pause> 标签和每行开头的 "Ava: " / "Brian: "). Output ONLY the 4 lines:\n\n${en}`;
-      const { res } = await genWithFallback(["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"], { contents: [{ parts: [{ text: prompt }] }] });
-      const out = String(res?.candidates?.[0]?.content?.parts?.[0]?.text || "").trim();
-      if (out.length >= en.length * 0.18) s.i18n["zh-CN"] = normalizeDialogue(out);
     } catch {}
   }
 }

@@ -11,7 +11,9 @@ const CHROMIUM_MAJOR = "143";
 const SEC_MS_GEC_VERSION = `2-${CHROMIUM_FULL_VERSION}`;
 const OUTPUT_FORMAT = "audio-24khz-96kbitrate-mono-mp3"; // Tier-2 fallback format (Edge TTS)
 const GEMINI_TTS_MODELS = ["gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts"];
-const VOCAL_TAG_RE = /<(?:laugh|laughter|chuckle|chuckles|sigh|sighs|breath|heavy breath|exhales|gasp|groan|snicker|phew|pff|tsk|cough|throat-clearing|short pause|long pause)>/gi;
+const VOCAL_TAG_RE = /<(?:laugh|laughter|chuckle|chuckles|giggle|cackle|sigh|sighs|breath|heavy breath|exhales|gasp|groan|snicker|phew|pff|tsk|cough|throat-clearing|short pause|long pause|短暂的?停顿|长停顿|停顿|轻笑|笑|大笑|咯咯笑|叹气|叹息|呼吸|吸气|深呼吸|清嗓)>/gi;
+const SERIOUS_TOPIC_RE = /\b(cancer|tumou?r|mortality|fatal\w*|death|suicide|stroke|alzheimer|autism|clinical trial|breach|exploit|ransomware|vulnerability|fraud|sanction|blockade|war|casualt\w*|radiation)\b|(癌症|肿瘤|死亡|致命|自杀|中风|自闭症|临床试验|漏洞|勒索|欺诈|封锁|战争|伤亡|辐射)/i;
+const FAKE_LAUGH_FOLLOW_RE = /^(?:precisely|exactly|right|sure|fair point|yes|yeah|indeed|absolutely|well|so\b|没错|正是如此|是的|当然|确实|说得对|基本上)/i;
 
 // Verified 2026 live [FemaleVoice, MaleVoice] pairs across 81 language codes (75 unique base languages)
 export const VOICE_PAIRS = {
@@ -295,9 +297,29 @@ function cleanSpoken(text, lang) {
   return t.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, " ").replace(/\s{2,}/g, " ").trim();
 }
 
+function normalizeLegacyTranscriptClichés(raw) {
+  let s = String(raw || "")
+    // Normalize accidentally translated CJK vocal tags back to canonical Gemini 3.8 English tags
+    .replace(/<(?:短暂的?停顿|停顿)>/g, "<short pause>")
+    .replace(/<长停顿>/g, "<long pause>")
+    .replace(/<(?:呼吸|吸气|深呼吸)>/g, "<breath>")
+    .replace(/<(?:叹气|叹息)>/g, "<sigh>")
+    .replace(/<(?:轻笑|笑|大笑|咯咯笑|laughter|laugh|giggle|cackle)>/gi, "<chuckle>")
+    // Strip repetitive legacy opener/persona clichés so existing episodes sound natural immediately
+    .replace(/^(?:\s*<[a-z ]+>\s*)*(?:Wait,\s*hold on\s*(?:\.{2,3}|--|—|,)?\s*(?:<[a-z ]+>\s*)?)/i, "")
+    .replace(/^(?:\s*<[a-z ]+>\s*)*(?:等等[，,\s]*等等\s*(?:\.{2,6}|…+|——|--|[，,])?\s*(?:<[a-z ]+>\s*)?)/, "")
+    .replace(/(?:<[a-z ]+>\s*)?Take off (?:the|your) (?:[a-z-]+\s+)?spacesuit(?:\s+for two seconds)?,\s*Brian[!.,—–-]*\s*/gi, "")
+    .replace(/(?:<[a-z ]+>\s*)?脱掉(?:你的|企业)?宇航服(?:两秒钟)?[，,]\s*布莱恩[！!。，—–-]*\s*/g, "")
+    .replace(/(?:你好[，,]?\s*)?(?:我是|作为)你的(?:AI|科技|前沿)?导航员[^。！!\n]*[。！!，,\s]*/g, "")
+    .replace(/\b[Ff]rom first principles,\s*/g, "")
+    .replace(/从(?:第一性?原理|基本原理|首要原则)(?:出发|来看|开始)?[，,\s]*/g, "")
+    .trim();
+  if (s && /^[a-z]/.test(s)) s = s[0].toUpperCase() + s.slice(1);
+  return s;
+}
+
 function cleanGeminiTranscriptTurn(text) {
-  // Keep valid Gemini 3.8 inline vocal tags (<laugh>, <chuckle>, <sigh>, <short pause>, etc.), clean markdown, turn em-dashes into '--'
-  return String(text || "")
+  return normalizeLegacyTranscriptClichés(text)
     .replace(/[*_`#]+/g, "")
     .replace(/\s*[—–]\s*/g, " -- ")
     .replace(/…/g, "...")
@@ -306,40 +328,60 @@ function cleanGeminiTranscriptTurn(text) {
     .trim();
 }
 
-// Infuses natural human acting metadata + subtle vocal bursts (<chuckle>, <laugh>, <sigh>, <short pause>, <breath>)
-// so both brand-new scripts AND all 1,500+ existing/translated episodes sound like two real humans chatting off-the-cuff.
-function buildExpressiveGeminiTurns(turns, lang) {
+// Natural, grounded multi-speaker delivery for Gemini 3.8 Flash TTS:
+// - ZERO blind/hash-injected <laugh> or <chuckle> tags
+// - At most ONE earned <chuckle> in an entire scene (and ZERO on serious clinical/security topics or factual openers)
+// - Subtle <short pause> placed only at genuine human thought pivots
+function buildExpressiveGeminiTurns(turns) {
+  const fullSceneText = turns.map((t) => t.body).join(" ");
+  const isSeriousScene = SERIOUS_TOPIC_RE.test(fullSceneText);
+  let chucklesUsed = 0;
+
   return turns.map((t, idx) => {
     let txt = cleanGeminiTranscriptTurn(t.body);
-    const hasTag = VOCAL_TAG_RE.test(txt);
-    VOCAL_TAG_RE.lastIndex = 0;
-    const h = jitter(`${lang}:${idx}:${txt.slice(0, 32)}`, 0, 99);
+
+    // Audit every <chuckle> tag: remove if serious topic, already used 1 chuckle in scene, or slapped onto "Exactly/Precisely"
+    txt = txt.replace(/<chuckle>\s*/gi, (match, offset, str) => {
+      const after = str.slice(offset + match.length).trim();
+      if (isSeriousScene || chucklesUsed >= 1 || FAKE_LAUGH_FOLLOW_RE.test(after) || idx === 0) {
+        return "";
+      }
+      chucklesUsed++;
+      return "<chuckle> ";
+    });
+
+    // Drop excessive <sigh> tags that make hosts sound melodramatic
+    if (isSeriousScene || idx < 2) {
+      txt = txt.replace(/<sigh>\s*/gi, "");
+    }
+
+    // Add a natural human <short pause> ONLY at a real mid-sentence thought pivot if none is present yet
+    const hasPause = /<(?:short|long) pause>/i.test(txt);
+    if (!hasPause) {
+      const pivotMatch = txt.match(/^(.{12,68}?(?:--|\.\.\.))(\s+\S.{12,})$/);
+      if (pivotMatch) {
+        txt = `${pivotMatch[1]} <short pause> ${pivotMatch[2].trimStart()}`;
+      } else if (idx >= 1) {
+        const clauseMatch = txt.match(/^((?:Sure|Fair point|True|Look|Honestly|On paper|The catch is|不过|但问题是|说实话|当然|其实)[,，])\s+(.{18,})$/i);
+        if (clauseMatch) {
+          txt = `${clauseMatch[1]} <short pause> ${clauseMatch[2]}`;
+        }
+      }
+    }
+
+    txt = txt.replace(/\s{2,}/g, " ").trim();
     const isAva = t.spk === "ava";
+    const hasQuestion = /[?？]/.test(txt);
 
     let style;
-    if (isAva && idx === 0) {
-      style = "young 22-year-old woman with a sweet, playful, subtly sultry and captivating voice, bright youthful timbre with soft breathy warmth, audible smile, close-mic intimacy, lively charming lilt, never mature or newsreader";
-      if (!hasTag) {
-        // Add a subtle conversational pause at the first natural clause break
-        const m = txt.match(/^(.{10,55}?(?:[,，?？!！]|--|\.\.\.))(\s*.{10,})$/);
-        if (m) txt = `${m[1]} <short pause> ${m[2].trimStart()}`;
-      }
-    } else if (!isAva && idx === 1) {
-      style = "animated, fast-talking, excited Silicon Valley geek jumping into the conversation with infectious curiosity and lively pitch variation";
-      if (!hasTag) {
-        txt = `${h % 2 === 0 ? "<chuckle>" : "<breath>"} ${txt}`;
-      }
-    } else if (isAva) {
-      style = "sweet, mischievous, playfully sultry young woman in her early twenties giggling softly, bright honeyed voice with silky breathy charm and cheeky youthful sparkle, teasing her geeky co-host effortlessly";
-      if (!hasTag) {
-        txt = `${h % 3 === 0 ? "<laugh>" : "<chuckle>"} ${txt}`;
-      }
+    if (isAva) {
+      style = hasQuestion
+        ? "warm, bright young woman in her early twenties asking a curious, candid question to a close friend, natural conversational pacing"
+        : "warm, sweet, grounded young woman in her early twenties chatting naturally with a friend, relaxed pacing and genuine human inflection";
     } else {
-      style = "good-natured smile in voice, relaxed conversational landing, playfully conceding to a friend before dropping a practical insight";
-      if (!hasTag) {
-        const m = txt.match(/^(.{2,24}?[,，.。!！])(\s*.{10,})$/);
-        txt = m ? `${h % 2 === 0 ? "<sigh>" : "<chuckle>"} ${m[1]} <short pause> ${m[2].trimStart()}` : `${h % 2 === 0 ? "<sigh>" : "<chuckle>"} ${txt}`;
-      }
+      style = idx === 1
+        ? "relaxed, engaged friend explaining an interesting detail clearly over coffee, natural steady conversational rhythm"
+        : "calm, thoughtful friend weighing a practical real-world trade-off naturally, grounded conversational landing";
     }
 
     return {
@@ -366,7 +408,7 @@ export async function synthesizeGeminiStudioWav(text, lang = "en", apiKey = proc
   // Ensure both speakers exist if single-turn text was passed
   const hasAva = turns.some((t) => t.spk === "ava");
   const hasBrian = turns.some((t) => t.spk === "brian");
-  const content = buildExpressiveGeminiTurns(turns, lang);
+  const content = buildExpressiveGeminiTurns(turns);
   const speechConfig = (hasAva && hasBrian)
     ? {
         speakers: [
@@ -376,6 +418,7 @@ export async function synthesizeGeminiStudioWav(text, lang = "en", apiKey = proc
       }
     : [{ voice: hasAva ? chosenFemale : "Puck" }];
 
+  // Always prioritize flagship studio-grade gemini-3.8-flash-tts for natural multi-speaker prosody
   const models = preferLite
     ? ["gemini-3.8-flash-lite-tts", "gemini-3.8-flash-tts"]
     : GEMINI_TTS_MODELS;
@@ -774,25 +817,14 @@ export async function synthesizeDualHostMp3(text, lang = "en") {
 
 async function translateDialogueServer(enTurns, tl, apiKey = process.env.GEMINI_API_KEY) {
   const joined = enTurns
-    .map((t) => `${t.spk === "ava" ? "Ava" : "Brian"}: ${String(t.body || "").replace(VOCAL_TAG_RE, " ").replace(/\|mhm\|/gi, " ").trim()}`)
+    .map((t) => `${t.spk === "ava" ? "Ava" : "Brian"}: ${normalizeLegacyTranscriptClichés(String(t.body || "")).replace(VOCAL_TAG_RE, " ").replace(/\|mhm\|/gi, " ").replace(/\s{2,}/g, " ").trim()}`)
     .join("\n");
 
-  // 1. Try single-request Google Translate GTX
-  try {
-    const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=${encodeURIComponent(tl)}&dt=t&q=${encodeURIComponent(joined)}`;
-    const r = await fetch(url, { signal: AbortSignal.timeout(6000) });
-    if (r.ok) {
-      const d = await r.json();
-      const out = (d?.[0] || []).map((seg) => seg?.[0] || "").join("").trim();
-      if (out.length >= 16) return out;
-    }
-  } catch {}
-
-  // 2. Colloquial podcast translation via ultra-cheap gemini-3.5-flash-lite (~$0.00004/call, immune to AWS IP 429s)
+  // 1. Primary: Natural spoken conversational translation via gemini-3.5-flash-lite (avoids stiff machine translationese & broken CJK tags)
   if (apiKey) {
     for (const m of ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"]) {
       try {
-        const prompt = `Translate this 2-host podcast banter into natural, idiomatic, casual spoken ${tl} (like two witty friends chatting at a coffee shop, NEVER stiff textbook translationese). Keep the exact "Ava: ..." and "Brian: ..." speaker prefixes on separate lines and output ONLY the translated dialogue:\n\n${joined}`;
+        const prompt = `Translate this 2-host dialogue into natural, idiomatic, everyday spoken ${tl} — like two smart friends talking calmly over coffee (NEVER stiff translationese, NEVER add podcast host self-introductions like "I am your navigator", NEVER start with "Wait, wait...", and NEVER output angle-bracket tags in ${tl}; you may insert at most one English "<short pause>" where a natural pause belongs). Keep the exact "Ava: ..." and "Brian: ..." prefixes on separate lines and output ONLY the translated dialogue:\n\n${joined}`;
         const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent?key=${encodeURIComponent(apiKey.trim())}`, {
           method: "POST",
           headers: { "content-type": "application/json" },
@@ -807,6 +839,17 @@ async function translateDialogueServer(enTurns, tl, apiKey = process.env.GEMINI_
       } catch {}
     }
   }
+
+  // 2. Fallback: Single-request Google Translate GTX (vocal tags already stripped so they never translate into CJK text)
+  try {
+    const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=${encodeURIComponent(tl)}&dt=t&q=${encodeURIComponent(joined)}`;
+    const r = await fetch(url, { signal: AbortSignal.timeout(6000) });
+    if (r.ok) {
+      const d = await r.json();
+      const out = (d?.[0] || []).map((seg) => seg?.[0] || "").join("").trim();
+      if (out.length >= 16) return out;
+    }
+  } catch {}
 
   // 3. Free MyMemory fallback
   const outTurns = [];
@@ -864,7 +907,7 @@ export default async function handler(req, res) {
     const body = req.method === "POST" ? (req.body || {}) : {};
     const lang = String(body.lang || u.searchParams.get("lang") || "en").trim();
     const tier = String(body.tier || u.searchParams.get("tier") || "full").trim().toLowerCase();
-    const preferLite = tier === "lite";
+    const preferLite = tier === "fast_only";
     const domainId = String(body.d || u.searchParams.get("d") || "").trim();
     const epId = String(body.ep || u.searchParams.get("ep") || "").trim();
     const sceneIdx = Math.max(0, Math.min(5, Number(body.scene ?? u.searchParams.get("scene") ?? 0) || 0));

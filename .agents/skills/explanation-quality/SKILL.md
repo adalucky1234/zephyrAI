@@ -30,7 +30,7 @@ Give the expert text to a practitioner: would they learn something or at least f
 
 **Glossary (hover tooltips):** 8–12 domain terms that literally appear in `deep` or phase text; each definition ≤30 words, says what the term *does/is* in this context and is not circular.
 
-**Narration (spoken):** exactly 3 turns `Ava:` / `Brian:` / `Ava:`, 70–95 words. Contractions, a short reaction from Brian, varied sentence length, at most one exclamation per turn. Numbers spelled out as spoken. No symbols, digits, emoji, markdown or parentheses.
+**Narration (spoken):** 4 turns `Ava:` / `Brian:` / `Ava:` / `Brian:`, 80–115 words. Jump straight into the substance of the story — never open with `"Wait, hold on..."` or `"Okay, hear me out"`, never use recurring gimmick catchphrases (`"Take off the spacesuit"`, `"from first principles"`, `"I am your navigator"` / `"我是你的导航员"`), and never use `<laugh>` (use 1–2 `<short pause>` tags only at genuine human thought pivots). Contractions, short spoken sentences, numbers spelled out as spoken, no symbols/digits/emoji/markdown/parentheses.
 
 **FAQ:** 4 questions specific to this article (a finding, a bottleneck, the biggest limitation, a real-world next step) with 2–3 sentence answers grounded in the source. Open questions get open answers — never "Yes."
 

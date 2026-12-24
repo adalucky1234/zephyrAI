@@ -63,11 +63,8 @@ const SUBREDDIT_MAP = {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function detectSlot(now = new Date()) {
-  const h = now.getUTCHours() + now.getUTCMinutes() / 60;
-  if (h >= 11 && h < 15.25) return "morning";
-  if (h >= 15.25 && h < 18.5) return "midday";
-  if (h >= 18.5 && h < 22.5) return "afternoon";
-  return "evening";
+  // Always resolve broadcast slot in PST/PDT (America/Los_Angeles), never UTC!
+  return getPstLifeContext(now).slot;
 }
 
 async function readJsonSafe(p, fallback) {
@@ -343,7 +340,7 @@ Return ONLY valid JSON with this exact shape:
 
   const runAuditors = async (candidatePkg) => {
     const lintRes = lintBroadcastPackage(candidatePkg, { ep, domainId: domain.id, ledger, now });
-    const [a2, a3, a4] = await Promise.all([
+    const [a2, a3, a4, a5] = await Promise.all([
       callGeminiJson(
         `You are Agent 2 (Light-Touch Fact Checker). Verify ONLY that the casual 1-line paper gist & casual caveat do not invent fake numbers or contradict the episode ground truth. IMPORTANT: We WANT ultra-short, casual, jargon-free friend-chat — NEVER penalize a post for omitting technical details or academic terms.
 RUBRIC:
@@ -358,11 +355,10 @@ Return ONLY JSON: {"epistemic_fidelity": 0, "veto": null, "indictments": [{"plat
         apiKey
       ),
       callGeminiJson(
-        `You are Agent 3 (Casual Friend-Chat Rhythm, Holiday Honesty & Anti-Template Judge).
-Check three things ruthlessly:
+        `You are Agent 3 (Casual Friend-Chat Rhythm & Anti-Template Judge).
+Check two things ruthlessly:
 1. Does it read like casually texting a close friend (3-14 words per line, lots of line breaks, 80% how I feel, ZERO formal paragraphs or bullets)?
-2. Does it match TODAY'S CALENDAR CONTEXT (${lifeCtx.label}: ${lifeCtx.guidance})?
-3. Is it FRESH compared to recent posts (${JSON.stringify(recentSnippets.slice(0, 4))}) rather than a copy-paste template?
+2. Is it FRESH compared to recent posts (${JSON.stringify(recentSnippets.slice(0, 4))}) rather than a copy-paste template?
 RUBRIC:
 ${rubricSection}
 DETERMINISTIC LINT REPORT:
@@ -370,12 +366,12 @@ ${JSON.stringify({ errors: lintRes.errors, warns: lintRes.warns })}
 CANDIDATE PACKAGE:
 ${JSON.stringify(candidatePkg)}
 
-Score builder_story_and_empathy (0-25) and platform_fit (0-10). Trigger "VETO-3" if ANY post sounds formal, violates the holiday off-work rule, or copies stock template lines from recent posts.
+Score builder_story_and_empathy (0-25) and platform_fit (0-10). Trigger "VETO-3" if ANY post sounds formal or copies stock template lines from recent posts.
 Return ONLY JSON: {"builder_story_and_empathy": 0, "platform_fit": 0, "veto": null, "indictments": [{"platform":"...","flaw":"...","requiredFix":"..."}]}`,
         apiKey
       ),
       callGeminiJson(
-        `You are Agent 4 (Warm Vibe & Honest Feedback-Ask Judge). Ensure the post feels genuinely endearing and relatable — my little diagram + audio project (zephyrbrief.com, 240+ languages) comes up naturally as something I built to save my own sanity, and the closing question feels like a real friend asking "tell me honestly what feels clunky or off?".
+        `You are Agent 4 (Warm Vibe & Honest Feedback-Ask Judge). Ensure the post feels genuinely endearing and relatable — my little diagram + audio project (zephyrbrief.com, 240+ languages) comes up naturally as something I built to save my own sanity, and the closing question feels like a real friend asking for honest advice or impressions.
 RUBRIC:
 ${rubricSection}
 SOURCE & EPISODE:
@@ -383,13 +379,38 @@ ${JSON.stringify({ source: ep.source, headline: ep.headline })}
 CANDIDATE PACKAGE:
 ${JSON.stringify(candidatePkg)}
 
-Score product_benefit_and_feedback_ask (0-25) and signal_worthiness (0-15). Trigger "VETO-4" if the topic is boring wire/PR news OR if the post sounds like a formal sales pitch instead of a friend sharing a rough weekend project.
+Score product_benefit_and_feedback_ask (0-25) and signal_worthiness (0-15). Trigger "VETO-4" if the topic is boring wire/PR news OR if the post sounds like a formal sales pitch instead of a friend sharing a rough side project.
 Return ONLY JSON: {"product_benefit_and_feedback_ask": 0, "signal_worthiness": 0, "veto": null, "indictments": [{"platform":"...","flaw":"...","requiredFix":"..."}]}`,
+        apiKey
+      ),
+      callGeminiJson(
+        `You are Agent 5 (Dedicated PST Timezone, Time-of-Day & Day-Type Compliance Auditor).
+Your ONLY job is to verify that EVERY post in this candidate package (LinkedIn, X, Bluesky, Threads, Reddit, Discord) matches the EXACT current PST clock time and calendar category:
+- Exact Current PST Timestamp: "${lifeCtx.pstTimestamp}"
+- Calendar Day Type: "${lifeCtx.dayType.toUpperCase()}" (isOffWork=${lifeCtx.isOffWork}, isHolidayBreak=${lifeCtx.isHolidayBreak})
+- Time-of-Day Window: "${lifeCtx.timeSlot.toUpperCase()}" (${lifeCtx.moodSummary})
+- Mandatory Schedule Rule: ${lifeCtx.guidance}
+
+STRICT REJECTION CRITERIA (Trigger "VETO-5" immediately if ANY channel violates ANY of these):
+1. Time-of-day mismatch: e.g., mentioning "morning coffee" / "this morning" / "woke up" when timeSlot is MIDDAY, AFTERNOON, EVENING, or LATE_NIGHT; OR mentioning "after an exhausted working day" / "after work" / "tonight" / "late night" when timeSlot is MORNING or MIDDAY/AFTERNOON.
+2. Day-type mismatch: e.g., mentioning "after work" / "workday" / "office" / "meetings" when dayType is HOLIDAY, SATURDAY, or SUNDAY; OR claiming to be on holiday/weekend when dayType is WORKDAY.
+3. Wrong named day or holiday: e.g., mentioning Sunday on a Thursday, or Christmas Eve on Dec 27.
+
+CANDIDATE PACKAGE TO AUDIT:
+${JSON.stringify(candidatePkg)}
+
+Return ONLY JSON: {"passed": true, "veto": null, "verdictNote": "1 short sentence confirming how the mood matches ${lifeCtx.dayType} ${lifeCtx.timeSlot} in PST", "indictments": [{"platform":"...","flaw":"...","requiredFix":"..."}]}`,
         apiKey
       ),
     ]);
 
-    const vetoes = [a2?.veto, a3?.veto, a4?.veto].filter(Boolean);
+    const a5Failed = a5 && (a5.passed === false || a5.veto);
+    const vetoes = [
+      a2?.veto,
+      a3?.veto,
+      a4?.veto,
+      ...(a5Failed ? [a5?.veto || "VETO-5: PST Schedule / Day-Type Mismatch"] : []),
+    ].filter(Boolean);
     const breakdown = {
       epistemic_fidelity: Math.min(25, Math.max(0, Number(a2?.epistemic_fidelity) || 0)),
       builder_story_and_empathy: Math.min(25, Math.max(0, Number(a3?.builder_story_and_empathy) || 0)),
@@ -398,12 +419,20 @@ Return ONLY JSON: {"product_benefit_and_feedback_ask": 0, "signal_worthiness": 0
       platform_fit: Math.min(10, Math.max(0, Number(a3?.platform_fit) || 0)),
     };
     const rawScore = Object.values(breakdown).reduce((s, v) => s + v, 0);
+    const scheduleAudit = {
+      passed: !a5Failed && !lintRes.errors.some((e) => e.id.startsWith("schedule.")),
+      pstTimestamp: lifeCtx.pstTimestamp,
+      dayType: lifeCtx.dayType,
+      timeSlot: lifeCtx.timeSlot,
+      verdictNote: String(a5?.verdictNote || lifeCtx.moodSummary).slice(0, 200),
+    };
     const indictments = [
+      ...(a5?.indictments || []).map((i) => ({ agent: "PstScheduleAuditor", ...i })),
       ...(a2?.indictments || []).map((i) => ({ agent: "FactChecker", ...i })),
       ...(a4?.indictments || []).map((i) => ({ agent: "TrafficJudge", ...i })),
       ...(a3?.indictments || []).map((i) => ({ agent: "HumanEditor", ...i })),
     ];
-    return { lintRes, breakdown, rawScore, vetoes, indictments };
+    return { lintRes, breakdown, rawScore, vetoes, indictments, scheduleAudit };
   };
 
   let audit = await runAuditors(draft);
@@ -435,12 +464,16 @@ ${JSON.stringify(draft)}`;
   }
 
   const cleared =
-    audit.lintRes.ok && audit.vetoes.length === 0 && audit.rawScore >= MIN_DEBATE_SCORE;
+    audit.lintRes.ok &&
+    audit.vetoes.length === 0 &&
+    audit.scheduleAudit?.passed !== false &&
+    audit.rawScore >= MIN_DEBATE_SCORE;
   return {
     cleared,
     archetypeId: archetype.id,
     lifeContext: lifeCtx.label,
-    effectiveScore: audit.vetoes.length || !audit.lintRes.ok ? 0 : audit.rawScore,
+    scheduleAudit: audit.scheduleAudit,
+    effectiveScore: audit.vetoes.length || !audit.lintRes.ok || audit.scheduleAudit?.passed === false ? 0 : audit.rawScore,
     rawScore: audit.rawScore,
     breakdown: audit.breakdown,
     vetoes: audit.vetoes,
@@ -1165,6 +1198,7 @@ async function main() {
         slot: cand.slot,
         archetypeId: res.archetypeId,
         lifeContext: res.lifeContext,
+        scheduleAudit: res.scheduleAudit,
         domain: cand.domain.id,
         domainName: cand.domain.name,
         episodeId: cand.ep.id,
@@ -1187,6 +1221,7 @@ async function main() {
           broadcastAt: item.broadcastAt,
           slot: item.slot,
           archetypeId: res.archetypeId,
+          scheduleAudit: res.scheduleAudit,
           domain: item.domain,
           episodeId: item.episodeId,
           headline: item.headline,

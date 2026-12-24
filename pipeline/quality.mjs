@@ -258,9 +258,17 @@ export function lintEpisode(ep, d = {}, source = {}) {
   if (Number(crx.maturity?.activeRung) <= 2 && adv.actionability && adv.actionability !== "watchlist") W("means.actionability", "early evidence (rung ≤ 2) should be a watchlist");
 
   // ---------- Narration (all scenes) ----------
-  const VOCAL_TAG_RE = /<(?:laugh|laughter|chuckle|chuckles|sigh|sighs|breath|heavy breath|exhales|gasp|groan|snicker|phew|pff|tsk|cough|throat-clearing|short pause|long pause)>/gi;
+  const VOCAL_TAG_RE = /<(?:laugh|laughter|chuckle|chuckles|giggle|cackle|sigh|sighs|breath|heavy breath|exhales|gasp|groan|snicker|phew|pff|tsk|cough|throat-clearing|short pause|long pause|短暂的?停顿|长停顿|停顿|轻笑|笑|大笑|咯咯笑|叹气|叹息|呼吸|吸气|深呼吸|清嗓)>/gi;
+  const NARRATION_CLICHE_RE = /^(?:Ava|Brian)\s*:\s*(?:<[a-z ]+>\s*)*(?:Wait,\s*hold on|Wait\s*(?:\.{2,}|--|—)|Hold on,|Okay,\s*hear me out)\b|\b(?:take off (?:the|your) (?:[a-z-]+\s+)?spacesuit|from first principles|i am your navigator|i'm your navigator|welcome back to)\b|(?:我是你的导航员|脱掉(?:你的|企业)?宇航服)/i;
   ep.scenes.forEach((s, i) => {
     const rawN = String(s.narration || "").replace(/([^\n])\s+(?=(?:Ava|Brian)\s*[:：])/gi, "$1\n");
+    const laughMatches = rawN.match(/<(?:laugh|laughter|giggle|cackle|chuckle|chuckles)>/gi) || [];
+    if (/<(?:laugh|laughter|giggle|cackle)>/i.test(rawN) || laughMatches.length > 1) {
+      W("voice.overlaugh", `scene ${i + 1}: narration has ${laughMatches.length} laugh/chuckle tag(s) (never use <laugh>; max 1 subtle <chuckle> when genuinely funny)`);
+    }
+    if (NARRATION_CLICHE_RE.test(rawN) || NARRATION_CLICHE_RE.test(String(s.i18n?.["zh-CN"] || ""))) {
+      W("voice.cliche", `scene ${i + 1}: narration uses banned template cliché ("Wait, hold on...", "spacesuit", "from first principles", or "navigator")`);
+    }
     const n = rawN.replace(VOCAL_TAG_RE, " ").replace(/\|mhm\|/gi, " ").replace(/[ \t]{2,}/g, " ");
     const turns = n.split(/\n+/).map((l) => l.trim()).filter(Boolean);
     const spk = turns.map((l) => (l.match(/^(Ava|Brian)\s*:/i) || [])[1]?.toLowerCase());

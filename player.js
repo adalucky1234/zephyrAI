@@ -1302,7 +1302,7 @@ function pauseVoice() {
   stopVoice();
   return false;
 }
-const VOCAL_TAG_RE = /<(?:laugh|laughter|chuckle|chuckles|sigh|sighs|breath|heavy breath|exhales|gasp|groan|snicker|phew|pff|tsk|cough|throat-clearing|short pause|long pause)>/gi;
+const VOCAL_TAG_RE = /<(?:laugh|laughter|chuckle|chuckles|giggle|cackle|sigh|sighs|breath|heavy breath|exhales|gasp|groan|snicker|phew|pff|tsk|cough|throat-clearing|short pause|long pause|短暂的?停顿|长停顿|停顿|轻笑|笑|大笑|咯咯笑|叹气|叹息|呼吸|吸气|深呼吸|清嗓)>/gi;
 const stripVocalTags = (s) => String(s || "").replace(VOCAL_TAG_RE, " ").replace(/\|mhm\|/gi, " ").replace(/[ \t]{2,}/g, " ").trim();
 
 function stripSpeakerTags(text) {
@@ -1320,14 +1320,14 @@ function formatTranscriptHtml(text) {
     const rawSpk = m[1];
     const isAva = /^(ava|艾娃)$/i.test(rawSpk);
     const label = isAva ? "Ava" : "Brian";
-    const roleTip = isAva ? "Sharp Pop-Culture & Reality Check Host" : "First-Principles Mars Geek Host";
+    const roleTip = isAva ? "Ava · Grounded Reality-Check Host" : "Brian · Systems & Engineering Host";
     return `<div class="dlg-turn"><span class="dlg-spk ${isAva ? "spk-ava" : "spk-brian"}" title="${roleTip}">${label}</span><span class="dlg-txt">${esc(m[2].trim())}</span></div>`;
   }).join("") + `</div>`;
 }
 
 function buildTtsUrl(lang, dialogueText) {
   const clean = String(dialogueText || "").trim().slice(0, 3200);
-  return `/api/tts?v=3&lang=${encodeURIComponent(lang || "en")}&text=${encodeURIComponent(clean)}`;
+  return `/api/tts?v=5&lang=${encodeURIComponent(lang || "en")}&text=${encodeURIComponent(clean)}`;
 }
 
 function getCachedDialogue(scene, sceneIdx, lang) {
@@ -1337,7 +1337,7 @@ function getCachedDialogue(scene, sceneIdx, lang) {
   if (pre && isCompleteTranslation(scene.narration, pre, lang)) return String(pre).trim();
   if (ep?.id) {
     try {
-      const cached = localStorage.getItem(`zephyr_tr_v3_${lang}_${ep.id}_${sceneIdx}`);
+      const cached = localStorage.getItem(`zephyr_tr_v4_${lang}_${ep.id}_${sceneIdx}`);
       if (cached && isCompleteTranslation(scene.narration, cached, lang)) return cached.trim();
     } catch {}
   }
@@ -1571,7 +1571,7 @@ async function translateOneTurn(text, tl) {
 
 async function translateText(text, tl) {
   if (!text || tl === "en") return "";
-  const cacheKey = `zephyr_tr_v3_${tl}_${ep.id}_${idx}`;
+  const cacheKey = `zephyr_tr_v4_${tl}_${ep.id}_${idx}`;
   const cached = localStorage.getItem(cacheKey);
   if (cached && isCompleteTranslation(text, cached, tl)) return cached;
 

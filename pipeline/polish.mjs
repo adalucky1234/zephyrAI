@@ -3,14 +3,17 @@ import { lintEpisode } from "./quality.mjs";
 import { repairEpisode } from "./repair.mjs";
 import { reviseWithCritic } from "./critic.mjs";
 
-const VOCAL_TAG_RE = /<(?:laugh|laughter|chuckle|chuckles|sigh|sighs|breath|heavy breath|exhales|gasp|groan|snicker|phew|pff|tsk|cough|throat-clearing|short pause|long pause)>/gi;
+const VOCAL_TAG_RE = /<(?:laugh|laughter|chuckle|chuckles|giggle|cackle|sigh|sighs|breath|heavy breath|exhales|gasp|groan|snicker|phew|pff|tsk|cough|throat-clearing|short pause|long pause|短暂的?停顿|长停顿|停顿|轻笑|笑|大笑|咯咯笑|叹气|叹息|呼吸|吸气|深呼吸|清嗓)>/gi;
+const NARRATION_CLICHE_RE = /^(?:Ava|Brian)\s*:\s*(?:<[a-z ]+>\s*)*(?:Wait,\s*hold on|Wait\s*(?:\.{2,}|--|—)|Hold on,|Okay,\s*hear me out)\b|\b(?:take off (?:the|your) (?:[a-z-]+\s+)?spacesuit|from first principles|i am your navigator|i'm your navigator|welcome back to)\b|(?:我是你的导航员|脱掉(?:你的|企业)?宇航服)/i;
 const wc = (s) => String(s || "").replace(VOCAL_TAG_RE, " ").trim().split(/\s+/).filter(Boolean).length;
 const speakers = (n) => String(n || "").split(/\n+/).map((l) => l.trim()).filter(Boolean).map((l) => (l.match(/^(Ava|Brian)\s*:/i) || [])[1]?.toLowerCase()).join();
 const narrationOk = (n) => {
   const norm = String(n || "").replace(/([^\n])\s+(?=(?:Ava|Brian)\s*[:：])/gi, "$1\n");
   const sp = speakers(norm);
   const w = wc(norm.replace(/^(Ava|Brian)\s*:/gim, ""));
-  return (sp === "ava,brian,ava" || sp === "ava,brian,ava,brian") && w >= 60 && w <= 130;
+  const laughs = (norm.match(/<(?:laugh|laughter|giggle|cackle|chuckle|chuckles)>/gi) || []).length;
+  const hasCliche = NARRATION_CLICHE_RE.test(norm) || /<(?:laugh|laughter|giggle|cackle)>/i.test(norm) || laughs > 1;
+  return (sp === "ava,brian,ava" || sp === "ava,brian,ava,brian") && w >= 60 && w <= 130 && !hasCliche;
 };
 
 function sceneFacts(ep, i) {
@@ -31,18 +34,23 @@ export async function expandNarrations(ep, genJson) {
   let fixed = 0;
   for (const [i, s] of ep.scenes.entries()) {
     if (narrationOk(s.narration)) continue;
-    const prompt = `Rewrite one chapter of a two-host frontier podcast:
-- Ava = Sharp Pop-Culture & Reality-Check Queen (razor-witted, grounded in real life, playfully roasts Silicon Valley/Mars hype with vivid everyday metaphors).
-- Brian = First-Principles Mars Geek (obsessed with physics limits, orders of magnitude, rockets, and scaling bottlenecks).
+    const prompt = `Rewrite one chapter of a two-host frontier briefing:
+- Ava = Candid, grounded host who translates complex ideas into clear everyday intuition and asks sharp practical questions.
+- Brian = Curious systems & mechanism thinker who unpacks how the underlying machinery or study actually works in plain spoken words.
 Headline: ${ep.headline}
 Chapter ${i + 1}: ${s.title || ""}
 FACTS YOU MAY USE (nothing else):
 ${sceneFacts(ep, i)}
 
-CURRENT NARRATION (too short/long or wrong shape):
+CURRENT NARRATION (needs rewrite):
 ${s.narration || ""}
 
-Write 4 unscripted-sounding, coffee-table conversational turns in strict newline order: Ava, Brian, Ava, Brian. Total 80-115 spoken words (each turn 16-30 words). ZERO textbook/newsreader phrasing: start with natural spoken reactions ("Wait, hold on...", "Okay, hear me out--", "Honestly?"), include 2-3 inline vocal tags (<chuckle>, <laugh>, <sigh>, <short pause>), use contractions, short sentences (<16 words each), at most one "!" per turn. Spell out numbers and scaling words ("ninety-eight percent", "tenfold"—NEVER write digits like "10x"). No digits, symbols, parentheses, markdown or emojis. Do not add any fact or number that is not in the FACTS.
+Write 4 natural, unscripted-sounding conversational turns in strict newline order: Ava, Brian, Ava, Brian. Total 80-115 spoken words (each turn 16-30 words).
+STRICT ANTI-CLICHÉ & PROSODY RULES:
+- NEVER start with "Wait, hold on...", "Wait--", "Hold on,", or "Okay, hear me out". Jump directly into a concrete observation or question about this story.
+- NEVER use gimmick catchphrases ("Take off the spacesuit", "from first principles", "I am your navigator", "Welcome to").
+- NEVER use <laugh>; default to ZERO laughter tags (use <short pause> 1-2 times only at genuine mid-thought pauses).
+- Use contractions, short spoken sentences (<16 words each), at most one "!" across the whole scene. Spell out numbers ("ninety-eight percent", "tenfold"—NEVER write digits like "10x"). No digits, symbols, parentheses, markdown or emojis. Do not add any fact or number not in FACTS.
 Return ONLY JSON: {"narration":"Ava: ...\\nBrian: ...\\nAva: ...\\nBrian: ..."}`;
     for (let attempt = 0; attempt < 2; attempt++) {
       let cand = "";
@@ -61,7 +69,7 @@ export async function polishEpisode({ ep, d, item, genJson, validate, minScore =
   const startScore = report.score;
   if (mode === "off" || report.score >= minScore) return { ep, report, startScore, steps, revised: false };
 
-  if (report.warns.some((w) => w.id === "voice.length" || w.id === "voice.turns")) {
+  if (report.warns.some((w) => w.id === "voice.length" || w.id === "voice.turns" || w.id === "voice.cliche" || w.id === "voice.overlaugh")) {
     const n = await expandNarrations(ep, genJson);
     if (n) { repairEpisode(ep); report = lintEpisode(ep, d, item); steps.push(`narration×${n}`); }
   }

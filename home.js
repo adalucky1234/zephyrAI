@@ -509,7 +509,7 @@ function startHomePreview(entry, forceRestart = false) {
   bindHomeMediaSession(entry);
 
   if (hasNeuralTts(lang)) {
-    const ttsUrl = `/api/tts?v=3&tier=lite&lang=${encodeURIComponent(lang)}&d=${encodeURIComponent(entry.d.id)}&ep=${encodeURIComponent(entry.item.id)}&scene=0`;
+    const ttsUrl = `/api/tts?v=5&lang=${encodeURIComponent(lang)}&d=${encodeURIComponent(entry.d.id)}&ep=${encodeURIComponent(entry.item.id)}&scene=0`;
     const cachedBlobUrl = blobCache.get(ttsUrl);
     if (cachedBlobUrl) {
       playBlobOnHomeAudio(cachedBlobUrl, entry, lang, myReqId);
@@ -888,7 +888,7 @@ function persistSessionHandoff(entry) {
       scene: 0,
       currentTime: homePlayer.hasRealAudio ? (homeAudio.currentTime || 0) : 0,
       wasPlaying: homePlayer.state === "playing" || homePlayer.state === "loading",
-      ttsUrl: `/api/tts?v=3&tier=lite&lang=${encodeURIComponent(lang)}&d=${encodeURIComponent(d.id)}&ep=${encodeURIComponent(item.id)}&scene=0`,
+      ttsUrl: `/api/tts?v=5&lang=${encodeURIComponent(lang)}&d=${encodeURIComponent(d.id)}&ep=${encodeURIComponent(item.id)}&scene=0`,
       ts: Date.now(),
     }));
   } catch {}
@@ -932,7 +932,7 @@ async function openSeamlessReader(entry) {
       lang,
       state: (homePlayer.state === "playing" || homePlayer.state === "loading") ? "playing" : "paused",
       hasRealAudio: Boolean(homePlayer.hasRealAudio && !homeAudio.ended),
-      ttsUrl: `/api/tts?v=3&tier=lite&lang=${encodeURIComponent(lang)}&d=${encodeURIComponent(d.id)}&ep=${encodeURIComponent(item.id)}&scene=0`,
+      ttsUrl: `/api/tts?v=5&lang=${encodeURIComponent(lang)}&d=${encodeURIComponent(d.id)}&ep=${encodeURIComponent(item.id)}&scene=0`,
     };
   } else {
     stopHomePreview();
@@ -975,7 +975,7 @@ async function openSeamlessReader(entry) {
   }
   history.pushState({ spaReader: true, d: d.id, ep: item.id }, "", href(d, item.id));
   window.scrollTo(0, 0);
-  await import("./player.js?v=59");
+  await import("./player.js?v=60");
 }
 
 renderFilters();
