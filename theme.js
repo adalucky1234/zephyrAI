@@ -103,4 +103,6 @@ document.addEventListener("visibilitychange", () => {
 });
 setInterval(() => applyCurrentMode(false), 60 * 1000)?.unref?.();
 
+import "./search.js?v=59";
+
 applyCurrentMode(false);
