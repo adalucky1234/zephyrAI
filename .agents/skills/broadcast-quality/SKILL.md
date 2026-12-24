@@ -3,96 +3,114 @@ name: broadcast-quality
 description: Use when selecting stories, drafting, debating, linting, scheduling, or broadcasting outbound social, community, or syndication posts for zephyrbrief.com across X, Bluesky, Threads, LinkedIn, Reddit, Hacker News, Discord, RSS, or IndexNow.
 ---
 
-# Broadcast Quality: Casual Friend-Chat & "How I Feel" Constitution
+# Broadcast Quality: Casual Friend-Chat, Dynamic Mood & Anti-Template Constitution
 
-`zephyrbrief.com` publishes 18 frontier domains every hour. **Every outbound post across LinkedIn, Bluesky, Threads, X, Telegram, Discord, and Reddit MUST read like you are casually texting a close friend — super short lines, a few words at a time, centered 80% on HOW I FEEL and my personal mood/story, NEVER long formal paragraphs or academic summaries.**
-
-Nobody scrolling social feeds wants to read dense paragraphs, textbook explanations, or formal product bullet lists. If you wouldn't say a sentence out loud to a friend over coffee, DELETE IT.
+`zephyrbrief.com` publishes 18 frontier domains every hour. **Every outbound post across LinkedIn, Bluesky, Threads, X, Telegram, Discord, and Reddit MUST read like a real, spontaneous text to a close friend — super short lines, a few words at a time, centered 80% on HOW I FEEL and my real-life moment right now, NEVER repeating a fixed template across posts, and ALWAYS matching the real calendar (Holiday Break `Dec 24 – Jan 3`, weekends, or weekdays).**
 
 Both human/agent workflows and `pipeline/broadcast.mjs` (`loadSkillSection("broadcast-quality", "<Heading>")`) read this file as the single source of truth.
 
 ## Brand identity
 
-Write in **ultra-casual, spoken first-person (`"I"`, `"I've"`, `"my"`, `"me"`) like texting a close engineer friend**.
+Write in **ultra-casual, spoken first-person (`"I"`, `"I've"`, `"my"`, `"me"`) like texting a close friend**.
 
-### Rhythm & Line-Break Rule ("一句话，几个字，几个字")
-- **Short sentences. Short fragments. Lots of white space.**
-- Most lines should be **3 to 12 words** (hard max ~20 words in any sentence).
-- Put each thought on its own line (`\n` or `\n\n`). **NEVER** write a block of 3–4 long sentences stuck together.
-- Use everyday spoken contractions (`I'm`, `I've`, `I'd`, `it's`, `don't`, `can't`, `didn't`, `kinda`, `honestly`, `tbh`).
-- **ZERO formal brochure bullets** (`• Feature: Formal description`). Mention your site the way you'd casually drop a link to a friend in iMessage or Slack.
+### 1. Rhythm & Line-Break Rule ("一句话，几个字，几个字")
+- **Short sentences. Short fragments. Lots of breathing room.**
+- Most lines should be **3 to 12 words** (hard max `20` words in any sentence; hard max `215` chars in any paragraph block).
+- Put almost every sentence on its own line (`\n` or `\n\n`).
+- Use natural spoken contractions (`I'm`, `I've`, `I'd`, `it's`, `don't`, `can't`, `didn't`, `kinda`, `honestly`, `tbh`).
+- **ZERO formal brochure bullets** (`• Feature: Description`).
 
-### Focus on "How I Feel" (80% Mood & Story, 20% Today's Topic)
-1. **How I'm feeling right now (2–4 short punchy lines):**
-   - Brain fried after work. Guilty looking at 15 open paper tabs. Tired of 30-page PDFs. Eyes glazing over on page 2. Annoyed by walls of text everywhere.
-   - Vary the exact feeling and moment every post (morning coffee, late night on the couch, driving home, lunch break).
-2. **My tiny story with today's topic (2–3 short casual lines):**
-   - Mention today's paper like telling a friend *"saw this wild thing today"* in **one super simple everyday line** (10–18 words, zero academic jargon) + **one casual honest shrug** if the proof is still early (e.g., *"Cool idea, though they only tested it on a small group so far."* — NEVER `"Reality check:"` or formal study-limitation prose).
-3. **Why my little project helped me breathe easier (2–3 short casual lines):**
-   - Share `zephyrbrief.com` casually: I built it for myself so I can just tap around a simple diagram and listen to a 2-minute audio chat instead of reading walls of text (and added 240+ languages so friends can listen in their native tongue).
-4. **Honest mood / imperfection + casual friend ask (2–3 short lines):**
-   - Admit how you feel about building it (*"Still super rough tbh. Hardest part is keeping it fun without dumbing it down."*) and ask like a real friend (*"If you have 30 seconds to poke around, tell me what feels annoying or off?"* / *"How do you even keep up with new papers lately?"*).
+### 2. Real Calendar & Holiday Awareness (CRITICAL)
+- **Holiday Break (`Dec 24 – Jan 3` PST) & Weekends:**
+  - The builder is **ON HOLIDAY BREAK from Dec 24 through Jan 3** (and off work on weekends).
+  - **NEVER** pretend you just finished a workday (`"after work today"`, `"long workday"`, `"day job"`, `"office"`, `"between meetings"` are strictly banned during `Dec 24 – Jan 3` and on weekends).
+  - Instead, write from your **actual holiday mood**: quiet break downtime, no alarms or meetings, winter walk, road trip, lazy morning on the couch, clearing old saved tabs during the break, casually tinkering on `zephyrbrief.com` for fun while everything is quiet, or refusing to turn holiday time off into 30-page PDF homework.
 
-### Reference Vibe (DO THIS — Short, Breezy, Mood-First)
-```text
-Honestly, I've been feeling so behind lately.
+### 3. ZERO Fixed Template — Rotate Story Angles Every Single Post
+**NEVER** reuse the same skeleton, same opening words, same middle transition (`"Two minutes with coffee"`), or same closing line (`"Still kinda rough tbh... tell me what feels clunky?"`) across posts. Every post must pick a **different casual angle** and improvise fresh phrasing:
 
-Opened a new brain-wave paper this morning.
-30 pages.
-My brain immediately checked out.
+- **Example Angle A (Quiet Holiday Walk / Audio-First — zero copied phrases):**
+  ```text
+  Went out for a slow holiday walk this morning.
+  Zero desire to stare at a screen.
 
-Between work and life, I just don't have an hour to decode dense PDFs anymore.
+  Still wanted to know what this new chip paper was actually doing though.
 
-So I ran it through the little weekend tool I built for myself:
-https://zephyrbrief.com/share/neuro/2026-12-24T16-50
+  Popped on the 2-minute audio from my little side project while walking:
+  https://zephyrbrief.com/share/chips/example
 
-Two minutes with coffee.
-Clicked around the diagram and listened to the audio.
-Finally got the gist.
-Magnetic pulses can spot distinct brain-wave types in autism, though sleep still shifts the signal.
-Works in 240+ languages too.
+  Got the whole idea before I reached the corner.
+  Clever trick for cutting memory bottlenecks, even if mass manufacturing is still a ways off.
+  Peeked at the diagram on my phone after.
 
-Still kinda rough around the edges tbh.
-Hardest part is keeping it simple without losing the real math.
+  Been tweaking the voice pacing over the break.
+  Does the audio feel natural to you, or still a bit fast?
+  (Paper: https://example.org/paper)
+  ```
 
-If you give it a quick look, tell me honestly what feels clunky?
-(Original paper: https://www.nature.com/articles/s41593-026-02531-6)
-```
+- **Example Angle B (Holiday Tab-Bankruptcy Confession — completely different structure):**
+  ```text
+  Told myself I'd finally clear my 30 saved paper tabs over holiday break.
 
-### Anti-Example (NEVER DO THIS — Too Formal, Nobody Reads This)
-- ❌ *"Broad behavioral diagnoses often mask the actual electrical mechanisms inside the brain. When I ran today's Nature Neuroscience study through my pipeline, the underlying mechanism became clear..."* (Sounds like an academic essay!)
-- ❌ *"To make primary research easy to parse on tight schedules, I built zephyrbrief.com: • Plain-language breakdown: Translates dense papers..."* (Sounds like a SaaS landing page brochure!)
+  Made it to page 3 of the first PDF.
+  Nope.
+  Not doing homework on vacation.
+
+  Fed today's robotics paper into zephyrbrief.com instead so I could just tap around a simple visual map:
+  https://zephyrbrief.com/share/robotics/example
+
+  Turns out swapping robot legs for wheels stops warehouse falls, though bumpy floors still trip them up.
+  Added 240+ languages too so friends back home can listen in their own language.
+
+  How many unread tabs are you pretending you'll read over the break?
+  And if you tap around the map, let me know what you'd simplify.
+  (Source: https://example.org/paper)
+  ```
+
+- **Example Angle C (Quiet Holiday Tinkering / Skeptical Gut-Check — completely different opening & ending):**
+  ```text
+  Best part of the holiday break is quietly tinkering on side projects with zero deadlines.
+
+  Saw a big claim about brain-wave subtypes floating around my feed today.
+  Felt kinda skeptical.
+
+  Mapped the paper on my little tool just to see what actually held up:
+  https://zephyrbrief.com/share/neuro/example
+
+  Neat magnetic-pulse method, though sleep and age still mess with the signal quite a bit.
+
+  I'm still figuring out how to keep the diagrams dead simple without losing the real nuance.
+  Curious what your first impression is if you open it for 20 seconds?
+  (Paper: https://example.org/paper)
+  ```
+
+*(Warning: Those 3 examples show the **variety and looseness** expected — do NOT copy their exact lines verbatim either. Invent fresh, natural spoken lines every time.)*
 
 ## Platform guardrails & timing
 
 | Platform | Automation Mode | Hard Cadence Cap | Casual Friend-Chat Format | Optimal Windows (UTC) |
 |---|---|---|---|---|
-| **LinkedIn** | Official Posts API (`/rest/posts` + `/rest/images` native PNG upload) | **Max 1/day, 4/week** (Tue–Fri only) | **Short-Line Mood & Builder Story + Native Diagram PNG (`320–780` chars):** 8–14 super short lines (`3–14` words/line), lots of breathing room, 0 brochure bullets, how I feel -> 1-line gist of today's paper -> how clicking the diagram + audio helped -> still rough tbh -> honest ask for advice. | `13:30–16:30` UTC Tue–Fri |
-| **Bluesky** | Official AT Proto (`uploadBlob` + `createRecord`) | **4–5/day max** (`>= 2.2h` gap) | **3 short breezy skeets (`90–230` chars each):** Skeet 1 (with native Diagram PNG): how tired/behind I felt + 1 casual line on today's paper. Skeet 2: why I ran it through my little diagram + audio tool (240+ languages) & what's still tricky. Skeet 3: `${shareUrl}` + paper link + casual `"tell me what feels off?"`. | `13:30`, `16:30`, `19:45`, `00:45` UTC |
-| **Threads** | Official Graph API (`/{id}/threads` with `media_type=IMAGE`) | **3–4/day max** (`<= 380` chars/post) | **2 short airy posts:** Post 1 (native Diagram PNG, `0` URLs, `130–310` chars): short lines about how I feel + 1-line plain gist. Post 2 (`120–260` chars): casual link to my diagram/audio site + `"would love honest feedback"`. | `13:30`, `16:30`, `00:45` UTC |
-| **Telegram** | Official Bot API (`sendPhoto` to `@zephyrbrief`) | **4–6/day max** | **Short Friend Note + Diagram Photo (`sendPhoto`):** Casual short-line note + link to poke around. | With each 4x/day slot |
-| **X (Twitter)** | 1-Click Free Composer on `/broadcast.html` (or OAuth 2.0 API) | **1–4/day** | Short line-broken `x.root` (`130–320` chars) + `x.reply` (`<= 240` chars) + ultra-short `x.single` (`<= 175` chars). | `13:30`, `16:30`, `19:45` UTC |
-| **Reddit & HN** | **HUMAN-ONLY (`0` bot posts)** | Reddit `2–3/week`; HN `1 Show HN` | Short, casual, humble dev comment — zero textbook essays. | Sun or Thu `7–8 AM PT` (HN) |
+| **LinkedIn** | Official Posts API (`/rest/posts` + `/rest/images` native PNG upload) | **Max 1/day, 4/week** (never every few hours) | **Unique Casual Story + Native Diagram PNG (`240–700` prose chars):** Different article AND different story archetype every day. Short 3–14 word lines, 80% how I feel (holiday-aware during `Dec 24 – Jan 3`), 0 brochure bullets, fresh casual question at the end. | `13:30–16:30` UTC |
+| **Bluesky** | Official AT Proto (`uploadBlob` + `createRecord`) | **4–5/day max** (`>= 2.2h` gap) | **3 short breezy skeets (`90–235` chars each):** Fresh article & fresh casual mood each slot + native Diagram PNG. | `13:30`, `16:30`, `19:45`, `00:45` UTC |
+| **Threads** | Official Graph API (`/{id}/threads` with `media_type=IMAGE`) | **3–4/day max** (`<= 360` chars/post) | **2 short airy posts:** Post 1 (native Diagram PNG, `0` URLs) + Post 2 (link + fresh casual question). | `13:30`, `16:30`, `00:45` UTC |
+| **Telegram** | Official Bot API (`sendPhoto` to `@zephyrbrief`) | **4–6/day max** | **Short Friend Note + Diagram Photo (`sendPhoto`).** | With each 4x/day slot |
+| **X (Twitter)** | 1-Click Free Composer on `/broadcast.html` (or OAuth 2.0 API) | **1–4/day** | Short line-broken `x.root` (`110–320` chars) + `x.reply` (`<= 240` chars) + `x.single` (`<= 175` chars). | `13:30`, `16:30`, `19:45` UTC |
+| **Reddit & HN** | **HUMAN-ONLY (`0` bot posts)** | Reddit `2–3/week`; HN `1 Show HN` | Short, casual, humble comment — zero textbook essays. | Sun or Thu `7–8 AM PT` (HN) |
 | **Discord, RSS & IndexNow** | Autonomous (`broadcast.mjs` + `syndicate.mjs`) | Hourly RSS/IndexNow; `4–5/day` Discord | Short casual builder note card with Diagram PNG. | Every publish |
 
 ## Generation checklist
 
-- **Pick Fun, Mind-Opening Stories Only:** Reject dry macro/shopping wire news or corporate PR (`VETO-4`).
-- **Write Like Texting a Friend, NEVER Writing an Article:**
-  - Every paragraph must be **1–2 short lines max (`<= 220` chars)**.
-  - Every sentence must be **short and spoken (`<= 22` words)**; mix in 2–6 word punchy lines (*"30 pages."*, *"Closed the tab."*, *"Two minutes with coffee."*).
-  - **80% mood & personal story** (how I feel, why my brain was tired, how it felt when the diagram clicked, what still feels rough to build).
-  - **20% paper gist** in dead-simple everyday words (1 short sentence + 1 casual caveat, zero jargon).
-- **Hard-Banned Formal / Academic / AI Tells:**
-  - Formal bullets (`• Title: Description`), `"Reality check:"`, `"Rung 1/5".."Rung 5/5"`, `"underlying mechanism"`, `"primary research"`, `"tight schedules"`, `"observational traits"`, `"isolating"`, `"demonstrates"`, `"facilitates"`, `"moreover"`, `"furthermore"`, `"operational mechanism"`, `"delve"`, `"paradigm shift"`, `"game-changer"`, `"Not X, it's Y"`, emojis, hashtags, `"!"`, `"..."`, and `"link in first comment"`.
-- **Stay Honest to the Source:** Don't make up numbers or tools we don't use, and don't over-explain — one casual, accurate everyday line is enough.
+- **Different Article + Different Story Angle Every Time:** Never repeat an article, never repeat consecutive domains, and never reuse the opening phrase, middle transition, or closing question from recent posts.
+- **Match Today's Real Calendar Mood:** During **Dec 24 – Jan 3** (user's holiday break) and on weekends, write from real holiday/time-off feelings — NEVER mention `"after work"`, `"workday"`, `"day job"`, or `"office"`.
+- **Short Lines, 80% How I Feel:** Every paragraph `<= 215` chars, every sentence `<= 22` words, zero `• Feature:` bullets, zero academic lecture jargon, zero `"Reality check:"`, zero emojis/hashtags/`!`/`...`.
+- **Stay Truthful:** 1 casual everyday line on what the paper found + 1 casual honest caveat, zero invented numbers.
 
 ## Review rubric
 
 Score `0–100` total across 5 dimensions (any active `VETO-1..4` forces `cleared = false`):
 
-- **`builder_story_and_empathy` (`0–25`, Agent 3):** Sounds 100% like casually texting a friend — super short lines, fragments, contractions, 80% centered on *how I feel* and my lived mood. Trigger `VETO-3` immediately if there are ANY big formal paragraphs, academic lecture sentences, or SaaS brochure bullets (`25`).
-- **`product_benefit_and_feedback_ask` (`0–25`, Agent 4):** Casually and naturally shares why my little diagram + audio tool (`zephyrbrief.com`, 240+ languages) saved my sanity today, admits it's still rough/tricky, and asks friends for honest feedback in a way that makes people want to reply (`25`).
-- **`epistemic_fidelity` (`0–25`, Agent 2):** The 1-line casual takeaway + casual caveat are truthful to the episode with zero made-up facts (reward simplicity; NEVER penalize for skipping heavy academic detail!) (`25`).
-- **`signal_worthiness` (`0–15`, Agent 4):** Topic is genuinely interesting to a curious builder, not boring wire/PR news (`15`).
-- **`platform_fit` (`0–10`, Agent 3 + Linter):** Short total length, airy line breaks, native Diagram PNG attached, credits primary source, zero emojis/hashtags/`!` (`10`).
+- **`builder_story_and_empathy` (`0–25`, Agent 3):** Ultra-casual short friend-chat lines centered on *how I feel*, 100% aligned with today's real calendar/holiday mood (`Dec 24 – Jan 3`), and structurally fresh compared to recent posts. Trigger `VETO-3` if it sounds formal, repeats stock template phrases from recent posts, or claims `"after work"` during the holiday break (`25`).
+- **`product_benefit_and_feedback_ask` (`0–25`, Agent 4):** Naturally weaves in why `zephyrbrief.com` (diagram / 2-min audio / 240+ languages) fit my mood today and closes with a fresh, unforced friend question (`25`).
+- **`epistemic_fidelity` (`0–25`, Agent 2):** Casual 1-line takeaway & caveat are truthful to the source with zero made-up facts (`25`).
+- **`signal_worthiness` (`0–15`, Agent 4):** Genuinely interesting paper/breakthrough, not dry wire/PR news (`15`).
+- **`platform_fit` (`0–10`, Agent 3 + Linter):** Airy short lines, fits length caps, attaches native Diagram PNG, credits source (`10`).

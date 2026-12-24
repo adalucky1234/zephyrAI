@@ -28,6 +28,86 @@ export function openingBigram(text) {
   return ws.slice(0, 3).join(" ");
 }
 
+export function closingTrigram(text) {
+  const stripped = String(text || "")
+    .replace(/\(?(?:original\s+)?(?:paper|source|study)\s*:\s*https?:\/\/\S+\)?/gi, " ")
+    .replace(/https?:\/\/\S+/g, " ")
+    .trim();
+  const ws = norm(stripped).split(" ").filter(Boolean);
+  return ws.slice(-4).join(" ");
+}
+
+// PST Calendar & Holiday Break Awareness (Dec 24, 2026 – Jan 3, 2027 user holiday + weekends)
+export function getPstLifeContext(now = new Date()) {
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat("en-CA", {
+      timeZone: "America/Los_Angeles",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      weekday: "short",
+      hour: "2-digit",
+      hour12: false,
+    })
+      .formatToParts(now)
+      .map((p) => [p.type, p.value])
+  );
+  const dateStr = `${parts.year}-${parts.month}-${parts.day}`;
+  const weekday = parts.weekday || "Thu";
+  const isWeekend = weekday === "Sat" || weekday === "Sun";
+  const isHolidayBreak = dateStr >= "2026-12-24" && dateStr <= "2027-01-03";
+  const isJustBack = dateStr >= "2027-01-04" && dateStr <= "2027-01-06";
+
+  if (isHolidayBreak) {
+    let subPhase = "slow holiday break week between Christmas and New Year's (no work, no meetings, lazy cozy days off)";
+    if (dateStr <= "2026-12-25") {
+      subPhase = "start of holiday break / Christmas downtime (Dec 24–25 — totally off work, cozy quiet house, zero meetings)";
+    } else if (dateStr >= "2026-12-31" && dateStr <= "2027-01-02") {
+      subPhase = "New Year's holiday break (Dec 31–Jan 2 — off work, quiet year-end / fresh-start mood, tinkering & resting)";
+    } else if (dateStr === "2027-01-03") {
+      subPhase = "final quiet day of holiday break (Jan 3 — soaking up the last day off before returning tomorrow)";
+    }
+    return {
+      dateStr,
+      weekday,
+      isHolidayBreak: true,
+      isOffWork: true,
+      label: `HOLIDAY BREAK (${dateStr} PST · ${subPhase})`,
+      guidance: `The builder is ON HOLIDAY BREAK from Dec 24 through Jan 3 (today is ${dateStr}, ${subPhase}). STRICTLY FORBIDDEN to say "after work", "workday", "day job", "office", or "between meetings". Write from genuine holiday-break feelings: slow morning off, winter walk, road trip, cozy couch downtime, refusing to read 30-page PDFs on vacation, clearing old saved tabs lazily, or tinkering on zephyrbrief.com for fun over the break.`,
+    };
+  }
+  if (isJustBack && !isWeekend) {
+    return {
+      dateStr,
+      weekday,
+      isHolidayBreak: false,
+      isOffWork: false,
+      label: `FIRST DAYS BACK FROM HOLIDAY (${dateStr} PST)`,
+      guidance: `Just returned from the Dec 24–Jan 3 holiday break (${dateStr}). Easing back into routine with tabs piled up over the break.`,
+    };
+  }
+  if (isWeekend) {
+    return {
+      dateStr,
+      weekday,
+      isHolidayBreak: false,
+      isOffWork: true,
+      label: `WEEKEND (${weekday} ${dateStr} PST)`,
+      guidance: `Today is ${weekday} (weekend off work). Do NOT say "after work today" or "long workday" — write from a relaxed weekend walk, coffee, or side-project tinkering mood.`,
+    };
+  }
+  return {
+    dateStr,
+    weekday,
+    isHolidayBreak: false,
+    isOffWork: false,
+    label: `WEEKDAY (${weekday} ${dateStr} PST)`,
+    guidance: `Regular ${weekday} (${dateStr} PST) juggling engineering work, daily life, and side-project tinkering.`,
+  };
+}
+
+const OFF_WORK_SLIP_RE = /\b(after work|after a long workday|long workday|busy workday|my day job|at the office|from the office|between meetings|work commute)\b/i;
+
 // Tier A + B + C Hard-Banned AI-Slop Lexicon
 const SLOP_TIER_A = /\b(delv(e|es|ed|ing)|underscor(e|es|ed|ing)|spearhead\w*|bolster\w*|foster\w*|garner\w*|illuminat\w*|unveil\w*|unleash\w*|supercharg\w*|revolutioniz\w*|democratiz\w*|reimagin\w*|transcend\w*|embark\w*|skyrocket\w*|catapult\w*|tapestry|beacon|testament to|harbinger|paradigm shift|watershed moment|holy grail|silver bullet|quantum leap|sea change|north star|secret sauce|magic bullet|dawn of)\b/i;
 const SLOP_TIER_B = /\b(paradigms?|synerg\w*|orthogonal\w*|holistic\w*|utiliz\w*|operationaliz\w*|stakeholders?|unfair advantage|playbook|game[- ]chang\w*|10x|groundbreaking|jaw[- ]dropping|mind[- ]blowing|earth[- ]shattering|eye[- ]opening|breathtaking|bleeding[- ]edge|cutting[- ]edge|next[- ]gen(eration)?|seamless(ly)?|transformative|insane|wild)\b/i;
@@ -49,7 +129,7 @@ const WITHHELD_TEASER = /\b(read more to find out|click to see the catch|here'?s
 // First-person casual friend voice + light product mention + casual feedback ask
 const FIRST_PERSON_RE = /\b(I|I'm|I've|I'd|my|me)\b/;
 const PRODUCT_FEATURE_RE = /\b(diagram\w*|flowchart\w*|visual map|audio|listen\w*|240\+ languages)\b/i;
-const FEEDBACK_ASK_RE = /\b(feedback|suggest\w*|advice|critique|improve\w*|curious how|how do you|what feels (off|clunky|annoying|weird)|poke around|give it a (spin|try|look)|tell me (what|honestly|brutally)|what sucks|rough around the edges)\b/i;
+const FEEDBACK_ASK_RE = /\b(feedback|suggest\w*|advice|critique|improve\w*|simplif\w*|tweak\w*|first impressions?|curious (how|what|if|whether)|how (do|many)|what feels|feel(s)? natural|make(s)? (instant )?sense|let me know|poke around|give it a (spin|try|look)|tell me|what would you)\b|\?/i;
 
 const EMOJI_RE = /\p{Extended_Pictographic}/u;
 const MATH_BOLD_RE = /[\u{1D400}-\u{1D7FF}]/u;
@@ -145,11 +225,12 @@ function checkCommonProse(label, text, { maxEmdash = 2, allowUrls = false, domai
   if (shout.length) W(`${label}.allcaps`, `${label} has non-whitelisted ALL-CAPS token(s): ${shout.slice(0, 3).join(", ")}`);
 }
 
-export function lintBroadcastPackage(pkg, { ep, domainId = "", ledger = [] } = {}) {
+export function lintBroadcastPackage(pkg, { ep, domainId = "", ledger = [], now = new Date() } = {}) {
   const errors = [];
   const warns = [];
   const E = (id, msg) => errors.push({ id, msg });
   const W = (id, msg) => warns.push({ id, msg });
+  const lifeCtx = getPstLifeContext(now);
 
   const shareUrl = `https://zephyrbrief.com/share/${domainId}/${ep?.id || ""}`;
   const primaryUrl = String(ep?.source?.url || "").trim();
@@ -283,19 +364,64 @@ export function lintBroadcastPackage(pkg, { ep, domainId = "", ledger = [] } = {
   if (/@everyone|@here/i.test(dcJson)) E("discord.ping", "discord payload contains banned @everyone/@here ping");
   if (/\.svg(\?|"|$)/i.test(dcJson)) E("discord.svg-image", "discord embed image points to .svg (must use /api/og PNG or .jpg/.png)");
 
-  // 7. Rolling Ledger Deduplication & Opening Frame Diversity
+  // 7. Calendar/Holiday Honesty + Rolling Ledger Deduplication (Zero Copy-Paste Templates Across Posts!)
+  if (lifeCtx.isOffWork) {
+    const combinedSocial = [
+      x.single,
+      x.root,
+      x.reply,
+      ...(Array.isArray(bsky.skeets) ? bsky.skeets : []),
+      li,
+      pkg?.threads?.root,
+      pkg?.threads?.reply,
+      dc.description,
+    ]
+      .filter(Boolean)
+      .join("\n");
+    const slip = combinedSocial.match(OFF_WORK_SLIP_RE);
+    if (slip) {
+      E(
+        "calendar.off-work-slip",
+        `Post says "${slip[0]}" during ${lifeCtx.label} — builder is on holiday/time off, never claim you just finished a workday`
+      );
+    }
+  }
+
   const recent = Array.isArray(ledger) ? ledger.slice(0, 25) : [];
   if (x.root && recent.length) {
     const bg = openingBigram(x.root);
     const sameOpener = recent.filter((r) => openingBigram(r?.x?.root || "") === bg).length;
-    if (bg && sameOpener >= 2) {
-      E("diversity.opener-repeat", `Opening bigram "${bg}" already used ${sameOpener}x in recent ledger`);
+    if (bg && sameOpener >= 1) {
+      E("diversity.opener-repeat", `X opening "${bg}" already used in recent posts — start with a completely different casual thought`);
     }
     for (const r of recent) {
       const sim = jaccard(x.root, r?.x?.root || "");
-      if (sim >= 0.34) {
-        E("diversity.jaccard", `x.root is too similar (Jaccard ${sim.toFixed(2)}) to prior post ${r.episodeId}`);
+      if (sim >= 0.30) {
+        E("diversity.jaccard", `x.root is too similar (Jaccard ${sim.toFixed(2)}) to prior post ${r.episodeId} — vary structure & wording`);
         break;
+      }
+    }
+  }
+  if (li && recent.length) {
+    const liBg = openingBigram(li);
+    const liClose = closingTrigram(li);
+    for (const r of recent.slice(0, 12)) {
+      const prevLi = String(r?.linkedinMemo || r?.linkedinOpener || "");
+      if (!prevLi) continue;
+      if (liBg && openingBigram(prevLi) === liBg) {
+        E("diversity.linkedin-opener", `LinkedIn opening "${liBg}" repeats a recent post — use a fresh opening mood`);
+        break;
+      }
+      if (r?.linkedinMemo && liClose && closingTrigram(r.linkedinMemo) === liClose) {
+        E("diversity.linkedin-closer", `LinkedIn closing "${liClose}" repeats a recent post — ask a fresh casual question`);
+        break;
+      }
+      if (r?.linkedinMemo) {
+        const liSim = jaccard(li, r.linkedinMemo);
+        if (liSim >= 0.28) {
+          E("diversity.linkedin-template", `LinkedIn post is too template-similar (Jaccard ${liSim.toFixed(2)}) to prior post ${r.episodeId} — use a fresh story flow & wording`);
+          break;
+        }
       }
     }
   }
@@ -308,9 +434,15 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const target = process.argv[2] || "broadcast/queue.json";
   const raw = JSON.parse(await readFile(target, "utf8"));
   const items = Array.isArray(raw) ? raw : raw.items || [];
-  for (const it of items) {
+  for (const [idx, it] of items.entries()) {
     const ep = JSON.parse(await readFile(`episodes/${it.domain}/${it.episodeId}.json`, "utf8"));
-    const res = lintBroadcastPackage(it.package, { ep, domainId: it.domain });
+    const priorAsLedger = items.slice(idx + 1).map((p) => ({
+      episodeId: p.episodeId,
+      linkedinMemo: p.package?.linkedin?.memo || "",
+      linkedinOpener: String(p.package?.linkedin?.memo || "").slice(0, 110),
+      x: { root: p.package?.x?.root || "" },
+    }));
+    const res = lintBroadcastPackage(it.package, { ep, domainId: it.domain, ledger: priorAsLedger });
     console.log(`${String(res.score).padStart(3)}/100 [${it.domain}/${it.episodeId}] errors=${res.errors.length} warns=${res.warns.length}`);
     for (const e of res.errors) console.log(`  ✗ [${e.id}] ${e.msg}`);
     for (const w of res.warns) console.log(`  · [${w.id}] ${w.msg}`);

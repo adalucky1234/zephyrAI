@@ -13,7 +13,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { renderOgPngBuffer } from "../api/og.js";
-import { graphemes, lintBroadcastPackage, utf8Bytes } from "./broadcast-lint.mjs";
+import { getPstLifeContext, graphemes, lintBroadcastPackage, utf8Bytes } from "./broadcast-lint.mjs";
 import { ensureEpisodeDiagramPng } from "./capture-diagram.mjs";
 import { lintEpisode, loadSkillSection } from "./quality.mjs";
 
@@ -157,21 +157,76 @@ export async function rankCandidates({ slot = "auto", forcedDomain = null, ledge
   return candidates;
 }
 
+// ---------------- 8 Rotating Casual Friend-Chat Story Archetypes ----------------
+const STORY_ARCHETYPES = [
+  {
+    id: "walk_audio_first",
+    title: "Screen-Free Walk or Drive (Audio First)",
+    angle: "Out for a slow walk or drive, zero desire to stare at a laptop screen, popped on the 2-minute audio from my side project in headphones, got the gist before reaching the corner, peeked at the diagram on my phone after. Ask casually about the audio/mobile vibe.",
+  },
+  {
+    id: "tab_hoarder_confession",
+    title: "Saved-Tab Bankruptcy Confession",
+    angle: "Told myself I'd finally read my 30 bookmarked paper tabs, opened this PDF, bounced off the dense pages in 2 minutes, refused to do PDF homework, and tapped through my simple visual map instead. Ask playfully about their unread tabs + what they'd simplify on the map.",
+  },
+  {
+    id: "quiet_break_tinkering",
+    title: "Quiet Side-Project Tinkering Joy",
+    angle: "Loving quiet downtime to tinker on a little passion project with zero deadlines; tweaked zephyrbrief.com today, fed this paper in as a test run, and ended up genuinely fascinated by what it found. Ask fellow builders what they're tinkering on or what feels off.",
+  },
+  {
+    id: "skeptical_gut_check",
+    title: "Skeptical Headline Gut-Check",
+    angle: "Saw a bold research claim floating around today, felt kinda skeptical, didn't want to burn an hour decoding a PDF, so mapped it out in 2 minutes to see what actually held up vs where the data is still shaky. Ask if the plain-English caveat feels fair.",
+  },
+  {
+    id: "explain_to_friend",
+    title: "20-Second Dinner-Table Test",
+    angle: "Realized if I can't explain a paper to a non-tech friend in 20 seconds, I don't really get it — which is why I built simple clickable diagrams + 240+ native languages on zephyrbrief.com. Share today's neat finding and ask if the diagram makes instant sense.",
+  },
+  {
+    id: "zero_guilt_curiosity",
+    title: "Letting Go of Paper FOMO",
+    angle: "Used to feel weird guilt falling behind on new releases whenever I slowed down; lately I just tap one 2-minute diagram + audio chat, enjoy the main idea, and go enjoy my day. Ask how others stay curious without burning out.",
+  },
+  {
+    id: "accidental_rabbit_hole",
+    title: "Unexpected 2-Minute Rabbit Hole",
+    angle: "Wasn't planning to read anything technical today, stumbled on an odd question, tapped around the visual map on my site for 2 minutes out of pure curiosity, and learned something wild. Ask what one detail on the page feels confusing.",
+  },
+  {
+    id: "calm_anti_noise",
+    title: "Quiet Antidote to Loud Feeds",
+    angle: "Feeds feel way too loud lately — huge claims everywhere, zero clarity. Built zephyrbrief.com as a calm little corner to tap a diagram, hear a 2-minute breakdown, and see what's actually proven. Ask for honest 20-second first impressions.",
+  },
+];
+
+function pickStoryArchetype(ledger = [], domainId = "") {
+  const recentUsed = new Set(ledger.slice(0, 6).map((x) => x?.archetypeId).filter(Boolean));
+  const fresh = STORY_ARCHETYPES.filter((a) => !recentUsed.has(a.id));
+  const pool = fresh.length ? fresh : STORY_ARCHETYPES;
+  const seed = [...String(domainId || "z")].reduce((s, c) => s + c.charCodeAt(0), 0) + ledger.length;
+  return pool[seed % pool.length];
+}
+
 // ---------------- 4-Agent Adversarial Debate Council ----------------
-export async function runFourAgentDebate({ domain, ep, ledger = [], apiKey }) {
+export async function runFourAgentDebate({ domain, ep, ledger = [], apiKey, now = new Date() }) {
   const brandSection = await loadSkillSection("broadcast-quality", "Brand identity");
   const checklistSection = await loadSkillSection("broadcast-quality", "Generation checklist");
   const rubricSection = await loadSkillSection("broadcast-quality", "Review rubric");
+  const lifeCtx = getPstLifeContext(now);
+  const archetype = pickStoryArchetype(ledger, domain.id);
   const shareUrl = `${ORIGIN}/share/${domain.id}/${ep.id}`;
   const ogUrl = `${ORIGIN}/api/og?d=${encodeURIComponent(domain.id)}&ep=${encodeURIComponent(ep.id)}&v=real3`;
   const primaryUrl = String(ep.source?.url || "").trim();
   const targetSub = SUBREDDIT_MAP[domain.id] || "SideProject";
-  const recentOpeners = ledger
-    .slice(0, 15)
-    .flatMap((x) => [
-      String(x?.linkedinOpener || "").slice(0, 95),
-      String(x?.x?.root || "").slice(0, 80),
-    ])
+  const recentSnippets = ledger
+    .slice(0, 10)
+    .map((x, i) => {
+      const li = String(x?.linkedinMemo || x?.linkedinOpener || "").replace(/\s+/g, " ").slice(0, 180);
+      const xr = String(x?.x?.root || "").replace(/\s+/g, " ").slice(0, 120);
+      return `[Recent #${i + 1} · angle=${x?.archetypeId || "n/a"}] LI: "${li}" | X: "${xr}"`;
+    })
     .filter(Boolean);
 
   const slimEp = {
@@ -209,8 +264,17 @@ ${brandSection}
 GENERATION CHECKLIST (STRICT):
 ${checklistSection}
 
-RECENT OPENERS TO AVOID REPEATING (PICK A FRESH MOOD / TIME OF DAY):
-${recentOpeners.join("\n") || "(none yet)"}
+TODAY'S REAL CALENDAR & LIFE CONTEXT (MANDATORY — MATCH THIS MOOD):
+- Current Context: ${lifeCtx.label}
+- Rule: ${lifeCtx.guidance}
+
+TODAY'S ASSIGNED STORY ARCHETYPE (MAKE THIS POST FEEL COMPLETELY UNIQUE, NOT A TEMPLATE):
+- Archetype: "${archetype.title}" (${archetype.id})
+- Narrative Angle to Improvise Around: ${archetype.angle}
+
+RECENT POSTS — DO NOT REUSE THEIR OPENING WORDS, MIDDLE TRANSITIONS, OR CLOSING QUESTIONS:
+${recentSnippets.join("\n") || "(none yet)"}
+(Specifically: DO NOT repeat stock lines like "Honestly, I...", "Two minutes with coffee", "eyes glazed over on page two", "Still kinda rough tbh", or "tell me what feels clunky?" if they appeared recently — invent fresh, natural friend-chat phrasing!)
 
 EPISODE CONTEXT (ONLY FOR 1 CASUAL EVERYDAY LINE — DO NOT DUMP JARGON):
 ${JSON.stringify(slimEp)}
@@ -223,15 +287,15 @@ URLS & TARGETS:
 
 NON-NEGOTIABLE FRIEND-CHAT RULES:
 1. WRITE LIKE YOU TEXT A FRIEND:
-   - Super short sentences. Super short fragments ("30 pages.", "Closed the tab.", "Two minutes with coffee.", "Brain was fried.").
+   - Super short sentences. Super short fragments ("28 pages.", "Nope.", "Out for a walk.", "Zero desire to stare at a screen.").
    - Put almost every sentence on its own line ("\\n" or "\\n\\n").
    - EVERY paragraph block MUST be <= 200 chars, and EVERY sentence MUST be <= 20 words!
    - NEVER write formal paragraphs. NEVER write formal "• Title: Description" bullets. NEVER lecture like a professor or science journalist.
-2. 80% HOW I FEEL, 20% THE PAPER:
-   - Focus on your mood: feeling behind, tired after work, annoyed by 30-page PDFs or walls of text, relieved when clicking through your little weekend project (zephyrbrief.com) + listening to the 2-minute audio finally made it click, feeling a bit vulnerable sharing something rough.
-   - Mention today's paper in JUST ONE casual, everyday sentence a 15-year-old friend gets instantly + a quick casual caveat ("though it's still early / small sample"). Zero scientific jargon!
-   - Casually mention clicking the diagram, listening to the audio, or 240+ languages in normal spoken words — never like an ad.
-   - End like asking a friend over coffee: admit it's still kinda rough ("tbh hardest part is...") and ask them honestly what feels clunky/off or how they keep up.
+2. 80% HOW I FEEL (MATCHING ${lifeCtx.label}), 20% THE PAPER:
+   - Focus on your real mood right now (${lifeCtx.guidance}) and improvise around "${archetype.title}" (${archetype.angle}).
+   - Mention today's paper in JUST ONE casual, everyday sentence a friend gets instantly + a quick casual caveat ("though it's still early / small sample"). Zero scientific jargon!
+   - Casually mention tapping the diagram, listening to the 2-minute audio, or 240+ languages in normal spoken words — never like an ad.
+   - End with a fresh, unforced question to a friend (vary how you ask for advice, first impressions, or their own habits — NEVER repeat the same closing line across posts!).
 3. ZERO emojis, ZERO hashtags, ZERO "!", ZERO "...", ZERO "Reality check:", ZERO "Rung X/5", ZERO "Not X, it's Y", ZERO "link in first comment".
 
 ${patchContext}
@@ -240,37 +304,37 @@ Return ONLY valid JSON with this exact shape:
 {
   "claimLedger": [{"claim": "...", "sourceField": "...", "verbatimEvidence": "..."}],
   "x": {
-    "single": "STRICTLY <=170 chars, ZERO URLs. 2-3 super short spoken sentences ('I' / 'my') about feeling too fried for a 30-page ${domain.name.toLowerCase()} PDF today + the 10-word gist I got from mapping it.",
-    "root": "140-310 chars, ZERO URLs, MUST have '\\n' line breaks between short lines (3-14 words per line, max 20 words/sentence). How I felt opening today's ${domain.name.toLowerCase()} paper + 1 dead-simple line on what clicked (and why it's still early).",
-    "reply": "<=235 chars. Ran it through my little weekend tool (simple diagram + 2-min audio in 240+ languages). Still rough tbh — tell me what feels off? ${shareUrl}\\nPaper: ${primaryUrl}"
+    "single": "STRICTLY <=170 chars, ZERO URLs. 2-3 super short spoken sentences ('I' / 'my') matching ${lifeCtx.label} & ${archetype.title} + the 10-word gist of today's ${domain.name.toLowerCase()} paper.",
+    "root": "130-310 chars, ZERO URLs, MUST have '\\n' line breaks between short lines (3-14 words per line, max 20 words/sentence). My casual mood (${lifeCtx.label}, ${archetype.title}) + 1 dead-simple line on today's ${domain.name.toLowerCase()} paper (and why it's still early).",
+    "reply": "<=235 chars. Casual friend note sharing my diagram / 2-min audio / 240+ languages link + a fresh, humble friend question asking for advice or impressions: ${shareUrl}\\nPaper: ${primaryUrl}"
   },
   "bluesky": {
     "skeets": [
-      "Skeet 1: 110-230 chars, ZERO URLs, short '\\n' lines. My mood today (brain fried / too many tabs) + opening today's ${domain.name.toLowerCase()} paper and getting the simple gist.",
-      "Skeet 2: 110-230 chars, ZERO URLs, short '\\n' lines. Quick honest caveat + why I ran it through my little diagram & audio site (240+ languages). Still kinda rough tbh.",
-      "Skeet 3: <=240 chars. If you have 30 seconds to poke around, tell me honestly what feels clunky? ${shareUrl}\\nPaper: ${primaryUrl}"
+      "Skeet 1: 110-230 chars, ZERO URLs, short '\\n' lines. My mood right now (${lifeCtx.label}, ${archetype.title}) + stumbling on today's ${domain.name.toLowerCase()} paper and getting the simple gist.",
+      "Skeet 2: 110-230 chars, ZERO URLs, short '\\n' lines. Quick honest caveat + how tapping the diagram or listening to the 2-min audio (240+ languages) on zephyrbrief.com fit my day.",
+      "Skeet 3: <=240 chars. Fresh, warm friend question inviting honest advice or impressions + ${shareUrl}\\nPaper: ${primaryUrl}"
     ]
   },
   "threads": {
-    "root": "140-300 chars, ZERO URLs, short '\\n' lines (3-13 words per line). How I felt staring at another dense ${domain.name.toLowerCase()} paper today + the 1-line everyday takeaway (and quick caveat) once I mapped it out.",
-    "reply": "<=260 chars. Built zephyrbrief.com for myself so I can click around a simple diagram + listen in 240+ languages instead of reading walls of text. Still rough — would love honest feedback: ${shareUrl}\\nPaper: ${primaryUrl}"
+    "root": "140-300 chars, ZERO URLs, short '\\n' lines (3-13 words per line). My mood right now (${lifeCtx.label}, ${archetype.title}) + the 1-line everyday takeaway (and quick caveat) from today's ${domain.name.toLowerCase()} paper.",
+    "reply": "<=260 chars. Casual note on why I built zephyrbrief.com (simple diagram + 2-min audio in 240+ languages) + a fresh friend question inviting feedback: ${shareUrl}\\nPaper: ${primaryUrl}"
   },
   "linkedin": {
-    "memo": "360-740 chars TOTAL (SHORT!). 8 to 13 breezy, short '\\n' / '\\n\\n' lines (3-15 words per line, ZERO bullets, ZERO dense paragraphs >200 chars, ZERO sentences >20 words). Line 1: casual 'how I feel' mood ('Honestly, I've been feeling so behind lately.' / 'My brain was completely fried after work today.'). Next few short lines: opening today's paper, seeing a wall of text, almost closing the tab. Next short lines: running it through my little weekend project (${shareUrl}) — 2 minutes clicking the diagram + listening to the audio, plus 1 super casual sentence on what the paper showed (and why it's still early), works in 240+ languages too. Next 2 short lines: 'Still kinda rough tbh. Hardest part is...' + warm casual ask ('If you poke around for 30s, tell me what feels annoying or off?') + '(Paper: ${primaryUrl})'."
+    "memo": "320-720 chars TOTAL (SHORT!). 8 to 13 breezy, short '\\n' / '\\n\\n' lines (3-15 words per line, ZERO bullets, ZERO dense paragraphs >200 chars, ZERO sentences >20 words). Follow TODAY'S ASSIGNED STORY ARCHETYPE (${archetype.title}) and TODAY'S REAL CALENDAR CONTEXT (${lifeCtx.label}) so it reads like a fresh, one-of-a-kind casual message to a friend — NEVER a repeated fill-in-the-blank template. Include ${shareUrl}, 1 dead-simple everyday sentence on today's paper + 1 casual honest caveat, a natural nod to the diagram / audio / 240+ languages, a fresh closing friend question, and '(Paper: ${primaryUrl})'."
   },
   "reddit": {
     "mode": "human_only",
     "subreddit": "${targetSub}",
     "linkUrl": "${primaryUrl}",
     "title": "Simple, conversational human title on what the paper found (zero ALL-CAPS, zero '!')",
-    "starterComment": "3-4 short, casual paragraphs (each <=230 chars, every sentence <=20 words, like chatting in comments): (1) Why I clicked this paper + 2 simple sentences on how it works, (2) Quick honest caveat on what's still unproven, (3) Casual dev note: my brain gets fried by 30-page PDFs after work, so I built a little diagram + 2-min audio page for it on https://zephyrbrief.com (${shareUrl}, 240+ languages, paper: ${primaryUrl}). Still rough — tell me brutally what feels clunky."
+    "starterComment": "3-4 short, casual paragraphs (each <=230 chars, every sentence <=20 words, like chatting in comments, matching ${lifeCtx.label}): (1) Why I opened this paper + 2 simple sentences on how it works, (2) Quick honest caveat on what's still unproven, (3) Casual dev note sharing the interactive diagram + 2-min audio page I built on https://zephyrbrief.com (${shareUrl}, 240+ languages, paper: ${primaryUrl}) and asking for honest advice on what to simplify."
   },
   "discord": {
     "title": "<=75 chars casual everyday title",
-    "description": "1-2 short casual sentences on my mood opening this paper today",
-    "cruxField": "1-2 short casual sentences explaining the gist like telling a friend over coffee",
+    "description": "1-2 short casual sentences on my mood (${lifeCtx.label}) opening this paper",
+    "cruxField": "1-2 short casual sentences explaining the gist like telling a friend",
     "hypeField": "1 short casual sentence on why it is still early or limited",
-    "moveField": "Poke around the diagram + 2-min audio (240+ languages) and tell me what feels off"
+    "moveField": "Tap around the diagram + 2-min audio (240+ languages) and share honest advice"
   }
 }`;
 
@@ -278,7 +342,7 @@ Return ONLY valid JSON with this exact shape:
   draft = attachDiscordEmbed(draft, { domain, ep, shareUrl, primaryUrl, ogUrl });
 
   const runAuditors = async (candidatePkg) => {
-    const lintRes = lintBroadcastPackage(candidatePkg, { ep, domainId: domain.id, ledger });
+    const lintRes = lintBroadcastPackage(candidatePkg, { ep, domainId: domain.id, ledger, now });
     const [a2, a3, a4] = await Promise.all([
       callGeminiJson(
         `You are Agent 2 (Light-Touch Fact Checker). Verify ONLY that the casual 1-line paper gist & casual caveat do not invent fake numbers or contradict the episode ground truth. IMPORTANT: We WANT ultra-short, casual, jargon-free friend-chat — NEVER penalize a post for omitting technical details or academic terms.
@@ -294,8 +358,11 @@ Return ONLY JSON: {"epistemic_fidelity": 0, "veto": null, "indictments": [{"plat
         apiKey
       ),
       callGeminiJson(
-        `You are Agent 3 (Casual Friend-Chat Rhythm & Mood Judge). Ask one ruthless question: "Would a normal engineer actually send this to a close friend, or is it formal essay / AI summary / corporate brochure text?"
-We want SUPER SHORT lines (3-14 words per line), lots of line breaks, spoken contractions (I've, I'm, it's, don't, tbh, kinda), and 80% focus on HOW I FEEL (tired, behind on tabs, relieved over coffee, nervous sharing something rough).
+        `You are Agent 3 (Casual Friend-Chat Rhythm, Holiday Honesty & Anti-Template Judge).
+Check three things ruthlessly:
+1. Does it read like casually texting a close friend (3-14 words per line, lots of line breaks, 80% how I feel, ZERO formal paragraphs or bullets)?
+2. Does it match TODAY'S CALENDAR CONTEXT (${lifeCtx.label}: ${lifeCtx.guidance})?
+3. Is it FRESH compared to recent posts (${JSON.stringify(recentSnippets.slice(0, 4))}) rather than a copy-paste template?
 RUBRIC:
 ${rubricSection}
 DETERMINISTIC LINT REPORT:
@@ -303,7 +370,7 @@ ${JSON.stringify({ errors: lintRes.errors, warns: lintRes.warns })}
 CANDIDATE PACKAGE:
 ${JSON.stringify(candidatePkg)}
 
-Score builder_story_and_empathy (0-25) and platform_fit (0-10). Trigger "VETO-3" if ANY post has dense formal paragraphs, academic lecture wording, or formal "• Feature:" bullets instead of breezy friend-chat lines.
+Score builder_story_and_empathy (0-25) and platform_fit (0-10). Trigger "VETO-3" if ANY post sounds formal, violates the holiday off-work rule, or copies stock template lines from recent posts.
 Return ONLY JSON: {"builder_story_and_empathy": 0, "platform_fit": 0, "veto": null, "indictments": [{"platform":"...","flaw":"...","requiredFix":"..."}]}`,
         apiKey
       ),
@@ -371,6 +438,8 @@ ${JSON.stringify(draft)}`;
     audit.lintRes.ok && audit.vetoes.length === 0 && audit.rawScore >= MIN_DEBATE_SCORE;
   return {
     cleared,
+    archetypeId: archetype.id,
+    lifeContext: lifeCtx.label,
     effectiveScore: audit.vetoes.length || !audit.lintRes.ok ? 0 : audit.rawScore,
     rawScore: audit.rawScore,
     breakdown: audit.breakdown,
@@ -1042,14 +1111,25 @@ async function main() {
       return;
     }
 
-    for (const cand of candidates.slice(0, 3)) {
+    for (const cand of candidates.slice(0, 4)) {
       console.log(`[Debate Council] Auditing ${cand.domain.id}/${cand.ep.id}: ${cand.ep.headline}`);
+      const effectiveLedger = [
+        ...newlyCleared.map((it) => ({
+          id: it.id,
+          episodeId: it.episodeId,
+          archetypeId: it.archetypeId,
+          linkedinMemo: it.package?.linkedin?.memo || "",
+          linkedinOpener: String(it.package?.linkedin?.memo || "").slice(0, 110),
+          x: { root: it.package?.x?.root || "" },
+        })),
+        ...ledger,
+      ];
       let res;
       try {
         res = await runFourAgentDebate({
           domain: cand.domain,
           ep: cand.ep,
-          ledger,
+          ledger: effectiveLedger,
           apiKey,
         });
       } catch (err) {
@@ -1083,6 +1163,8 @@ async function main() {
         id: `${cand.domain.id}__${cand.ep.id}`,
         broadcastAt: new Date().toISOString(),
         slot: cand.slot,
+        archetypeId: res.archetypeId,
+        lifeContext: res.lifeContext,
         domain: cand.domain.id,
         domainName: cand.domain.name,
         episodeId: cand.ep.id,
@@ -1104,12 +1186,14 @@ async function main() {
           id: item.id,
           broadcastAt: item.broadcastAt,
           slot: item.slot,
+          archetypeId: res.archetypeId,
           domain: item.domain,
           episodeId: item.episodeId,
           headline: item.headline,
           debateScore: item.debateScore,
           deliveries: item.deliveries,
           linkedinOpener: String(pkg.linkedin?.memo || "").slice(0, 110),
+          linkedinMemo: String(pkg.linkedin?.memo || ""),
           x: { root: pkg.x.root },
         });
       }
