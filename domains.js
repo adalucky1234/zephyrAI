@@ -1,4 +1,4 @@
-import { applyAccent } from "./theme.js?v=47";
+import { applyAccent } from "./theme.js?v=58";
 // Shared: domain list + desktop pill bar + mobile quick-switcher (with 1-tap Home button on article pages) & topic drawer.
 export const DOMAINS = await (await fetch("domains.json")).json();
 const params = new URLSearchParams(location.search);
