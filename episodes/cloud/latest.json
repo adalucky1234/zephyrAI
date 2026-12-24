@@ -1,15 +1,28 @@
 {
-  "headline": "Scaling Devin for macOS with Cloud Mac Infrastructure",
+  "headline": "vLLM Prefix Cache Trapped in 75-Minute Metastable Death Loop",
   "scenes": [
     {
       "type": "system",
-      "title": "Devin macOS Cloud Execution Flow",
-      "narration": "Ava: Wait, hold on.. <short pause> Cognition is just giving an AI coder its own dedicated Mac in the cloud?\nBrian: Exactly, from first principles! Every Devin session spawns a fresh macOS virtual machine on bare metal hosts.\nAva: <chuckle> Right, so instead of breaking a local laptop, it wrecks a disposable cloud machine in seconds.\nBrian: And the user-space network gateway handles all telemetry without choking the hypervisor loop!",
+      "title": "vLLM Prefix-Cache Eviction & Metastable Lockout",
+      "narration": "Ava: Wait, hold on.. <short pause> you're telling me a tiny three-minute spike in random noise can break an entire AI server for over an hour?\nBrian: Exactly, Ava. From first principles, when new requests kick computed tokens out of GPU memory, processing time jumps thirty-fold and creates a queue backlog.\nAva: <chuckle> So your fancy prefix cache basically hyperventilates and collapses like a marathon runner wearing winter coats!\nBrian: Pretty much, because the server stays trapped in a metastable failure long after the traffic burst disappears.",
       "i18n": {
-        "zh-CN": "Ava: 等等，等等……<短暂停顿>认知只是为 AI 编码员提供了云端的专用 Mac？\n布莱恩：没错，从第一原则出发！每个 Devin 会话都会在裸机主机上生成一个新的 macOS 虚拟机。\nAva: <轻笑>是的，所以它不会破坏本地笔记本电脑，而是在几秒钟内破坏一次性云计算机。\nBrian: 用户空间网络网关可以处理所有遥测数据，而不会阻塞虚拟机管理程序循环！"
+        "zh-CN": "艾娃：等等，等等……<短暂的停顿>你是在告诉我随机噪声中三分钟的微小峰值可以使整个人工智能服务器崩溃一个多小时？\n布莱恩：没错，艾娃。从第一原理来看，当新请求将计算出的令牌踢出 GPU 内存时，处理时间会增加三十倍并产生队列积压。\n艾娃：<笑>所以你奇特的前缀缓存基本上会过度通风并崩溃，就像穿着冬衣的马拉松运动员一样！\nBrian: 差不多，因为在流量爆发消失很久之后，服务器仍然陷入亚稳态故障。"
       },
-      "hook": "Cognition scales autonomous software engineering by provisioning disposable macOS virtual machines on bare metal infrastructure.",
-      "signals": [],
+      "hook": "A brief spike of uncacheable requests evicts shared prefix history, trapping vLLM in an extended non-cached processing loop.",
+      "signals": [
+        {
+          "value": "0.1s to 3m",
+          "label": "Time to first token jump"
+        },
+        {
+          "value": "75 min",
+          "label": "Metastable cache lockout duration"
+        },
+        {
+          "value": "1.11x",
+          "label": "Threshold load multiplier"
+        }
+      ],
       "layers": [
         {
           "id": "l1",
@@ -18,7 +31,7 @@
         },
         {
           "id": "l2",
-          "label": "Control Plane",
+          "label": "Control & Routing Plane",
           "boundary": true
         },
         {
@@ -28,7 +41,7 @@
         },
         {
           "id": "l4",
-          "label": "State & Consensus",
+          "label": "State, WAL & Consensus",
           "boundary": false
         }
       ],
@@ -36,123 +49,149 @@
         {
           "id": "n1",
           "layer": "l1",
-          "label": "Session API Request",
+          "label": "Agent Turn Stream",
           "badge": "CLIENT",
           "tone": "input",
           "crux": false,
-          "plainName": "session request launcher",
-          "plain": "An incoming user request triggers a new autonomous engineering session.",
-          "intuition": "Think of it like walking up to a rental desk and asking for a fully equipped workshop.",
-          "deep": "The orchestration layer receives the incoming task assignment and initializes state tracking before provisioning guest resources. This step validates user parameters and allocates identifiers for session tracing across internal message queues. Engineers monitor API latency and authentication overhead during peak traffic bursts to prevent dropped initialization handshakes.",
-          "mechanism": "Receives incoming task requests and triggers resource allocation.",
-          "constraint": "Must authenticate requests securely without adding latency to session spin-up."
+          "plainName": "Incoming conversation turns",
+          "plain": "AI agents resend growing conversation histories on every step.",
+          "intuition": "Think of it like a student re-submitting their entire binder of notes every time they ask one new question.",
+          "deep": "Autonomous AI agents append new turns to existing dialogue strings and resend the complete prompt. To maintain low turn latency, serving engines rely heavily on cached prefix states. When requests arriving in parallel contain unshared prompts like unrelated traffic, incoming sequences compete for limited block allocations in GPU memory.",
+          "mechanism": "Streams multi-turn chat history into the serving engine on every turn.",
+          "constraint": "Prompt length grows monotonically with each conversation turn."
         },
         {
           "id": "n2",
-          "layer": "l2",
-          "label": "Disk Snapshot Boot",
-          "badge": "WORKER",
+          "layer": "l1",
+          "label": "Unrelated Burst Traffic",
+          "badge": "EDGE",
           "tone": "core",
           "crux": false,
-          "plainName": "fast disk image",
-          "plain": "A prepared guest image is loaded instantly from a saved disk snapshot.",
-          "intuition": "Like pulling a pre-baked cake out of the freezer instead of mixing batter from scratch.",
-          "deep": "Pre-configured disk snapshots eliminate redundant installation steps by restoring a pristine operating system state instantly. The hypervisor attaches the cached storage volume directly to the bare metal host storage controller. Systems verify block checksums and snapshot integrity to guarantee that every spawned environment starts from an identical baseline.",
-          "mechanism": "Restores pristine guest storage state from cached volume snapshots.",
-          "constraint": "Snapshot storage size directly impacts host caching efficiency and boot speed."
+          "plainName": "Short noise spike",
+          "plain": "A short burst of unrelated requests arrives without shared prefix tokens.",
+          "intuition": "Like a flash crowd flooding a coat check with thousands of unique items all at once.",
+          "deep": "A brief surge of unrelated traffic introduces unique prompts that share no token prefixes with existing agent sessions. These requests force the system into full prefill execution, consuming unallocated memory blocks and driving the overall cache hit rate down to zero.",
+          "mechanism": "Injects high-concurrency requests with zero shared prefix overlap.",
+          "constraint": "Saturates incoming request queues without reusing cached blocks."
         },
         {
           "id": "n3",
-          "layer": "l3",
-          "label": "Bare Metal macOS VM",
-          "badge": "WORKER",
+          "layer": "l2",
+          "label": "Prefix Cache Key Lookup",
+          "badge": "ROUTER",
           "tone": "lever",
           "crux": true,
-          "plainName": "isolated mac guest",
-          "plain": "The AI coding agent executes commands inside an isolated macintosh virtual machine.",
-          "intuition": "Think of a dedicated test kitchen where the chef can test recipes without risking the main restaurant.",
-          "deep": "Running macOS guests on bare metal hardware ensures hardware acceleration for compiling and testing swift applications natively. The virtual machine manager allocates dedicated CPU threads and memory blocks to prevent noisy neighbor interference between concurrent tasks. Reliability engineers track kernel panics and hypervisor translation overhead to ensure guest stability under heavy compilation workloads.",
-          "mechanism": "Executes build commands and test suites inside dedicated guest hardware.",
-          "constraint": "Bare metal virtualization requires strict hypervisor isolation and hardware compatibility."
+          "plainName": "Memory shortcut finder",
+          "plain": "The engine searches stored memory blocks for matching prompt prefixes.",
+          "intuition": "Like checking if a textbook chapter has already been summarized so you do not have to read it again.",
+          "deep": "The prefix cache matches incoming prompt tokens against stored memory blocks in GPU memory. During traffic spikes, cache lookup misses trigger full attention compute re-evaluations, increasing work per token and pushing system load beyond the capacity limit.",
+          "mechanism": "Maps prompt token sequences to existing KV cache allocations.",
+          "constraint": "Fails completely when incoming traffic lacks shared prefix prefixes."
         },
         {
           "id": "n4",
-          "layer": "l3",
-          "label": "Accessibility Control",
+          "layer": "l2",
+          "label": "KV Cache Eviction Guard",
           "badge": "WORKER",
           "tone": "guard",
           "crux": false,
-          "plainName": "ui automation bridge",
-          "plain": "An accessibility interface allows the agent to interact with graphical desktop elements.",
-          "intuition": "Like a robot finger pressing buttons and reading text on a physical computer screen.",
-          "deep": "Operating system accessibility APIs expose UI component hierarchies and event injection channels to the autonomous agent. This allows the software engineer to inspect window layouts, click buttons, and read error dialogs just like a human developer. Operators monitor event queue congestion and API response times to prevent UI automation lag from stalling execution.",
-          "mechanism": "Translates programmatic commands into native desktop interface actions.",
-          "constraint": "Relies on stable operating system accessibility hooks that may change across OS versions."
+          "plainName": "Memory ejector rule",
+          "plain": "Full memory forces the system to discard existing cached conversation states.",
+          "intuition": "Like throwing away finished mystery novels from a small bookshelf to store incoming textbooks.",
+          "deep": "When physical memory limit is reached, the eviction policy drops cached prefix blocks to free space for incoming requests. Because evicted agent states must be recomputed on subsequent turns, the engine enters a feedback loop where eviction actively degrades future cache hit rate performance.",
+          "mechanism": "Reclaims GPU memory by purging LRU prefix blocks during memory pressure.",
+          "constraint": "Discards warm prompt histories, creating downstream recomputation work."
         },
         {
           "id": "n5",
-          "layer": "l2",
-          "label": "User Space Gateway",
-          "badge": "ROUTER",
+          "layer": "l3",
+          "label": "GPU Attention Compute",
+          "badge": "WORKER",
           "tone": "core",
           "crux": false,
-          "plainName": "network traffic router",
-          "plain": "A specialized network gateway routes agent traffic safely outside the guest.",
-          "intuition": "Think of a security guard inspecting every package entering and leaving the warehouse.",
-          "deep": "The user space network gateway intercepts guest packets, inspects protocols, and handles secure tunneling without kernel bottlenecks. By decoupling packet processing from the hypervisor core, the system maintains high throughput while enforcing security isolation policies. Network engineers audit packet loss rates and gateway CPU utilization to prevent traffic bottlenecks during large dependency downloads.",
-          "mechanism": "Inspects and routes network traffic between guest environments and external servers.",
-          "constraint": "Gateway throughput must scale linearly with the total number of active agent sessions."
+          "plainName": "Raw prompt processor",
+          "plain": "The graphics chip recalculates attention math for every uncached token.",
+          "intuition": "Like manually solving every math problem from scratch instead of looking up prior answers.",
+          "deep": "Without prefix caching, the engine must run full attention compute across thousands of prompt tokens. This spike in prefill latency consumes compute cycles, lowering token throughput and increasing batch execution time across all active turns.",
+          "mechanism": "Executes dense matrix multiplications for uncached prompt tokens.",
+          "constraint": "Execution time scales quadratic-to-linear with prompt sequence length."
         },
         {
           "id": "n6",
+          "layer": "l3",
+          "label": "VRAM KV Block Allocator",
+          "badge": "CACHE",
+          "tone": "core",
+          "crux": false,
+          "plainName": "Memory block manager",
+          "plain": "Physical video memory stores temporary attention states for active streams.",
+          "intuition": "Like managing parking spaces where cars cannot move until their entire group leaves.",
+          "deep": "The block allocator reserves chunks of GPU memory for intermediate key-value states. When memory pressure stays high, the allocator cannot hold idle prefix states long enough for agents to complete turn round-trips, preventing recovery threshold attainment.",
+          "mechanism": "Dynamically partitions physical GPU memory into pages for key-value cache states.",
+          "constraint": "Physical capacity limits max concurrent cached tokens."
+        },
+        {
+          "id": "n7",
           "layer": "l4",
-          "label": "Telemetry & Storage",
+          "label": "TTFT Queue Backlog",
           "badge": "STORAGE",
           "tone": "outcome",
           "crux": false,
-          "plainName": "audit log archive",
-          "plain": "Session logs and modified code artifacts are saved to persistent storage.",
-          "intuition": "Like dropping completed project files into a secure filing cabinet at the end of the shift.",
-          "deep": "Upon session termination, modified files and diagnostic telemetry are archived to centralized storage buckets for review. This persistent record enables developers to audit agent actions, replay build failures, and analyze coding patterns over time. Platform teams verify backup replication health and storage consistency to prevent data loss across scaling events.",
-          "mechanism": "Persists build artifacts and execution logs for long term auditing.",
-          "constraint": "Storage write concurrency must handle traffic spikes when multiple sessions end simultaneously."
+          "plainName": "Delay queue build-up",
+          "plain": "Requests pile up while waiting for initial processing to start.",
+          "intuition": "A traffic jam at a toll booth where every car has to stop for a full vehicle inspection.",
+          "deep": "As prefill compute bogs down execution, time to first token increases dramatically. The system enters a metastable failure state where queue backlog remains saturated for over an hour, even after load drops back to nominal operational levels.",
+          "mechanism": "Buffers pending requests awaiting GPU execution allocation.",
+          "constraint": "Latency cascades infinitely if incoming arrival rate exceeds non-cached processing rate."
         }
       ],
       "edges": [
         {
           "from": "n1",
-          "to": "n2",
-          "label": "triggers",
+          "to": "n3",
+          "label": "submits prompt",
           "effect": "flow"
         },
         {
           "from": "n2",
           "to": "n3",
-          "label": "boots",
+          "label": "floods lookup",
           "effect": "flow"
         },
         {
           "from": "n3",
           "to": "n4",
-          "label": "drives",
-          "effect": "flow"
+          "label": "miss triggers eviction",
+          "effect": "inhibit"
+        },
+        {
+          "from": "n4",
+          "to": "n6",
+          "label": "purges blocks",
+          "effect": "fault"
         },
         {
           "from": "n3",
           "to": "n5",
-          "label": "saturates",
+          "label": "forces full prefill",
           "effect": "flow"
         },
         {
           "from": "n5",
           "to": "n6",
-          "label": "archives",
+          "label": "allocates state",
           "effect": "flow"
         },
         {
-          "from": "n3",
-          "to": "n6",
-          "label": "saves",
+          "from": "n5",
+          "to": "n7",
+          "label": "delays first token",
+          "effect": "fault"
+        },
+        {
+          "from": "n1",
+          "to": "n2",
+          "label": "drives",
           "effect": "flow"
         },
         {
@@ -160,6 +199,18 @@
           "to": "n5",
           "label": "drives",
           "effect": "flow"
+        },
+        {
+          "from": "n6",
+          "to": "n7",
+          "label": "drives",
+          "effect": "flow"
+        },
+        {
+          "from": "n4",
+          "to": "n7",
+          "label": "cascades",
+          "effect": "fault"
         }
       ],
       "flow": [
@@ -168,164 +219,167 @@
         "n3",
         "n4",
         "n5",
-        "n6"
+        "n6",
+        "n7"
       ],
       "explain": {
-        "oneLine": "Cognition scales autonomous AI coding by provisioning disposable cloud macintosh virtual machines backed by fast disk snapshots.",
-        "analogy": "Think of it like renting a fully equipped workshop where every new client gets a pristine workbench that gets completely wiped and reset when they leave.",
-        "flowSummary": "The pipeline begins when an API request initializes a session, immediately booting a pristine guest image from cached disk snapshots. Inside the bare metal virtual machine, the agent executes tasks and interacts via accessibility controls while network traffic flows through a user space gateway to persistent storage.",
+        "oneLine": "A short noise burst evicts vLLM's memory cache, trapping the server in an hour-long overload queue.",
+        "analogy": "Think of it like a coffee shop counter flooded by a group ordering complex custom drinks, forcing baristas to throw away pre-brewed coffee and making normal customers wait in a line around the block for hours.",
+        "flowSummary": "Agent requests enter the system alongside a brief burst of uncacheable traffic. The lookup engine misses cached prefixes, causing eviction guards to wipe stored memory blocks. GPU compute spikes from full prompt recalculation, backing up requests into a persistent multi-hour delay loop.",
         "flowPhases": [
           {
-            "title": "Initializing the cloud mac environment",
+            "title": "Traffic ingestion and cache collision",
             "nodeIds": [
               "n1",
               "n2"
             ],
-            "detail": "Incoming task requests hit the orchestration layer to trigger resource provisioning. Instead of manual setup, the system restores a pre-configured guest image instantly from disk snapshots. This cached storage volume attaches directly to the bare metal host, bypassing redundant installation overhead and handing off a pristine baseline to the execution engine."
+            "detail": "Agent turn stream requests arrive containing growing dialogue histories. Simultaneously, unrelated traffic floods the engine with unique prompts. This sudden spike creates severe contention during cache lookup, increasing turn latency for active sessions."
           },
           {
-            "title": "Executing agent tasks in isolation",
+            "title": "Eviction cascade and cache wipeout",
             "nodeIds": [
               "n3",
               "n4"
             ],
-            "detail": "The bare metal virtual machine provides native hardware acceleration for compiling and testing code natively. An accessibility control interface exposes desktop element hierarchies so the agent can interact with UI components like a human developer. This core execution loop relies on strict hypervisor isolation to prevent interference between concurrent sessions."
+            "detail": "The engine attempts prefix cache lookup for incoming requests. High miss rates force the eviction policy to drop stored blocks from GPU memory. Discarding warm conversation states creates downstream recomputation debt for subsequent agent turns."
           },
           {
-            "title": "Routing traffic and saving results",
+            "title": "Heavy compute saturation and queue trap",
             "nodeIds": [
               "n5",
-              "n6"
+              "n6",
+              "n7"
             ],
-            "detail": "A user space network gateway intercepts guest packets and handles tunneling without kernel bottlenecks. This decoupled architecture maintains high throughput during heavy dependency downloads. Finally, session logs and modified code artifacts are committed to persistent storage for long term auditing and review."
+            "detail": "Without pre-computed states, GPU attention compute must recalculate all prompt tokens from scratch. The key-value cache allocator runs out of usable blocks, causing prefill latency to explode and driving time to first token up to several minutes in a persistent queue backlog."
           }
         ],
-        "whyCare": "Understanding how cloud infrastructure scales AI agents helps engineering teams design secure, disposable execution environments for automation."
+        "whyCare": "If your AI serving stack hits this memory trap, customer requests will stall for minutes even after traffic spikes end."
       },
       "glossary": [
         {
-          "term": "disk snapshot",
-          "def": "A saved point-in-time image of storage volumes used to restore operating system state instantly.",
+          "term": "prefix cache",
+          "def": "A mechanism in LLM serving engines that retains computed attention states of initial prompt tokens in GPU memory to avoid recomputation.",
           "aka": [
-            "disk snapshots"
+            "prefix caching"
           ]
         },
         {
-          "term": "bare metal",
-          "def": "Physical computer hardware dedicated entirely to a single tenant without virtualization layers.",
+          "term": "metastable failure",
+          "def": "A system state where a temporary overload triggers a self-sustaining performance degradation that persists long after the load returns to normal.",
           "aka": [
-            "bare metal host"
+            "metastable lockout"
           ]
         },
         {
-          "term": "virtual machine manager",
-          "def": "Software that creates and runs virtual machines by abstracting underlying physical hardware resources.",
+          "term": "key-value cache",
+          "def": "GPU memory allocation reserved for storing intermediate transformer attention keys and values across generation steps.",
           "aka": [
-            "hypervisor"
+            "kv cache",
+            "kv block allocator"
           ]
         },
         {
-          "term": "user space network gateway",
-          "def": "A routing component operating outside the operating system kernel to manage network traffic safely.",
+          "term": "time to first token",
+          "def": "The total elapsed duration from when a client sends a prompt until the serving engine returns the very first output token.",
           "aka": [
-            "network gateway"
+            "ttft"
           ]
         },
         {
-          "term": "accessibility control",
-          "def": "Operating system hooks that allow programmatic inspection and interaction with graphical user interfaces.",
+          "term": "gpu memory",
+          "def": "High-bandwidth physical RAM on graphics processing hardware used to store model weights and key-value cache blocks.",
           "aka": [
-            "accessibility APIs"
+            "vram"
           ]
         },
         {
-          "term": "orchestration layer",
-          "def": "The management software responsible for automating resource provisioning, scheduling, and task lifecycles.",
+          "term": "eviction policy",
+          "def": "The rule set determining which cached memory pages to discard when total allocation reaches physical hardware limits.",
           "aka": [
-            "orchestration"
+            "kv cache eviction"
           ]
         },
         {
-          "term": "telemetry",
-          "def": "Automated measurement and collection of operational data transmitted from remote systems for monitoring.",
+          "term": "attention compute",
+          "def": "The matrix operations required to calculate attention context across sequence tokens in transformer models.",
           "aka": [
-            "diagnostic telemetry"
+            "gpu attention compute"
           ]
         },
         {
-          "term": "state tracking",
-          "def": "The continuous recording of system variables and execution progress across distributed workflows.",
+          "term": "queue backlog",
+          "def": "Accumulated incoming requests waiting for available GPU compute slots and memory blocks before execution begins.",
           "aka": [
-            "state management"
+            "ttft queue backlog"
           ]
         },
         {
-          "term": "storage controller",
-          "def": "Hardware or software managing the transfer of data between host systems and storage drives.",
+          "term": "cache lookup",
+          "def": "The index matching process that determines whether an incoming prompt token sequence exists in active GPU memory.",
           "aka": [
-            "controller"
+            "prefix cache key lookup"
           ]
         },
         {
-          "term": "hardware acceleration",
-          "def": "Using specialized physical hardware to perform specific tasks more efficiently than software alone.",
+          "term": "turn latency",
+          "def": "The delay experienced by an interactive AI agent between sending a conversation step and receiving a response.",
           "aka": [
-            "accelerated compute"
+            "agent turn stream"
           ]
         },
         {
-          "term": "noisy neighbor",
-          "def": "A phenomenon where one workload consumes excessive shared resources and degrades performance for others.",
+          "term": "unrelated traffic",
+          "def": "Concurrent incoming requests that share zero prompt history or token sequences with existing system workloads.",
           "aka": [
-            "interference"
+            "unrelated burst traffic"
           ]
         },
         {
-          "term": "kernel panic",
-          "def": "A safety measure taken by an operating system kernel when it detects an unrecoverable internal error.",
-          "aka": [
-            "kernel crash"
-          ]
+          "term": "cache hit rate",
+          "def": "The percentage of incoming prompt tokens that match existing prefix cache allocations without requiring GPU recomputation."
         },
         {
-          "term": "packet processing",
-          "def": "The inspection, routing, and manipulation of network data packets moving across interfaces.",
-          "aka": [
-            "packet handling"
-          ]
+          "term": "prefill latency",
+          "def": "The execution phase duration spent ingesting and processing initial prompt tokens before sequential token generation begins."
         },
         {
-          "term": "persistent storage",
-          "def": "Data storage that retains information even after the device or session is powered down.",
-          "aka": [
-            "storage buckets"
-          ]
+          "term": "token throughput",
+          "def": "The rate at which a serving engine processes prompt inputs and generates output tokens per second."
+        },
+        {
+          "term": "capacity limit",
+          "def": "The maximum request rate or token load an engine can sustain without incurring queue growth or cache degradation."
+        },
+        {
+          "term": "recovery threshold",
+          "def": "The reduced workload level required for an engine to clear backlog and re-establish prefix cache hits after a failure."
         }
       ],
       "stress": {
-        "label": "What if network traffic spikes saturate gateway routers?",
-        "targetNode": "n5",
+        "label": "What if noise requests flood the cache?",
+        "targetNode": "n2",
         "path": [
-          "n5",
+          "n2",
           "n3",
-          "n6"
+          "n4",
+          "n7"
         ],
-        "outcome": "contained",
-        "detail": "The user space gateway isolates packet processing so traffic surges do not crash the hypervisor kernel. Excess packets are queued safely while core execution continues unaffected."
+        "outcome": "exposed",
+        "detail": "A three-minute burst of uncacheable noise wipes out stored prefix memory blocks. The engine loses its cache benefit and remains stuck in a high-latency queue backlog for over seventy-five minutes."
       }
     },
     {
       "type": "crux",
-      "title": "Can disposable cloud macs truly handle autonomous coding?",
-      "narration": "Ava: Okay, so they spin up a fresh Mac for every single AI coding task. Does that actually scale?<sigh>\nBrian: From first principles, yes! Caching disk snapshots bypasses slow setup overhead completely.\nAva: <chuckle> Right, until you get hit with massive storage bills for thousands of idle macs.\nBrian: That's the engineering trade-off, but isolated bare metal prevents cross-session contamination entirely.",
+      "title": "Is this cache trap real in production?",
+      "narration": "Brian: Hear me out, Ava. The data proves that even at barely ten percent over capacity, a quick burst destroys the prefix cache hit rate completely.\nAva: <sigh> Great, so every time an automated agent re-sends its conversation history, the system treats it like brand new homework.\nBrian: Exactly. And without active queue shedding, the time to first token explodes from a tenth of a second up to three full minutes.\nAva: <laugh> Take off the spacesuit for two seconds, Brian, users aren't waiting three minutes for a chatbot to say hello!",
       "i18n": {
-        "zh-CN": "Ava: 好的，所以他们为每一项 AI 编码任务都配备了一台新的 Mac。这真的可以扩展吗？<叹气>\n布莱恩：从首要原则来看，是的！缓存磁盘快照完全绕过缓慢的设置开销。\nAva: <轻笑>好吧，直到你为数千台闲置的 Mac 支付巨额存储费用。\nBrian: 这是工程上的权衡，但隔离的裸机完全可以防止跨会话污染。"
+        "zh-CN": "布莱恩：听我说完，艾娃。数据证明，即使容量仅超出百分之十，快速突发也会完全破坏前缀缓存命中率。\nAva: <叹气>太好了，所以每次自动代理重新发送其对话历史记录时，系统都会将其视为全新的作业。\n布莱恩：没错。如果没有主动队列缩减，第一个令牌的时间就会从十分之一秒激增到整整三分钟。\nAva: <笑>脱掉宇航服两秒钟，Brian，用户不会等待聊天机器人打招呼三分钟！"
       },
       "verdict": {
-        "level": "promising",
+        "level": "solid",
         "stage": 2,
-        "headline": "Real cloud mac isolation — but scaling costs require careful tuning.",
-        "why": "Using bare metal virtualization solves the environment setup bottleneck, though managing thousands of macOS instances introduces heavy infrastructure overhead."
+        "headline": "Proven in lab benchmarks — short prompt bursts trigger permanent cache eviction.",
+        "why": "Researchers systematically reproduced the lockup state on vLLM using realistic multi-turn agent workloads and synthetic traffic bursts."
       },
       "maturity": {
         "rungs": [
@@ -335,159 +389,162 @@
           "4 · Multi-Region Prod",
           "5 · Battle-Tested Scale"
         ],
-        "activeRung": 3,
-        "evidenceNote": "Architectural documentation detailing production deployment on Amazon EC2 Mac bare metal hosts."
+        "activeRung": 2,
+        "evidenceNote": "Tested on vLLM 0.32.0 with Qwen3-4B across multiple load schedules."
       },
       "claimCheck": {
-        "claim": "AI software agents can be scaled reliably on demand using cloud macintosh virtual machines.",
-        "shown": "Cognition implemented disk snapshots and user space networking on EC2 Mac hosts to run Devin sessions.",
-        "missing": "Long-term cost efficiency metrics at planetary scale remain publicly unverified."
+        "claim": "Short uncacheable prompt bursts trap vLLM in a metastable failure state where initial token delay rises to three minutes.",
+        "shown": "Demonstrated empirically on single-GPU vLLM testbeds serving multi-turn chat agents subjected to a three-minute noise burst.",
+        "missing": "Behavior across multi-GPU tensor parallel setups and alternative eviction policies remains unquantified."
       },
       "watch": {
-        "up": "an independent engineering team successfully replicates the snapshot boot pattern at scale",
-        "down": "apple licensing changes restrict bare metal virtual machine density in public clouds"
+        "up": "vLLM releases an adaptive prefix protection policy that prevents uncacheable bursts from evicting warm agent states.",
+        "down": "Production clusters report widespread cascade outages during minor traffic spikes under default configuration."
       },
-      "caveat": "Running macOS in virtualized cloud environments introduces unique licensing and hardware constraints that do not apply to standard Linux containers."
+      "caveat": "The benchmark relies on agent traffic pattern assumptions where client turns wait for previous responses before sending the next payload."
     },
     {
       "type": "advantage",
-      "title": "What this means for your infrastructure",
-      "narration": "Ava: So what's the takeaway here for engineering teams drowning in messy test environments?<short pause>\nBrian: Stop letting developers run local builds and shift toward ephemeral cloud guests.\nAva: <laugh> Exactly, because letting AI agents smash your local laptop is a terrible life choice.\nBrian: Use snapshot caching and user space gateways to keep execution fast and secure.",
+      "title": "What this means for you",
+      "narration": "Ava: So while Brian is calculating thermal limits on Mars, <short pause> what should real engineers actually change in their cluster configurations today?\nBrian: <chuckle> First principles say we must enforce aggressive rate shedding before the key-value cache drops below its critical recovery threshold.\nAva: Right, so basically stop letting noisy bad traffic kick your warm customer sessions into the GPU memory furnace.\nBrian: Exactly, and SRE teams need automated load drops to half capacity whenever the prefix cache fails to recover quickly.",
       "i18n": {
-        "zh-CN": "Ava: 所以对那些被一堆乱七八糟测试环境搞崩溃的工程团队来说，核心结论是什么？<short pause>\nBrian: 别再让开发人员在本地跑编译了，赶紧转向用完即焚的云端虚拟机。\nAva: <laugh> 说的对，让AI agent把你的本地电脑砸了绝对是个灾难性的选择。\nBrian: 善用快照缓存和用户态网关，才能保证执行又快又安全。"
+        "zh-CN": "Ava: 所以在布莱恩忙着计算火星热极限的时候，<short pause> 我们工程师今天在集群配置里到底该改点什么？\nBrian: <chuckle> 从底层原理来说，我们必须在键值缓存跌破临界恢复阈值之前，强制执行激进的限流削峰。\nAva: 说白了就是别让杂乱的无用流量，把客户热乎的会话挤进显存火葬场里硬磨。\nBrian: 确实，而且运维团队需要设置自动化降级，一旦前缀缓存失效，立刻把负载削减一半来恢复响应。"
       },
-      "actionability": "engineering",
+      "actionability": "watchlist",
       "directions": [
         {
           "persona": "01 · Distributed Sys Eng",
           "oldWay": {
-            "headline": "Manual local environment setup",
+            "headline": "Passive prefix caching reliance",
             "steps": [
-              "Provision local laptop",
-              "Install dependencies manually",
-              "Debug environment drift"
+              "Default LRU eviction rules",
+              "Unrestricted burst handling",
+              "Saturated GPU memory allocations"
             ],
-            "friction": "Hours are wasted resolving missing library versions and inconsistent local operating system configurations."
+            "friction": "Noise traffic evicts warm agent history, causing full prompt recomputations and latency spikes."
           },
           "newWay": {
-            "headline": "Ephemeral snapshot VM execution",
+            "headline": "Isolated agent pool caching",
             "steps": [
-              "Boot cached disk image",
-              "Run isolated container",
-              "Wipe session on exit"
+              "Separate agent and noise queues",
+              "Protected prefix allocations",
+              "Bounded eviction thresholds"
             ],
-            "delta": "Eliminates setup drift by initializing every build from a pristine, pre-cached system image."
+            "delta": "Prevents uncacheable noise bursts from destroying warm prefix cache hit rates."
           },
-          "diffExplainer": "Manually configuring local developer machines gets completely cooked by environment drift and dependency hell. Shifting to cached snapshot booting guarantees a pristine starting state for every single build.",
+          "diffExplainer": "The old approach lets any random request purge your cache, turning fast agent sessions into slug matches. The isolated approach locks down memory for warm sessions so temporary noise cannot destroy performance.",
           "blueprint": {
-            "move": "Audit your CI pipelines and replace manual runner provisioning with cached disk snapshots to accelerate boot times.",
-            "metric": "Environment boot latency reduction",
-            "guardrail": "Apply when build environments suffer from drift · Skip when workloads require persistent local caching."
+            "move": "Implement separate backend endpoint pools for multi-turn agent sessions versus one-off uncacheable prompt requests.",
+            "metric": "Prefix cache hit rate stability during traffic spikes",
+            "guardrail": "Apply when: Serving multi-turn agent workflows · Skip/Watch out when: Traffic consists entirely of unique single-turn prompts"
           }
         },
         {
           "persona": "02 · SRE & On-Call Lead",
           "oldWay": {
-            "headline": "Shared staging server debugging",
+            "headline": "Standard queue depth monitoring",
             "steps": [
-              "Deploy to shared box",
-              "Trace conflicting processes",
-              "Manual cleanup required"
+              "Monitor overall CPU and GPU load",
+              "Wait for traffic burst to end",
+              "Rely on auto-scaling recovery"
             ],
-            "friction": "Noisy neighbor interference and leftover test artifacts corrupt staging stability and trigger false alarms."
+            "friction": "Engineers wait for traffic to drop, but the engine remains locked in metastable failure for over an hour."
           },
           "newWay": {
-            "headline": "Isolated bare metal sandboxing",
+            "headline": "Active shedding load control",
             "steps": [
-              "Spin dedicated VM",
-              "Isolate network gateway",
-              "Archive logs automatically"
+              "Track time to first token metrics",
+              "Trigger aggressive request drops",
+              "Force rapid queue clearing"
             ],
-            "delta": "Prevents cross-session contamination by dedicating physical hardware threads to single test runs."
+            "delta": "Clears queue backlog within minutes by reducing load to fifty percent of non-cached capacity."
           },
-          "diffExplainer": "Shared staging servers get easily wrecked when concurrent test runs step on each other's toes. True hardware isolation protects your diagnostic telemetry from noisy neighbor interference.",
+          "diffExplainer": "Waiting for an overloaded engine to recover naturally fails because recomputation keeps the queue full. Slashing capacity temporarily breaks the death loop and restores normal cache operation fast.",
           "blueprint": {
-            "move": "Implement strict resource boundaries and user space networking to protect control planes from traffic spikes.",
-            "metric": "Staging incident frequency",
-            "guardrail": "Apply when multi-tenant interference causes outages · Skip for simple read-only batch jobs."
+            "move": "Configure automated load-shedding circuit breakers triggered when median time to first token exceeds five seconds.",
+            "metric": "Backlog recovery duration following overload spikes",
+            "guardrail": "Apply when: Latency spikes persist after traffic normalizes · Skip/Watch out when: Cluster has ample head-room memory capacity"
           }
         },
         {
           "persona": "03 · Platform FinOps",
           "oldWay": {
-            "headline": "Always-on idle test instances",
+            "headline": "Naive hardware provisioning",
             "steps": [
-              "Provision persistent servers",
-              "Leave instances running",
-              "Accumulate idle costs"
+              "Provision based on mean token load",
+              "Assume high cache hit ratios",
+              "Absorb latency costs passively"
             ],
-            "friction": "Cloud capital leaks heavily through underutilized virtual machines sitting idle outside working hours."
+            "friction": "Unintended prefill compute surges drastically reduce effective throughput per dollar."
           },
           "newWay": {
-            "headline": "On-demand ephemeral lifecycle",
+            "headline": "Cache-aware sizing models",
             "steps": [
-              "Spin up on task trigger",
-              "Execute agent workload",
-              "Terminate immediately"
+              "Benchmark zero-cache throughput",
+              "Size hardware for worst-case prefill",
+              "Cap maximum concurrent turns"
             ],
-            "delta": "Reduces cloud spend by ensuring compute resources exist only for the exact duration of the task."
+            "delta": "Guarantees predictable performance costs even under full prefix cache eviction scenarios."
           },
-          "diffExplainer": "Leaving test servers running around the clock burns through cloud budgets with nothing to show for it. Switching to an on-demand ephemeral lifecycle ensures you only pay for active execution seconds.",
+          "diffExplainer": "Sizing clusters based on ideal cache hits leaves systems vulnerable to massive cost and latency overrides when cache drops to zero. Sizing for non-cached worst-cases prevents billing surprises.",
           "blueprint": {
-            "move": "Establish strict auto-termination rules for automated agent sessions to prevent runaway cloud compute costs.",
-            "metric": "Compute cost per agent session",
-            "guardrail": "Apply when idle instance costs exceed budget limits · Skip when warm-pool latency is critical."
+            "move": "Audit vLLM cluster instance sizing against non-cached prefill throughput benchmarks rather than ideal cached numbers.",
+            "metric": "Cost per active agent session under cache degradation",
+            "guardrail": "Apply when: Financial budgets depend on high inference density · Skip/Watch out when: Workloads have zero prefix overlap"
           }
         }
       ],
-      "tldr": "Scaling autonomous coding agents requires shifting from persistent local setups to disposable, snapshot-backed virtual machines running on bare metal infrastructure."
+      "tldr": "Uncached prompt spikes evict vLLM prefix memory, causing hour-long server lockouts unless mitigated by active load shedding."
     }
   ],
   "faq": [
     {
-      "q": "How does Cognition provision fresh environments for Devin so quickly?",
-      "a": "Cognition loads pre-configured guest images instantly from cached disk snapshots attached directly to bare metal macOS hosts, eliminating traditional installation delays."
+      "q": "What is the metastable failure reported in vLLM prefix caching?",
+      "a": "A metastable failure occurs when a short traffic burst of uncacheable prompts evicts stored conversation states from GPU memory. Because subsequent agent turns must recalculate their full prompt history from scratch, compute load stays elevated and the server remains locked in a high-latency queue long after the burst ends."
     },
     {
-      "q": "Why do AI coding agents require macOS virtual machines instead of standard Linux containers?",
-      "a": "Because Devin is designed to build, run, and test native iOS and macOS applications, requiring direct access to Apple operating system environments and Xcode tooling."
+      "q": "Why does a short three-minute burst cause a seventy-five minute delay loop?",
+      "a": "When the prefix cache is wiped, every incoming agent turn requires dense prefill attention compute instead of lightweight cached processing. This thirty-fold increase in processing work creates a massive queue backlog that cannot self-clear at normal operating load levels."
     },
     {
-      "q": "What is the role of the user space network gateway in this architecture?",
-      "a": "The user space gateway safely intercepts and routes network traffic between guest virtual machines and external servers without introducing hypervisor kernel bottlenecks."
+      "q": "How can system operators recover an engine caught in this state?",
+      "a": "The study showed that cutting incoming traffic load down to approximately half of the engine's non-cached serving capacity allowed the queue to clear in forty to fifty minutes. Once the backlog cleared, the prefix cache hit rate recovered and normal operation resumed."
     },
     {
-      "q": "How does accessibility-based control help the AI software engineer?",
-      "a": "Accessibility APIs expose desktop element hierarchies so the agent can programmatically interact with user interface components, click buttons, and read error dialogs."
+      "q": "Does keeping conversation prompts short prevent this cache eviction trap?",
+      "a": "No, the study demonstrated that prompts containing only two to four thousand tokens triggered the exact same metastable failure state at load levels just eleven percent above non-cached capacity. Relying on shorter prompt lengths alone does not protect against cache breakdown."
     }
   ],
   "quality": {
-    "score": 83,
-    "scoreBefore": 83,
+    "score": 84,
+    "scoreBefore": 84,
     "revised": false,
     "steps": [],
     "errors": [],
     "warnings": [
-      "map.badge-repeat",
-      "map.no-limits",
-      "exp.oneLine-grade",
-      "gloss.box-thin",
+      "map.label-len",
+      "map.label-len",
+      "map.label-len",
+      "map.label-len",
+      "map.edge-len",
+      "map.edge-len",
+      "gloss.lead-empty",
       "gloss.missing-concept",
       "voice.contractions",
+      "voice.turns",
       "voice.contractions",
-      "voice.length",
       "voice.contractions"
     ]
   },
-  "id": "2026-12-24T05-04",
-  "generatedAt": "2026-12-24T05:04:16.569Z",
+  "id": "2026-12-24T05-52",
+  "generatedAt": "2026-12-24T05:52:04.379Z",
   "domain": "cloud",
   "source": {
-    "title": "AI coding agents on Amazon EC2 Mac: How Cognition scales Devin for macOS — AWS Architecture",
-    "url": "https://aws.amazon.com/blogs/architecture/ai-coding-agents-on-amazon-ec2-mac-how-cognition-scales-devin-for-macos/"
+    "title": "Short Prompts, Still Trapped: A Metastable Prefix-Cache Failure in vLLM — arXiv cs.DC",
+    "url": "https://arxiv.org/abs/2612.37815"
   },
-  "image": "episodes/cloud/img/dyn-2026-12-24T05-04.jpg",
-  "imageRemote": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/32/Mac_Studio_%282022%29_front.jpg/960px-Mac_Studio_%282022%29_front.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
-  "imageSourceId": "wiki:Mac_Studio_(2022)_front.jpg",
-  "imageAlt": "Wikipedia (Mac Studio): Desktop computer by Apple"
+  "image": "episodes/cloud/img/dyn-2026-12-24T05-52.jpg",
+  "imageRemote": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d0/Supermicro_SBI-7228R-T2X_blade_server.jpg/960px-Supermicro_SBI-7228R-T2X_blade_server.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+  "imageSourceId": "wiki:Supermicro_SBI-7228R-T2X_blade_server.jpg",
+  "imageAlt": "Wikipedia (Blade server): Modular compute server design"
 }
