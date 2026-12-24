@@ -1,43 +1,34 @@
 {
-  "headline": "Adelia 4nm Silicon Solves Bimodal LLM Bottlenecks",
+  "headline": "Codelets Cut Host Latency With Device-Side Task Graph",
   "scenes": [
     {
       "type": "system",
-      "title": "Dual-Mode Accelerated Dataflow Architecture",
-      "narration": "Ava: Wait, hold on.. <short pause> so conventional graphics processors get completely choked up whenever they try switching between initial prompt prefill and token decoding?\nBrian: Exactly, Ava. <breath> From first principles, prompt prefill burns through pure matrix compute capacity, while token decoding chokes entirely on external memory bandwidth bounds.\nAva: <chuckle> Right, so current top-tier artificial intelligence chips are basically like million dollar supercars stuck idling in stop-and-go morning traffic half the day.\nBrian: Pretty much! But this four nanometer custom processor uses dual-mode execution and streamlined dataflows to keep every matrix engine fully saturated from start to finish.",
+      "title": "Device-Side Asynchronous Execution Architecture",
+      "narration": "Ava: Wait, hold on.. <short pause> you're telling me host processors had to micro-manage every single sub-task on the accelerator?\nBrian: Exactly! Traditional GPU code forces the host thread to enqueue every operation, which creates massive latency bottlenecks during dynamic workloads.\nAva: <chuckle> So instead of calling back to the host every millisecond, the chip handles its own graph right on die?\nBrian: <laugh> That's the whole magic! The controller thread dispatches local codelets, builds an on-chip graph, and syncs automatically.",
       "i18n": {
-        "zh-CN": "Ava: 等等，等等......<短暂停顿>所以传统的图形处理器每当尝试在初始提示预填充和令牌解码之间切换时就会完全阻塞？\n布莱恩：没错，艾娃。 <呼吸> 从第一原理来看，即时预填充会消耗纯矩阵计算能力，而令牌解码则完全受外部存储器带宽限制的影响。\nAva: <轻笑>是的，目前的顶级人工智能芯片基本上就像价值数百万美元的超级跑车，在早上走走停停的交通中闲置了半天。\n布莱恩：差不多了！但这款四纳米定制处理器使用双模式执行和简化的数据流，使每个矩阵引擎从开始到结束都完全饱和。"
+        "zh-CN": "Ava: 等等，等等......<短暂停顿>你是在告诉我主机处理器必须对加速器上的每一个子任务进行微观管理？\n布莱恩：没错！传统 GPU 代码强制主机线程对每个操作进行排队，这在动态工作负载期间造成了巨大的延迟瓶颈。\nAva: <轻笑>所以芯片不是每毫秒回调一次主机，而是直接在芯片上处理自己的图形？\n布莱恩：<笑>这就是整个魔法！控制器线程调度本地小代码、构建片上图并自动同步。"
       },
-      "hook": "Conventional GPUs stall during LLM inference due to the conflicting memory-bound and compute-bound nature of prefill versus decode phases.",
-      "signals": [
-        {
-          "value": "512.6 Tokens/s",
-          "label": "Phi-3-mini throughput on 4nm ASIC"
-        },
-        {
-          "value": "65.72 Tokens/s",
-          "label": "LLaMA-30B throughput on 4nm ASIC"
-        }
-      ],
+      "hook": "Traditional heterogeneous computing locks device controllers into synchronous host wait loops during dynamic task discovery.",
+      "signals": [],
       "layers": [
         {
           "id": "l1",
-          "label": "Instruction & RISC Control",
+          "label": "Spec / Instruction Fetch",
           "boundary": false
         },
         {
           "id": "l2",
-          "label": "Matrix & Vector Execution",
+          "label": "Compute / Tensor Core",
           "boundary": true
         },
         {
           "id": "l3",
-          "label": "Systolic Parameter Fabric",
+          "label": "SRAM & HBM Hierarchy",
           "boundary": false
         },
         {
           "id": "l4",
-          "label": "External Memory & Silicon",
+          "label": "Interconnect / Signoff",
           "boundary": false
         }
       ],
@@ -45,315 +36,337 @@
         {
           "id": "n1",
           "layer": "l1",
-          "label": "RISC Control Unit",
-          "badge": "RISC CONTROL",
+          "label": "Host Dispatch Thread",
+          "badge": "FETCH",
           "tone": "input",
           "crux": false,
-          "plainName": "Central instruction manager",
-          "plain": "Coordinates execution commands dynamically between prompt intake and token generation.",
-          "intuition": "Think of it like a smart traffic cop directing incoming fast cars into designated lanes.",
-          "deep": "The RISC control processor manages dynamic instruction dispatch across workload phases. By decoupling control overhead from raw compute, it orchestrates dual-mode parallelism without introducing stalls. Hardware efficiency is maintained during rapid phase transitions.",
-          "mechanism": "Dispatches dynamic instruction dispatch signals to align execution engines with workload demands.",
-          "constraint": "Control instruction overhead can saturate the instruction queue during ultra-high request rates."
+          "plainName": "host processor starter",
+          "plain": "Triggers the top level task offload from the main central processing unit to the accelerator.",
+          "intuition": "Think of it like a restaurant manager handing the day's main event menu to the head kitchen chef.",
+          "deep": "The host dispatch thread initiates top-level accelerator commands across host latency bottleneck boundaries. Under traditional heterogeneous programming, every sub-task requires host thread intervention. This architecture hands control off to an internal device controller thread.",
+          "mechanism": "Delegates macro-kernel launches across the host-accelerator memory bus.",
+          "constraint": "Incurs host-to-device round-trip latency if forced to manage sub-tasks."
         },
         {
           "id": "n2",
           "layer": "l1",
-          "label": "Bimodal Workload Splitter",
-          "badge": "SPEC FETCH",
+          "label": "Device Controller",
+          "badge": "FETCH",
           "tone": "core",
           "crux": false,
-          "plainName": "Task phase separator",
-          "plain": "Separates dense prompt math tasks from light token memory lookup tasks.",
-          "intuition": "Think of it like sorting heavy bulk cargo from light priority envelopes at a post office.",
-          "deep": "Handles the dynamic shift between the compute-bound prefill phase and the memory-bound decode phase. It prevents hardware starvation by balancing memory bandwidth demands against compute throughput. This resolves the classic bimodal inference efficiency trap.",
-          "mechanism": "Splits incoming tasks between prefill phase compute demands and decode phase bandwidth bottlenecks.",
-          "constraint": "Mispredicting workload phase transitions introduces latency bubbles into downstream processing."
+          "plainName": "chip internal coordinator",
+          "plain": "Runs inside the chip to schedule micro tasks without calling back to the main CPU.",
+          "intuition": "Think of it like an assistant chef running line orders right in the kitchen instead of walking out to ask management.",
+          "deep": "The device controller thread manages fine-grained work directly on the chip without round-tripping to host memory. It acts as an internal orchestrator that launches an asynchronous codelet using specialized compiler stub functions. This avoids constant host thread wakeups during dynamic tasks.",
+          "mechanism": "Executes on-chip device control loops to discover dynamic sub-tasks.",
+          "constraint": "Limited by local thread state and control register hardware constraints."
         },
         {
           "id": "n3",
           "layer": "l2",
-          "label": "Dual-Mode Execution Core",
-          "badge": "TENSOR CORE",
+          "label": "Codelet Invocation",
+          "badge": "CORE",
           "tone": "lever",
           "crux": true,
-          "plainName": "Flexible compute engine",
-          "plain": "Executes heavy matrix multiplication and fast vector operations simultaneously.",
-          "intuition": "Think of a kitchen with separate stations for baking big main dishes and quickly garnishing plates.",
-          "deep": "Integrates a specialized matrix execution engine and vector execution engine. Under dual-mode parallelism, these engines execute compute-heavy dense matrix math during prefill while servicing memory-bound decode steps seamlessly. This maintains high sustained compute throughput across all token lengths.",
-          "mechanism": "Co-optimizes compute and bandwidth by running matrix execution engine and vector execution engine blocks in parallel.",
-          "constraint": "Requires precise register allocation to prevent resource contention between vector and matrix math."
+          "plainName": "local task dispatcher",
+          "plain": "Launches non-blocking execution functions directly on the hardware compute units.",
+          "intuition": "Think of it like assigning prep tasks directly to prep cooks as soon as ingredients hit the table.",
+          "deep": "Asynchronous codelet execution allows dynamic graph work to be scheduled locally inside hardware execution units. Each codelet receives explicit dependence handler routines to govern order. If resource contention arises, the runtime can revert to synchronous fallback.",
+          "mechanism": "Spawns dynamic asynchronous routines with attached dependency vectors on-chip.",
+          "constraint": "Requires strict memory visibility rules to maintain functional execution correctness."
         },
         {
           "id": "n4",
           "layer": "l2",
-          "label": "Dataflow Saturation Guard",
-          "badge": "CHECKER",
+          "label": "Argument Marshalling",
+          "badge": "CORE",
           "tone": "guard",
           "crux": false,
-          "plainName": "Workload balancer guard",
-          "plain": "Prevents calculation engines from running out of data or overheating.",
-          "intuition": "Think of a governor on an engine preventing it from over-revving when load suddenly drops.",
-          "deep": "Monitors execution pipelines to enforce a streamlined dataflow that prevents pipeline bubbles. It matches compute demands to available external memory bandwidth in real time. This ensures high hardware efficiency without tripping thermal or throughput limits.",
-          "mechanism": "Regulates execution throughput to preserve balanced hardware efficiency across memory interfaces.",
-          "constraint": "Over-throttling pipeline feeds reduces total throughput during transient burst demands."
+          "plainName": "data packager",
+          "plain": "Packs function inputs directly into on-chip buffers so tasks run smoothly.",
+          "intuition": "Think of it like pre-measuring spices into small bowls so line cooks never pause during lunch rush.",
+          "deep": "Compiler stub mechanisms handle argument marshalling directly on die. Data transfers move variables from a synchronous activation record into a runtime-managed invocation context. This step prevents memory corruption while avoiding host thread overhead.",
+          "mechanism": "Extracts parameters from local activation stacks into task-managed parameter blocks.",
+          "constraint": "Adds slight memory copy overhead if parameter payloads grow extremely large."
         },
         {
           "id": "n5",
           "layer": "l3",
-          "label": "Systolic Parameter Path",
-          "badge": "INTERCONNECT",
+          "label": "Dependency Graph",
+          "badge": "SRAM / HBM",
           "tone": "core",
           "crux": false,
-          "plainName": "Memory mesh router",
-          "plain": "Passes model parameters across the chip so memory does not get bottlenecked.",
-          "intuition": "Think of a bucket brigade passing water along a line without anyone stepping out of place.",
-          "deep": "A dedicated systolic parameter path interconnect multicasts weights and key-value cache tokens across processing elements. By maximizing spatial reuse inside the SRAM layer, it drastically cuts off-chip memory traffic. This maintains throughput during long-context token generation.",
-          "mechanism": "Multicasts parameters and key-value cache data to maximize spatial reuse across processing engines.",
-          "constraint": "Routing congestion can occur if multi-cast weight broadcasts collide with cache updates."
+          "plainName": "task tracking grid",
+          "plain": "Maps which sub-tasks must finish before the next ones can safely start.",
+          "intuition": "Think of it like a order tracking board showing which dishes are baking before plating begins.",
+          "deep": "The task runtime maintains an on-chip dependency graph to track execution order across parallel hardware units. Each node tracks incoming signals via dependence handler logic. This bypasses traditional host-driven streams for irregular workloads.",
+          "mechanism": "Builds and tracks task DAGs directly inside device memory runtime queues.",
+          "constraint": "Consumes on-chip memory table slots to store active dependency edges."
         },
         {
           "id": "n6",
+          "layer": "l3",
+          "label": "Invocation Context",
+          "badge": "SRAM / HBM",
+          "tone": "core",
+          "crux": false,
+          "plainName": "task memory workspace",
+          "plain": "Holds active variable values and execution flags until the codelet completes.",
+          "intuition": "Think of it like dedicated prep trays holding prepped vegetables until the skillet is free.",
+          "deep": "The invocation context serves as a hardware-managed queue buffer for active tasks. It ensures that variable lifetimes respect side effect restriction rules and data race restriction parameters during parallel execution.",
+          "mechanism": "Allocates temporary dynamic context slots inside on-die shared memory spaces.",
+          "constraint": "Must be reclaimed promptly to avoid dynamic memory exhaustion on die."
+        },
+        {
+          "id": "n7",
           "layer": "l4",
-          "label": "Samsung 4nm Silicon",
-          "badge": "FAB NODE",
+          "label": "Join Synchronization",
+          "badge": "INTERCONNECT",
           "tone": "outcome",
           "crux": false,
-          "plainName": "Physical chip hardware",
-          "plain": "Delivers fast token output speeds on physical four-nanometer silicon.",
-          "intuition": "Think of turning a high-tech Blueprint design into a real lightning-fast race car on the track.",
-          "deep": "Fabricated in the Samsung 4nm process, the physical ASIC achieves high clock frequencies and dense power efficiency. The streamlined dataflow silicon validates physical viability over legacy GPU architectures. It delivers low latency and verified hardware efficiency.",
-          "mechanism": "Translates streamlined dataflow architecture into fabricated Samsung 4nm process silicon.",
-          "constraint": "Physical manufacturing thermal limits restrict sustained peak voltage scaling during batch inference."
+          "plainName": "final sync collector",
+          "plain": "Gathers all finished parallel tasks and hands control back to the main loop.",
+          "intuition": "Think of it like checking all plated dishes before sending the complete meal tray out.",
+          "deep": "The system completes work through a join synchronization barrier triggered by ac start functions. This reconnects asynchronous execution streams back to the main device controller thread cleanly. It ensures consistent control flow across chip core arrays.",
+          "mechanism": "Executes start synchronization calls to join completed tasks back into sequential flow.",
+          "constraint": "Stalls execution if one child task experiences an unhandled tail-latency delay."
         }
       ],
       "edges": [
         {
           "from": "n1",
           "to": "n2",
-          "label": "dispatches tasks",
+          "label": "spawns controller",
           "effect": "flow"
         },
         {
           "from": "n2",
           "to": "n3",
-          "label": "allocates work",
+          "label": "dispatches task",
           "effect": "flow"
         },
         {
-          "from": "n2",
+          "from": "n3",
           "to": "n4",
-          "label": "monitors load",
+          "label": "marshals args",
           "effect": "flow"
         },
         {
           "from": "n4",
-          "to": "n3",
-          "label": "throttles stall",
-          "effect": "inhibit"
+          "to": "n5",
+          "label": "populates graph",
+          "effect": "flow"
         },
         {
-          "from": "n3",
-          "to": "n5",
-          "label": "streams data",
+          "from": "n4",
+          "to": "n6",
+          "label": "allocates context",
+          "effect": "flow"
+        },
+        {
+          "from": "n5",
+          "to": "n7",
+          "label": "signals completion",
+          "effect": "flow"
+        },
+        {
+          "from": "n6",
+          "to": "n7",
+          "label": "releases context",
           "effect": "flow"
         },
         {
           "from": "n5",
           "to": "n6",
-          "label": "drives output",
-          "effect": "flow"
+          "label": "cascades",
+          "effect": "inhibit"
         }
       ],
       "flow": [
         "n1",
         "n2",
         "n3",
+        "n4",
         "n5",
-        "n6"
+        "n7"
       ],
       "explain": {
-        "oneLine": "A custom chip uses dual-mode engines and clever data routing to speed up language models.",
-        "analogy": "Think of it like a kitchen using two dedicated prep stations and a conveyor belt so chefs never wait for ingredients.",
-        "flowSummary": "The architecture routes instructions via a RISC control processor through dynamic instruction dispatch, splits prefill phase and decode phase workloads, executes matrix math on dual engines, feeds parameters over a systolic parameter path, and achieves high token generation on Samsung 4nm process silicon.",
+        "oneLine": "A host processor hands task control to an internal chip thread that executes dynamic programs without constant round-trip delays.",
+        "analogy": "Think of it like a kitchen head chef empowering line cooks to manage dish prep order locally on the counter instead of walking back to the restaurant manager after chopping every onion.",
+        "flowSummary": "Execution begins when the host dispatch thread delegates command control to an internal device controller thread. The controller launches an asynchronous codelet using argument marshalling into an invocation context. Finally, task runtime queues resolve through join synchronization back to the main program.",
         "flowPhases": [
           {
-            "title": "Fetching and Splitting Bimodal Workloads",
+            "title": "Controller Hand-Off and Local Thread Launch",
             "nodeIds": [
               "n1",
               "n2"
             ],
-            "detail": "The system starts with the RISC control processor managing dynamic instruction dispatch across incoming prompt requests. It analyzes whether the workload requires compute-bound prefill phase processing or memory-bound decode phase execution, routing instructions to maximize hardware efficiency before any processing stalls occur."
+            "detail": "The host dispatch thread hands over task execution to an internal device controller thread. This bypasses the typical host latency bottleneck by enabling local control flow on the chip. The internal controller can then evaluate dynamic work rapidly without host thread intervention."
           },
           {
-            "title": "Executing Dual Mode Parallel Compute",
+            "title": "Codelet Dispatch and Local Argument Marshalling",
             "nodeIds": [
               "n3",
               "n4"
             ],
-            "detail": "At the engine core, the matrix execution engine and vector execution engine operate in tandem under dual-mode parallelism. The dataflow saturation guard continuously balances compute demands with available external memory bandwidth, sustaining high compute throughput while avoiding pipeline starvation."
+            "detail": "Next, the controller triggers an asynchronous codelet while compiler stub functions execute argument marshalling on die. Arguments move directly from a synchronous activation record into an invocation context. This structural shift allows tasks to prepare payload memory locally without host interaction."
           },
           {
-            "title": "Routing Parameters and Silicon Yield",
+            "title": "Graph Tracking Context Memory and Synchronization",
             "nodeIds": [
               "n5",
-              "n6"
+              "n6",
+              "n7"
             ],
-            "detail": "The systolic parameter path interconnect multicasts neural weights and key-value cache elements across arrays to achieve high spatial reuse. Fabricated on Samsung 4nm process silicon, this streamlined dataflow delivers high token output rates while keeping off-chip traffic to an absolute minimum."
+            "detail": "Finally, the task runtime populates an on-chip dependency graph monitored by dependence handler rules. Execution finishes through join synchronization using ac start boundaries, returning results to synchronous control. This guarantees safe task completion while adhering to data race restriction policies."
           }
         ],
-        "whyCare": "Faster inference hardware means smarter AI assistants running at dramatically lower operational costs."
+        "whyCare": "Eliminating host CPU intervention for accelerator sub-tasks makes dynamic AI algorithms and sparse graphs execute much faster on silicon."
       },
       "glossary": [
         {
-          "term": "bimodal inference",
-          "def": "The pattern in language models where prompt processing demands raw compute while token generation demands high memory bandwidth.",
+          "term": "device controller thread",
+          "def": "A dedicated thread running on the hardware device that orchestrates dynamic task launches without host intervention.",
           "aka": [
-            "bimodal nature",
-            "bimodal bottleneck"
+            "controller thread",
+            "device controller"
           ]
         },
         {
-          "term": "prefill phase",
-          "def": "The initial step in model processing where input text is ingested in parallel using dense matrix computation.",
+          "term": "host dispatch thread",
+          "def": "The main CPU thread responsible for initializing accelerator execution and sending high-level instructions.",
           "aka": [
-            "compute-bound prefill phase",
-            "prefill"
+            "host thread",
+            "host dispatch"
           ]
         },
         {
-          "term": "decode phase",
-          "def": "The sequential token generation phase that relies heavily on fast memory retrieval for each new word.",
+          "term": "asynchronous codelet",
+          "def": "A lightweight hardware function launched on-device that executes without forcing the caller to wait synchronously.",
           "aka": [
-            "memory-bound decode phase",
-            "decode"
+            "codelets",
+            "codelet invocation",
+            "codelet"
           ]
         },
         {
-          "term": "systolic parameter path",
-          "def": "A grid-like chip interconnect that passes model parameter weights rhythmically between neighboring compute nodes.",
+          "term": "argument marshalling",
+          "def": "The process of copying and formatting function arguments so they can be read safely by device tasks.",
           "aka": [
-            "systolic parameter path interconnect",
-            "systolic param mesh"
+            "marshalling"
           ]
         },
         {
-          "term": "dual-mode parallelism",
-          "def": "An execution hardware scheme that reconfigures processing blocks to optimize for either matrix math or memory streaming.",
+          "term": "dependency graph",
+          "def": "A directed acyclic graph built inside chip memory to enforce execution order among parallel tasks.",
           "aka": [
-            "dual-mode execution"
+            "graph work",
+            "device-resident dependency graph"
           ]
         },
         {
-          "term": "RISC control processor",
-          "def": "A lean control processor that issues simple instructions quickly to schedule execution blocks on the chip.",
+          "term": "activation record",
+          "def": "A stack frame holding local variables and return addresses for a executing synchronous function call.",
           "aka": [
-            "RISC controller",
-            "RISC control"
+            "synchronous activation record"
           ]
         },
         {
-          "term": "key-value cache",
-          "def": "Stored memory values of past conversation context kept readily accessible to speed up sequence generation.",
+          "term": "invocation context",
+          "def": "A device runtime buffer that stores function parameters and execution flags for active codelets.",
           "aka": [
-            "key-value caches",
-            "KV cache"
+            "runtime-managed invocation context"
           ]
         },
         {
-          "term": "external memory bandwidth",
-          "def": "The maximum speed at which data can be transferred between off-chip memory chips and compute cores.",
+          "term": "dependence handler",
+          "def": "A custom handler callback that specifies conditions under which a dependent task can start.",
           "aka": [
-            "memory bandwidth"
+            "explicit dependence handlers"
           ]
         },
         {
-          "term": "spatial reuse",
-          "def": "Reusing loaded weight data across multiple adjacent compute units before fetching new data from main memory.",
+          "term": "join synchronization",
+          "def": "The barrier operation that waits for all generated async codelets to complete before resuming sequential flow.",
           "aka": [
-            "spatial data reuse"
+            "ac start",
+            "join barrier"
           ]
         },
         {
-          "term": "dynamic instruction dispatch",
-          "def": "Real-time hardware scheduling that sends compute tasks to free units dynamically based on pipeline conditions.",
+          "term": "synchronous fallback",
+          "def": "A execution mode where codelets execute sequentially when async graph scheduling is disabled or unnecessary.",
           "aka": [
-            "instruction dispatch"
+            "synchronous execution"
           ]
         },
         {
-          "term": "matrix execution engine",
-          "def": "Hardware hardware tailored specifically for accelerating heavy multi-dimensional tensor matrix calculations.",
+          "term": "data race restriction",
+          "def": "Compiler safety constraints that prevent multiple concurrent codelets from writing to identical memory slots.",
           "aka": [
-            "matrix engine",
-            "matrix execution engines"
+            "data race"
           ]
         },
         {
-          "term": "vector execution engine",
-          "def": "Hardware hardware optimized for element-wise linear math, activations, and sequence normalization.",
+          "term": "side effect restriction",
+          "def": "Rules limiting global state modifications to guarantee safe synchronous fallback execution.",
           "aka": [
-            "vector engine",
-            "vector execution engines"
+            "side effect"
           ]
         },
         {
-          "term": "streamlined dataflow",
-          "def": "An architectural layout structured to keep data moving constantly without hitting memory stalls.",
+          "term": "compiler stub",
+          "def": "Auto-generated code snippets that handle argument packaging and runtime invocation setup.",
           "aka": [
-            "streamlined dataflows"
+            "compiler-generated stubs"
           ]
         },
         {
-          "term": "Samsung 4nm process",
-          "def": "An advanced semiconductor manufacturing node operating at four nanometer transistor feature sizes.",
+          "term": "heterogeneous programming",
+          "def": "A software architecture model split across main CPU host processors and specialized compute chips.",
           "aka": [
-            "4nm process",
-            "4nm silicon",
-            "Samsung 4nm"
+            "heterogeneous model"
           ]
         },
         {
-          "term": "sustained compute throughput",
-          "def": "The actual rate of arithmetic operations completed continuously over time without thermal or memory dips.",
+          "term": "task runtime",
+          "def": "The device software layer managing task allocation, execution scheduling, and graph resolution.",
           "aka": [
-            "compute throughput",
-            "throughput"
+            "custom task runtime"
           ]
         },
         {
-          "term": "hardware efficiency",
-          "def": "The percentage of silicon logic circuits actively performing useful calculations during active runtime.",
+          "term": "host latency bottleneck",
+          "def": "Performance slowdowns caused by frequent memory round-trips between the CPU host and GPU device.",
           "aka": [
-            "hardware resource utilization",
-            "resource utilization"
+            "host bottleneck"
           ]
         }
       ],
       "stress": {
-        "label": "What if decode memory bandwidth collapses?",
-        "targetNode": "n2",
+        "label": "What if dynamic task graph size explodes?",
+        "targetNode": "n5",
         "path": [
-          "n2",
-          "n4",
-          "n3"
+          "n5",
+          "n6",
+          "n7"
         ],
         "outcome": "contained",
-        "detail": "When external memory bandwidth stalls, the saturation guard restricts instruction dispatch to the execution cores. Dual-mode parallelism prevents pipeline lockup by maintaining compute utilization on queued prefill tasks."
+        "detail": "If dynamic task creation exceeds on-chip memory boundaries, the runtime triggers synchronous fallback. The system safely executes codelets sequentially without crashing context memory."
       }
     },
     {
       "type": "crux",
-      "title": "Is this custom silicon ready to replace GPUs?",
-      "narration": "Ava: Okay, hear me out.. <short pause> a fresh research paper claiming massive throughput gains on physical Samsung four nanometer silicon sounds amazing on paper.\nBrian: Look, <breath> from first principles, fabricating actual test silicon and sustaining over five hundred tokens per second proves the streamlined dataflow architecture really functions.\nAva: <chuckle> Sure, Brian, but passing laboratory benchmarks on two specific open models is still very different from replacing massive hyperscale AI datacenters nationwide.\nBrian: Fair point, but resolving the bimodal memory compute bottleneck directly in physical silicon is still a huge leap forward from theoretical computer simulation papers.",
+      "title": "Will device side task graphs work on production hardware?",
+      "narration": "Ava: So Brian, from first principles.. <short pause> is this device-side codelet model actually shipping on real hardware or just a compiler simulator?\nBrian: It's validated in compiled execution code, but chip micro-architectures still need dedicated queue management to scale across massive clusters.\nAva: <sigh> Classic Silicon Valley move, claiming complete host independence before the hardware task queue even hits risk production!\nBrian: <chuckle> Fair point, but decoupling argument context marshalling from host records is a giant structural win for autonomous hardware.",
       "i18n": {
-        "zh-CN": "Ava: 好的，听我说完……<短暂的停顿>一篇新的研究论文声称物理三星四纳米硅的吞吐量大幅提高，在纸面上听起来很神奇。\nBrian: 看，<呼吸>从第一原理开始，制造实际的测试芯片并维持每秒超过 500 个令牌，证明了简化的数据流架构确实有效。\nAva: <轻笑>当然，Brian，但是通过两个特定开放模型的实验室基准仍然与替换全国范围内的大规模超大规模人工智能数据中心有很大不同。\nBrian: 说得对，但是直接在物理硅中解决双模内存计算瓶颈仍然是理论计算机模拟论文的一个巨大飞跃。"
+        "zh-CN": "Ava: 布莱恩，从第一原则来看……<短暂停顿>这个设备端 Codelet 模型实际上是在真实硬件上发布还是只是一个编译器模拟器？\nBrian: 它在编译的执行代码中得到了验证，但是芯片微架构仍然需要专用的队列管理来跨大规模集群进行扩展。\nAva: <叹息>经典的硅谷举措，在硬件任务队列甚至达到风险生产之前就声称完全的主机独立性！\nBrian: <轻笑>说得对，但是将参数上下文编组与主机记录解耦对于自主硬件来说是一个巨大的结构性胜利。"
       },
       "verdict": {
         "level": "promising",
-        "stage": 2,
-        "headline": "Fabricated 4nm silicon solves bimodal LLM bottlenecks — but lab tested on two models.",
-        "why": "The architecture has been fabricated in physical Samsung 4nm silicon and verified on real models, but lacks commercial deployment across broad datacenter workloads."
+        "stage": 1,
+        "headline": "Compiler concept demonstrated — but full hardware microcode adoption remains unproven.",
+        "why": "The paper proves the codelet programming model and runtime argument marshalling work in compiled software execution, but custom hardware queue units are not yet in commercial production chips."
       },
       "maturity": {
         "rungs": [
@@ -363,156 +376,153 @@
           "4 · Risk Production",
           "5 · High-Volume Mfg"
         ],
-        "activeRung": 3,
-        "evidenceNote": "Fabricated Samsung 4nm ASIC running Phi-3-mini and LLaMA-30B benchmarks"
+        "activeRung": 1,
+        "evidenceNote": "Validated on CS architecture testbed in arXiv paper 2612.38223."
       },
       "claimCheck": {
-        "claim": "Adelia architecture eliminates bimodal LLM bottlenecks and achieves 512 tokens per second on Phi-3-mini.",
-        "shown": "Engineers successfully fabricated a 4nm test chip that sustained 512.6 tokens/s on Phi-3-mini and 65.72 tokens/s on LLaMA-30B.",
-        "missing": "Performance on trillion-parameter mixture-of-experts models and yield metrics during volume production remain unverified."
+        "claim": "Device-side codelets enable non-blocking asynchronous execution and dynamic task graphs directly on GPUs without host CPU intervention.",
+        "shown": "Demonstrated compiler-generated stubs and dynamic runtime argument marshalling with synchronous fallback safety on custom software execution testbeds.",
+        "missing": "Silicon validation on commercial high-volume accelerator ASICs with multi-node microcode schedulers."
       },
       "watch": {
-        "up": "Independent datacenter validation showing sustained throughput across multi-user concurrent batching.",
-        "down": "Manufacturing yield drops or thermal throttling under continuous 100% duty-cycle production loads."
+        "up": "A major GPU or AI accelerator vendor natively incorporates codelet compiler stubs into official software development kits.",
+        "down": "Hardware context allocation overhead exceeds host queue latency under real-world dynamic AI workloads."
       },
-      "caveat": "While lab benchmarks on open models are impressive, production inference requires supporting complex custom operators and dynamic dynamic batching across thousands of connected nodes."
+      "caveat": "Software-managed device queues can suffer from internal memory pressure if fine-grained dynamic tasks spawn too fast for on-chip buffers."
     },
     {
       "type": "advantage",
       "title": "What this means for you",
-      "narration": "Ava: Come on, Brian, <sigh> high-performance compute buyers aren't going to throw out existing accelerator clusters overnight just for specialized inference processors.\nBrian: True, <breath> but kernel software developers can immediately stop hacking wasteful memory workarounds into legacy compute pipelines just to hide operational latency.\nAva: <chuckle> Right, so instead of playing endless complex software acrobatics, chip design teams get real silicon tailored specifically for dual-mode foundation workloads.\nBrian: Exactly! When your physical memory interconnect bandwidth perfectly matches your internal matrix execution flow, scaling bottlenecks simply evaporate into thin air.",
+      "narration": "Ava: Okay, so if I'm building deep learning compilers today, <short pause> do I throw out my old host stream queue playbooks?\nBrian: Not yet! Old host-enqueued streams still dominate predictable bulk tensor math, but dynamic graph execution gets completely recooked.\nAva: <laugh> Right, take off the spacesuit for two seconds, Brian! Kernel engineers just want clean execution without extra runtime overhead.\nBrian: <chuckle> Exactly, so compiler teams should build asynchronous fallback paths while testing device-resident controller loops right now.",
       "i18n": {
-        "zh-CN": "Ava: 拜托，Brian，<叹息>高性能计算买家不会为了专门的推理处理器而在一夜之间抛弃现有的加速器集群。\nBrian: 确实，<呼吸>，但是内核软件开发人员可以立即停止将浪费的内存变通方法侵入遗留计算管道，只是为了隐藏操作延迟。\nAva: <轻笑>是的，芯片设计团队不再需要无休止地玩复杂的软件杂技，而是获得专为双模基础工作负载量身定制的真正芯片。\n布莱恩：没错！当您的物理内存互连带宽与内部矩阵执行流完美匹配时，扩展瓶颈就会消失得无影无踪。"
+        "zh-CN": "Ava: 好的，如果我今天要构建深度学习编译器，<短暂停顿>我会扔掉我旧的主机流队列剧本吗？\n布莱恩：还没有！旧的主机排队流仍然主导可预测的批量张量数学，但动态图执行完全重新设计。\nAva: <笑>好的，脱掉宇航服两秒钟，布莱恩！内核工程师只想要干净的执行，而不需要额外的运行时开销。\nBrian: <chuckle> 没错，所以编译器团队现在应该在测试设备驻留控制器循环时构建异步后备路径。"
       },
-      "actionability": "engineering",
+      "actionability": "watchlist",
       "directions": [
         {
           "persona": "01 · Silicon & Verification",
           "oldWay": {
-            "headline": "Monolithic Tensor Cores",
+            "headline": "Host-Driven Stream Enqueuing",
             "steps": [
-              "Design static matrix units",
-              "Suffer decode bandwidth stall",
-              "Waste active silicon area"
+              "Host intercepts sub-tasks",
+              "Wait on CPU scheduling",
+              "Stall GPU compute units"
             ],
-            "friction": "Standard hardware structures sit idle during decode steps, burning static leakage power without performing useful math."
+            "friction": "Causes severe bubble delays in acceleration pipelines whenever dynamic workloads branch unpredictably."
           },
           "newWay": {
-            "headline": "Dual-Mode Accelerated Cores",
+            "headline": "Device Controller Microcode Queue",
             "steps": [
-              "Implement flexible execution",
-              "Balance memory and compute",
-              "Maximize silicon utilization"
+              "Delegate dispatch on-die",
+              "Build local task graph",
+              "Execute async codelets"
             ],
-            "delta": "Achieves sustained resource utilization across both prefill and decode inference phases."
+            "delta": "Removes host CPU latency from local task dependency resolution."
           },
-          "diffExplainer": "Static tensor blocks get stuck waiting for data during decode steps. Switching to dual-mode execution keeps logic elements computing regardless of workload shifts.",
+          "diffExplainer": "The old approach stalls execution waiting for the main processor to send every micro-command. The new move lets on-chip controllers handle execution graphs locally.",
           "blueprint": {
-            "move": "Verify custom hardware execution paths against dynamic workload switching profiles before committing tape-out masks.",
-            "metric": "Silicon logic utilization percentage",
-            "guardrail": "Apply when: designing custom AI inference ASICs · Skip/Watch out when: workload targets standard dense GEMM training only."
+            "move": "Evaluate hardware microcode capabilities for device-resident queue execution before locking down host driver architectures.",
+            "metric": "On-chip graph dispatch latency",
+            "guardrail": "Apply when: building dynamic graph hardware · Skip/Watch out when: workloads are static dense matrix multiplies"
           }
         },
         {
           "persona": "02 · AI Compute Buyer",
           "oldWay": {
-            "headline": "Over-provisioning GPU Nodes",
+            "headline": "CPU-Heavy Host Node Sizing",
             "steps": [
-              "Buy standard GPU clusters",
-              "Hit memory bandwidth ceiling",
-              "Add nodes to patch memory"
+              "Buy ultra-expensive host CPUs",
+              "Over-provision host RAM",
+              "Suffer host bottleneck leaks"
             ],
-            "friction": "Adding general-purpose GPUs to meet token generation latency targets leads to massive power and capital expenditure waste."
+            "friction": "Wastes capital buying high-core host CPUs solely to handle driver queue synchronization for attached GPUs."
           },
           "newWay": {
-            "headline": "Domain-Specific ASIC Clusters",
+            "headline": "Autonomous Compute Cluster Node",
             "steps": [
-              "Deploy bimodal accelerators",
-              "Maximize tokens per watt",
-              "Reduce datacenter footprint"
+              "Offload queue loops to chip",
+              "Right-size host CPU spec",
+              "Maximize tensor core usage"
             ],
-            "delta": "Delivers over 500 tokens per second per node with reduced capital expenditures."
+            "delta": "Reduces host CPU hardware overhead needed to saturate accelerator nodes."
           },
-          "diffExplainer": "Buying more general GPUs to fix decode speed is like buying buses to haul single envelopes. Specialized dataflow ASICs deliver higher throughput per watt.",
+          "diffExplainer": "Over-provisioning central host processors to feed accelerators burns cash. Device-side task graphs let accelerators handle their own scheduling workloads.",
           "blueprint": {
-            "move": "Evaluate cost per token metrics under simultaneous multi-user batch workloads before extending legacy compute contracts.",
-            "metric": "Tokens per second per watt",
-            "guardrail": "Apply when: scaling dedicated inference deployments · Skip/Watch out when: requiring universal multi-tenant training flexibility."
+            "move": "Track silicon roadmaps for native device-side asynchronous queue support when budgeting server rack node configurations.",
+            "metric": "Host CPU overhead per GPU cluster",
+            "guardrail": "Apply when: planning dynamic AI workload clusters · Skip/Watch out when: legacy kernels lack codelet support"
           }
         },
         {
           "persona": "03 · Kernel & Compiler Eng",
           "oldWay": {
-            "headline": "Complex Pipelining Hacks",
+            "headline": "Custom Runtime Task Descriptors",
             "steps": [
-              "Write complex CUDA kernels",
-              "Manually interleave tasks",
-              "Spend weeks tuning memory"
+              "Write heavy manual runtimes",
+              "Manage explicit task stacks",
+              "Debug sync memory leaks"
             ],
-            "friction": "Engineers waste months writing low-level software workarounds to mask memory access delays on legacy hardware."
+            "friction": "Requires complex handwritten device runtimes that increase compiler complexity and risk data race bugs."
           },
           "newWay": {
-            "headline": "Hardware-Aligned Dataflows",
+            "headline": "Codelet Compiler Stubs",
             "steps": [
-              "Target systolic parameters",
-              "Stream dynamic instructions",
-              "Simplify compiler passes"
+              "Annotate codelet functions",
+              "Auto-marshal task args",
+              "Set join boundaries"
             ],
-            "delta": "Eliminates custom assembly hacks by aligning hardware dataflows with model structures."
+            "delta": "Provides clean source-level async semantics with hardware fallback safety."
           },
-          "diffExplainer": "Software tricks can only hide hardware gaps up to physical limits. Hardware that handles bimodal data flows naturally makes compiler passes simpler and cleaner.",
+          "diffExplainer": "Hand-crafting custom device runtimes creates brittle software. Compiler-generated stubs automate payload packaging while maintaining fallback options.",
           "blueprint": {
-            "move": "Restructure compilation graphs to exploit spatial parameter reuse and avoid unnecessary off-chip DRAM roundtrips.",
-            "metric": "Off-chip memory access cycles",
-            "guardrail": "Apply when: targeting specialized streaming inference hardware · Skip/Watch out when: maintaining legacy software compatibility layers."
+            "move": "Prototype compiler passes that generate dynamic argument marshalling stubs for async device tasks.",
+            "metric": "Compiler runtime overhead per kernel launch",
+            "guardrail": "Apply when: compiling irregular sparse model graphs · Skip/Watch out when: target hardware lacks local thread storage"
           }
         }
       ],
-      "tldr": "Designing domain-specific chip architectures for LLMs unlocks massive throughput gains over legacy hardware."
+      "tldr": "Moving task graph scheduling from the host CPU directly onto device controllers eliminates micro-task latency bottlenecks in dynamic accelerator workloads."
     }
   ],
   "faq": [
     {
-      "q": "What core architecture breakthrough does the Adelia chip demonstrate?",
-      "a": "Adelia introduces a dual-mode execution engine co-optimized with a systolic parameter path interconnect on Samsung 4nm silicon. This setup allows hardware compute units to switch roles dynamically between compute-heavy prefill and memory-heavy decode phases."
+      "q": "What is a codelet in this computer architecture proposal?",
+      "a": "A codelet is an asynchronous function extension in heterogeneous C and C++ programming that allows an accelerator's internal controller thread to dispatch tasks dynamically without relying on host CPU enqueuing."
     },
     {
-      "q": "Why do conventional GPUs suffer from the bimodal inference bottleneck?",
-      "a": "Conventional GPUs are optimized for uniform matrix math. During the prompt prefill phase, they excel at dense matrix operations, but during single-token decode phases, their matrix engines stall while waiting for weights to transfer from external memory."
+      "q": "Why did the traditional CUDA-style programming model hit a bottleneck?",
+      "a": "Traditional CUDA interfaces rely on the host CPU to launch kernels and enqueue stream operations. When workloads discover fine-grained tasks dynamically on the device, calling back to the host introduces severe latency stalls."
     },
     {
-      "q": "What are the key benchmark numbers reported for this silicon?",
-      "a": "Fabricated on Samsung's 4nm process node, the physical ASIC demonstrated a peak throughput of 512.6 Tokens per second on Phi-3-mini and 65.72 Tokens per second on LLaMA-30B under test conditions."
+      "q": "How does codelet argument marshalling prevent memory corruption?",
+      "a": "Compiler-generated stubs capture arguments from synchronous activation records and format them into a runtime-managed invocation context on die, enforcing data race and side effect constraints."
     },
     {
-      "q": "What is the biggest barrier to adopting this chip in production datacenters?",
-      "a": "While test chip performance on open models is strong, broad enterprise adoption requires proving yield economics in volume manufacturing and ensuring seamless compiler support for arbitrary custom neural network operators."
+      "q": "What happens if a device cannot execute codelets asynchronously?",
+      "a": "The codelet design includes a synchronous fallback mode where functions execute in sequential order, ensuring full semantic correctness even if asynchronous hardware queues are unavailable."
     }
   ],
   "quality": {
-    "score": 89,
-    "scoreBefore": 89,
+    "score": 95,
+    "scoreBefore": 95,
     "revised": false,
     "steps": [],
     "errors": [],
     "warnings": [
-      "map.label-len",
-      "map.label-len",
-      "map.label-len",
-      "map.label-len",
-      "idea.numbers",
+      "gloss.missing-concept",
       "voice.contractions",
-      "voice.contractions",
-      "voice.contractions",
-      "voice.grade"
+      "voice.contractions"
     ]
   },
-  "id": "2026-12-24T14-52",
-  "generatedAt": "2026-12-24T14:52:55.350Z",
+  "id": "2026-12-24T15-50",
+  "generatedAt": "2026-12-24T15:50:12.696Z",
   "domain": "chips",
   "source": {
-    "title": "Adelia: A 4nm LLM Processing Unit with Streamlined Dataflow and Dual-Mode Parallelism for Maximizing Hardware Efficiency — arXiv cs.AR",
-    "url": "https://arxiv.org/abs/2612.38093"
+    "title": "Codelets: One Source for Device-Side Asynchronous Execution and Synchronous Fallback — arXiv cs.AR",
+    "url": "https://arxiv.org/abs/2612.38223"
   },
-  "image": "episodes/chips/img/photo-03-memory-nand.jpg"
+  "image": "episodes/chips/img/dyn-2026-12-24T15-50.jpg",
+  "imageRemote": "https://upload.wikimedia.org/wikipedia/commons/b/b9/C4004_two_lines.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail_unscaled",
+  "imageSourceId": "wiki:C4004_two_lines.jpg",
+  "imageAlt": "Wikipedia (Microprocessor): Computer processor contained on an integrated-circuit chip"
 }

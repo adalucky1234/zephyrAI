@@ -1,29 +1,37 @@
 {
-  "headline": "Asynchronous TSN Routing Solves Real-Time Queue Bottlenecks",
+  "headline": "Atrium brings oracle level KV cache management to LLM serving",
   "scenes": [
     {
       "type": "system",
-      "title": "Asynchronous Traffic Shaping Control Plane Flow",
-      "narration": "Ava: Wait, hold on.. <short pause> Are you telling me we can finally guarantee real-time network traffic delivery without synchronizing every clock in the entire data center?\nBrian: Exactly, Ava! By splitting global deadlines into per-hop limits, asynchronous traffic shaping avoids hardware clock locks while keeping strict latency guarantees for high-priority packets.\nAva: <chuckle> Okay, hear me out-- usually when engineers try adaptive queue assignments, the hardware buffers collapse under load. How does this routing algorithm avoid that mess?\nBrian: That's the core trick. It defaults all streams to low priority, then runs a targeted repair phase to elevate only the bottlenecked flows.",
+      "title": "Atrium Unified Key Value Cache Architecture",
+      "narration": "Ava: Wait, hold on.. <short pause> so agentic loops basically retransmit entire chat histories every single turn?\nBrian: Right, exactly! <chuckle> From first principles, that means prefill recomputes tokens whose states evaporated from local memory.\nAva: So Atrium steps in to treat GPU and host memory as one single massive cache?\nBrian: Spot on! It turns decode copies into the primary store, letting prefill read them instantly via one sided transfers.",
       "i18n": {
-        "zh-CN": "Ava: 等等，等等.. <短暂停顿> 你是在告诉我，我们最终可以保证实时网络流量传输，而无需同步整个数据中心的每个时钟吗？\n布莱恩：没错，艾娃！通过将全局截止时间划分为每跳限制，异步流量整形可以避免硬件时钟锁定，同时为高优先级数据包提供严格的延迟保证。\nAva: <轻笑>好吧，听我说——通常当工程师尝试自适应队列分配时，硬件缓冲区会在负载下崩溃。这个路由算法如何避免这种混乱呢？\n布莱恩：这是核心技巧。它将所有流默认为低优先级，然后运行有针对性的修复阶段以仅提升瓶颈流。"
+        "zh-CN": "艾娃：等等，等等……<短暂停顿>所以代理循环基本上每回合都会重新传输整个聊天历史记录？\n布莱恩：对，完全正确！ <chuckle> 从第一原理来看，这意味着预填充会重新计算其状态从本地内存中消失的标记。\nAva: 所以 Atrium 介入，将 GPU 和主机内存视为一个单一的海量缓存？\n布莱恩：点对点！它将解码副本转入主存储，让预填充通过一侧传输立即读取它们。"
       },
-      "hook": "Deterministic traffic routing without global time synchronization fails when priority queues overflow; deadline decomposition dynamically repairs queue assignments.",
+      "hook": "Atrium unifies GPU and host memory into a single cache hierarchy, eliminating redundant prefill recomputation during agentic LLM serving.",
       "signals": [
         {
-          "value": "+47 pp",
-          "label": "Max acceptance ratio gain"
+          "value": "99.1-100.0%",
+          "label": "oracle hit rate ratio achieved"
+        },
+        {
+          "value": "1.48x",
+          "label": "tensorrt llm max throughput boost"
+        },
+        {
+          "value": "1.68x",
+          "label": "sglang max throughput boost"
         }
       ],
       "layers": [
         {
           "id": "l1",
-          "label": "Edge & Traffic",
+          "label": "Edge and Traffic",
           "boundary": false
         },
         {
           "id": "l2",
-          "label": "Control & Routing Plane",
+          "label": "Control Plane",
           "boundary": true
         },
         {
@@ -33,7 +41,7 @@
         },
         {
           "id": "l4",
-          "label": "State, WAL & Consensus",
+          "label": "State and Consensus",
           "boundary": false
         }
       ],
@@ -41,117 +49,116 @@
         {
           "id": "n1",
           "layer": "l1",
-          "label": "Ingress Traffic Flows",
+          "label": "Agentic Request Ingest",
           "badge": "CLIENT",
           "tone": "input",
           "crux": false,
-          "plainName": "Incoming Data Packets",
-          "plain": "Accepts dynamic network packet streams requiring guaranteed delivery bounds.",
-          "intuition": "Think of it like a stream of package delivery trucks arriving at a highway toll bridge.",
-          "deep": "Ingress traffic flow instances inject asynchronous packets into time-sensitive networking switches. Without global clock coordination, each raw traffic flow arrives with unknown phase alignment, risking buffer saturation if not properly governed by a per-hop deadline bounds check.",
-          "mechanism": "Receives asynchronous real-time packet streams without global clock synchronization.",
-          "constraint": "Uncoordinated arrival phases can induce transient buffer congestion."
+          "plainName": "incoming chat request",
+          "plain": "Agentic sessions resend their entire prompt history every turn, flooding servers with duplicate input tokens.",
+          "intuition": "Think of a customer repeatedly reciting their entire life story to a bank teller at the start of every single sentence instead of just saying what changed.",
+          "deep": "Agentic sessions resend their whole history every turn, so nearly all of a turn's input tokens were already processed in an earlier turn. In disaggregated llm serving, prefill recomputes every input token whose key value state is no longer cached. Throughput is therefore bounded by the cache hit rate, and the hit rate by how many distinct key value blocks the system keeps where prefill can read them. Engineers must track token redundancy ratios across agentic loops to prevent unnecessary prefill saturation.",
+          "mechanism": "Ingests redundant prompt histories and forwards them to the routing layer.",
+          "constraint": "Bound by total prompt length and repetitive session history size."
         },
         {
           "id": "n2",
-          "layer": "l1",
-          "label": "DDARS Route Evaluator",
+          "layer": "l2",
+          "label": "Directory Placement",
           "badge": "ROUTER",
           "tone": "core",
           "crux": false,
-          "plainName": "Path & Deadline Splitter",
-          "plain": "Calculates physical routes and decomposes latency targets across each hop.",
-          "intuition": "Like a GPS planning routes based on current road traffic and per-intersection delay budgets.",
-          "deep": "The DDARS module computes paths by joint evaluation of link utilization, route length, and local deadline decomposition. By deriving a per-hop deadline for each transit node, it prevents single links from absorbing excess end-to-end delay.",
-          "mechanism": "Splits global latency budgets into localized per-hop limits along low-utilization paths.",
-          "constraint": "Suboptimal path selection increases overall hop count and end-to-end delay."
+          "plainName": "unified directory tracker",
+          "plain": "A central directory tracks, places, and evicts cache blocks across both host memory and high bandwidth memory.",
+          "intuition": "Imagine a master librarian who instantly remembers exactly which shelf holds every single book across multiple buildings.",
+          "deep": "One directory places, demotes, and evicts these copies across high bandwidth memory and host memory of both phases, and any prefill graphics processing unit reads them with one sided transfers. Existing caches do not manage the graphics processing unit and host memory of a system as one cache, leading to fragmented storage. The directory ensures every block has a single main copy, avoiding redundant storage overheads. Systems engineers verify directory lookup latencies to ensure metadata overhead does not choke serving loops.",
+          "mechanism": "Coordinates block placement, demotion, and eviction across distributed memory pools.",
+          "constraint": "Directory synchronization overhead must remain negligible during heavy decode bursts."
         },
         {
           "id": "n3",
-          "layer": "l2",
-          "label": "HAPA Queue Allocator",
-          "badge": "ROUTER",
+          "layer": "l3",
+          "label": "Decode Copy Conversion",
+          "badge": "WORKER",
           "tone": "lever",
           "crux": true,
-          "plainName": "Adaptive Priority Demoter",
-          "plain": "Assigns packets to the lowest queue first and elevates only streams that miss limits.",
-          "intuition": "Like putting every car in the standard toll lane and only shifting delayed cars to express lanes.",
-          "deep": "HAPA-ATS assigns all candidate streams to the lowest hardware queue by default. It iteratively promotes violating streams to higher priority assignment levels only when a per-hop deadline is breached, preserving high-priority slots for critical traffic flow constraints.",
-          "mechanism": "Optimally packs priority queues by elevating only flows that fail intermediate timing checks.",
-          "constraint": "Exceeding available hardware queue depth drops unassigned flows."
+          "plainName": "primary copy promotion",
+          "plain": "Atrium turns the standard decode data transfer into the single main storage copy, avoiding extra duplication.",
+          "intuition": "Picture a delivery service that leaves the package right where everyone can use it instead of shipping back and forth to a warehouse.",
+          "deep": "We observe that disaggregated serving already performs the data movement that an exclusive cache hierarchy needs, because it hands every prompt's key value state from prefill to decode. Atrium makes the copy that decode receives the single main copy of each block, so storing a turn moves no bytes and a running request's key value state is counted once. This structural pivot eliminates the intermediate shared store bottlenecks present in legacy architectures. Practitioners monitor memory bandwidth saturation to verify that zero byte storage transfers hold under peak load.",
+          "mechanism": "Promotes decode received data into the definitive single primary storage copy.",
+          "constraint": "Requires reliable memory handoff protocols between disaggregated worker nodes."
         },
         {
           "id": "n4",
-          "layer": "l2",
-          "label": "Hardware Queue Budget",
-          "badge": "ROUTER",
+          "layer": "l3",
+          "label": "One Sided Prefill Read",
+          "badge": "CACHE",
           "tone": "guard",
           "crux": false,
-          "plainName": "Switch Memory Guardrail",
-          "plain": "Caps total priority queue allocations to prevent physical hardware memory overflow.",
-          "intuition": "Like a strict bouncer limiting entry to the VIP lane to keep it moving fast.",
-          "deep": "The queue budget enforces switch hardware limits during assignment passes. If high-priority allocations threaten to overflow physical queue slots, backpressure prevents scheduling unstable paths, preserving overall schedulability.",
-          "mechanism": "Restricts maximum priority promotions to match physical switch buffer capacity.",
-          "constraint": "Hard memory caps force low-priority packet queuing delays during peak bursts."
+          "plainName": "direct memory fetch",
+          "plain": "Prefill graphics processing units read cached blocks directly from remote memory using fast one sided transfers.",
+          "intuition": "Think of a chef reaching directly into the neighbor's fridge without needing to ask for formal permission every time.",
+          "deep": "Any prefill graphics processing unit reads cached blocks with one sided transfers, bypassing traditional host CPU round trips. This direct access mechanism preserves low latency while maintaining extremely high cache hit rates across heterogeneous pools. The system prevents cache fragmentation by treating disaggregated host and device memory as a unified pool. Operators verify remote direct memory access stability to ensure seamless cross node block retrieval.",
+          "mechanism": "Fetches cached key value states directly via low latency remote memory access.",
+          "constraint": "Limited by underlying interconnect bandwidth between disaggregated nodes."
         },
         {
           "id": "n5",
-          "layer": "l3",
-          "label": "End-to-End Repair Phase",
-          "badge": "WORKER",
+          "layer": "l4",
+          "label": "Oracle Hit Rate State",
+          "badge": "CONSENSUS",
           "tone": "core",
           "crux": false,
-          "plainName": "Global Conflict Resolver",
-          "plain": "Re-evaluates intermediate misses to ensure end-to-end latencies remain valid.",
-          "intuition": "Like a race referee adjusting driver penalties after checking total trip times.",
-          "deep": "The repair phase inspects flows failing per-hop deadline boundaries. Because localized delay spikes do not always cause end-to-end delay misses, repair fine-tunes priority assignment mapping without invalidating existing deterministic routing guarantees.",
-          "mechanism": "Resolves local deadline violations by re-balancing flow priorities across upstream nodes.",
-          "constraint": "Iterative repair passes add algorithmic execution latency to the control plane."
+          "plainName": "maximum cache hit rate",
+          "plain": "The system achieves near perfect oracle hit rates, matching theoretical maximum memory efficiency.",
+          "intuition": "Imagine hitting the bullseye on every single throw because you never miss where the items were placed.",
+          "deep": "We take as the goal the oracle bound, the hit rate of one cache with the system's key value capacity, reached with zero overhead, together with the throughput that prefill allows at that hit rate. On two engines and two nvl seventy two systems, the measured hit rate reached ninety nine point one to one hundred percent of the oracle hit rate. This state guarantees that nearly zero redundant computations waste compute cycles on repeated tokens. Engineers audit cache hit ratios to confirm alignment with theoretical oracle bounds.",
+          "mechanism": "Maintains optimal cache retention matching theoretical oracle boundaries.",
+          "constraint": "Bounded by physical total memory capacity across the cluster."
         },
         {
           "id": "n6",
           "layer": "l4",
-          "label": "Schedulable Egress",
-          "badge": "CONSENSUS",
+          "label": "Max Serving Throughput",
+          "badge": "STORAGE",
           "tone": "outcome",
-          "crux": false,
-          "plainName": "Guaranteed Delivery Stream",
-          "plain": "Delivers packets within strict deterministic deadlines without clock synchronization.",
-          "intuition": "Like a perfectly synchronized factory conveyor belt operating without a master clock.",
-          "deep": "Schedulable egress outputs verified packets under asynchronous traffic shaping rules. It achieves bounded jitter and high acceptance ratio gains while eliminating global clock reliance across industrial time-sensitive networking backbones.",
-          "mechanism": "Emits scheduled network flows with guaranteed bounded jitter and low latency.",
-          "constraint": "Requires modern switch hardware supporting asynchronous traffic shaping mechanisms."
+          "plainName": "accelerated token output",
+          "plain": "Delivers massive overall throughput increases for advanced serving engines like tensorrt llm and sglang.",
+          "intuition": "Think of upgrading a congested highway into an express bullet train network that moves twice the passengers instantly.",
+          "deep": "On gb three hundred nvl seventy two, the maximum throughput of tensorrt llm with atrium was one point four eight times that of tensorrt llm without atrium. On vera rubin nvl seventy two, the maximum throughput of sglang with atrium was one point six eight times that of sglang without atrium. With decode saturated, atrium changed the decode step time by less than one percent. Sre leads track end to end request latency and tokens per second to validate production scaling gains.",
+          "mechanism": "Outputs high volume token generation with minimal step time penalty.",
+          "constraint": "Dependent on downstream hardware compute limits and token generation bounds."
         }
       ],
       "edges": [
         {
           "from": "n1",
           "to": "n2",
-          "label": "submits traffic",
+          "label": "routes prompt",
           "effect": "flow"
         },
         {
           "from": "n2",
           "to": "n3",
-          "label": "passes path limits",
+          "label": "coordinates",
+          "effect": "flow"
+        },
+        {
+          "from": "n3",
+          "to": "n4",
+          "label": "enables read",
           "effect": "flow"
         },
         {
           "from": "n4",
-          "to": "n3",
-          "label": "restricts queues",
-          "effect": "inhibit"
-        },
-        {
-          "from": "n3",
           "to": "n5",
-          "label": "flags violations",
+          "label": "reaches bound",
           "effect": "flow"
         },
         {
           "from": "n5",
           "to": "n6",
-          "label": "confirms schedule",
+          "label": "drives output",
           "effect": "flow"
         }
       ],
@@ -159,143 +166,167 @@
         "n1",
         "n2",
         "n3",
+        "n4",
         "n5",
         "n6"
       ],
       "explain": {
-        "oneLine": "Asynchronous traffic scheduling breaks global latency limits into per-hop checks and dynamically repairs priority queues without clock synchronization.",
-        "analogy": "Think of it like a highway delivery network that monitors truck arrival times at each toll booth, promoting delayed trucks to express lanes only when necessary to hit final delivery targets.",
-        "flowSummary": "Ingress traffic enters path evaluation where deadlines decompose into per-hop targets. Streams start at low priority and are dynamically reassigned to higher queues governed by hardware limits, followed by a repair phase to guarantee end-to-end timing.",
+        "oneLine": "Atrium unifies GPU and host memory into a single cache hierarchy, eliminating redundant prefill recomputation during agentic LLM serving.",
+        "analogy": "Think of a giant shared warehouse where incoming delivery requests are checked by a master librarian, turning standard drop-offs into primary inventory so anyone can grab items instantly without reordering.",
+        "flowSummary": "Agentic requests ingest redundant prompt histories and route through a central directory tracker. The system promotes decode copies into primary storage, allowing prefill units to fetch blocks directly via one sided reads. This achieves oracle hit rate performance and dramatically increases serving throughput.",
         "flowPhases": [
           {
-            "title": "Ingress Traffic and Deadline Decomposition",
+            "title": "Ingesting and routing agentic requests",
             "nodeIds": [
               "n1",
               "n2"
             ],
-            "detail": "Incoming traffic flow instances arrive at the switch without global time alignment. The system evaluates paths by analyzing link utilization and route length, breaking end-to-end delay targets into a per-hop deadline for each switch along the transit path."
+            "detail": "Agentic sessions resend entire prompt histories every turn, sending heavy workloads into the infrastructure. Incoming requests hit the agentic request ingest node, which forwards raw token streams to the directory placement router. The directory tracks block availability across disaggregated memory pools, preparing the system for efficient cache block allocation without duplicate writes."
           },
           {
-            "title": "Adaptive Queue Allocation and Guardrails",
+            "title": "Converting decode copies into primary storage",
             "nodeIds": [
               "n3",
               "n4"
             ],
-            "detail": "The core priority assignment engine assigns incoming flows to the lowest hardware queue by default. If a packet misses its intermediate timing, it promotes the flow subject to strict queue budget constraints enforced by physical switch memory."
+            "detail": "Atrium transforms the standard data movement between disaggregated phases by making decode received blocks the definitive primary storage copy. The system uses one sided prefill reads to fetch cached states directly from remote memory without CPU overhead. This structural pivot avoids redundant data copies and keeps memory footprint minimal across nodes."
           },
           {
-            "title": "End-to-End Repair and Schedulable Output",
+            "title": "Reaching oracle bounds and maximizing throughput",
             "nodeIds": [
               "n5",
               "n6"
             ],
-            "detail": "The repair phase re-analyzes flows with per-hop deadline misses to verify if total end-to-end delay is violated. It re-allocates switch priorities without disrupting active streams, delivering high acceptance ratio outcomes with deterministic routing."
+            "detail": "The unified cache state hits near perfect oracle hit rates, matching theoretical memory efficiency limits. With decode step times remaining stable, the system unleashes massive throughput gains across serving engines like tensorrt llm and sglang, scaling large language model inference to new heights."
           }
         ],
-        "whyCare": "Eliminating global network time synchronization reduces hardware operational costs while guaranteeing bounded latency for real-time compute applications."
+        "whyCare": "Faster LLM serving cuts cloud infrastructure costs and speeds up complex AI agent applications you use every day."
       },
       "glossary": [
         {
-          "term": "asynchronous traffic shaping",
-          "def": "A networking mechanism providing deterministic delivery guarantees without requiring synchronized clocks across network switches.",
+          "term": "key value state",
+          "def": "The cached attention key and value tensors computed during language model inference representing processed prompt tokens.",
           "aka": [
-            "ATS"
+            "kv state",
+            "kv blocks"
           ]
         },
         {
-          "term": "time-sensitive networking",
-          "def": "A set of standards that allow deterministic real-time communication over standard Ethernet infrastructure.",
+          "term": "disaggregated serving",
+          "def": "An architecture separating prefill compute phases from decode compute phases across distinct server hardware pools.",
           "aka": [
-            "TSN"
+            "disaggregated llm serving"
           ]
         },
         {
-          "term": "deadline decomposition",
-          "def": "The process of splitting a total end-to-end delay requirement into individual latency targets for each intermediate network hop.",
+          "term": "prefill",
+          "def": "The initial compute heavy phase processing all input prompt tokens in parallel to generate initial attention states.",
           "aka": [
-            "DDARS"
+            "prefill phase"
           ]
         },
         {
-          "term": "link utilization",
-          "def": "The ratio of current network traffic bandwidth used relative to the maximum bandwidth capacity of a physical network link."
-        },
-        {
-          "term": "route length",
-          "def": "The total number of intermediate network switches or hops traversed by a data packet between source and destination."
-        },
-        {
-          "term": "per-hop deadline",
-          "def": "The maximum calculated duration a packet is allowed to spend traversing a single intermediate network switch."
-        },
-        {
-          "term": "priority assignment",
-          "def": "The algorithmic mapping of specific network flows to designated hardware queues within network switches based on latency urgency.",
+          "term": "decode",
+          "def": "The subsequent inference phase generating output tokens sequentially one step at a time.",
           "aka": [
-            "HAPA-ATS"
+            "decode phase"
           ]
         },
         {
-          "term": "queue budget",
-          "def": "The limited number of priority queue slots allocated within hardware switch buffers for latency-sensitive traffic."
+          "term": "oracle bound",
+          "def": "The theoretical maximum cache hit rate achievable by a single ideal cache with identical total capacity.",
+          "aka": [
+            "oracle hit rate"
+          ]
         },
         {
-          "term": "end-to-end delay",
-          "def": "The total elapsed time taken for a packet to travel from its initial source node to its final destination."
+          "term": "one sided transfer",
+          "def": "Direct memory access operations allowing a remote processing unit to read memory without involving the host CPU.",
+          "aka": [
+            "one sided reads"
+          ]
         },
         {
-          "term": "schedulability",
-          "def": "The mathematical property certifying whether all network flows will meet their timing deadlines under a given schedule."
+          "term": "high bandwidth memory",
+          "def": "High performance computer memory stacked vertically on graphics processing units for ultra fast data transfer.",
+          "aka": [
+            "hbm"
+          ]
         },
         {
-          "term": "traffic flow",
-          "def": "A sequence of network packets sharing common routing requirements and latency bounds."
+          "term": "host memory",
+          "def": "Main system memory accessible by central processing units attached to server nodes.",
+          "aka": [
+            "cpu memory"
+          ]
         },
         {
-          "term": "hardware queue",
-          "def": "A physical memory buffer inside a switch chip used to sequence outgoing packets by priority tier."
+          "term": "directory placement",
+          "def": "A coordination mechanism managing the physical location, demotion, and eviction of cache blocks across memory pools.",
+          "aka": [
+            "directory tracker"
+          ]
         },
         {
-          "term": "acceptance ratio",
-          "def": "The percentage of requested network flows successfully scheduled without violating timing guarantees."
+          "term": "cache hit rate",
+          "def": "The percentage of requested data blocks successfully retrieved directly from cache storage without recomputation.",
+          "aka": [
+            "hit rate"
+          ]
         },
         {
-          "term": "bounded jitter",
-          "def": "The upper ceiling on packet arrival timing variation, ensuring consistent transmission intervals."
+          "term": "tensorrt llm",
+          "def": "An open source library by nvidia optimizing large language model inference execution speed.",
+          "aka": [
+            "tensorrt"
+          ]
         },
         {
-          "term": "deterministic routing",
-          "def": "A path selection method ensuring packets arrive strictly within predictable timing and order bounds."
+          "term": "sglang",
+          "def": "A fast serving framework designed for structured large language model execution and KV cache reuse.",
+          "aka": [
+            "structured generation language"
+          ]
         },
         {
-          "term": "repair phase",
-          "def": "An algorithmic pass that adjusts queue priorities for violating flows while protecting existing valid schedules."
+          "term": "nvl seventy two",
+          "def": "A high density rack scale server architecture housing interconnected graphics processing units.",
+          "aka": [
+            "nvl72"
+          ]
+        },
+        {
+          "term": "agentic session",
+          "def": "Iterative multi turn interactions where automated software agents repeatedly query language models with growing histories.",
+          "aka": [
+            "agentic loops"
+          ]
         }
       ],
       "stress": {
-        "label": "What if hardware priority queues fill up?",
-        "targetNode": "n4",
+        "label": "What if decode burst traffic overwhelms directory tracking?",
+        "targetNode": "n2",
         "path": [
-          "n4",
+          "n2",
           "n3",
-          "n5"
+          "n4"
         ],
         "outcome": "contained",
-        "detail": "When hardware queue budgets saturate, the HAPA allocator halts priority promotions. The repair phase re-analyzes lower-priority allocations to maintain schedulability without dropping existing high-priority real-time guarantees."
+        "detail": "Sudden decode traffic spikes can saturate directory metadata lookups, but Atrium's lightweight one sided transfer protocol contains the shock, keeping step time degradation under one percent."
       }
     },
     {
       "type": "crux",
-      "title": "Can asynchronous routing deliver real-time guarantees?",
-      "narration": "Ava: Honestly, Brian, an algorithm boasting massive acceptance wins in lab simulations sounds great, but take off the spacesuit for two seconds. <laugh> Is this production ready?\nBrian: <sigh> Fair point, Ava. It solves the joint routing and queue assignment NP-hard problem on paper, but hardware switch silicon still enforces rigid priority bucket limits.\nAva: Right, so basically.. <short pause> if a sudden burst hits, those per-hop repair heuristics might degrade right when on-call teams need determinism the most.\nBrian: Exactly. Until enterprise switch vendors implement these adaptive shaping primitives in hardware firmware, it remains an open runtime prototype rather than battle-tested infrastructure.",
+      "title": "Does unifying cache tiers really double LLM serving throughput without adding latency?",
+      "narration": "Ava: Okay, so Atrium claims it hits oracle hit rates by joining host and GPU memory. Is that real? <sigh>\nBrian: From first principles, yes! <short pause> If you eliminate redundant memory copies and use direct one sided reads, you bypass the usual bottleneck.\nAva: Right, but do real clusters actually see those speedups without crashing?\nBrian: The benchmarks on multi node setups hit up to one point six eight times throughput with negligible step time jumps.",
       "i18n": {
-        "zh-CN": "艾娃：老实说，布莱恩，一种在实验室模拟中获得大量认可的算法听起来很棒，但脱掉宇航服两秒钟。 <笑>这部作品准备好了吗？\n布莱恩：<叹气>说得对，艾娃。它在纸面上解决了联合路由和队列分配 NP 难题，但硬件交换机芯片仍然强制执行严格的优先级桶限制。\n艾娃：是的，所以基本上......<短暂停顿>如果突然爆发，那些单跳修复启发式方法可能会在待命团队最需要确定性时降级。\n布莱恩：没错。在企业交换机供应商在硬件固件中实现这些自适应整形原语之前，它仍然是一个开放的运行时原型，而不是经过考验的基础设施。"
+        "zh-CN": "Ava: 行吧，Atrium 说它把主机和 GPU 内存合起来能达到无敌的缓存命中率，这靠谱吗？<sigh>\nBrian: 从第一 principles 讲，确实靠谱！<short pause> 如果你消除了冗余的内存拷贝并改用直接的单向读取，就能绕过老瓶颈。\nAva: 对，但真实集群跑起来真能提速还不崩吗？\nBrian: 多节点架构的基准测试显示吞吐量最高提升了一点六八倍，步进时间几乎没变。"
       },
       "verdict": {
         "level": "promising",
-        "stage": 1,
-        "headline": "Real theory and simulations — but unproven on enterprise switch silicon.",
-        "why": "The framework yields up to forty-seven percentage points higher scheduling acceptance in topologies, but real-world execution depends on vendor hardware support."
+        "stage": 2,
+        "headline": "Real benchmark speedups demonstrated on multi node clusters, but wider production trials remain.",
+        "why": "The architecture successfully unifies disaggregated memory tiers and achieves near oracle hit rates in test environments, but broad industry deployment is still expanding."
       },
       "maturity": {
         "rungs": [
@@ -305,133 +336,133 @@
           "4 · Multi-Region Prod",
           "5 · Battle-Tested Scale"
         ],
-        "activeRung": 2,
-        "evidenceNote": "Validated via algorithmic simulations on standard industrial network topologies."
+        "activeRung": 3,
+        "evidenceNote": "Evaluated across multiple NVL seventy two systems using TensorRT LLM and SGLang."
       },
       "claimCheck": {
-        "claim": "Joint routing and adaptive traffic shaping boosts deterministic network acceptance by up to forty-seven percentage points.",
-        "shown": "Simulated benchmarks on representative industrial topologies demonstrated major acceptance ratio improvements over legacy methods.",
-        "missing": "Deployment testing on commercial high-speed switch silicon under actual production hardware limits."
+        "claim": "Atrium achieves oracle level KV cache management and up to one point six eight times higher serving throughput.",
+        "shown": "Measured hit rates reaching ninety nine point one to one hundred percent of oracle bounds across test configurations.",
+        "missing": "Long term multi region production telemetry under chaotic real world agentic workloads."
       },
       "watch": {
-        "up": "Demonstrated hardware implementation on commercial programmable switch ASICs with microsecond latency gains.",
-        "down": "Simulation failures when scaling network graph nodes beyond standard industrial topologies under heavy traffic bursts."
+        "up": "Independent engineering teams publish successful production migrations using Atrium in large enterprise clusters.",
+        "down": "Directory synchronization bottlenecks emerge when scaling beyond single rack configurations."
       },
-      "caveat": "Per-hop deadline decomposition assumes deterministic switch internal processing delays, which can degrade during transient buffer memory contention."
+      "caveat": "Lab benchmarks on controlled NVL seventy two hardware may not fully mirror messy, heterogeneous cloud environments with unpredictable network jitter."
     },
     {
       "type": "advantage",
-      "title": "What this means for you",
-      "narration": "Ava: So if old-school static queue allocation is getting cooked, what should distributed systems engineers actually change in their network control plane today?\nBrian: Stop hardcoding global time schedules. <breath> Instead, use deadline-decomposition routing to dynamically calculate link utilization before assigning flows to switch hardware queues.\nAva: <chuckle> Right, so platform teams get deterministic latency without paying for specialized time-sync hardware, while SREs avoid cascade outages from queue starvation.\nBrian: Spot on. Auditing per-hop deadline bounds gives you maximum throughput without risking buffer overflows when real-time traffic spikes hit production.",
+      "title": "How distributed systems teams should adopt unified caching",
+      "narration": "Ava: Alright, so stop hoarding separate caches across servers and let Atrium unify the memory pool. <chuckle>\nBrian: Exactly! Treat GPU and host memory as one contiguous cache layer using direct one sided fetches.\nAva: And make sure your directory metadata doesn't turn into a traffic jam while doing it.\nBrian: Spot on. Monitor your interconnect bandwidth closely so your prefill reads stay lightning fast.",
       "i18n": {
-        "zh-CN": "Ava: 所以如果老旧的静态队列分配方案彻底不够用了，分布式系统工程师今天到底该怎么改网络控制平面？\nBrian: 别再手写写死全局时间表了。<breath> 应该改成用截止时间拆解路由，在给交换机硬件队列分配流之前，动态计算链路利用率。\nAva: <chuckle> 懂了，这样平台团队既拿到了确定性延迟，又不用买昂贵的专有时钟同步硬件，SRE也不用担心队列饥饿引发级联故障。\nBrian: 完全正确。审计单跳截止时间上限，让你既能榨干网络吞吐量，又不会在生产环境流量暴增时导致缓冲区溢出。"
+        "zh-CN": "Ava: 行吧，别在各个服务器上囤私房缓存了，赶紧让 Atrium 把内存池统一起来。<chuckle>\nBrian: 完全正确！把 GPU 和主机内存当成一个连续的缓存层，用直接的单向抓取。\nAva: 顺便盯紧你的目录元数据，别在并发高的时候堵车了。\nBrian: 没毛病，密切监控互链带宽，保证预填充读取快得飞起。"
       },
-      "actionability": "watchlist",
+      "actionability": "engineering",
       "directions": [
         {
           "persona": "01 · Distributed Sys Eng",
           "oldWay": {
-            "headline": "Static Priority Allocation",
+            "headline": "Siloed local server caching",
             "steps": [
-              "Static route selection",
-              "Fixed priority queue binding",
-              "Manual schedule retuning"
+              "isolate engine memory",
+              "duplicate prompt storage",
+              "waste cluster bandwidth"
             ],
-            "friction": "Causes head-of-line blocking and frequent deadline breaches under variable burst workloads."
+            "friction": "Disaggregated servers store running turn key value states multiple times across private caches, wasting precious memory and bandwidth."
           },
           "newWay": {
-            "headline": "Decomposed Priority Routing",
+            "headline": "Unified memory hierarchy",
             "steps": [
-              "Link utilization routing",
-              "Default low priority queue",
-              "Targeted violation repair"
+              "deploy central directory",
+              "promote decode copies",
+              "execute one sided reads"
             ],
-            "delta": "Increases traffic acceptance ratios by up to forty-seven percentage points without time sync."
+            "delta": "Replaces redundant storage copies with a single primary store and direct remote memory fetching."
           },
-          "diffExplainer": "The static approach gets cooked because fixed queues cannot adapt when traffic bursts hit. Dynamic deadline decomposition shifts flows only when timing is at risk, preventing buffer overload.",
+          "diffExplainer": "Keeping isolated caches on every server gets completely cooked by redundant prompt recomputation. Shifting to Atrium's unified memory lets prefill read decode copies directly with zero byte storage overhead.",
           "blueprint": {
-            "move": "Audit cluster traffic flows for per-hop latency bounds before hardcoding hardware switch queue mappings.",
-            "metric": "Network flow acceptance ratio under peak load",
-            "guardrail": "Apply when: operating asynchronous networks with tight real-time constraints · Skip/Watch out when: switch hardware lacks multi-priority queue support",
-            "artifact": "CHECKLIST:\n1. Measure per-hop transit latency variance.\n2. Verify total switch hardware queue depth.\n3. Validate repair pass execution overhead limits."
+            "move": "Audit your disaggregated serving architecture and test unified directory placement across test nodes before production rollout.",
+            "metric": "KV cache hit rate percentage and average prefill compute latency",
+            "guardrail": "Apply when agentic multi turn workloads saturate prefill · Skip when serving simple single turn static prompts.",
+            "artifact": "Directory sync latency checklist and remote direct memory access health monitor configuration."
           }
         },
         {
           "persona": "02 · SRE & On-Call Lead",
           "oldWay": {
-            "headline": "Global Time Sync Dependency",
+            "headline": "Blind cache eviction fire drills",
             "steps": [
-              "Global clock synchronization",
-              "PTP daemon lock monitoring",
-              "Emergency failover re-sync"
+              "hit memory ceiling",
+              "evict active blocks",
+              "trigger recomputation"
             ],
-            "friction": "Clock drift or PTP sync losses trigger catastrophic queue starvation and dropped packets."
+            "friction": "Uncoordinated cache evictions cause sudden spikes in prefill recomputation, breaking latency SLAs during peak traffic."
           },
           "newWay": {
-            "headline": "Asynchronous Deadline Guarding",
+            "headline": "Orchestrated cache demotion",
             "steps": [
-              "Asynchronous traffic shaping",
-              "Per-hop deadline telemetry",
-              "Automated queue re-balancing"
+              "track global capacity",
+              "demote to host memory",
+              "maintain oracle bounds"
             ],
-            "delta": "Eliminates global clock drift failure modes while preserving sub-millisecond latency bounds."
+            "delta": "Maintains ninety nine point one to one hundred percent oracle hit rates with stable decode step times."
           },
-          "diffExplainer": "Relying on global clock locks exposes cluster availability to network sync jitter. Asynchronous shaping handles timing locally, keeping service-level objectives intact when clocks drift.",
+          "diffExplainer": "Blind cache evictions leave on call engineers drowning in latency alerts as workloads recompute dropped tokens. Orchestrated demotion across host and GPU memory keeps your p ninety nine latency rock solid.",
           "blueprint": {
-            "move": "Track per-hop delay metrics on transit links to flag queue degradation before deadline misses cascade.",
-            "metric": "Bounded delay jitter across intermediate hops",
-            "guardrail": "Apply when: replacing brittle precision time protocol setups · Skip/Watch out when: legacy switch firmware does not expose queue telemetry",
-            "artifact": "METRIC ALERT:\n- alert: PerHopDeadlineBreach\n- expr: node_hop_latency_seconds > target_hop_deadline"
+            "move": "Establish proactive alerts for directory metadata congestion and monitor host memory demotion rates continuously.",
+            "metric": "Decode step time variance and remote memory access error rate",
+            "guardrail": "Apply during high concurrency agentic traffic spikes · Skip during low volume maintenance windows.",
+            "artifact": "On call runbook for directory synchronization failures and cache pool saturation."
           }
         },
         {
           "persona": "03 · Platform FinOps",
           "oldWay": {
-            "headline": "Over-provisioning Network Bandwidth",
+            "headline": "Over provisioning GPU clusters",
             "steps": [
-              "Over-allocate redundant links",
-              "Purchase specialized hardware",
-              "Pay idle headroom costs"
+              "buy extra hardware",
+              "absorb duplicate costs",
+              "waste cloud budget"
             ],
-            "friction": "Capital expenditure leaks into under-utilized fiber connections solely to guarantee peak latency targets."
+            "friction": "Inefficient memory sharing forces teams to over provision expensive GPU instances just to handle redundant prompt recomputations."
           },
           "newWay": {
-            "headline": "Algorithmic Queue Efficiency",
+            "headline": "Maximized compute throughput",
             "steps": [
-              "Maximize link utilization",
-              "Software priority repair",
-              "Standard hardware deployment"
+              "consolidate state storage",
+              "boost token output",
+              "reduce instance count"
             ],
-            "delta": "Achieves high-throughput real-time delivery on standard commodity switch topologies."
+            "delta": "Delivers up to one point six eight times higher maximum serving throughput on identical hardware."
           },
-          "diffExplainer": "Throwing extra hardware at latency problems leaves link capacity idling most of the time. Intelligent queue allocation maximizes current link utilization without requiring custom network gear.",
+          "diffExplainer": "Throwing more hardware at inefficient prompt recomputation is just burning cash for no reason. Maximizing throughput through unified caching lets you serve significantly more traffic on fewer GPUs.",
           "blueprint": {
-            "move": "Evaluate control plane traffic shaping algorithms before committing to dedicated hardware time-sync upgrades.",
-            "metric": "Capital cost per gigabit of real-time capacity",
-            "guardrail": "Apply when: planning high-density cluster network expansions · Skip/Watch out when: existing vendor contracts lock hardware replacement cycles",
-            "artifact": "EQUATION:\nEfficiency Gain = (New Acceptance Ratio - Old Acceptance Ratio) / Baseline Link Utilization"
+            "move": "Calculate infrastructure cost per token reduction achieved by enabling unified KV cache sharing across serving nodes.",
+            "metric": "Cost per million tokens served and GPU cluster utilization ratio",
+            "guardrail": "Apply when evaluating LLM serving cluster capacity planning · Skip when analyzing non AI batch workloads.",
+            "artifact": "FinOps ROI model comparing hardware count before and after unified cache deployment."
           }
         }
       ],
-      "tldr": "Dynamic deadline decomposition and adaptive queue repair enable real-time network guarantees without expensive global clock synchronization."
+      "tldr": "Atrium unifies GPU and host memory into a single cache hierarchy, turning decode copies into primary storage and boosting LLM serving throughput."
     }
   ],
   "faq": [
     {
-      "q": "What is Asynchronous Traffic Shaping and how does it differ from traditional TSN?",
-      "a": "Asynchronous Traffic Shaping (ATS) guarantees real-time packet delivery without requiring global time synchronization across network nodes. Traditional Time-Sensitive Networking often relies on tightly synchronized clocks (like PTP) to coordinate gate schedules, whereas ATS regulates traffic locally at each hop using per-flow queue assignments."
+      "q": "How does Atrium solve the redundancy problem in agentic LLM serving?",
+      "a": "Agentic sessions resend their entire prompt history every turn, leading to redundant prefill recomputation. Atrium treats GPU and host memory as a single unified cache, turning decode copies into the primary store so storing a turn moves zero bytes."
     },
     {
-      "q": "Why did previous routing and scheduling approaches hit a performance bottleneck?",
-      "a": "Jointly optimizing network path selection and hardware priority queue assignments is an NP-hard problem. Previous approaches either oversimplified route selection, leading to congested bottleneck links, or statically assigned priorities that caused queue overflow under dynamic traffic spikes."
+      "q": "What prevents existing caching systems from achieving oracle hit rates?",
+      "a": "Existing caches keep memory isolated. Engine caches are private to single servers, shared stores duplicate running turn key value states multiple times, and decode GPUs discard received blocks or keep them trapped locally."
     },
     {
-      "q": "What is the biggest limitation of this new ATS routing framework?",
-      "a": "The evaluation relies on algorithmic simulations across industrial topology models rather than field deployments on enterprise switch silicon. Real-world performance may be impacted by physical hardware queue depth caps and internal switch buffer contention during traffic micro-bursts."
+      "q": "How do prefill units access cached blocks in Atrium?",
+      "a": "Instead of traditional host CPU round trips, prefill GPUs read cached blocks directly from remote host and device memory using low latency one sided transfers managed by a central directory."
     },
     {
-      "q": "What step must happen before this framework can be used in production cloud centers?",
-      "a": "Commercial network switch vendors must expose flexible queue assignment primitives and implement the adaptive shaping control plane within switch firmware or software-defined networking controllers."
+      "q": "What performance gains were measured when running Atrium with popular serving engines?",
+      "a": "On GB three hundred NVL seventy two, TensorRT LLM with Atrium reached one point four eight times maximum throughput. On Vera Rubin NVL seventy two, SGLang with Atrium achieved one point six eight times maximum throughput."
     }
   ],
   "quality": {
@@ -442,23 +473,21 @@
     "errors": [],
     "warnings": [
       "map.edges",
-      "map.label-len",
-      "map.badge-repeat",
-      "exp.deep-thin",
-      "exp.deep-thin",
-      "exp.grade",
+      "map.no-limits",
       "exp.oneLine-grade",
+      "idea.coverage",
+      "means.guardrail",
       "voice.contractions",
       "voice.contractions",
       "voice.contractions"
     ]
   },
-  "id": "2026-12-24T14-52",
-  "generatedAt": "2026-12-24T14:52:42.226Z",
+  "id": "2026-12-24T15-51",
+  "generatedAt": "2026-12-24T15:51:37.014Z",
   "domain": "cloud",
   "source": {
-    "title": "An Efficient Routing and Scheduling Framework for Asynchronous Traffic Shaping in TSN — arXiv cs.DC",
-    "url": "https://arxiv.org/abs/2612.38120"
+    "title": "Atrium: Toward Oracle-Level KV Cache Management — arXiv cs.DC",
+    "url": "https://arxiv.org/abs/2612.38356"
   },
-  "image": "episodes/cloud/img/photo-08-fiber-backbone.jpg"
+  "image": "episodes/cloud/img/photo-21-datacenter.jpg"
 }
