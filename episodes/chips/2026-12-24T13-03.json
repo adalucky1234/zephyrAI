@@ -1,0 +1,552 @@
+{
+  "headline": "AutoKernel Fixes TPU Compiler Barriers for 1.82x Speedup",
+  "scenes": [
+    {
+      "type": "system",
+      "title": "HLO Boundary Optimization Architecture on TPU",
+      "narration": "Ava: Wait, hold on. <short pause> you're telling me writing custom code actually slows down Google flagship artificial intelligence hardware?\nBrian: <chuckle> Exactly! When whole-graph compilers hit custom calls, they drop an opaque compiler barrier that severs matrix-unit epilogue fusion completely.\nAva: So trying to optimize one slice creates a massive tensor tile-layout mismatch and floods high bandwidth memory instead?\nBrian: Right! AutoKernel solves this through bi-level optimization, pruning bad boundaries before executing on-chip Pallas synthesis for maximum efficiency.",
+      "i18n": {
+        "zh-CN": "艾娃：等一下，等一下。 <短暂停顿>你是说编写自定义代码实际上会减慢谷歌旗舰人工智能硬件的速度？\n布莱恩：<轻笑>没错！当全图编译器遇到自定义调用时，它们会放弃一个不透明的编译器屏障，从而完全切断矩阵单元尾声融合。\nAva: 那么尝试优化一个切片会导致大量张量切片布局不匹配并淹没高带宽内存？\n布莱恩：对！ AutoKernel 通过双层优化解决了这个问题，在执行片上 Pallas 综合之前修剪不良边界，以实现最大效率。"
+      },
+      "hook": "Custom Pallas kernels often slow down whole-graph TPU execution by creating compiler barriers that break matrix epilogue fusion.",
+      "signals": [
+        {
+          "value": "1.82x",
+          "label": "Max TPU decode speedup"
+        },
+        {
+          "value": "3.0 GiB",
+          "label": "LoRA peak memory reduction"
+        }
+      ],
+      "layers": [
+        {
+          "id": "l1",
+          "label": "Spec / Instruction Fetch",
+          "boundary": false
+        },
+        {
+          "id": "l2",
+          "label": "Compute / Tensor Core",
+          "boundary": true
+        },
+        {
+          "id": "l3",
+          "label": "SRAM & HBM Hierarchy",
+          "boundary": false
+        },
+        {
+          "id": "l4",
+          "label": "Interconnect / Signoff",
+          "boundary": false
+        }
+      ],
+      "nodes": [
+        {
+          "id": "n1",
+          "layer": "l1",
+          "label": "HLO Graph Parsing",
+          "badge": "RTL SPEC",
+          "tone": "input",
+          "crux": false,
+          "plainName": "Code Reader",
+          "plain": "Reads full AI model graph before compiling instructions for hardware.",
+          "intuition": "Think of it like an architect reading blueprints to plan room layouts before construction.",
+          "deep": "When whole-graph XLA compilation receives an incoming model, it constructs an initial HLO graph to represent matrix operations. However, unoptimized graphs lack visibility into custom operations, forcing conservative execution paths.",
+          "mechanism": "Parses neural net operators into intermediate graph nodes.",
+          "constraint": "Cannot inspect black-box user functions directly."
+        },
+        {
+          "id": "n2",
+          "layer": "l2",
+          "label": "Opaque Custom Boundary",
+          "badge": "CORE",
+          "tone": "core",
+          "crux": false,
+          "plainName": "Compiler Barrier",
+          "plain": "Blocks compiler optimization when custom low-level functions are inserted.",
+          "intuition": "Think of it like a locked brick wall in a factory assembly line stopping robotic arms.",
+          "deep": "Injecting manual functions creates an opaque compiler barrier that disables matrix-unit epilogue fusion. This forces unnecessary writes back to memory and creates a tensor tile-layout mismatch across tensor core boundaries.",
+          "mechanism": "Isolates custom calls from whole-graph compiler optimizations.",
+          "constraint": "Forces expensive memory round-trips to HBM."
+        },
+        {
+          "id": "n3",
+          "layer": "l2",
+          "label": "Bi-Level Optimization",
+          "badge": "FETCH",
+          "tone": "lever",
+          "crux": true,
+          "plainName": "Smart Router",
+          "plain": "Evaluates custom kernels in full graph context to drop net-negative boundaries.",
+          "intuition": "Think of it like a traffic manager rerouting cars away from bad highway shortcuts.",
+          "deep": "The bi-level optimization engine uses an outer selector to evaluate whether custom calls yield net speedups across whole-model TPU optimization. If a call degrades throughput, the framework bypasses it to prevent HBM retiling traffic.",
+          "mechanism": "Jointly optimizes graph boundary placement and inner micro-kernel code.",
+          "constraint": "Requires preliminary profiling trace overhead."
+        },
+        {
+          "id": "n4",
+          "layer": "l3",
+          "label": "Epilogue Fusion Guard",
+          "badge": "CHECKER",
+          "tone": "guard",
+          "crux": false,
+          "plainName": "Pipeline Shield",
+          "plain": "Protects matrix hardware operations from being severed by custom calls.",
+          "intuition": "Think of it like keeping continuous conveyer belts connected across factory floors.",
+          "deep": "To protect tensor pipeline performance, the system applies graph-level dispatch repair before executing lower-level compilation passes. This restores matrix-unit epilogue fusion by linking post-matrix operations like bias additions directly back into matrix hardware units, preventing custom calls from severing pipeline performance.",
+          "mechanism": "Re-links bias additions and activations back into matrix core epilogues.",
+          "constraint": "Fails if kernel layout requirements are strictly incompatible."
+        },
+        {
+          "id": "n5",
+          "layer": "l3",
+          "label": "Tile Layout Alignment",
+          "badge": "SRAM / HBM",
+          "tone": "core",
+          "crux": false,
+          "plainName": "Memory Aligner",
+          "plain": "Reorganizes data patterns so memory chips read data at full speed.",
+          "intuition": "Think of it like sorting luggage by flight number before loading cargo holds.",
+          "deep": "Aligning memory strides eliminates tensor tile-layout mismatches and prevents un-amortized HBM retiling when passing tensors between compiled graph sections and on-chip vector memory. This layout matching avoids unexpected hardware stalls during compiled autoregressive decode operations on accelerator hardware.",
+          "mechanism": "Matches matrix tiling dimensions across graph call boundaries.",
+          "constraint": "Slight memory allocation overhead during initialization."
+        },
+        {
+          "id": "n6",
+          "layer": "l4",
+          "label": "Pallas Synthesis",
+          "badge": "CORE",
+          "tone": "core",
+          "crux": false,
+          "plainName": "Custom Code Generator",
+          "plain": "Generates hardware-level instructions tuned specifically for TPU vector units.",
+          "intuition": "Think of it like custom-fitting racing tires for specific track asphalt.",
+          "deep": "For approved bottleneck sections, on-chip Pallas synthesis generates custom kernels targeting Cloud TPU v7x hardware directly. This approach routes surviving performance bottlenecks to isolated Pallas kernel specifications while keeping outer model graph boundaries optimized and avoiding vector memory exhaustion.",
+          "mechanism": "Synthesizes low-level Pallas kernels for isolated bottlenecks.",
+          "constraint": "Limited by available on-chip SRAM capacity."
+        },
+        {
+          "id": "n7",
+          "layer": "l4",
+          "label": "Accelerated TPU Decode",
+          "badge": "INTERCONNECT",
+          "tone": "outcome",
+          "crux": false,
+          "plainName": "Fast Execution Engine",
+          "plain": "Delivers up to 1.82x faster inference and lower peak memory consumption.",
+          "intuition": "Think of it like a smooth bullet train arriving early without power surges.",
+          "deep": "The final runtime delivers accelerated autoregressive decode across compiled transformer models. It also reduces LoRA training peak memory by up to three gigabytes while outperforming OpenXLA Tokamax cross-entropy kernels, preserving overall model validation perplexity and fine-tuning convergence.",
+          "mechanism": "Executes full graph workloads on cloud hardware without memory stalls.",
+          "constraint": "Hardware performance depends on batch size parameters."
+        }
+      ],
+      "edges": [
+        {
+          "from": "n1",
+          "to": "n2",
+          "label": "inserts call",
+          "effect": "flow"
+        },
+        {
+          "from": "n2",
+          "to": "n3",
+          "label": "severs fusion",
+          "effect": "fault"
+        },
+        {
+          "from": "n3",
+          "to": "n4",
+          "label": "prunes barrier",
+          "effect": "flow"
+        },
+        {
+          "from": "n3",
+          "to": "n5",
+          "label": "aligns layout",
+          "effect": "flow"
+        },
+        {
+          "from": "n4",
+          "to": "n6",
+          "label": "guards core",
+          "effect": "flow"
+        },
+        {
+          "from": "n5",
+          "to": "n6",
+          "label": "feeds sram",
+          "effect": "flow"
+        },
+        {
+          "from": "n6",
+          "to": "n7",
+          "label": "drives hardware",
+          "effect": "flow"
+        },
+        {
+          "from": "n4",
+          "to": "n5",
+          "label": "drives",
+          "effect": "flow"
+        }
+      ],
+      "flow": [
+        "n1",
+        "n2",
+        "n3",
+        "n4",
+        "n5",
+        "n6",
+        "n7"
+      ],
+      "explain": {
+        "oneLine": "AutoKernel optimizes AI compiler boundaries on Cloud TPU hardware to fix memory bottlenecks and speed up model decode by up to 1.82x.",
+        "analogy": "Think of it like a traffic router that prevents fast shortcut roads from dumping cars into massive highway gridlock, keeping whole expressways moving smoothly.",
+        "flowSummary": "In whole-graph compilation, registering custom code creates an opaque compiler barrier that severs epilogue fusions. AutoKernel uses bi-level optimization to prune negative boundaries, ensuring smooth on-chip Pallas synthesis and maximum TPU decode throughput.",
+        "flowPhases": [
+          {
+            "title": "Parsing Graphs and Detecting Barriers",
+            "nodeIds": [
+              "n1",
+              "n2"
+            ],
+            "detail": "The compiler starts by ingesting the model into an HLO graph representation. However, introducing custom code creates an opaque compiler barrier that severs matrix-unit epilogue fusion and degrades execution speed."
+          },
+          {
+            "title": "Evaluating Boundaries with Bi-Level Optimization",
+            "nodeIds": [
+              "n3",
+              "n4"
+            ],
+            "detail": "To resolve this bottleneck, bi-level optimization evaluates graph boundaries using an outer selector. The outer selector identifies and prunes net-negative custom-call boundaries based on hardware profiling traces. It applies graph-level dispatch repair to preserve fused matrix-unit epilogues and eliminate un-amortized HBM retiling traffic across surrounding compiled model operations."
+          },
+          {
+            "title": "Synthesizing Kernels and Accelerating Hardware",
+            "nodeIds": [
+              "n5",
+              "n6",
+              "n7"
+            ],
+            "detail": "Finally, the compiler prevents HBM retiling traffic by matching tensor layouts for on-chip vector memory. Qualified bottlenecks undergo on-chip Pallas synthesis to achieve high-speed autoregressive decode on Cloud TPU v7x."
+          }
+        ],
+        "whyCare": "Custom kernel speedups fail if compilers drop whole-graph optimizations, making automated boundary selection vital for AI acceleration."
+      },
+      "glossary": [
+        {
+          "term": "HLO graph",
+          "def": "Intermediate representation used by compiler to represent tensor operations before hardware targeting.",
+          "aka": [
+            "HLO",
+            "HLO Graph",
+            "High-Level Optimizer graph"
+          ]
+        },
+        {
+          "term": "opaque compiler barrier",
+          "def": "Boundary created by custom functions that prevents compilers from optimizing surrounding graph operations.",
+          "aka": [
+            "opaque barrier",
+            "compiler barrier",
+            "opaque custom-call wall"
+          ]
+        },
+        {
+          "term": "matrix-unit epilogue fusion",
+          "def": "Merging post-matrix operations like bias additions directly into matrix hardware execution pipelines.",
+          "aka": [
+            "epilogue fusion",
+            "matrix unit epilogue",
+            "epilogue fusions"
+          ]
+        },
+        {
+          "term": "tensor tile-layout mismatch",
+          "def": "Incompatibility between memory data arrangements required by adjacent compiler operations.",
+          "aka": [
+            "tile layout mismatch",
+            "tile-layout mismatches",
+            "tensor tile layout"
+          ]
+        },
+        {
+          "term": "bi-level optimization",
+          "def": "Two-stage optimization framework selecting outer graph boundaries while tuning inner hardware kernels.",
+          "aka": [
+            "bi-level selector",
+            "bi-level framework"
+          ]
+        },
+        {
+          "term": "outer selector",
+          "def": "Algorithmic decision maker that keeps beneficial custom calls while pruning harmful graph barriers.",
+          "aka": [
+            "outer selection",
+            "graph-boundary selection"
+          ]
+        },
+        {
+          "term": "whole-model TPU optimization",
+          "def": "Optimizing entire neural network graph execution rather than isolating individual mathematical kernels.",
+          "aka": [
+            "whole-graph XLA compilation",
+            "XLA compilation"
+          ]
+        },
+        {
+          "term": "HBM retiling traffic",
+          "def": "Excessive high-bandwidth memory access caused by reorganizing tensor layouts between graph steps.",
+          "aka": [
+            "HBM traffic",
+            "HBM retiling",
+            "un-amortized HBM retiling"
+          ]
+        },
+        {
+          "term": "graph-level dispatch repair",
+          "def": "Compiler rewrite that restores missing fused operations without writing manual low-level code.",
+          "aka": [
+            "dispatch repair"
+          ]
+        },
+        {
+          "term": "on-chip vector memory",
+          "def": "High-speed memory located directly on the TPU chip for vector processing operations.",
+          "aka": [
+            "vector memory",
+            "on-chip SRAM",
+            "vector SRAM"
+          ]
+        },
+        {
+          "term": "on-chip Pallas synthesis",
+          "def": "Automated code generation framework compiling high-level Python kernel specifications into hardware execution.",
+          "aka": [
+            "Pallas synthesis",
+            "Pallas kernel",
+            "Pallas kernels"
+          ]
+        },
+        {
+          "term": "Cloud TPU v7x",
+          "def": "Custom Google tensor processing unit chip architecture evaluated in the paper benchmarks.",
+          "aka": [
+            "TPU v7x",
+            "TPU hardware"
+          ]
+        },
+        {
+          "term": "autoregressive decode",
+          "def": "Token-by-token sequence generation process in large language models.",
+          "aka": [
+            "autoregressive decoding",
+            "compiled decode",
+            "TPU decode"
+          ]
+        },
+        {
+          "term": "LoRA training peak memory",
+          "def": "Maximum memory consumed during low-rank adaptation fine-tuning of neural networks.",
+          "aka": [
+            "LoRA training",
+            "peak memory"
+          ]
+        },
+        {
+          "term": "OpenXLA Tokamax",
+          "def": "Baseline optimized cross-entropy kernel library used as a competitive hardware benchmark.",
+          "aka": [
+            "Tokamax",
+            "Tokamax kernel"
+          ]
+        }
+      ],
+      "stress": {
+        "label": "What if custom kernels exhaust vector SRAM?",
+        "targetNode": "n2",
+        "path": [
+          "n2",
+          "n3",
+          "n4"
+        ],
+        "outcome": "contained",
+        "detail": "If a custom kernel exceeds on-chip vector memory, the outer selector detects negative speedup and prunes the boundary. The system falls back to fused graph execution."
+      }
+    },
+    {
+      "type": "crux",
+      "title": "Can compiler boundaries survive full models?",
+      "narration": "Ava: Come on, Brian! Is this compiler trick actually working in real production, or is it just another lab benchmark trick?\nBrian: <sigh> Well, from first principles, whole-graph compilation breaks when custom kernels introduce heavy un-amortized HBM retiling traffic inside large models.\nAva: So AutoKernel proves it on actual Google hardware by automatically routing bottlenecks to algebraic scan rewrites instead?\nBrian: <chuckle> Exactly! It boosts autoregressive decode speed by up to eighty-two percent across major language models while keeping target validation perplexity completely intact.",
+      "i18n": {
+        "zh-CN": "Ava: 哎呀行了，Brian！这个编译器优化到底是在真实生产里管用，还是又一个实验室发论文的跑分花招啊？\nBrian: <sigh> 怎么说呢，从第一性原理来看，一旦自定义算子在整图里引入了大量显存重排开销，编译器加速直接就崩盘了。\nAva: 所以 AutoKernel 在真实 Google 硬件上证明了自己，把瓶颈自动分流给代数扫描重写了？\nBrian: <chuckle> 太对了！它在主流大语言模型上的解码速度直接提升了最高百分之八十二，而且验证困惑度完全不受影响。"
+      },
+      "verdict": {
+        "level": "promising",
+        "stage": 1,
+        "headline": "Proven on TPU v7x silicon benchmarks — but full enterprise scale needs wider testing.",
+        "why": "AutoKernel demonstrates 1.21x to 1.82x speedups on Cloud TPU v7x across Gemma, Qwen, and Llama families, but tests remain confined to controlled research workloads."
+      },
+      "maturity": {
+        "rungs": [
+          "1 · Arch / EDA Paper",
+          "2 · RTL / FPGA Sim",
+          "3 · Test-Chip Silicon",
+          "4 · Risk Production",
+          "5 · High-Volume Mfg"
+        ],
+        "activeRung": 1,
+        "evidenceNote": "ArXiv paper preprint evaluating AutoKernel synthesis on Cloud TPU v7x hardware."
+      },
+      "claimCheck": {
+        "claim": "Bi-level graph boundary optimization eliminates custom kernel overhead to boost TPU decoding by up to 1.82x.",
+        "shown": "Demonstrated 1.21x to 1.82x decode acceleration and 3.0 GiB LoRA memory reduction on Gemma-4, Qwen3, and Llama-3.2.",
+        "missing": "Long-term production dynamic batching workloads and multi-tenant TPU cluster trials are not covered."
+      },
+      "watch": {
+        "up": "Integration into mainstream OpenXLA/Pallas compiler release branch with public benchmarks.",
+        "down": "Compiler updates in base XLA that render bi-level custom call pruning redundant."
+      },
+      "caveat": "Isolated kernel micro-benchmarks do not capture pipeline stalls caused by complex multi-host network interconnects in large TPU pods."
+    },
+    {
+      "type": "advantage",
+      "title": "What this means for you",
+      "narration": "Ava: Right, so what should chip designers and kernel engineers actually change Monday morning, besides complaining about compiler barriers?\nBrian: <chuckle> First, stop tuning kernels in isolation! If your custom call breaks matrix-unit epilogue fusion, you lose all your profit immediately.\nAva: <sigh> Honestly? Most teams just force custom code into production without profiling tile layout mismatch across full models.\nBrian: Exactly! Kernel developers must audit graph boundaries first, relying on graph-level dispatch repair before spending months writing low-level code.",
+      "i18n": {
+        "zh-CN": "Ava: 行行行，那芯片设计师和算子工程师周一上班除了抱怨编译器，到底该干点啥？\nBrian: <chuckle> 首先，赶紧停止孤立地调优单个算子！如果你写的自定义调用切断了矩阵尾部融合，那收益全亏进去了。\nAva: <sigh> 真的，好多团队根本不测整图里的张量切片布局失配，直接就把手写代码往生产环境里推。\nBrian: 没错！算子开发者必须先审查图边界，在动手写底层代码前，先靠图级调度修复把性能抓回来。"
+      },
+      "actionability": "watchlist",
+      "directions": [
+        {
+          "persona": "01 · Silicon & Verification",
+          "oldWay": {
+            "headline": "Isolated Micro-Benchmarking",
+            "steps": [
+              "Write standalone custom kernel",
+              "Measure speedup on isolated block",
+              "Deploy into whole model graph"
+            ],
+            "friction": "Ignores compiler barrier overheads, causing prefill speed regressions up to 9%."
+          },
+          "newWay": {
+            "headline": "Boundary-Aware Verification",
+            "steps": [
+              "Trace full HLO compilation graph",
+              "Verify matrix epilogue preservation",
+              "Prune net-negative custom calls"
+            ],
+            "delta": "Eliminates unexpected full-model slowdowns caused by memory retiling."
+          },
+          "diffExplainer": "The old habit gets cooked because standalone speedups mask compiler barrier creation. The smart move checks graph boundaries before writing assembly.",
+          "blueprint": {
+            "move": "Audit XLA graph traces to detect severed epilogue fusions before committing custom Pallas kernels to production.",
+            "metric": "Matrix-unit epilogue fusion preservation rate",
+            "guardrail": "Apply when: custom call adds compiler boundaries · Skip when: model compiles natively with zero barriers."
+          }
+        },
+        {
+          "persona": "02 · AI Compute Buyer",
+          "oldWay": {
+            "headline": "SRAM Hardware Overprovisioning",
+            "steps": [
+              "Detect high peak training memory",
+              "Upgrade to larger accelerator instances",
+              "Absorb un-optimized memory costs"
+            ],
+            "friction": "Wastes capital on extra GPU/TPU nodes to handle inefficient tile layouts."
+          },
+          "newWay": {
+            "headline": "Layout-Optimized Compute Buying",
+            "steps": [
+              "Profile HBM traffic bottlenecks",
+              "Deploy AutoKernel optimization framework",
+              "Reclaim active memory capacity"
+            ],
+            "delta": "Reduces peak LoRA training memory by up to 3.0 GiB at step parity."
+          },
+          "diffExplainer": "Throwing more hardware at bad memory layouts leaks money. AutoKernel reclaims vector memory space without requiring bigger compute clusters.",
+          "blueprint": {
+            "move": "Evaluate custom-call memory overheads before expanding cloud TPU pod footprint for fine-tuning workloads.",
+            "metric": "Peak memory reduction in GiB",
+            "guardrail": "Apply when: LoRA fine-tuning hits memory ceilings · Skip when: workload is strictly compute bound."
+          }
+        },
+        {
+          "persona": "03 · Kernel & Compiler Eng",
+          "oldWay": {
+            "headline": "Manual Kernel Tuning Grind",
+            "steps": [
+              "Hand-craft inner loops in Pallas",
+              "Manually adjust tensor layout strides",
+              "Re-tune for every model iteration"
+            ],
+            "friction": "Consumes engineering months while risking layout mismatches across graph boundaries."
+          },
+          "newWay": {
+            "headline": "Bi-Level Automated Synthesis",
+            "steps": [
+              "Set HLO boundary selection constraints",
+              "Auto-route to dispatch repair or scans",
+              "Synthesize targeted on-chip kernels"
+            ],
+            "delta": "Delivers 1.21x to 1.82x decode acceleration with perplexity safety."
+          },
+          "diffExplainer": "Manual assembly tuning gets blown out when compiler barriers sever epilogues. Bi-level automation picks the right boundary level for you.",
+          "blueprint": {
+            "move": "Implement bi-level boundary selectors to automate custom call acceptance across compiled transformer graphs.",
+            "metric": "Autoregressive decode throughput multiplier",
+            "guardrail": "Apply when: writing custom operators for TPU v7x · Skip when: default compiler passes achieve peak FLOPS."
+          }
+        }
+      ],
+      "tldr": "AutoKernel proves that whole-graph compiler boundary management matters more than isolated kernel tuning for TPU performance."
+    }
+  ],
+  "faq": [
+    {
+      "q": "Why does writing a faster custom kernel sometimes slow down full TPU models?",
+      "a": "Inserting a custom kernel introduces an opaque compiler barrier in whole-graph compilation. This barrier severs matrix-unit epilogue fusions and creates tensor tile-layout mismatches, forcing expensive memory reads from HBM."
+    },
+    {
+      "q": "How does AutoKernel solve the compiler barrier problem?",
+      "a": "AutoKernel uses bi-level optimization. An outer selector profiles whole-model traces and prunes custom call boundaries that yield net-negative performance, routing remaining bottlenecks to dispatch repairs, scan rewrites, or Pallas kernel synthesis."
+    },
+    {
+      "q": "What performance gains were demonstrated on Cloud TPU v7x?",
+      "a": "AutoKernel achieved 1.21x to 1.82x speedups in autoregressive decode across Gemma-4, Qwen3, and Llama-3.2, while reducing peak LoRA training memory by up to 3.0 GiB."
+    },
+    {
+      "q": "Is AutoKernel ready for immediate enterprise production deployment?",
+      "a": "AutoKernel is currently a research paper demonstration. While results on TPU v7x silicon are promising, widespread adoption requires integration into standard OpenXLA and Pallas toolchains."
+    }
+  ],
+  "quality": {
+    "score": 92,
+    "scoreBefore": 75,
+    "revised": true,
+    "steps": [
+      "editor1:6"
+    ],
+    "errors": [],
+    "warnings": [
+      "idea.numbers",
+      "means.step-len",
+      "means.step-len",
+      "voice.contractions",
+      "voice.contractions",
+      "voice.contractions"
+    ]
+  },
+  "id": "2026-12-24T13-03",
+  "generatedAt": "2026-12-24T13:03:36.147Z",
+  "domain": "chips",
+  "source": {
+    "title": "AutoKernel: Crossing the Opaque Custom-Call Wall via HLO-Boundary-Aware Bi-Level Optimization on Cloud TPU v7x — arXiv cs.AR",
+    "url": "https://arxiv.org/abs/2612.38023"
+  },
+  "image": "episodes/chips/img/dyn-2026-12-24T13-03.jpg",
+  "imageRemote": "https://upload.wikimedia.org/wikipedia/commons/7/79/SSDTR-ASIC_technology.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail_unscaled",
+  "imageSourceId": "wiki:SSDTR-ASIC_technology.jpg",
+  "imageAlt": "Wikipedia (Application-specific integrated circuit): Integrated circuit customized for a specific task"
+}
