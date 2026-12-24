@@ -1327,7 +1327,7 @@ function formatTranscriptHtml(text) {
 
 function buildTtsUrl(lang, dialogueText) {
   const clean = String(dialogueText || "").trim().slice(0, 3200);
-  return `/api/tts?v=2&lang=${encodeURIComponent(lang || "en")}&text=${encodeURIComponent(clean)}`;
+  return `/api/tts?v=3&lang=${encodeURIComponent(lang || "en")}&text=${encodeURIComponent(clean)}`;
 }
 
 function getCachedDialogue(scene, sceneIdx, lang) {

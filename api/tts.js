@@ -92,9 +92,9 @@ export const VOICE_PAIRS = {
   uz: ["uz-UZ-MadinaNeural", "uz-UZ-SardorNeural"],
   vi: ["vi-VN-HoaiMyNeural", "vi-VN-NamMinhNeural"],
   yue: ["zh-HK-HiuGaaiNeural", "zh-HK-WanLungNeural"],
-  zh: ["zh-CN-XiaoxiaoNeural", "zh-CN-YunxiNeural"],
-  "zh-CN": ["zh-CN-XiaoxiaoNeural", "zh-CN-YunxiNeural"],
-  "zh-TW": ["zh-TW-HsiaoChenNeural", "zh-TW-YunJheNeural"],
+  zh: ["zh-CN-XiaoyiNeural", "zh-CN-YunxiNeural"],
+  "zh-CN": ["zh-CN-XiaoyiNeural", "zh-CN-YunxiNeural"],
+  "zh-TW": ["zh-TW-HsiaoYuNeural", "zh-TW-YunJheNeural"],
   zu: ["zu-ZA-ThandoNeural", "zu-ZA-ThembaNeural"],
 };
 
@@ -318,7 +318,7 @@ function buildExpressiveGeminiTurns(turns, lang) {
 
     let style;
     if (isAva && idx === 0) {
-      style = "warm, casual, intriguing podcast host chatting spontaneously with a close friend across a coffee table, natural everyday rhythm, never newsreader";
+      style = "young 22-year-old woman with a sweet, playful, subtly sultry and captivating voice, bright youthful timbre with soft breathy warmth, audible smile, close-mic intimacy, lively charming lilt, never mature or newsreader";
       if (!hasTag) {
         // Add a subtle conversational pause at the first natural clause break
         const m = txt.match(/^(.{10,55}?(?:[,，?？!！]|--|\.\.\.))(\s*.{10,})$/);
@@ -330,7 +330,7 @@ function buildExpressiveGeminiTurns(turns, lang) {
         txt = `${h % 2 === 0 ? "<chuckle>" : "<breath>"} ${txt}`;
       }
     } else if (isAva) {
-      style = "amused, playful, dry sarcastic wit, laughing lightly while teasing her geeky co-host on an unscripted chat show";
+      style = "sweet, mischievous, playfully sultry young woman in her early twenties giggling softly, bright honeyed voice with silky breathy charm and cheeky youthful sparkle, teasing her geeky co-host effortlessly";
       if (!hasTag) {
         txt = `${h % 3 === 0 ? "<laugh>" : "<chuckle>"} ${txt}`;
       }
@@ -354,10 +354,14 @@ function buildExpressiveGeminiTurns(turns, lang) {
   });
 }
 
-export async function synthesizeGeminiStudioWav(text, lang = "en", apiKey = process.env.GEMINI_API_KEY, preferLite = false) {
+const GEMINI_FEMALE_VOICES = new Set(["Leda", "Achernar", "Zephyr", "Autonoe", "Despina"]);
+
+export async function synthesizeGeminiStudioWav(text, lang = "en", apiKey = process.env.GEMINI_API_KEY, preferLite = false, femaleVoiceName = "Leda") {
   if (!apiKey) return null;
   const turns = parseDialogueTurns(text);
   if (!turns.length) return null;
+
+  const chosenFemale = GEMINI_FEMALE_VOICES.has(femaleVoiceName) ? femaleVoiceName : "Leda";
 
   // Ensure both speakers exist if single-turn text was passed
   const hasAva = turns.some((t) => t.spk === "ava");
@@ -366,11 +370,11 @@ export async function synthesizeGeminiStudioWav(text, lang = "en", apiKey = proc
   const speechConfig = (hasAva && hasBrian)
     ? {
         speakers: [
-          { speaker: "Ava", voice: "Aoede" },
+          { speaker: "Ava", voice: chosenFemale },
           { speaker: "Brian", voice: "Puck" },
         ],
       }
-    : [{ voice: hasAva ? "Aoede" : "Puck" }];
+    : [{ voice: hasAva ? chosenFemale : "Puck" }];
 
   const models = preferLite
     ? ["gemini-3.8-flash-lite-tts", "gemini-3.8-flash-tts"]
@@ -408,7 +412,7 @@ export async function synthesizeGeminiStudioWav(text, lang = "en", apiKey = proc
       if (last?.data) {
         const wavBuf = stripTrailingWavChunks(Buffer.from(last.data, "base64"));
         if (wavBuf.length > 1024) {
-          return { buffer: wavBuf, mimeType: "audio/wav", engine: model };
+          return { buffer: wavBuf, mimeType: "audio/wav", engine: model, voicePair: `${chosenFemale}+Puck` };
         }
       }
       lastErr = new Error(`${model}: empty audio output`);
@@ -741,11 +745,11 @@ export async function synthesizeDualHostMp3(text, lang = "en") {
     if (!cleaned) return Buffer.alloc(0);
     const isFemale = t.spk === "ava";
     const voice = isFemale ? femaleVoice : maleVoice;
-    // Female (Sharp Queen): lively +5% ± 2%, +1Hz; Male (Mars Geek): energetic +4% ± 2%, -1Hz
-    const baseRate = isFemale ? 5 : 4;
+    // Female (Sweet Playful Young Host): lively +6% ± 2%, +5Hz; Male (Mars Geek): energetic +4% ± 2%, -1Hz
+    const baseRate = isFemale ? 6 : 4;
     const rateVal = baseRate + jitter(`${lang}:${idx}:${cleaned.slice(0, 24)}`, -2, 2);
     const rate = `${rateVal >= 0 ? "+" : ""}${rateVal}%`;
-    const pitch = isFemale ? "+1Hz" : "-1Hz";
+    const pitch = isFemale ? "+5Hz" : "-1Hz";
 
     for (let attempt = 0; attempt < 3; attempt++) {
       try {
@@ -874,13 +878,16 @@ export default async function handler(req, res) {
       return res.end("Missing text or episode identifier");
     }
 
+    const fvoice = String(body.fvoice || u.searchParams.get("fvoice") || "Leda").trim();
+
     // Tier 1: Studio NotebookLM-grade multi-speaker acting via Gemini 3.8 TTS (lite-tts for fast homepage previews, flash-tts for full reader)
-    const geminiOut = await synthesizeGeminiStudioWav(text, lang, process.env.GEMINI_API_KEY, preferLite);
+    const geminiOut = await synthesizeGeminiStudioWav(text, lang, process.env.GEMINI_API_KEY, preferLite, fvoice);
     if (geminiOut?.buffer) {
       res.setHeader("Content-Type", geminiOut.mimeType);
       res.setHeader("Content-Length", String(geminiOut.buffer.length));
       res.setHeader("Accept-Ranges", "bytes");
       res.setHeader("X-TTS-Engine", geminiOut.engine);
+      res.setHeader("X-TTS-Voice", geminiOut.voicePair || "Leda+Puck");
       res.setHeader("Cache-Control", "public, max-age=31536000, s-maxage=31536000, immutable");
       res.statusCode = 200;
       return res.end(geminiOut.buffer);
