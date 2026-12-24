@@ -822,10 +822,8 @@ async function publishToLinkedIn(pkg, { domain, ep }, ledger, { force = false } 
   const token = process.env.LINKEDIN_ACCESS_TOKEN?.trim();
   const author = process.env.LINKEDIN_AUTHOR_URN?.trim();
   if (!token || !author) return { status: "queued_manual_copy", reason: "LINKEDIN_ACCESS_TOKEN not configured" };
-  const day = new Date().getUTCDay();
-  if (!force && (day === 0 || day === 6)) return { status: "skipped_weekend", reason: "LinkedIn restricted to weekday B2B windows" };
-  if (!force && countRecentDeliveries(ledger, "linkedin", 22) >= 1) return { status: "skipped_cap", reason: "1/day LinkedIn cap reached" };
-  if (!force && countRecentDeliveries(ledger, "linkedin", 168) >= 4) return { status: "skipped_cap", reason: "4/week LinkedIn cap reached" };
+  if (!force && countRecentDeliveries(ledger, "linkedin", 24) >= 2) return { status: "skipped_cap", reason: "2/day LinkedIn cap reached" };
+  if (!force && hoursSinceLastDelivery(ledger, "linkedin") < 6.0) return { status: "skipped_cooldown", reason: "<6.0h since last LinkedIn post" };
 
   let imageUrn = null;
   try {
@@ -886,6 +884,7 @@ async function publishToThreads(pkg, { domain, ep }, ledger, { force = false } =
   const token = process.env.THREADS_ACCESS_TOKEN?.trim();
   if (!uid || !token) return { status: "queued_web_intent", reason: "THREADS_ACCESS_TOKEN not configured" };
   if (!force && countRecentDeliveries(ledger, "threads", 24) >= 4) return { status: "skipped_cap", reason: "24h cap (4) reached" };
+  if (!force && hoursSinceLastDelivery(ledger, "threads") < 2.2) return { status: "skipped_cooldown", reason: "<2.2h cooldown" };
 
   const publishContainer = async (params) => {
     const body = new URLSearchParams({ ...params, access_token: token });

@@ -99,7 +99,7 @@ Every post is generated and audited against the **exact `America/Los_Angeles` (P
 
 | Platform | Automation Mode | Hard Cadence Cap | Casual Friend-Chat Format | Optimal Windows (UTC) |
 |---|---|---|---|---|
-| **LinkedIn** | Official Posts API (`/rest/posts` + `/rest/images` native PNG upload) | **Max 1/day, 4/week** (never every few hours) | **Unique Casual Story + Native Diagram PNG (`240–700` prose chars):** Different article AND different story archetype every day. Short 3–14 word lines, 80% how I feel (holiday-aware during `Dec 24 – Jan 3`), 0 brochure bullets, fresh casual question at the end. | `13:30–16:30` UTC |
+| **LinkedIn** | Official Posts API (`/rest/posts` + `/rest/images` native PNG upload) | **Max 2/day** (`>= 6h` gap, 7 days/week incl. weekends & holidays) | **Unique Casual Story + Native Diagram PNG (`240–700` prose chars):** Different article AND different story archetype every slot. Short 3–14 word lines, 80% how I feel (PST time-of-day & holiday-aware), 0 brochure bullets, fresh casual question at the end. | `8:15 AM` & `4:30 PM` / `8:00 PM` PST |
 | **Bluesky** | Official AT Proto (`uploadBlob` + `createRecord`) | **4–5/day max** (`>= 2.2h` gap) | **3 short breezy skeets (`90–235` chars each):** Fresh article & fresh casual mood each slot + native Diagram PNG. | `13:30`, `16:30`, `19:45`, `00:45` UTC |
 | **Threads** | Official Graph API (`/{id}/threads` with `media_type=IMAGE`) | **3–4/day max** (`<= 360` chars/post) | **2 short airy posts:** Post 1 (native Diagram PNG, `0` URLs) + Post 2 (link + fresh casual question). | `13:30`, `16:30`, `00:45` UTC |
 | **Telegram** | Official Bot API (`sendPhoto` to `@zephyrbrief`) | **4–6/day max** | **Short Friend Note + Diagram Photo (`sendPhoto`).** | With each 4x/day slot |
