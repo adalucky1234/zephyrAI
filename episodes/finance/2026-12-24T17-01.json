@@ -1,0 +1,469 @@
+{
+  "headline": "Loss-Versus-Rebalancing for Proprietary AMMs",
+  "scenes": [
+    {
+      "type": "system",
+      "title": "Proprietary Market Maker Plumbing",
+      "narration": "Ava: Wait, hold on.. <short pause> so people actually figured out how to measure pool drainage on these custom exchanges?\nBrian: Yeah, from first principles! It maps the exact price path against local depth measures to catch toxic order flow.\nAva: <laugh> Right, so basically it's high-speed accounting for people who trade digital tokens in their sleep.\nBrian: Exactly, and when you cut the information lag, the expected charge drops right down.",
+      "i18n": {
+        "zh-CN": "Ava: 等等，等等......<短暂的停顿>所以人们实际上弄清楚了如何在这些自定义交易所上测量池排水？\n布莱恩：是的，从第一原理开始！它根据当地深度措施绘制准确的价格路径，以捕捉有毒订单流。\nAva: <笑>是的，所以基本上它是对在睡梦中交易数字代币的人进行高速记账。\n布莱恩：没错，当你减少信息滞后时，预期费用就会下降。"
+      },
+      "hook": "Proprietary automated market makers reprice pools around fair value, transforming standard curve arbitrage into time-window charges.",
+      "signals": [
+        {
+          "value": "2σ\\sqrt{L}",
+          "label": "Bachelier strangle charge formula"
+        }
+      ],
+      "layers": [
+        {
+          "id": "l1",
+          "label": "Macro Trigger",
+          "boundary": false
+        },
+        {
+          "id": "l2",
+          "label": "Custodian Plumbing",
+          "boundary": true
+        },
+        {
+          "id": "l3",
+          "label": "Risk Gate",
+          "boundary": false
+        },
+        {
+          "id": "l4",
+          "label": "Repricing",
+          "boundary": false
+        }
+      ],
+      "nodes": [
+        {
+          "id": "n1",
+          "layer": "l1",
+          "label": "Fair value estimate",
+          "badge": "TRIGGER",
+          "tone": "input",
+          "crux": false,
+          "plainName": "price estimation",
+          "plain": "A maker tracks the true underlying asset price to set quotes.",
+          "intuition": "Think of it like setting the price tag on a shelf based on what items actually cost down the street.",
+          "deep": "The proprietary market maker continuously updates its fair-value estimate using real-time price feeds, driving subsequent quote adjustments across the pool. This estimation forms the baseline for all incoming order evaluations and inventory balancing strategies.",
+          "mechanism": "Generates continuous baseline pricing signals for downstream liquidity pools.",
+          "constraint": "Subject to data latency and oracle propagation delays."
+        },
+        {
+          "id": "n2",
+          "layer": "l1",
+          "label": "Quote ladder deployment",
+          "badge": "INSTITUTION",
+          "tone": "core",
+          "crux": false,
+          "plainName": "quote placement",
+          "plain": "Makers deploy a ladder of buy and sell quotes around the estimated price.",
+          "intuition": "Imagine laying out stepping stones at different distances so customers can buy or sell at various price levels.",
+          "deep": "Quotes are arranged in a structured ladder that mirrors local depth measures, establishing the immediate liquidity profile. If left uncentred, the quote ladder suffers severe divergence as market prices drift.",
+          "mechanism": "Establishes structured liquidity bands across the trading range.",
+          "constraint": "Fixed ladders accumulate structural loss if asset prices trend away."
+        },
+        {
+          "id": "n3",
+          "layer": "l2",
+          "label": "Atomic depth measure",
+          "badge": "CUSTODIAN",
+          "tone": "lever",
+          "crux": true,
+          "plainName": "liquidity measure",
+          "plain": "The system integrates price movement against the exact depth of liquidity.",
+          "intuition": "Picture measuring how much water drains through specific holes in a dam as the river rises and falls.",
+          "deep": "Integrating the price's local time against the atomic depth measure yields the true loss-versus-rebalancing identity. This calculation captures the exact transfer of wealth from passive liquidity providers to informed arbitrageurs.",
+          "mechanism": "Quantifies cumulative adverse selection losses via local time integration.",
+          "constraint": "Requires continuous tracking of high-frequency price paths."
+        },
+        {
+          "id": "n4",
+          "layer": "l2",
+          "label": "Information lag filter",
+          "badge": "REGULATOR",
+          "tone": "guard",
+          "crux": false,
+          "plainName": "delay filter",
+          "plain": "A time lag determines when informed traders can interact with the pool.",
+          "intuition": "Think of a bouncer who lets fast runners through only after a brief pause so others have a chance.",
+          "deep": "The information lag parameter dictates the timing window between price updates and taker execution. Shorter lags reduce the proprietary market maker's exposure to toxic order flow and lower overall charges.",
+          "mechanism": "Controls the execution window for latency-sensitive arbitrageurs.",
+          "constraint": "Vulnerable to builder-side transaction ordering manipulation."
+        },
+        {
+          "id": "n5",
+          "layer": "l3",
+          "label": "Re-centring engine",
+          "badge": "LEAKAGE",
+          "tone": "core",
+          "crux": false,
+          "plainName": "pool rebalancing",
+          "plain": "Frequent re-centring converts structural drift into manageable per-window fees.",
+          "intuition": "Like adjusting your steering wheel every few seconds to stay in the middle of a winding lane.",
+          "deep": "Re-centring the quote ladder at every update transforms continuous tracking loss into a discrete charge per window. This mechanism protects the pool from runaway divergence during high-volatility regimes.",
+          "mechanism": "Resets the midpoint of active quote bands to neutralize directional drift.",
+          "constraint": "Frequent updates increase gas overhead and protocol transaction costs."
+        },
+        {
+          "id": "n6",
+          "layer": "l4",
+          "label": "Net charge settlement",
+          "badge": "REPRICING",
+          "tone": "outcome",
+          "crux": false,
+          "plainName": "fee settlement",
+          "plain": "The final execution settles the net charge minus the half spread.",
+          "intuition": "Think of settling your tab at the end of the night after accounting for tips and service fees.",
+          "deep": "The net outcome combines the expected charge with the half spread, yielding the final payout profile resembling a Bachelier strangle. This settles the economic balance between maker protection and taker execution.",
+          "mechanism": "Finalizes payouts and fee distributions based on realized volatility and lag.",
+          "constraint": "Subject to builder-side ordering conditions for zero gross loss."
+        }
+      ],
+      "edges": [
+        {
+          "from": "n1",
+          "to": "n2",
+          "label": "drives",
+          "effect": "flow"
+        },
+        {
+          "from": "n2",
+          "to": "n3",
+          "label": "feeds",
+          "effect": "flow"
+        },
+        {
+          "from": "n3",
+          "to": "n4",
+          "label": "caps",
+          "effect": "inhibit"
+        },
+        {
+          "from": "n4",
+          "to": "n5",
+          "label": "triggers",
+          "effect": "flow"
+        },
+        {
+          "from": "n5",
+          "to": "n6",
+          "label": "settles",
+          "effect": "flow"
+        },
+        {
+          "from": "n2",
+          "to": "n5",
+          "label": "leaks",
+          "effect": "fault"
+        }
+      ],
+      "flow": [
+        "n1",
+        "n2",
+        "n3",
+        "n4",
+        "n5",
+        "n6"
+      ],
+      "explain": {
+        "oneLine": "Custom automated pools track price paths and re-centring windows to calculate exact trading losses.",
+        "analogy": "Think of running a fruit stand where you constantly adjust prices based on how fast the market moves outside.",
+        "flowSummary": "Makers estimate fair prices and deploy quote ladders that feed into depth measures. Information lags and re-centring engines then control adverse selection before settling net charges.",
+        "flowPhases": [
+          {
+            "title": "Setting up the price ladder",
+            "nodeIds": [
+              "n1",
+              "n2"
+            ],
+            "detail": "The process begins when the maker generates a fair value estimate using real-time price feeds. This baseline drives the quote ladder deployment across structured liquidity bands. If left uncentred, this setup accumulates structural loss as market prices drift away from the initial anchor."
+          },
+          {
+            "title": "Integrating depth and lag",
+            "nodeIds": [
+              "n3",
+              "n4"
+            ],
+            "detail": "The atomic depth measure integrates price movement against local time to quantify adverse selection. Meanwhile, the information lag filter controls the execution window for latency-sensitive traders. This crucial turning point determines how much toxic order flow penetrates the pool's defences."
+          },
+          {
+            "title": "Re-centring and final settlement",
+            "nodeIds": [
+              "n5",
+              "n6"
+            ],
+            "detail": "The re-centring engine resets quote midpoints to convert continuous drift into manageable window charges. Finally, net charge settlement finalizes the payout profile, balancing maker protection against taker execution costs across the network."
+          }
+        ],
+        "whyCare": "Understanding pool repricing helps investors minimize hidden trading losses in decentralized exchanges."
+      },
+      "glossary": [
+        {
+          "term": "fair-value estimate",
+          "def": "The baseline price calculated from real-time feeds to anchor automated market maker quotes.",
+          "aka": [
+            "fair value estimate"
+          ]
+        },
+        {
+          "term": "quote ladder",
+          "def": "A structured array of buy and sell orders deployed at discrete price intervals.",
+          "aka": [
+            "quote ladders"
+          ]
+        },
+        {
+          "term": "atomic depth measure",
+          "def": "A mathematical representation of liquidity concentration used to integrate price local time.",
+          "aka": [
+            "depth measures"
+          ]
+        },
+        {
+          "term": "loss-versus-rebalancing",
+          "def": "The economic cost incurred by liquidity providers due to adverse selection by faster traders.",
+          "aka": [
+            "LVR"
+          ]
+        },
+        {
+          "term": "information lag",
+          "def": "The time delay between a price update and a taker's ability to execute trades.",
+          "aka": [
+            "information lags"
+          ]
+        },
+        {
+          "term": "re-centring",
+          "def": "The act of shifting quote bands back to the current fair-value midpoint to limit drift.",
+          "aka": [
+            "re-centring engine"
+          ]
+        },
+        {
+          "term": "Bachelier strangle",
+          "def": "An option-like payout profile that characterizes the expected net charge in proprietary pools.",
+          "aka": [
+            "strangle payout"
+          ]
+        },
+        {
+          "term": "builder-side ordering",
+          "def": "Block builder transaction sequencing that supplies timing conditions for zero gross loss.",
+          "aka": [
+            "builder ordering"
+          ]
+        },
+        {
+          "term": "local time",
+          "def": "A stochastic measure of how long a price spends at specific asset levels.",
+          "aka": [
+            "price local time"
+          ]
+        },
+        {
+          "term": "adverse selection",
+          "def": "The risk of trading against informed counterparties who exploit stale prices.",
+          "aka": [
+            "toxic order flow"
+          ]
+        },
+        {
+          "term": "half-spread",
+          "def": "The distance between the mid-market price and the quoted execution price.",
+          "aka": [
+            "spread"
+          ]
+        }
+      ],
+      "stress": {
+        "label": "What if latency spikes during high volatility?",
+        "targetNode": "n4",
+        "path": [
+          "n4",
+          "n5",
+          "n6"
+        ],
+        "outcome": "exposed",
+        "detail": "A sudden latency spike widens the information lag, allowing arbitrageurs to drain liquidity before the re-centring engine can respond. This exposes the pool to severe adverse selection losses."
+      }
+    },
+    {
+      "type": "crux",
+      "title": "Does this math actually stop pool drainage in practice?",
+      "narration": "Ava: Okay, so the math looks super clean on paper, but does it survive actual blockchain chaos?\nBrian: <sigh> That's the real kicker. It works for Brownian motion models, but builder-side ordering adds wild variables.\nAva: <chuckle> Right, so theory says zero loss, but reality says gas spikes and front-running.\nBrian: Exactly, the equations hold up only when latency is perfectly balanced between maker and taker.",
+      "i18n": {
+        "zh-CN": "Ava: 好吧，数学在纸上看起来非常干净，但它能在实际的区块链混乱中幸存下来吗？\nBrian: <叹气>这才是真正的亮点。它适用于布朗运动模型，但构建器端排序增加了野生变量。\n艾娃：<轻笑>是的，所以理论说零损失，但现实说气体峰值和抢先交易。\nBrian: 确实，只有当制造者和接受者之间的延迟完全平衡时，这些方程才成立。"
+      },
+      "verdict": {
+        "level": "promising",
+        "stage": 2,
+        "headline": "Rigorous on-chain market math — but relies on strict timing assumptions.",
+        "why": "The paper proves exact loss-versus-rebalancing identities, but real-world execution depends heavily on builder-side transaction ordering."
+      },
+      "maturity": {
+        "rungs": [
+          "1 · Market Commentary",
+          "2 · Desk Anecdote",
+          "3 · Historical Backtest",
+          "4 · Live Cross-Market Data",
+          "5 · Audited Filing / Enforcement"
+        ],
+        "activeRung": 3,
+        "evidenceNote": "Mathematical proofs validated via local time integration and Brownian price simulations."
+      },
+      "claimCheck": {
+        "claim": "Proprietary automated market makers eliminate loss-versus-rebalancing under specific timing conditions.",
+        "shown": "Derived exact mathematical identity comparing constant-function curves with replenished quote ladders.",
+        "missing": "Empirical validation across high-congestion mainnet environments with variable builder latency."
+      },
+      "watch": {
+        "up": "An independent quantitative team backtests the model successfully on live mainnet data.",
+        "down": "Builder-side MEV extraction proves to override the theoretical information lag bounds."
+      },
+      "caveat": "The mathematical proofs assume idealized Brownian price paths and symmetric latency, which rarely persist during high-stress market events."
+    },
+    {
+      "type": "advantage",
+      "title": "Actionable strategies for trading desks and funds",
+      "narration": "Ava: So what's the takeaway for folks actually managing money out there?\nBrian: Stop treating custom pools like static curves and start factoring information lag into your risk models.\nAva: <laugh> Translation: upgrade your plumbing before the arbitrage bots eat your lunch.\nBrian: Precisely, smart desks need to monitor local depth measures in real-time.",
+      "i18n": {
+        "zh-CN": "艾娃：那么，对于那些真正管理资金的人来说，有什么收获呢？\nBrian: 停止将自定义池视为静态曲线，并开始将信息滞后因素纳入您的风险模型中。\nAva: <笑>翻译：在套利机器人吃掉你的午餐之前升级你的管道。\nBrian: 准确地说，智能办公桌需要实时监控本地深度测量值。"
+      },
+      "actionability": "watchlist",
+      "directions": [
+        {
+          "persona": "01 · Risk & Quant Desk",
+          "oldWay": {
+            "headline": "Static curve assumption trap",
+            "steps": [
+              "Deploy fixed curve pools",
+              "Ignore local time drift",
+              "Absorb toxic order loss"
+            ],
+            "friction": "Passive liquidity providers suffer continuous unhedged loss from latency-skewed arbitrage."
+          },
+          "newWay": {
+            "headline": "Dynamic quote ladder management",
+            "steps": [
+              "Track atomic depth",
+              "Calibrate lag filters",
+              "Optimize re-centring"
+            ],
+            "delta": "Transforms continuous adverse selection into bounded, measurable per-window charges."
+          },
+          "diffExplainer": "The old static curve habit gets cooked by faster takers because it ignores local price drift. Dynamic re-centring turns that bleeding wound into a clean fee structure.",
+          "blueprint": {
+            "move": "Audit your automated pool quoting strategy against real-time depth measures and adjust information lag parameters.",
+            "metric": "Net charge per trading window",
+            "guardrail": "Apply when volatility is moderate and builder ordering is stable · Skip/Watch out when network congestion causes extreme latency spikes."
+          }
+        },
+        {
+          "persona": "02 · Fintech & Bank Exec",
+          "oldWay": {
+            "headline": "Legacy exchange architecture",
+            "steps": [
+              "Rely on delayed feeds",
+              "Manual pool adjustments",
+              "High slippage tolerance"
+            ],
+            "friction": "Outdated execution loops expose institutional treasury vaults to predatory market makers."
+          },
+          "newWay": {
+            "headline": "Automated pool repricing",
+            "steps": [
+              "Integrate fair-value feeds",
+              "Automate quote ladders",
+              "Enforce strict lag limits"
+            ],
+            "delta": "Reduces structural capital leakage during high-frequency volatility events."
+          },
+          "diffExplainer": "Manual pool adjustments leave institutional funds wide open to front-running bots. Automated repricing systems lock down execution windows before leakage occurs.",
+          "blueprint": {
+            "move": "Review treasury liquidity integration and verify that automated market maker hooks include latency safeguards.",
+            "metric": "Execution slippage percentage",
+            "guardrail": "Apply when deploying capital to custom on-chain pools · Skip/Watch out when liquidity depth is exceptionally thin."
+          }
+        },
+        {
+          "persona": "03 · Capital Allocator",
+          "oldWay": {
+            "headline": "Blind yield chasing",
+            "steps": [
+              "Allocate to static pools",
+              "Ignore adverse selection",
+              "Trust nominal APY metrics"
+            ],
+            "friction": "Nominal yields get completely wiped out by invisible loss-versus-rebalancing drag."
+          },
+          "newWay": {
+            "headline": "Metric-driven liquidity allocation",
+            "steps": [
+              "Analyze local time risk",
+              "Verify re-centring rules",
+              "Select managed prop pools"
+            ],
+            "delta": "Protects principal by selecting pools with verified information lag controls."
+          },
+          "diffExplainer": "Chasing headline yields without checking pool mechanics is a fast ticket to losing principal. Smart allocators demand rigorous local time accounting before committing capital.",
+          "blueprint": {
+            "move": "Inquire with fund managers about their specific loss-versus-rebalancing mitigation protocols and execution lag limits.",
+            "metric": "Sharpe ratio net of rebalancing loss",
+            "guardrail": "Apply when evaluating new decentralized finance yield products · Skip/Watch out when underlying pool math is opaque or self-reported."
+          }
+        }
+      ],
+      "tldr": "Mastering local-time pool repricing turns invisible liquidity drainage into measurable, manageable trading charges."
+    }
+  ],
+  "faq": [
+    {
+      "q": "What is the primary difference between constant-function market makers and proprietary automated market makers?",
+      "a": "Constant-function market makers quote a fixed curve regardless of external price movements, whereas proprietary automated market makers are on-chain pools repriced dynamically by a maker around fair-value estimates."
+    },
+    {
+      "q": "How does local time integration help calculate loss-versus-rebalancing?",
+      "a": "Integrating the asset price's local time against the atomic depth measure provides an exact mathematical identity for the cumulative adverse selection losses suffered by liquidity providers."
+    },
+    {
+      "q": "What role does information lag play in determining pool charges?",
+      "a": "When quotes are centred at fair value and an informed taker trades at the end of the window, a shorter information lag lowers the proprietary market maker's expected charge."
+    },
+    {
+      "q": "Under what conditions can gross loss-versus-rebalancing be reduced to zero?",
+      "a": "On Ethereum, builder-side transaction ordering supplies the necessary timing condition when both maker and taker have equal latency and submit orders immediately upon receiving information."
+    }
+  ],
+  "quality": {
+    "score": 89,
+    "scoreBefore": 89,
+    "revised": false,
+    "steps": [],
+    "errors": [],
+    "warnings": [
+      "map.label-len",
+      "exp.deep-thin",
+      "gloss.phase-thin",
+      "voice.contractions",
+      "voice.contractions",
+      "voice.length",
+      "voice.contractions"
+    ]
+  },
+  "id": "2026-12-24T17-01",
+  "generatedAt": "2026-12-24T17:01:46.872Z",
+  "domain": "finance",
+  "source": {
+    "title": "Loss-Versus-Rebalancing for Proprietary AMMs: A Local-Time Comparison with Constant-Function Market Makers — arXiv q-fin",
+    "url": "https://arxiv.org/abs/2612.39489"
+  },
+  "image": "episodes/finance/img/dyn-2026-12-24T17-01.jpg",
+  "imageRemote": "https://upload.wikimedia.org/wikipedia/commons/1/13/Women_in_Waldorf-Astoria.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail_unscaled",
+  "imageSourceId": "wiki:Women_in_Waldorf-Astoria.jpg",
+  "imageAlt": "Wikipedia (Ticker tape): Digital communication media"
+}

@@ -1,34 +1,43 @@
 {
-  "headline": "Codelets Cut Host Latency With Device-Side Task Graph",
+  "headline": "Arm Hackintosh: Running macOS on 128-Core Ampere Chips",
   "scenes": [
     {
       "type": "system",
-      "title": "Device-Side Asynchronous Execution Architecture",
-      "narration": "Ava: Wait, hold on.. <short pause> you're telling me host processors had to micro-manage every single sub-task on the accelerator?\nBrian: Exactly! Traditional GPU code forces the host thread to enqueue every operation, which creates massive latency bottlenecks during dynamic workloads.\nAva: <chuckle> So instead of calling back to the host every millisecond, the chip handles its own graph right on die?\nBrian: <laugh> That's the whole magic! The controller thread dispatches local codelets, builds an on-chip graph, and syncs automatically.",
+      "title": "Arm64 Server Silicon and Metal Graphics Stack Map",
+      "narration": "Ava: Wait, hold on.. <short pause> did someone seriously just boot macOS on a giant server chip using a completely separate graphics card?\nBrian: <laugh> They really did! By leveraging standard boot firmware and open driver layers, they bypassed locked silicon designs to run raw server cores.\nAva: <chuckle> Take off your spacesuit for two seconds, Brian—is this actually daily driver material, or just high-end nerd acrobatics for video views?\nBrian: From first principles, decoupling massive multi-core execution from custom memory silicon proves open hardware can match locked consumer workstations for compute pipelines.",
       "i18n": {
-        "zh-CN": "Ava: 等等，等等......<短暂停顿>你是在告诉我主机处理器必须对加速器上的每一个子任务进行微观管理？\n布莱恩：没错！传统 GPU 代码强制主机线程对每个操作进行排队，这在动态工作负载期间造成了巨大的延迟瓶颈。\nAva: <轻笑>所以芯片不是每毫秒回调一次主机，而是直接在芯片上处理自己的图形？\n布莱恩：<笑>这就是整个魔法！控制器线程调度本地小代码、构建片上图并自动同步。"
+        "zh-CN": "Ava: 等等，等等……<短暂停顿>有人认真地使用完全独立的显卡在巨大的服务器芯片上启动 macOS 吗？\n布莱恩：<笑>他们真的做到了！通过利用标准启动固件和开放驱动程序层，他们绕过了锁定的芯片设计来运行原始服务器核心。\n艾娃：<轻笑>脱掉宇航服两秒钟，布莱恩——这实际上是日常驾驶材料，还是只是视频观看的高端书呆子杂技？\nBrian: 从基本原理来看，将大规模多核执行与定制内存芯片解耦证明开放硬件可以与锁定的消费者工作站的计算管道相匹配。"
       },
-      "hook": "Traditional heterogeneous computing locks device controllers into synchronous host wait loops during dynamic task discovery.",
-      "signals": [],
+      "hook": "Engineers bypassed vendor silicon constraints by booting Apple's kernel on generic enterprise Arm hardware paired with discrete graphics acceleration.",
+      "signals": [
+        {
+          "value": "128 Cores",
+          "label": "Socketed enterprise Arm execution cores"
+        },
+        {
+          "value": "128 Lanes",
+          "label": "PCIe expansion bus connectivity"
+        }
+      ],
       "layers": [
         {
           "id": "l1",
-          "label": "Spec / Instruction Fetch",
+          "label": "Instruction Fetch & Boot",
           "boundary": false
         },
         {
           "id": "l2",
-          "label": "Compute / Tensor Core",
+          "label": "Arm CPU & GPU Compute",
           "boundary": true
         },
         {
           "id": "l3",
-          "label": "SRAM & HBM Hierarchy",
+          "label": "Memory & PCIe Hierarchy",
           "boundary": false
         },
         {
           "id": "l4",
-          "label": "Interconnect / Signoff",
+          "label": "Interconnect & Metal Signoff",
           "boundary": false
         }
       ],
@@ -36,337 +45,332 @@
         {
           "id": "n1",
           "layer": "l1",
-          "label": "Host Dispatch Thread",
-          "badge": "FETCH",
+          "label": "UEFI Boot Initialization",
+          "badge": "UEFI BOOT",
           "tone": "input",
           "crux": false,
-          "plainName": "host processor starter",
-          "plain": "Triggers the top level task offload from the main central processing unit to the accelerator.",
-          "intuition": "Think of it like a restaurant manager handing the day's main event menu to the head kitchen chef.",
-          "deep": "The host dispatch thread initiates top-level accelerator commands across host latency bottleneck boundaries. Under traditional heterogeneous programming, every sub-task requires host thread intervention. This architecture hands control off to an internal device controller thread.",
-          "mechanism": "Delegates macro-kernel launches across the host-accelerator memory bus.",
-          "constraint": "Incurs host-to-device round-trip latency if forced to manage sub-tasks."
+          "plainName": "System startup bootloader",
+          "plain": "Loads standard server firmware to initiate operating system bootstrap without custom proprietary coprocessors.",
+          "intuition": "Think of it like using a master skeleton key to unlock a house built for custom smart keycards.",
+          "deep": "The boot mechanism uses standardized UEFI firmware to initialize the platform topology, handing off CPU state directly to boot arguments. Standard device trees replace internal proprietary bootROM handshake protocols. Engineers verify early UART console logs to catch early boot panic faults before memory mapping finishes.",
+          "mechanism": "Initializes basic CPU registers and device trees via standard firmware routines.",
+          "constraint": "Requires manual overrides of device verification structures."
         },
         {
           "id": "n2",
           "layer": "l1",
-          "label": "Device Controller",
+          "label": "XNU Kernel Bootstrap",
           "badge": "FETCH",
           "tone": "core",
           "crux": false,
-          "plainName": "chip internal coordinator",
-          "plain": "Runs inside the chip to schedule micro tasks without calling back to the main CPU.",
-          "intuition": "Think of it like an assistant chef running line orders right in the kitchen instead of walking out to ask management.",
-          "deep": "The device controller thread manages fine-grained work directly on the chip without round-tripping to host memory. It acts as an internal orchestrator that launches an asynchronous codelet using specialized compiler stub functions. This avoids constant host thread wakeups during dynamic tasks.",
-          "mechanism": "Executes on-chip device control loops to discover dynamic sub-tasks.",
-          "constraint": "Limited by local thread state and control register hardware constraints."
+          "plainName": "Core operating system kernel",
+          "plain": "Starts core operating system functions across generic Arm enterprise architecture.",
+          "intuition": "Think of it like convincing a luxury sports car engine to start inside an industrial cargo truck frame.",
+          "deep": "The XNU kernel initializes basic low-level subsystems, dispatching tasks across generic compute resources. Custom kernel extensions handle power states without hardware security modules. Practitioners inspect kernel panic traces during thread scheduler startup to ensure core stability across generic topology.",
+          "mechanism": "Loads Mach subsystems and establishes page tables on generic Arm hardware.",
+          "constraint": "Lacks native power management and low-power sleep state support."
         },
         {
           "id": "n3",
           "layer": "l2",
-          "label": "Codelet Invocation",
-          "badge": "CORE",
+          "label": "128-Core Ampere Execution",
+          "badge": "ARM64 CORE",
           "tone": "lever",
           "crux": true,
-          "plainName": "local task dispatcher",
-          "plain": "Launches non-blocking execution functions directly on the hardware compute units.",
-          "intuition": "Think of it like assigning prep tasks directly to prep cooks as soon as ingredients hit the table.",
-          "deep": "Asynchronous codelet execution allows dynamic graph work to be scheduled locally inside hardware execution units. Each codelet receives explicit dependence handler routines to govern order. If resource contention arises, the runtime can revert to synchronous fallback.",
-          "mechanism": "Spawns dynamic asynchronous routines with attached dependency vectors on-chip.",
-          "constraint": "Requires strict memory visibility rules to maintain functional execution correctness."
+          "plainName": "High core count processor",
+          "plain": "Executes massive parallel workloads on a socketed enterprise Arm chip.",
+          "intuition": "Think of it like hiring a massive army of steady workers instead of a few hyper-fast sprinters.",
+          "deep": "The socketed CPU distributes multithreaded compute tasks across high-density enterprise cores. Missing custom matrix instructions causes single-thread latency penalties during non-vector operations. Verification requires monitoring thread scheduler alignment and Rosetta translation overhead under heavy CPU utilization.",
+          "mechanism": "Processes multi-core computational parallel tasks across high-density registers.",
+          "constraint": "Slower single-core performance compared to custom consumer silicon."
         },
         {
           "id": "n4",
-          "layer": "l2",
-          "label": "Argument Marshalling",
-          "badge": "CORE",
+          "layer": "l3",
+          "label": "PCIe Gen4 Bus Transport",
+          "badge": "INTERCONNECT",
           "tone": "guard",
           "crux": false,
-          "plainName": "data packager",
-          "plain": "Packs function inputs directly into on-chip buffers so tasks run smoothly.",
-          "intuition": "Think of it like pre-measuring spices into small bowls so line cooks never pause during lunch rush.",
-          "deep": "Compiler stub mechanisms handle argument marshalling directly on die. Data transfers move variables from a synchronous activation record into a runtime-managed invocation context. This step prevents memory corruption while avoiding host thread overhead.",
-          "mechanism": "Extracts parameters from local activation stacks into task-managed parameter blocks.",
-          "constraint": "Adds slight memory copy overhead if parameter payloads grow extremely large."
+          "plainName": "High speed expansion lanes",
+          "plain": "Transfers memory transactions and graphics data between system memory and expansion cards.",
+          "intuition": "Think of it like multi-lane freight highways connecting storage warehouses directly to the factory floor.",
+          "deep": "High-bandwidth PCIe expansion channels allow direct memory access transactions to bypass internal memory bottlenecks. Bus latency during device enumeration can trigger system kernel timeouts. Engineers monitor interconnect throughput and packet retries under peak IO loads.",
+          "mechanism": "Routes direct memory access payloads across generic system expansion buses.",
+          "constraint": "Introduces physical bus latency non-existent in unified memory chips."
         },
         {
           "id": "n5",
-          "layer": "l3",
-          "label": "Dependency Graph",
-          "badge": "SRAM / HBM",
+          "layer": "l2",
+          "label": "AMD Discrete GPU Render",
+          "badge": "CORE",
           "tone": "core",
           "crux": false,
-          "plainName": "task tracking grid",
-          "plain": "Maps which sub-tasks must finish before the next ones can safely start.",
-          "intuition": "Think of it like a order tracking board showing which dishes are baking before plating begins.",
-          "deep": "The task runtime maintains an on-chip dependency graph to track execution order across parallel hardware units. Each node tracks incoming signals via dependence handler logic. This bypasses traditional host-driven streams for irregular workloads.",
-          "mechanism": "Builds and tracks task DAGs directly inside device memory runtime queues.",
-          "constraint": "Consumes on-chip memory table slots to store active dependency edges."
+          "plainName": "External graphics processor",
+          "plain": "Accelerates heavy matrix arithmetic and visual computing tasks outside the central processor.",
+          "intuition": "Think of it like hooking up a high-performance external engine to boost a heavy generator.",
+          "deep": "The discrete GPU handles parallel rendering and token generation workloads over expansion interfaces. Framebuffer allocation must overcome lack of unified memory architecture sharing. Verification involves testing VRAM allocation limits and GPU compute stability under continuous load.",
+          "mechanism": "Executes compute shaders and geometry operations across dedicated hardware VRAM.",
+          "constraint": "Requires explicit data copies between system RAM and dedicated VRAM."
         },
         {
           "id": "n6",
-          "layer": "l3",
-          "label": "Invocation Context",
-          "badge": "SRAM / HBM",
+          "layer": "l4",
+          "label": "Custom Metal Driver Injection",
+          "badge": "METAL DRIVER",
           "tone": "core",
           "crux": false,
-          "plainName": "task memory workspace",
-          "plain": "Holds active variable values and execution flags until the codelet completes.",
-          "intuition": "Think of it like dedicated prep trays holding prepped vegetables until the skillet is free.",
-          "deep": "The invocation context serves as a hardware-managed queue buffer for active tasks. It ensures that variable lifetimes respect side effect restriction rules and data race restriction parameters during parallel execution.",
-          "mechanism": "Allocates temporary dynamic context slots inside on-die shared memory spaces.",
-          "constraint": "Must be reclaimed promptly to avoid dynamic memory exhaustion on die."
+          "plainName": "Graphics API translation layer",
+          "plain": "Translates high-level operating system graphics calls into native commands for generic GPUs.",
+          "intuition": "Think of it like a real-time interpreter translating foreign radio commands into local ground directives.",
+          "deep": "Custom kernel extensions bridge the Metal graphics API to open-source discrete GPU drivers. Shader translation path bugs can trigger display server crashes or visual artifacts. Verification requires profiling pipeline compilation times and verifying graphics pipeline compliance across app benchmarks.",
+          "mechanism": "Maps system framebuffers and shader instructions to third-party hardware registers.",
+          "constraint": "Exhibits driver instability in desktop UI compositor handshakes."
         },
         {
           "id": "n7",
           "layer": "l4",
-          "label": "Join Synchronization",
-          "badge": "INTERCONNECT",
+          "label": "Unsigned System Runtime",
+          "badge": "CHECKER",
           "tone": "outcome",
           "crux": false,
-          "plainName": "final sync collector",
-          "plain": "Gathers all finished parallel tasks and hands control back to the main loop.",
-          "intuition": "Think of it like checking all plated dishes before sending the complete meal tray out.",
-          "deep": "The system completes work through a join synchronization barrier triggered by ac start functions. This reconnects asynchronous execution streams back to the main device controller thread cleanly. It ensures consistent control flow across chip core arrays.",
-          "mechanism": "Executes start synchronization calls to join completed tasks back into sequential flow.",
-          "constraint": "Stalls execution if one child task experiences an unhandled tail-latency delay."
+          "plainName": "Modified system desktop environment",
+          "plain": "Renders the desktop interface while operating without security chip validation.",
+          "intuition": "Think of it like flying an experimental aircraft with off-grid navigational instruments.",
+          "deep": "Disabling System Integrity Protection allows unsigned code execution across display output buffers. Higher security services and media copy-protection modules remain disabled due to missing hardware trust roots. Practitioners check entitlement verifications to confirm basic workstation usability.",
+          "mechanism": "Presents user space graphical output while bypassing cryptographic hardware checks.",
+          "constraint": "Disables secure services including DRM protected media playback."
         }
       ],
       "edges": [
         {
           "from": "n1",
           "to": "n2",
-          "label": "spawns controller",
+          "label": "boots kernel",
           "effect": "flow"
         },
         {
           "from": "n2",
           "to": "n3",
-          "label": "dispatches task",
+          "label": "schedules threads",
+          "effect": "flow"
+        },
+        {
+          "from": "n2",
+          "to": "n4",
+          "label": "enumerates bus",
           "effect": "flow"
         },
         {
           "from": "n3",
           "to": "n4",
-          "label": "marshals args",
+          "label": "saturates transport",
           "effect": "flow"
         },
         {
           "from": "n4",
           "to": "n5",
-          "label": "populates graph",
-          "effect": "flow"
-        },
-        {
-          "from": "n4",
-          "to": "n6",
-          "label": "allocates context",
+          "label": "transfers data",
           "effect": "flow"
         },
         {
           "from": "n5",
-          "to": "n7",
-          "label": "signals completion",
+          "to": "n6",
+          "label": "feeds translation",
           "effect": "flow"
         },
         {
           "from": "n6",
           "to": "n7",
-          "label": "releases context",
+          "label": "renders display",
           "effect": "flow"
         },
         {
           "from": "n5",
-          "to": "n6",
+          "to": "n7",
           "label": "cascades",
-          "effect": "inhibit"
+          "effect": "fault"
         }
       ],
+      "explain": {
+        "oneLine": "Engineers booted macOS on generic enterprise Arm chips with discrete graphics, breaking out of proprietary hardware lock-in.",
+        "analogy": "Think of it like swapping a sealed sports car engine for a massive tractor engine paired with an external racing turbocharger.",
+        "flowSummary": "Standard UEFI firmware initializes generic server hardware, allowing the XNU kernel to boot on enterprise Arm silicon. Memory traffic flows across PCIe channels to discrete AMD GPUs, where custom Metal drivers render system graphics to drive the unsigned user desktop.",
+        "flowPhases": [
+          {
+            "title": "Firmware Handshake and Kernel Boot",
+            "nodeIds": [
+              "n1",
+              "n2"
+            ],
+            "detail": "Standard UEFI firmware initializes hardware structures and hands control to the XNU kernel. The kernel bypasses missing consumer security silicon by loading custom kernel extensions to establish system thread scheduler mappings."
+          },
+          {
+            "title": "Core Threading and Hardware Interconnect",
+            "nodeIds": [
+              "n3",
+              "n4",
+              "n5"
+            ],
+            "detail": "The socketed CPU executes multithreaded operations while routing memory traffic over PCIe expansion lanes. Direct memory access pipelines feed the discrete GPU, bridging external graphics acceleration to enterprise server hardware."
+          },
+          {
+            "title": "Metal Driver Translation and Display Output",
+            "nodeIds": [
+              "n6",
+              "n7"
+            ],
+            "detail": "Custom Metal graphics API driver layers translate desktop render calls for the generic GPU graphics pipeline. The modified environment displays desktop graphics without System Integrity Protection, establishing an operational unsigned system runtime."
+          }
+        ],
+        "whyCare": "It proves high-performance desktop operating systems can run on open, modular enterprise hardware rather than single-vendor integrated silicon."
+      },
+      "glossary": [
+        {
+          "term": "UEFI firmware",
+          "def": "Standardized bootloader specification for initializing hardware components before launching an operating system kernel.",
+          "aka": [
+            "UEFI"
+          ]
+        },
+        {
+          "term": "XNU kernel",
+          "def": "The core Unix-like operating system kernel powering Apple operating systems, responsible for thread management and low-level memory allocation.",
+          "aka": [
+            "XNU"
+          ]
+        },
+        {
+          "term": "System Integrity Protection",
+          "def": "Security feature restricting modifications to core operating system files and directories.",
+          "aka": [
+            "SIP"
+          ]
+        },
+        {
+          "term": "PCIe expansion",
+          "def": "High-speed serial hardware bus interface connecting peripheral devices like graphics cards directly to motherboard logic.",
+          "aka": [
+            "PCIe lanes"
+          ]
+        },
+        {
+          "term": "Metal graphics API",
+          "def": "Low-overhead hardware-accelerated 3D graphics and compute application programming interface.",
+          "aka": [
+            "Metal"
+          ]
+        },
+        {
+          "term": "token generation",
+          "def": "The sequential process of calculating and emitting output data chunks during language model inference.",
+          "aka": [
+            "inference tokens"
+          ]
+        },
+        {
+          "term": "socketed CPU",
+          "def": "A processor designed to be inserted into a socket on a motherboard, allowing easy upgrade or replacement.",
+          "aka": [
+            "socketed core"
+          ]
+        },
+        {
+          "term": "discrete GPU",
+          "def": "A dedicated graphics processing unit with its own isolated high-speed video memory.",
+          "aka": [
+            "dedicated graphics card"
+          ]
+        },
+        {
+          "term": "direct memory access",
+          "def": "Feature enabling hardware subsystems to access main system memory independently of the central processor.",
+          "aka": [
+            "DMA"
+          ]
+        },
+        {
+          "term": "Rosetta translation",
+          "def": "Binary translation system allowing software built for x86 architectures to run on Arm instruction sets.",
+          "aka": [
+            "Rosetta"
+          ]
+        },
+        {
+          "term": "bus latency",
+          "def": "The time delay incurred when transferring data signals across physical system interconnects.",
+          "aka": [
+            "interconnect delay"
+          ]
+        },
+        {
+          "term": "kernel extensions",
+          "def": "Modules loaded directly into OS kernel memory space to support non-native hardware or filesystems.",
+          "aka": [
+            "kexts"
+          ]
+        },
+        {
+          "term": "unified memory architecture",
+          "def": "Design where CPU and GPU share a single physical memory pool without dedicated external VRAM buses.",
+          "aka": [
+            "unified memory"
+          ]
+        },
+        {
+          "term": "graphics pipeline",
+          "def": "The sequence of steps used by graphics processors to render vector commands into a rasterized image.",
+          "aka": [
+            "render pipeline"
+          ]
+        },
+        {
+          "term": "thread scheduler",
+          "def": "Kernel module responsible for allocating processor execution time across active threads.",
+          "aka": [
+            "OS scheduler"
+          ]
+        },
+        {
+          "term": "display output",
+          "def": "The final processed pixel buffer sent from memory to physical display monitors.",
+          "aka": [
+            "framebuffer output"
+          ]
+        }
+      ],
+      "stress": {
+        "label": "What if discrete GPU driver crashes under load?",
+        "targetNode": "n6",
+        "path": [
+          "n6",
+          "n5",
+          "n7"
+        ],
+        "outcome": "exposed",
+        "detail": "A driver panic in the custom translation layer unhooks framebuffers from hardware registers. Desktop rendering immediately freezes, dropping display output while CPU threads continue idling in kernel space."
+      },
       "flow": [
         "n1",
         "n2",
         "n3",
         "n4",
         "n5",
+        "n6",
         "n7"
-      ],
-      "explain": {
-        "oneLine": "A host processor hands task control to an internal chip thread that executes dynamic programs without constant round-trip delays.",
-        "analogy": "Think of it like a kitchen head chef empowering line cooks to manage dish prep order locally on the counter instead of walking back to the restaurant manager after chopping every onion.",
-        "flowSummary": "Execution begins when the host dispatch thread delegates command control to an internal device controller thread. The controller launches an asynchronous codelet using argument marshalling into an invocation context. Finally, task runtime queues resolve through join synchronization back to the main program.",
-        "flowPhases": [
-          {
-            "title": "Controller Hand-Off and Local Thread Launch",
-            "nodeIds": [
-              "n1",
-              "n2"
-            ],
-            "detail": "The host dispatch thread hands over task execution to an internal device controller thread. This bypasses the typical host latency bottleneck by enabling local control flow on the chip. The internal controller can then evaluate dynamic work rapidly without host thread intervention."
-          },
-          {
-            "title": "Codelet Dispatch and Local Argument Marshalling",
-            "nodeIds": [
-              "n3",
-              "n4"
-            ],
-            "detail": "Next, the controller triggers an asynchronous codelet while compiler stub functions execute argument marshalling on die. Arguments move directly from a synchronous activation record into an invocation context. This structural shift allows tasks to prepare payload memory locally without host interaction."
-          },
-          {
-            "title": "Graph Tracking Context Memory and Synchronization",
-            "nodeIds": [
-              "n5",
-              "n6",
-              "n7"
-            ],
-            "detail": "Finally, the task runtime populates an on-chip dependency graph monitored by dependence handler rules. Execution finishes through join synchronization using ac start boundaries, returning results to synchronous control. This guarantees safe task completion while adhering to data race restriction policies."
-          }
-        ],
-        "whyCare": "Eliminating host CPU intervention for accelerator sub-tasks makes dynamic AI algorithms and sparse graphs execute much faster on silicon."
-      },
-      "glossary": [
-        {
-          "term": "device controller thread",
-          "def": "A dedicated thread running on the hardware device that orchestrates dynamic task launches without host intervention.",
-          "aka": [
-            "controller thread",
-            "device controller"
-          ]
-        },
-        {
-          "term": "host dispatch thread",
-          "def": "The main CPU thread responsible for initializing accelerator execution and sending high-level instructions.",
-          "aka": [
-            "host thread",
-            "host dispatch"
-          ]
-        },
-        {
-          "term": "asynchronous codelet",
-          "def": "A lightweight hardware function launched on-device that executes without forcing the caller to wait synchronously.",
-          "aka": [
-            "codelets",
-            "codelet invocation",
-            "codelet"
-          ]
-        },
-        {
-          "term": "argument marshalling",
-          "def": "The process of copying and formatting function arguments so they can be read safely by device tasks.",
-          "aka": [
-            "marshalling"
-          ]
-        },
-        {
-          "term": "dependency graph",
-          "def": "A directed acyclic graph built inside chip memory to enforce execution order among parallel tasks.",
-          "aka": [
-            "graph work",
-            "device-resident dependency graph"
-          ]
-        },
-        {
-          "term": "activation record",
-          "def": "A stack frame holding local variables and return addresses for a executing synchronous function call.",
-          "aka": [
-            "synchronous activation record"
-          ]
-        },
-        {
-          "term": "invocation context",
-          "def": "A device runtime buffer that stores function parameters and execution flags for active codelets.",
-          "aka": [
-            "runtime-managed invocation context"
-          ]
-        },
-        {
-          "term": "dependence handler",
-          "def": "A custom handler callback that specifies conditions under which a dependent task can start.",
-          "aka": [
-            "explicit dependence handlers"
-          ]
-        },
-        {
-          "term": "join synchronization",
-          "def": "The barrier operation that waits for all generated async codelets to complete before resuming sequential flow.",
-          "aka": [
-            "ac start",
-            "join barrier"
-          ]
-        },
-        {
-          "term": "synchronous fallback",
-          "def": "A execution mode where codelets execute sequentially when async graph scheduling is disabled or unnecessary.",
-          "aka": [
-            "synchronous execution"
-          ]
-        },
-        {
-          "term": "data race restriction",
-          "def": "Compiler safety constraints that prevent multiple concurrent codelets from writing to identical memory slots.",
-          "aka": [
-            "data race"
-          ]
-        },
-        {
-          "term": "side effect restriction",
-          "def": "Rules limiting global state modifications to guarantee safe synchronous fallback execution.",
-          "aka": [
-            "side effect"
-          ]
-        },
-        {
-          "term": "compiler stub",
-          "def": "Auto-generated code snippets that handle argument packaging and runtime invocation setup.",
-          "aka": [
-            "compiler-generated stubs"
-          ]
-        },
-        {
-          "term": "heterogeneous programming",
-          "def": "A software architecture model split across main CPU host processors and specialized compute chips.",
-          "aka": [
-            "heterogeneous model"
-          ]
-        },
-        {
-          "term": "task runtime",
-          "def": "The device software layer managing task allocation, execution scheduling, and graph resolution.",
-          "aka": [
-            "custom task runtime"
-          ]
-        },
-        {
-          "term": "host latency bottleneck",
-          "def": "Performance slowdowns caused by frequent memory round-trips between the CPU host and GPU device.",
-          "aka": [
-            "host bottleneck"
-          ]
-        }
-      ],
-      "stress": {
-        "label": "What if dynamic task graph size explodes?",
-        "targetNode": "n5",
-        "path": [
-          "n5",
-          "n6",
-          "n7"
-        ],
-        "outcome": "contained",
-        "detail": "If dynamic task creation exceeds on-chip memory boundaries, the runtime triggers synchronous fallback. The system safely executes codelets sequentially without crashing context memory."
-      }
+      ]
     },
     {
       "type": "crux",
-      "title": "Will device side task graphs work on production hardware?",
-      "narration": "Ava: So Brian, from first principles.. <short pause> is this device-side codelet model actually shipping on real hardware or just a compiler simulator?\nBrian: It's validated in compiled execution code, but chip micro-architectures still need dedicated queue management to scale across massive clusters.\nAva: <sigh> Classic Silicon Valley move, claiming complete host independence before the hardware task queue even hits risk production!\nBrian: <chuckle> Fair point, but decoupling argument context marshalling from host records is a giant structural win for autonomous hardware.",
+      "title": "Can open Arm servers replace locked workstations?",
+      "narration": "Ava: Okay, hear me out-- <short pause> sure it boots, but can this Frankenstein setup actually compete with native M series chips?\nBrian: On raw matrix math, an old graphics card on a tiny board beat an M four in localized model inference!\nAva: <laugh> Right, but launching a basic text editor takes dozens of icon bounces because server cores lack custom consumer hardware acceleration.\nBrian: Fair enough, but <sigh> proving custom graphics drivers can run on standard server silicon changes how we view hardware lock-in.",
       "i18n": {
-        "zh-CN": "Ava: 布莱恩，从第一原则来看……<短暂停顿>这个设备端 Codelet 模型实际上是在真实硬件上发布还是只是一个编译器模拟器？\nBrian: 它在编译的执行代码中得到了验证，但是芯片微架构仍然需要专用的队列管理来跨大规模集群进行扩展。\nAva: <叹息>经典的硅谷举措，在硬件任务队列甚至达到风险生产之前就声称完全的主机独立性！\nBrian: <轻笑>说得对，但是将参数上下文编组与主机记录解耦对于自主硬件来说是一个巨大的结构性胜利。"
+        "zh-CN": "Ava: 哎你听我说... <short pause> 能开机是一回事，ędz但这拼装出来的怪兽卡顿成这样，真能和原生芯片打吗？\nBrian: 说白了就是纯算力对决！老显卡配合精简板卡，在小模型推理上甚至反超了最新的四代芯片！\nAva: <laugh> 得了吧，点开个编辑器图标都要弹跳好几下，毕竟服务器核心缺乏消费级的硬件加速。\nBrian: 行行行，但 <sigh> 只要证明自定义图形驱动能在标准服务器芯片上跑通，硬件封锁的篱笆就被拆掉了一角。"
       },
       "verdict": {
         "level": "promising",
-        "stage": 1,
-        "headline": "Compiler concept demonstrated — but full hardware microcode adoption remains unproven.",
-        "why": "The paper proves the codelet programming model and runtime argument marshalling work in compiled software execution, but custom hardware queue units are not yet in commercial production chips."
+        "stage": 2,
+        "headline": "Real working port — but UI responsiveness remains unpolished without native silicon tuning.",
+        "why": "The project successfully boots native macOS and runs GPU compute workloads on non-Apple Arm enterprise hardware, though user interface responsiveness lags commercial chips."
       },
       "maturity": {
         "rungs": [
@@ -376,153 +380,162 @@
           "4 · Risk Production",
           "5 · High-Volume Mfg"
         ],
-        "activeRung": 1,
-        "evidenceNote": "Validated on CS architecture testbed in arXiv paper 2612.38223."
+        "activeRung": 3,
+        "evidenceNote": "Community demonstration running native XNU on 128-core Ampere Altra with PCIe AMD GPUs."
       },
       "claimCheck": {
-        "claim": "Device-side codelets enable non-blocking asynchronous execution and dynamic task graphs directly on GPUs without host CPU intervention.",
-        "shown": "Demonstrated compiler-generated stubs and dynamic runtime argument marshalling with synchronous fallback safety on custom software execution testbeds.",
-        "missing": "Silicon validation on commercial high-volume accelerator ASICs with multi-node microcode schedulers."
+        "claim": "macOS running natively on open enterprise Arm hardware with discrete graphics acceleration.",
+        "shown": "Booted XNU kernel on Ampere Altra 128-core server CPU and Raspberry Pi 5 using custom Metal drivers for discrete AMD GPUs.",
+        "missing": "Full consumer feature parity, security enclave support, smooth window manager frame rates, and official vendor support."
       },
       "watch": {
-        "up": "A major GPU or AI accelerator vendor natively incorporates codelet compiler stubs into official software development kits.",
-        "down": "Hardware context allocation overhead exceeds host queue latency under real-world dynamic AI workloads."
+        "up": "Mainstream adoption of open Metal driver shims enabling glitch-free desktop compositor acceleration.",
+        "down": "Future OS updates locking down kernel boot structures to reject non-vendor device trees completely."
       },
-      "caveat": "Software-managed device queues can suffer from internal memory pressure if fine-grained dynamic tasks spawn too fast for on-chip buffers."
+      "caveat": "While raw GPU compute handles AI tasks well, general desktop latency suffers because enterprise server CPUs lack specialized single-thread responsiveness accelerators."
     },
     {
       "type": "advantage",
-      "title": "What this means for you",
-      "narration": "Ava: Okay, so if I'm building deep learning compilers today, <short pause> do I throw out my old host stream queue playbooks?\nBrian: Not yet! Old host-enqueued streams still dominate predictable bulk tensor math, but dynamic graph execution gets completely recooked.\nAva: <laugh> Right, take off the spacesuit for two seconds, Brian! Kernel engineers just want clean execution without extra runtime overhead.\nBrian: <chuckle> Exactly, so compiler teams should build asynchronous fallback paths while testing device-resident controller loops right now.",
+      "title": "What this means for infrastructure teams",
+      "narration": "Ava: Honestly? Nobody is going to replace their slick MacBook Pro with a noisy server rack for daily office work.\nBrian: <chuckle> Not for office work, but AI compute buyers get modular expansion without buying mandatory integrated memory upgrades.\nAva: <short pause> So the play for systems teams is testing custom kernel drivers on cheaper open hardware before committing capital?\nBrian: Exactly, <sigh> decoupling operating system graphics stacks from proprietary system silicon restores real architectural choice for infrastructure engineers.",
       "i18n": {
-        "zh-CN": "Ava: 好的，如果我今天要构建深度学习编译器，<短暂停顿>我会扔掉我旧的主机流队列剧本吗？\n布莱恩：还没有！旧的主机排队流仍然主导可预测的批量张量数学，但动态图执行完全重新设计。\nAva: <笑>好的，脱掉宇航服两秒钟，布莱恩！内核工程师只想要干净的执行，而不需要额外的运行时开销。\nBrian: <chuckle> 没错，所以编译器团队现在应该在测试设备驻留控制器循环时构建异步后备路径。"
+        "zh-CN": "Ava: 说白了，谁会为了日常办公把轻薄笔记本换成轰鸣的机架式服务器啊？\nBrian: <chuckle> 办公当然不行，但对算力买家来说，这意味着不用强行加钱选配不可升级的内存了。\nAva: <short pause> 合着系统团队真正的路子，是在便宜的开源硬件上验证驱动，再决定买不买贵价设备？\nBrian: 完全正确，<sigh> 把操作系统解耦出来，才能重新把硬件构架的选择权拿回工程师手里。"
       },
-      "actionability": "watchlist",
+      "actionability": "protocol",
       "directions": [
         {
           "persona": "01 · Silicon & Verification",
           "oldWay": {
-            "headline": "Host-Driven Stream Enqueuing",
+            "headline": "Single-Vendor Workstation Lock-in",
             "steps": [
-              "Host intercepts sub-tasks",
-              "Wait on CPU scheduling",
-              "Stall GPU compute units"
+              "Buy closed hardware",
+              "Hit soldered memory limit",
+              "Scrap entire motherboard"
             ],
-            "friction": "Causes severe bubble delays in acceleration pipelines whenever dynamic workloads branch unpredictably."
+            "friction": "Prohibitive upgrade costs and zero PCIe expansion capability for custom accelerators."
           },
           "newWay": {
-            "headline": "Device Controller Microcode Queue",
+            "headline": "Modular Enterprise Arm Racks",
             "steps": [
-              "Delegate dispatch on-die",
-              "Build local task graph",
-              "Execute async codelets"
+              "Deploy open Arm board",
+              "Attach discrete PCIe GPUs",
+              "Scale RAM and compute slots"
             ],
-            "delta": "Removes host CPU latency from local task dependency resolution."
+            "delta": "Standardized socketed CPU boards allow continuous compute upgrades without binning existing storage."
           },
-          "diffExplainer": "The old approach stalls execution waiting for the main processor to send every micro-command. The new move lets on-chip controllers handle execution graphs locally.",
+          "diffExplainer": "The old locked habit forces full machine replacement when memory limits hit. The modular move keeps server chassis intact while dropping in upgraded GPUs over PCIe.",
           "blueprint": {
-            "move": "Evaluate hardware microcode capabilities for device-resident queue execution before locking down host driver architectures.",
-            "metric": "On-chip graph dispatch latency",
-            "guardrail": "Apply when: building dynamic graph hardware · Skip/Watch out when: workloads are static dense matrix multiplies"
+            "move": "Verify system stability across custom driver layers before deploying open Arm hardware into production build clusters.",
+            "metric": "PCIe bandwidth saturation and driver kernel panic frequency",
+            "guardrail": "Apply when: building dedicated local model inference boxes. · Skip/Watch out when: production apps require signed hardware security features."
           }
         },
         {
           "persona": "02 · AI Compute Buyer",
           "oldWay": {
-            "headline": "CPU-Heavy Host Node Sizing",
+            "headline": "Paying Unified Memory Premiums",
             "steps": [
-              "Buy ultra-expensive host CPUs",
-              "Over-provision host RAM",
-              "Suffer host bottleneck leaks"
+              "Select sealed workstation",
+              "Pay maximum vendor tier",
+              "Suffer locked specs"
             ],
-            "friction": "Wastes capital buying high-core host CPUs solely to handle driver queue synchronization for attached GPUs."
+            "friction": "High upfront capital expenditure for integrated memory tiers that cannot be repurposed."
           },
           "newWay": {
-            "headline": "Autonomous Compute Cluster Node",
+            "headline": "Off-the-Shelf GPU Expansion",
             "steps": [
-              "Offload queue loops to chip",
-              "Right-size host CPU spec",
-              "Maximize tensor core usage"
+              "Purchase enterprise board",
+              "Plug budget discrete GPUs",
+              "Run local model workloads"
             ],
-            "delta": "Reduces host CPU hardware overhead needed to saturate accelerator nodes."
+            "delta": "Achieves higher small-model token throughput per dollar using commodity discrete graphics cards."
           },
-          "diffExplainer": "Over-provisioning central host processors to feed accelerators burns cash. Device-side task graphs let accelerators handle their own scheduling workloads.",
+          "diffExplainer": "Overpaying for sealed integrated memory limits local deployment scale. Mixing open Arm CPUs with budget GPUs delivers better raw compute economics.",
           "blueprint": {
-            "move": "Track silicon roadmaps for native device-side asynchronous queue support when budgeting server rack node configurations.",
-            "metric": "Host CPU overhead per GPU cluster",
-            "guardrail": "Apply when: planning dynamic AI workload clusters · Skip/Watch out when: legacy kernels lack codelet support"
+            "move": "Benchmark localized model inference cost per token across discrete GPU expansion setups against unified memory hardware.",
+            "metric": "Tokens generated per dollar spent on hardware chassis",
+            "guardrail": "Apply when: evaluation targets batch LLM inference workloads. · Skip/Watch out when: workload depends on ultra-low single-thread latency."
           }
         },
         {
           "persona": "03 · Kernel & Compiler Eng",
           "oldWay": {
-            "headline": "Custom Runtime Task Descriptors",
+            "headline": "Closed OS Binary Patching",
             "steps": [
-              "Write heavy manual runtimes",
-              "Manage explicit task stacks",
-              "Debug sync memory leaks"
+              "Accept vendor driver binaries",
+              "Fail to debug low-level panics",
+              "Wait for vendor patches"
             ],
-            "friction": "Requires complex handwritten device runtimes that increase compiler complexity and risk data race bugs."
+            "friction": "Inability to modify display layers or optimize kernel threading for generic server architecture."
           },
           "newWay": {
-            "headline": "Codelet Compiler Stubs",
+            "headline": "Open Driver Layer Shims",
             "steps": [
-              "Annotate codelet functions",
-              "Auto-marshal task args",
-              "Set join boundaries"
+              "Write open Metal shims",
+              "Map generic GPU buffers",
+              "Optimize OS execution paths"
             ],
-            "delta": "Provides clean source-level async semantics with hardware fallback safety."
+            "delta": "Grants complete control over graphics pipeline calls and driver translation behaviors."
           },
-          "diffExplainer": "Hand-crafting custom device runtimes creates brittle software. Compiler-generated stubs automate payload packaging while maintaining fallback options.",
+          "diffExplainer": "Waiting for official vendor binary patches leaves system bottlenecks stuck in dark boxes. Open driver shims let kernel teams bypass locked graphics pipelines directly.",
           "blueprint": {
-            "move": "Prototype compiler passes that generate dynamic argument marshalling stubs for async device tasks.",
-            "metric": "Compiler runtime overhead per kernel launch",
-            "guardrail": "Apply when: compiling irregular sparse model graphs · Skip/Watch out when: target hardware lacks local thread storage"
+            "move": "Audit kernel extensions for buffer overflow risks and driver translation latencies on non-standard Arm platforms.",
+            "metric": "Graphics driver context switch overhead in milliseconds",
+            "guardrail": "Apply when: developing custom OS ports for embedded or server Arm hardware. · Skip/Watch out when: target environments demand strict compliance security locks."
           }
         }
       ],
-      "tldr": "Moving task graph scheduling from the host CPU directly onto device controllers eliminates micro-task latency bottlenecks in dynamic accelerator workloads."
+      "tldr": "Decoupling proprietary OS stacks from locked hardware proves open enterprise Arm silicon can run workstation operating systems when paired with custom graphics drivers."
     }
   ],
   "faq": [
     {
-      "q": "What is a codelet in this computer architecture proposal?",
-      "a": "A codelet is an asynchronous function extension in heterogeneous C and C++ programming that allows an accelerator's internal controller thread to dispatch tasks dynamically without relying on host CPU enqueuing."
+      "q": "How does macOS boot on non-Apple Arm processors like Ampere Altra?",
+      "a": "The setup relies on standard UEFI firmware to initialize platform device trees, combined with customized boot argument loaders and open-source boot tools to launch Apple's XNU kernel directly on generic Arm64 architecture."
     },
     {
-      "q": "Why did the traditional CUDA-style programming model hit a bottleneck?",
-      "a": "Traditional CUDA interfaces rely on the host CPU to launch kernels and enqueue stream operations. When workloads discover fine-grained tasks dynamically on the device, calling back to the host introduces severe latency stalls."
+      "q": "Why is a discrete graphics card necessary for this Hackintosh build?",
+      "a": "Enterprise server chips like the Ampere Altra lack built-in integrated graphics processors. Custom Metal graphics drivers bridge the OS render engine to discrete AMD GPUs via high-speed PCIe expansion lanes."
     },
     {
-      "q": "How does codelet argument marshalling prevent memory corruption?",
-      "a": "Compiler-generated stubs capture arguments from synchronous activation records and format them into a runtime-managed invocation context on die, enforcing data race and side effect constraints."
+      "q": "What are the main drawbacks compared to official Apple Silicon hardware?",
+      "a": "The system lacks hardware security modules like the Secure Enclave, disabling protected media playback and official Apple cloud services. Additionally, single-thread UI application launches exhibit noticeable latency due to unoptimized server CPU clock behaviors."
     },
     {
-      "q": "What happens if a device cannot execute codelets asynchronously?",
-      "a": "The codelet design includes a synchronous fallback mode where functions execute in sequential order, ensuring full semantic correctness even if asynchronous hardware queues are unavailable."
+      "q": "Does this work enable cheaper hardware for AI model inference?",
+      "a": "Yes. Early benchmarks show that pairing budget discrete graphics cards with generic Arm platforms can beat entry-level commercial chips in small language model token generation efficiency, offering a modular alternative for compute buyers."
     }
   ],
   "quality": {
-    "score": 95,
-    "scoreBefore": 95,
+    "score": 85,
+    "scoreBefore": 85,
     "revised": false,
     "steps": [],
     "errors": [],
     "warnings": [
-      "gloss.missing-concept",
+      "map.label-len",
+      "map.label-len",
+      "map.label-len",
+      "map.label-len",
+      "map.label-len",
+      "map.label-len",
+      "map.edge-len",
+      "exp.grade",
+      "exp.oneLine-grade",
+      "gloss.box-thin",
       "voice.contractions",
       "voice.contractions"
     ]
   },
-  "id": "2026-12-24T15-50",
-  "generatedAt": "2026-12-24T15:50:12.696Z",
+  "id": "2026-12-24T16-55",
+  "generatedAt": "2026-12-24T16:55:52.287Z",
   "domain": "chips",
   "source": {
-    "title": "Codelets: One Source for Device-Side Asynchronous Execution and Synchronous Fallback — arXiv cs.AR",
-    "url": "https://arxiv.org/abs/2612.38223"
+    "title": "The Hackintosh Is Back — Hacker News",
+    "url": "https://www.jeffgeerling.com/blog/2026/thelio-astra-hackintosh-with-amd-gpu/"
   },
-  "image": "episodes/chips/img/dyn-2026-12-24T15-50.jpg",
-  "imageRemote": "https://upload.wikimedia.org/wikipedia/commons/b/b9/C4004_two_lines.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail_unscaled",
-  "imageSourceId": "wiki:C4004_two_lines.jpg",
-  "imageAlt": "Wikipedia (Microprocessor): Computer processor contained on an integrated-circuit chip"
+  "image": "episodes/chips/img/dyn-2026-12-24T16-55.jpg",
+  "imageRemote": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/67/STM32F100C4T6B-HD.jpg/960px-STM32F100C4T6B-HD.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+  "imageSourceId": "wiki:STM32F100C4T6B-HD.jpg",
+  "imageAlt": "Wikipedia (ARM Cortex-M): Group of 32-bit RISC processor cores"
 }
