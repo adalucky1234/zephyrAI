@@ -12,7 +12,7 @@
 
 import { readFile, writeFile, mkdir, readdir, unlink } from "node:fs/promises";
 import { existsSync } from "node:fs";
-import { execFile } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { promisify } from "node:util";
 import sharp from "sharp";
 
@@ -55,6 +55,34 @@ async function httpGetJson(url, opts = {}) {
   return JSON.parse(buf.toString("utf8"));
 }
 
+function curlPostString(url, bodyStr, timeoutSec = 25) {
+  return new Promise((resolve, reject) => {
+    const child = spawn("curl", [
+      "-fsSL",
+      "--max-time", String(timeoutSec),
+      "-H", "content-type: application/json",
+      "-X", "POST",
+      "--data-binary", "@-",
+      url,
+    ]);
+    const chunks = [];
+    let errTxt = "";
+    const timer = setTimeout(() => {
+      try { child.kill("SIGKILL"); } catch {}
+      reject(new Error("curl POST timeout"));
+    }, (timeoutSec + 4) * 1000);
+    child.stdout.on("data", (d) => chunks.push(d));
+    child.stderr.on("data", (d) => { errTxt += d.toString("utf8"); });
+    child.on("error", (e) => { clearTimeout(timer); reject(e); });
+    child.on("close", (code) => {
+      clearTimeout(timer);
+      if (code === 0) resolve(Buffer.concat(chunks).toString("utf8"));
+      else reject(new Error(`curl POST exit ${code}: ${errTxt.slice(0, 120)}`));
+    });
+    child.stdin.end(bodyStr, "utf8");
+  });
+}
+
 async function callGeminiJson(models, parts, apiKey, timeoutSec = 25) {
   if (!apiKey) return null;
   const payload = JSON.stringify({
@@ -64,25 +92,29 @@ async function callGeminiJson(models, parts, apiKey, timeoutSec = 25) {
   for (const model of models) {
     try {
       const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey.trim())}`;
-      const { stdout } = await execFileAsync(
-        "curl",
-        [
-          "-fsSL",
-          "--max-time", String(timeoutSec),
-          "-H", "content-type: application/json",
-          "-X", "POST",
-          "--data-binary", "@-",
-          url,
-        ],
-        { input: payload, encoding: "utf8", maxBuffer: 4 * 1024 * 1024 }
-      );
-      const data = JSON.parse(stdout);
+      let rawBody = "";
+      try {
+        const res = await fetch(url, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: payload,
+          signal: AbortSignal.timeout(timeoutSec * 1000),
+        });
+        rawBody = await res.text();
+      } catch (fe) {
+        if (String(fe?.cause?.code || fe?.message || "").includes("CERT")) {
+          rawBody = await curlPostString(url, payload, timeoutSec);
+        } else {
+          throw fe;
+        }
+      }
+      const data = JSON.parse(rawBody);
       const raw = data?.candidates?.[0]?.content?.parts?.[0]?.text;
       if (!raw) continue;
       const cleaned = String(raw).trim().replace(/^```json\s*|\s*```$/gi, "").replace(/,\s*([}\]])/g, "$1");
       return JSON.parse(cleaned);
     } catch {
-      await sleep(300);
+      await sleep(250);
     }
   }
   return null;
@@ -521,11 +553,13 @@ async function runBackfillCli() {
     : {};
 
   let totalMatched = 0;
-  for (const d of domains) {
-    if (domFilter && !domFilter.has(d.id)) continue;
+  const targetDomains = domains.filter((d) => !domFilter || domFilter.has(d.id));
+  let cursor = 0;
+
+  async function processOneDomain(d) {
     const dir = `episodes/${d.id}`;
     const idxPath = `${dir}/index.json`;
-    if (!existsSync(idxPath)) continue;
+    if (!existsSync(idxPath)) return;
     const idx = JSON.parse(await readFile(idxPath, "utf8"));
     const targetCount = Math.min(perDomain, idx.length);
 
@@ -569,6 +603,15 @@ async function runBackfillCli() {
       } catch {}
     }
   }
+
+  await Promise.all(
+    Array.from({ length: 3 }, async () => {
+      while (cursor < targetDomains.length) {
+        const d = targetDomains[cursor++];
+        await processOneDomain(d);
+      }
+    })
+  );
   console.log(`Backfill complete: dynamically matched & vision-verified ${totalMatched} articles.`);
 }
 
