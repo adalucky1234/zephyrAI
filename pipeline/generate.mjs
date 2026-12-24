@@ -769,31 +769,95 @@ function fnv1a32(str) {
   return h >>> 0;
 }
 
-// Zero-API cover art shuffler: picks pseudo-randomly from the domain's existing 24-48 image pool
-// while excluding the last ~20 visible Archive articles' images so adjacent/nearby repeats never occur.
+let _photoCatalogPromise = null;
+function loadPhotoCatalog() {
+  if (!_photoCatalogPromise) {
+    _photoCatalogPromise = readFile("episodes/photo-catalog.json", "utf8")
+      .then((s) => JSON.parse(s))
+      .catch(() => null);
+  }
+  return _photoCatalogPromise;
+}
+
+function escapeRegExp(s) {
+  return String(s).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function scorePhotoForEpisode(entry, headLower, bodyLower) {
+  let score = 0;
+  for (const rawTag of entry.tags || []) {
+    const tag = String(rawTag || "").trim().toLowerCase();
+    if (!tag) continue;
+    const re = new RegExp(`(?:^|[^a-z0-9])${escapeRegExp(tag)}(?:$|[^a-z0-9])`, "i");
+    if (re.test(headLower)) score += tag.includes(" ") ? 9 : 6;
+    else if (re.test(bodyLower)) score += tag.includes(" ") ? 4 : 2;
+  }
+  return score;
+}
+
+// Zero-API cover art selector: matches article headline/keywords against the domain's ~22 curated
+// real-world photographs in episodes/photo-catalog.json while excluding recently used Archive photos
+// (hard 12-item anti-repeat window + soft 18-item anti-repeat penalty) so adjacent repeats never occur.
 async function addImage(dir, ep, d, idx = []) {
-  let files = [];
-  try {
-    files = (await readdir(`${dir}/img`))
-      .filter((f) => /\.(?:jpg|jpeg|png|webp|svg)$/i.test(f) && !/\.diagram\.png$/i.test(f))
-      .sort();
-  } catch {}
-  if (!files.length) return;
-  const pool = files.map((f) => `${dir}/img/${f}`);
-  const windowSize = Math.min(Math.max(1, pool.length - 4), 20);
-  const recentUsed = new Set();
+  const catalog = await loadPhotoCatalog();
+  const catEntries = Array.isArray(catalog?.[d.id]) && catalog[d.id].length ? catalog[d.id] : null;
+
+  const recentPos = new Map();
   const seenVis = new Set();
+  let visRank = 0;
   for (const e of idx) {
     const vk = String(e?.url || e?.headline || e?.id || "").toLowerCase();
     if (vk && seenVis.has(vk)) continue;
     if (vk) seenVis.add(vk);
-    if (e?.image) recentUsed.add(e.image);
-    if (recentUsed.size >= windowSize) break;
+    if (e?.image && !recentPos.has(e.image)) recentPos.set(e.image, visRank);
+    visRank++;
+    if (visRank >= 20) break;
   }
-  let candidates = pool.filter((p) => !recentUsed.has(p));
+
+  const seed = `${d.id}:${ep.id}:${ep.headline || ""}:${idx.length}`;
+  if (catEntries) {
+    const hardWindow = Math.min(Math.max(1, catEntries.length - 6), 12);
+    const softWindow = Math.min(Math.max(hardWindow, catEntries.length - 3), 18);
+    const headLower = String(ep.headline || "").toLowerCase();
+    const srcText = typeof ep.source === "string" ? ep.source : (ep.source?.title || "");
+    const oneLine = ep.scenes?.[0]?.explain?.oneLine || ep.scenes?.[0]?.hook || "";
+    const bodyLower = `${srcText} ${oneLine}`.toLowerCase();
+
+    let allowed = catEntries.filter((c) => !(recentPos.has(c.path) && recentPos.get(c.path) < hardWindow));
+    if (!allowed.length) allowed = catEntries.filter((c) => c.path !== idx[0]?.image);
+    if (!allowed.length) allowed = catEntries;
+
+    let bestScore = -Infinity;
+    let bestList = [];
+    for (const c of allowed) {
+      let sc = scorePhotoForEpisode(c, headLower, bodyLower);
+      const pos = recentPos.get(c.path);
+      if (pos !== undefined && pos < softWindow) sc -= 8;
+      if (sc > bestScore) {
+        bestScore = sc;
+        bestList = [c.path];
+      } else if (sc === bestScore) {
+        bestList.push(c.path);
+      }
+    }
+    ep.image = bestList[fnv1a32(seed) % bestList.length];
+    return;
+  }
+
+  let files = [];
+  try {
+    const allFiles = (await readdir(`${dir}/img`))
+      .filter((f) => /\.(?:jpg|jpeg|png|webp|svg)$/i.test(f) && !/\.diagram\.png$/i.test(f))
+      .sort();
+    const photoFiles = allFiles.filter((f) => /^photo-.*\.(?:jpg|jpeg|png|webp)$/i.test(f));
+    files = photoFiles.length ? photoFiles : allFiles;
+  } catch {}
+  if (!files.length) return;
+  const pool = files.map((f) => `${dir}/img/${f}`);
+  const windowSize = Math.min(Math.max(1, pool.length - 4), 18);
+  let candidates = pool.filter((p) => !(recentPos.has(p) && recentPos.get(p) < windowSize));
   if (!candidates.length) candidates = pool.filter((p) => p !== idx[0]?.image);
   if (!candidates.length) candidates = pool;
-  const seed = `${d.id}:${ep.id}:${ep.headline || ""}:${idx.length}`;
   ep.image = candidates[fnv1a32(seed) % candidates.length];
 }
 
