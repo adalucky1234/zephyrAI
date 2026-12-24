@@ -763,7 +763,7 @@ function render() {
   const spotItems = showSpot ? filtered.slice(1, 4) : [];
   $("#ed-spotlight").hidden = !showSpot;
   if (showSpot) {
-    $("#spotlight-grid").innerHTML = spotItems.map(spotlightCardHtml).join("");
+    $("#spotlight-grid").innerHTML = spotItems.map(streamRowHtml).join("");
     $("#spotlight-sub").textContent = `${spotItems.map((x) => x.d.name).join(" · ")}`;
     wirePins($("#spotlight-grid"), sorted);
   }
