@@ -1,20 +1,15 @@
 {
-  "headline": "iOS Certificate Flaw Enables Zero-Click AirDrop PDF Exploits",
+  "headline": "wolfSSL Client Cert Bypasses Silently Patched Without CVEs",
   "scenes": [
     {
       "type": "system",
-      "title": "AirDrop Certificate Bypass Mechanism",
-      "narration": "Ava: You're sitting at a coffee shop with your phone set to accept files only from contacts. Suddenly a PDF opens up on its own.\nBrian: Security researchers found an iOS certificate flaw that's able to bypass that check. Attackers could impersonate a contact wirelessly without any user tap.\nAva: Apple originally labeled this bug as a traffic interception risk. But testing showed it's actually opening malicious files silently right on screen.\nBrian: The fix landed in iOS update twenty-seven point three point one <short pause> plugging both the validation gap and parsing leak.",
+      "title": "Stateful Trust Memory Leak in Mutual TLS",
+      "narration": "Ava: Embedded TLS libraries save memory, but state leaks in trust validation undermine zero trust architecture.\nBrian: Exactly. In wolfSSL, a rejected client certificate during a mutual TLS handshake injected its issuer into the worker process trust store.\nAva: So a failed initial attempt altered which certificate authority the server trusted, letting subsequent unauthorized connections straight through.\nBrian: Making matters worse, these security fixes were quietly released without assigning any CVE identifier for scanner tools to track.",
       "i18n": {
-        "zh-CN": "Ava: 你坐在咖啡馆里，手机明明设置了只接收联系人发的文件，结果突然蹦出来个PDF自己打开了。\nBrian: 安全研究人员发现iOS有个证书漏洞，能直接绕过这个限制，黑客能无线伪装成你的联系人，连点都不用点一下。\nAva: 苹果一开始还把这bug定义成流量拦截风险来着，但实测发现它直接就在屏幕上悄悄打开恶意文件了。\nBrian: 补丁已经在iOS 17.3.1里修复了 <short pause> 把验证漏洞和解析泄漏两边全堵上了。"
+        "zh-CN": "Ava: 嵌入式 TLS 库虽然节省了硬件内存，但信任状态在内存中的泄漏会彻底瓦解零信任架构。\nBrian: 没错。在 wolfSSL 中，客户端在双向 TLS 握手期间发送的无效证书，会将其颁发者写入服务端的进程内存信任库中。\nAva: 这意味着首次失败的连接会改变服务器信任的证书颁发机构，导致后续的请求直接穿透并访问受保护的资源。\nBrian: 更棘手的是，官方虽然默默修复了这些漏洞，却完全没有分配 CVE 编号，导致常规扫描器根本无法感知。"
       },
-      "hook": "A certificate flaw in AirDrop allows nearby attackers to bypass Contacts Only restrictions and trigger unprompted PDF rendering.",
-      "signals": [
-        {
-          "value": "CVE-2026-114015",
-          "label": "Official CVE identifier assigned"
-        }
-      ],
+      "hook": "A rejected mutual TLS request mutates server memory state, allowing subsequent invalid clients to bypass authentication completely.",
+      "signals": [],
       "layers": [
         {
           "id": "l1",
@@ -28,7 +23,7 @@
         },
         {
           "id": "l3",
-          "label": "Execution & Crypto Core",
+          "label": "Execution / Crypto Core",
           "boundary": false
         },
         {
@@ -41,137 +36,143 @@
         {
           "id": "n1",
           "layer": "l1",
-          "label": "AirDrop BLE Discovery",
-          "badge": "SURFACE",
+          "label": "Invalid Client Cert",
+          "badge": "ADVERSARY",
           "tone": "input",
           "crux": false,
-          "plainName": "nearby device signal",
-          "plain": "The phone constantly scans nearby wireless signals to find other nearby devices asking to share files.",
-          "intuition": "Think of it like a store clerk looking for a customer holding up a hand to start talking.",
-          "deep": "The AirDrop discovery interface scans for nearby Bluetooth Low Energy beacons continuously to discover peers. A nearby attacker takes advantage of this open surface by sending crafted connection signals. This initiates peer authentication without requiring previous pairing between the target device and the attacker.",
-          "mechanism": "Scans incoming Bluetooth Low Energy beacon signals to announce local availability.",
-          "constraint": "Wireless range limits physical proximity required to initiate connection."
+          "plainName": "unauthorized connection request",
+          "plain": "An unverified client initiates a mutual TLS request carrying an untrusted certificate authority payload.",
+          "intuition": "Think of an intruder presenting a fake badge that fails the front desk check on the first try.",
+          "deep": "An attacker initiates a TLS handshake with a crafted client certificate signed by an untrusted certificate authority. Under normal client certificate rules, mutual TLS requires rigorous checking against a rigid trust store. Here, the initial handshake attempt is correctly rejected by the server, but the payload alters the connection state within the active worker process.",
+          "mechanism": "Transmits an unverified client certificate during the initial TLS handshake.",
+          "constraint": "Must initiate a connection to a server with client verification enabled."
         },
         {
           "id": "n2",
           "layer": "l1",
-          "label": "Spoofed TLS Cert",
-          "badge": "ADVERSARY",
+          "label": "Nginx Frontend",
+          "badge": "SURFACE",
           "tone": "core",
           "crux": false,
-          "plainName": "fake digital ID card",
-          "plain": "The attacker sends a forged digital certificate that pretends to belong to someone in your contacts.",
-          "intuition": "Think of it like someone showing a forged driver's license with your friend's name printed on it.",
-          "deep": "The attacker presents a forged TLS digital certificate designed to impersonate a legitimate owner or trusted contact. Because of a certificate validation logic bug, the device fails to verify signature credentials properly. This allows the fake certificate to be accepted during the peer authentication cryptographic handshake.",
-          "mechanism": "Presents crafted credentials to exploit certificate validation flaw logic during handshake.",
-          "constraint": "Must match expected format structures to bypass initial syntax parsing."
+          "plainName": "web server edge listener",
+          "plain": "The reverse proxy delegates cryptographic mutual TLS validation directly to the wolfSSL library.",
+          "intuition": "Like a security guard relying on an external verification machine to validate incoming badges.",
+          "deep": "The nginx web server relies on wolfSSL as its underlying cryptographic engine for mutual TLS authentication. When configured with client verification active, nginx hands off incoming client certificate chains directly to wolfSSL context handlers, making backend access entirely dependent on the memory state of the wolfSSL instance.",
+          "mechanism": "Forwards incoming client certificates to wolfSSL for mutual TLS validation.",
+          "constraint": "Requires client verification settings to be explicitly turned on."
         },
         {
           "id": "n3",
           "layer": "l2",
-          "label": "Cert Identity Check",
+          "label": "Trust State Leak",
           "badge": "TRUST GATE",
           "tone": "lever",
           "crux": true,
-          "plainName": "security ID validator",
-          "plain": "The system checks if the sender's certificate matches a real trusted identity on the phone.",
-          "intuition": "Think of it like an event bouncer who forgets to check the hologram on your VIP wristband.",
-          "deep": "During trust evaluation, the operating system checks peer credentials against known key chains. The certificate validation flaw causes the identity check to pass unverified credentials without raising an error. Consequently, the system treats an untrusted sender as an authenticated identity, compromising trust boundaries.",
-          "mechanism": "Evaluates crypto handshake signatures against trusted key chains and local hash records.",
-          "constraint": "Logic errors in trust evaluation cause unverified public keys to be accepted."
+          "plainName": "polluted validation memory",
+          "plain": "A failed authentication attempt dynamically mutates the server in-memory trust store.",
+          "intuition": "Like a badge scanner accidentally adding every fake ID it inspects into its whitelist.",
+          "deep": "This verification bypass occurs because wolfSSL inadvertently appends untrusted issuer certificates from failed handshakes into the active worker process trust store. The memory mutation persists across sequential requests, allowing a verification bypass where an untrusted certificate authority is permanently accepted until the worker process restarts.",
+          "mechanism": "Persists untrusted certificate authority entries into the live trust store memory.",
+          "constraint": "State corruption remains active until the specific worker process terminates."
         },
         {
           "id": "n4",
           "layer": "l2",
-          "label": "Contacts Only Gate",
-          "badge": "GUARD",
+          "label": "Worker Process Memory",
+          "badge": "TRUST GATE",
           "tone": "guard",
           "crux": false,
-          "plainName": "friends only filter",
-          "plain": "The setting meant to block strangers from sending you files automatically.",
-          "intuition": "Think of it like a front door lock that opens whenever someone wears a specific jacket.",
-          "deep": "The Contacts Only privacy guard is intended to block unauthorized file delivery from strangers. When identity verification fails, the system misidentifies the attacker as a trusted contact in the user address book. This logic flaw bypasses the privacy gate and permits incoming files automatically.",
-          "mechanism": "Gates file receipt based on matched hashed contact identifiers.",
-          "constraint": "Identity spoofing completely nullifies the privacy setting."
+          "plainName": "persisted server state",
+          "plain": "Long-lived server processes maintain corrupt certificate authority lists across multiple connections.",
+          "intuition": "The guard's memory holds onto the polluted whitelist for every subsequent visitor.",
+          "deep": "In multi-process web servers, each long-lived worker process manages its own in-memory state. When trust state corruption occurs within wolfSSL, only the affected worker process exhibits the verification bypass. Subsequent connections hitting that exact worker process inherit the expanded certificate authority list without needing re-authentication.",
+          "mechanism": "Retains corrupted trust store data across consecutive client certificate connections.",
+          "constraint": "State persistence is isolated to individual server worker processes."
         },
         {
           "id": "n5",
           "layer": "l3",
-          "label": "Zero-Click Ingestion",
-          "badge": "SANDBOX",
+          "label": "WolfSSL Validation Core",
+          "badge": "CRYPTO",
           "tone": "core",
           "crux": false,
-          "plainName": "automatic file opener",
-          "plain": "The device accepts and opens the incoming file without waiting for you to tap accept.",
-          "intuition": "Think of it like a mailroom clerk opening a letter and reading it out loud before checking who sent it.",
-          "deep": "With zero-click ingestion, incoming payloads bypass the manual user prompt screen completely. The file handler automatically accepts data streams and passes payload bytes straight into system rendering components. This removes the critical user approval step before untrusted document data is processed locally.",
-          "mechanism": "Triggers file handler pipelines upon receiving authenticated payload streams.",
-          "constraint": "Eliminates user prompt confirmation before parsing dynamic binary data."
+          "plainName": "crypto validation engine",
+          "plain": "The crypto library evaluates subsequent requests against the corrupted trust store list.",
+          "intuition": "The machine checks new badges against its corrupted memory and signals success.",
+          "deep": "When evaluating a second handshake request, the wolfSSL crypto engine compares the presented client certificate against its corrupted in-memory state. Because the injected certificate authority is now present in the internal trust store, wolfSSL returns a successful mutual TLS verification result and returns an HTTP success code.",
+          "mechanism": "Validates incoming client certificate against the corrupted internal trust store.",
+          "constraint": "Relies entirely on stored memory buffers without re-verifying root authority rules."
         },
         {
           "id": "n6",
           "layer": "l3",
-          "label": "PDF Parsing Engine",
-          "badge": "SANDBOX",
-          "tone": "core",
+          "label": "Silent Patch Release",
+          "badge": "DETECTOR",
+          "tone": "guard",
           "crux": false,
-          "plainName": "document preview reader",
-          "plain": "The internal software component that turns PDF raw code into visible pages.",
-          "intuition": "Think of it like an oven trying to bake a bad recipe that causes it to overheat.",
-          "deep": "The Document Viewer framework parses dynamic graphic structures and incoming PDF code. When a malformed file payload is processed, structural parsing errors can trigger memory corruption within the rendering engine. This allows malicious payloads to breach sandbox boundaries and execute unprompted background actions.",
-          "mechanism": "Parses structural document objects inside the Document Viewer framework.",
-          "constraint": "Complex parsing code remains vulnerable to memory corruptions from malformed streams."
+          "plainName": "untracked vendor fix",
+          "plain": "Upstream patches were deployed into release versions without publishing a standard CVE identifier.",
+          "intuition": "The lock manufacturer quietly replaces broken keys without telling building managers.",
+          "deep": "Upstream fixes for these verification bypass flaws were quietly integrated into version releases without requesting a formal CVE identifier. Consequently, automated patch management systems and vulnerability scanning tools that monitor CVE databases fail to flag the vulnerable mutual TLS implementations for required updates.",
+          "mechanism": "Remediates state mutation bugs in code without triggering CVE advisory alerts.",
+          "constraint": "Leaves vulnerability scanning systems unaware of missing security patches."
         },
         {
           "id": "n7",
           "layer": "l4",
-          "label": "Host Memory Integrity",
+          "label": "Protected Origin Server",
           "badge": "ASSET",
           "tone": "outcome",
           "crux": false,
-          "plainName": "protected device memory",
-          "plain": "The secure memory space where operating system code and private user data live.",
-          "intuition": "Think of it like the master safe inside a bank vault that must never be opened from the outside.",
-          "deep": "Host Memory Integrity ensures that application processes remain strictly isolated from core system services. Memory safety failures in the rendering pipeline can cause heap memory corruption. This breach undermines host integrity, potentially allowing remote code execution or covert data access on unpatched devices.",
-          "mechanism": "Maintains process isolation and prevents unauthorized code execution.",
-          "constraint": "Memory corruption leads to potential remote privilege escalation."
+          "plainName": "backend application service",
+          "plain": "Unauthorized requests bypass security boundaries to access protected backend endpoints.",
+          "intuition": "The intruder walks past the front desk straight into executive offices.",
+          "deep": "Once mutual TLS verification is bypassed, the reverse proxy grants full network access to protected backend application services. Attackers achieve complete unauthorized access to private API endpoints and sensitive internal infrastructure, bypassing zero trust network boundaries completely.",
+          "mechanism": "Exposes internal API resources to unauthenticated client connections.",
+          "constraint": "Assumes upstream mutual TLS authentication was strictly enforced."
         }
       ],
       "edges": [
         {
           "from": "n1",
           "to": "n2",
-          "label": "broadcasts beacon",
+          "label": "initiates mTLS",
           "effect": "flow"
         },
         {
           "from": "n2",
           "to": "n3",
-          "label": "presents cert",
+          "label": "delegates validation",
           "effect": "flow"
         },
         {
           "from": "n3",
           "to": "n4",
-          "label": "bypasses check",
+          "label": "pollutes state",
           "effect": "fault"
         },
         {
           "from": "n4",
           "to": "n5",
-          "label": "auto accepts",
-          "effect": "flow"
+          "label": "feeds corrupt CAs",
+          "effect": "fault"
         },
         {
           "from": "n5",
-          "to": "n6",
-          "label": "renders stream",
-          "effect": "flow"
+          "to": "n7",
+          "label": "bypasses gate",
+          "effect": "fault"
         },
         {
           "from": "n6",
-          "to": "n7",
-          "label": "corrupts heap",
+          "to": "n5",
+          "label": "remediates bug",
+          "effect": "inhibit"
+        },
+        {
+          "from": "n1",
+          "to": "n3",
+          "label": "cascades",
           "effect": "fault"
         }
       ],
@@ -181,160 +182,174 @@
         "n3",
         "n4",
         "n5",
-        "n6",
         "n7"
       ],
       "explain": {
-        "oneLine": "An AirDrop flaw lets nearby attackers force iPhones to open malicious PDF files without any user taps.",
-        "analogy": "Think of it like a security guard who accepts a fake ID and automatically opens a private vault door without asking for your permission.",
-        "flowSummary": "The attack begins with a Bluetooth discovery beacon, uses a spoofed identity certificate to bypass trust checks, triggers zero-click ingestion, and corrupts host memory through a document parsing flaw.",
+        "oneLine": "A bug in wolfSSL causes failed client certificate checks to corrupt memory, letting later unauthorized connections pass through.",
+        "analogy": "Think of it like a security desk scanner that accidentally saves every fake ID shown to it into its approved list, allowing the fake ID holder to walk right in on their second try.",
+        "flowSummary": "An untrusted client certificate is rejected on first contact, but wolfSSL mistakenly saves the invalid certificate authority into its worker process memory state. The next request to that worker process passes mutual TLS verification automatically, exposing backend infrastructure.",
         "flowPhases": [
           {
-            "title": "Wireless Discovery & Certificate Injection",
+            "title": "Untrusted Handshake Submission",
             "nodeIds": [
               "n1",
               "n2"
             ],
-            "detail": "The target device continuously broadcasts a Bluetooth Low Energy beacon to detect nearby sharing partners. The adversary initiates a crypto handshake using a forged identity payload containing a malicious certificate designed to bypass trust verification."
+            "detail": "An unauthorized client initiates a mutual TLS request presenting a client certificate signed by an untrusted certificate authority. The nginx server routes the handshake payload directly to the wolfSSL engine for verification."
           },
           {
-            "title": "Identity Spoofing & Trust Bypass",
+            "title": "Stateful Memory Pollution",
             "nodeIds": [
               "n3",
               "n4"
             ],
-            "detail": "During trust evaluation, a critical certificate validation flaw causes the validation engine to accept the spoofed sender credentials. This tricks the system into satisfying the Contacts Only policy, effectively turning off user approval barriers."
+            "detail": "During the failed handshake, wolfSSL experiences a trust state leak where the unverified certificate authority is appended to the worker process memory trust store. This corrupt memory state persists inside the active worker process across subsequent requests."
           },
           {
-            "title": "Zero-Click Delivery & Execution",
+            "title": "Authentication Bypass Execution",
             "nodeIds": [
               "n5",
               "n6",
               "n7"
             ],
-            "detail": "Once trusted, zero-click ingestion passes the file payload straight to the background file handler. The Document Viewer framework parses the malicious stream, triggering a heap memory corruption that enables remote privilege escalation."
+            "detail": "When the client reconnects, the wolfSSL validation engine checks the client certificate against its polluted in-memory state and grants full access. Because these flaws were quietly fixed in a silent patch release without a CVE identifier, automated vulnerability scanning fails to alert operators."
           }
         ],
-        "whyCare": "Zero-click wireless exploits bypass user caution completely, making operating system updates the only reliable defense."
+        "whyCare": "If your infrastructure uses embedded TLS libraries for mutual TLS authentication, quiet patches mean scanners won't warn you about broken perimeter checks."
       },
       "glossary": [
         {
-          "term": "Bluetooth Low Energy beacon",
-          "def": "A low-power wireless broadcast signal used by mobile operating systems to discover nearby devices for local peer sharing.",
+          "term": "mutual TLS",
+          "def": "A security protocol where both client and server authenticate each other's digital certificates before establishing an encrypted session.",
           "aka": [
-            "BLE beacon"
+            "mTLS"
           ]
         },
         {
-          "term": "malicious certificate",
-          "def": "A crafted digital identity document designed to trick authentication systems into accepting an untrusted sender.",
+          "term": "client certificate",
+          "def": "A digital certificate presented by a client to prove its identity to a server during a mutual TLS handshake.",
           "aka": [
-            "forged certificate"
+            "client cert"
           ]
         },
         {
-          "term": "certificate validation flaw",
-          "def": "A logic error in cryptographic software where signature or identity checks fail to reject invalid certificates.",
+          "term": "certificate authority",
+          "def": "An entity that issues digital certificates, acting as a trusted third party in public key infrastructure.",
           "aka": [
-            "cert flaw"
+            "CA"
           ]
         },
         {
-          "term": "identity verification",
-          "def": "The process of confirming that a device or user is who they claim to be before granting resource access.",
+          "term": "trust store",
+          "def": "A repository of trusted root certificate authorities used by a server to validate incoming client certificates.",
           "aka": [
-            "identity check"
+            "trusted CAs"
           ]
         },
         {
-          "term": "Contacts Only policy",
-          "def": "An AirDrop security setting that restricts file sharing visibility to known contacts stored in the user address book.",
-          "aka": [
-            "Contacts Only mode"
-          ]
-        },
-        {
-          "term": "trust evaluation",
-          "def": "The automated security decision process that verifies cryptographic credentials against established trust anchors.",
-          "aka": [
-            "trust check"
-          ]
-        },
-        {
-          "term": "zero-click ingestion",
-          "def": "An automated file reception process that downloads and parses incoming data without requiring user approval.",
-          "aka": [
-            "zero-click delivery"
-          ]
-        },
-        {
-          "term": "file handler",
-          "def": "A background system component responsible for receiving, routing, and processing incoming file streams.",
-          "aka": [
-            "payload handler"
-          ]
-        },
-        {
-          "term": "Document Viewer framework",
-          "def": "The system graphics framework responsible for rendering file contents into visual pages.",
-          "aka": [
-            "PDF viewer"
-          ]
-        },
-        {
-          "term": "heap memory corruption",
-          "def": "A memory safety failure where malformed data overwrites adjacent dynamic memory allocations, causing crash or code execution.",
-          "aka": [
-            "heap overflow"
-          ]
-        },
-        {
-          "term": "crypto handshake",
-          "def": "The initial key and credential exchange protocol that establishes an encrypted and authenticated communication link.",
+          "term": "handshake",
+          "def": "The automated negotiation process between client and server that establishes cryptographic keys and identity verification.",
           "aka": [
             "TLS handshake"
           ]
         },
         {
-          "term": "peer authentication",
-          "def": "The mutual verification mechanism used by two devices to prove their identities over a wireless protocol.",
+          "term": "worker process",
+          "def": "An independent operating system process spawned by a server to handle concurrent client requests and manage isolated memory.",
           "aka": [
-            "peer verification"
+            "nginx worker"
           ]
         },
         {
-          "term": "remote privilege escalation",
-          "def": "An exploit outcome allowing an external attacker to execute arbitrary code with elevated system permissions.",
+          "term": "wolfSSL",
+          "def": "A lightweight, embedded C-language implementation of the TLS/SSL protocol used in embedded systems and high-performance servers.",
           "aka": [
-            "RCE"
+            "embedded TLS"
+          ]
+        },
+        {
+          "term": "nginx",
+          "def": "A high-performance open-source HTTP server and reverse proxy that manages network traffic and SSL termination.",
+          "aka": [
+            "reverse proxy"
+          ]
+        },
+        {
+          "term": "CVE identifier",
+          "def": "A standardized, unique dictionary reference number assigned to publicly disclosed cybersecurity vulnerabilities.",
+          "aka": [
+            "CVE"
+          ]
+        },
+        {
+          "term": "in-memory state",
+          "def": "Data stored dynamically in a process's volatile RAM while running, distinct from persistent disk storage.",
+          "aka": [
+            "memory state"
+          ]
+        },
+        {
+          "term": "certificate chain",
+          "def": "A list of certificates linking an end-entity certificate back to a trusted root certificate authority.",
+          "aka": [
+            "cert chain"
+          ]
+        },
+        {
+          "term": "unauthorized access",
+          "def": "Gaining entry to computer systems, data, or network resources without proper permission or identity verification.",
+          "aka": [
+            "unauthenticated access"
+          ]
+        },
+        {
+          "term": "verification bypass",
+          "def": "A security vulnerability that allows an attacker to circumvent identity authentication checks successfully.",
+          "aka": [
+            "mTLS bypass"
+          ]
+        },
+        {
+          "term": "patch management",
+          "def": "The process of identifying, acquiring, testing, and installing software updates to resolve security flaws.",
+          "aka": [
+            "patching"
+          ]
+        },
+        {
+          "term": "vulnerability scanning",
+          "def": "Automated tools that inspect software inventories against known CVE databases to discover unpatched security flaws.",
+          "aka": [
+            "scanners"
           ]
         }
       ],
       "stress": {
-        "label": "What if an untrusted device attempts connection?",
+        "label": "What if an attacker spams invalid client certs?",
         "targetNode": "n3",
         "path": [
-          "n2",
+          "n1",
           "n3",
           "n4",
-          "n5"
+          "n5",
+          "n7"
         ],
         "outcome": "exposed",
-        "detail": "The faulty certificate validation logic misidentifies spoofed credentials as trusted, granting permission to auto-open malformed file payloads."
+        "detail": "The initial failed request mutates the worker memory, corrupting the trust store. Every subsequent request routed to that worker process completely bypasses mutual TLS validation."
       }
     },
     {
       "type": "crux",
-      "title": "Is the zero-click risk fully verified on real hardware?",
-      "narration": "Ava: Apple issued a patch for CVE twenty-twenty-six eleven forty fifteen, but the advisory only cited traffic interception.\nBrian: Researchers proved it's a bigger threat. By forging certificates over AirDrop, they've triggered zero-click document rendering right on target devices.\nAva: That leaves mobile fleets exposed to silent exploits until every device gets the operating system update.\nBrian: The full exploit chain is verified on real hardware, <short pause> making rapid management updates critical for security teams.",
+      "title": "Can silent vendor patches bypass corporate scanners?",
+      "narration": "Ava: The technical flaw is clear, but the governance gap is even worse because no CVE identifier was ever assigned.\nBrian: Security teams relying on automated vulnerability scanning won't see any flag for wolfSSL updates in their dashboards.\nAva: So even though official patches exist in versions five point nine point four and point six, teams must manually audit their builds.\nBrian: If your deployment pipelines only trigger on CVE alerts, you're running an open door without knowing it.",
       "i18n": {
-        "zh-CN": "Ava: 苹果最近发了个补丁修 CVE-2026-11415，但官方公告里只说会引发流量拦截。\nBrian: 那些安全研究员实测发现这洞大发了。他们通过 AirDrop 伪造证书，直接就能在目标设备上无感触发文档渲染。\nAva: 那只要没升到最新系统，手头这批移动设备随时都在裸奔啊，太容易遭这种静默攻击了。\nBrian: 全套漏洞链都在真机上跑通了，<short pause> 所以安全团队现在必须抓紧推系统更新。"
+        "zh-CN": "Ava: 技术上的硬伤其实挺明显的，但最坑的是这漏洞连个 CVE 编号都没有。\nBrian: 对啊，那些天天靠自动化扫描的安服团队，在仪表盘上根本刷不出 wolfSSL 需要升级的提示。\nAva: 所以说，哪怕官方在 5.9.4 和 5.9.6 里都默默把补丁发了，大家也得人工去查自己的代码库。\nBrian: 没错，要是你的 CI/CD 流水线非要等到收到 CVE 警报才动，那这大门等于天天敞开着，自己还被蒙在鼓里呢。"
       },
       "verdict": {
         "level": "solid",
         "stage": 3,
-        "headline": "Real and weaponized — verified zero-click execution on unpatched hardware.",
-        "why": "Security researchers independently demonstrated zero-click document rendering via AirDrop identity spoofing."
+        "headline": "Real and live bypasses — patched silently by vendor without CVE tracking.",
+        "why": "Security researcher Abhinav Agarwal publicly disclosed three reproducible mTLS bypasses in wolfSSL paired with nginx. The upstream vendor released code patches, but chose not to request CVE identifiers."
       },
       "maturity": {
         "rungs": [
@@ -344,154 +359,161 @@
           "4 · Active Wild CVE",
           "5 · Patched / Standard"
         ],
-        "activeRung": 3,
-        "evidenceNote": "CVE-2026-114015 fixed in iOS update 27.3.1 following verified exploit PoC."
+        "activeRung": 5,
+        "evidenceNote": "Reproduced on nginx with wolfSSL; fixed in releases 5.9.4 and 5.9.6."
       },
       "claimCheck": {
-        "claim": "AirDrop certificate flaw allows nearby attackers to force iPhones to open PDFs without user interaction.",
-        "shown": "Security firm Calif demonstrated zero-click PDF opening via spoofed certificates on Contacts Only devices.",
-        "missing": "No confirmed instances of active exploitation in the wild prior to the patch release."
+        "claim": "Three distinct client certificate authentication bypasses in wolfSSL allow unauthenticated access.",
+        "shown": "Demonstrated on nginx 1.28.1 built with wolfSSL; failed handshakes altered trusted certificate authority memory across requests.",
+        "missing": "Unknown how many operational embedded or reverse-proxy deployments use the affected configuration in production."
       },
       "watch": {
-        "up": "CISA adds CVE-2026-114015 to Known Exploited Vulnerabilities catalog.",
-        "down": "Technical analysis shows exploit requires rare hardware conditions or custom Bluetooth configurations."
+        "up": "NIST or MITRE retroactively assigns CVE identifiers to force automated vulnerability scanning detection.",
+        "down": "Security teams overlook the un-tracked wolfSSL updates, leaving exposed stateful mTLS endpoints unpatched."
       },
-      "caveat": "The attacker must be within physical Bluetooth and Wi-Fi range of the targeted iOS device."
+      "caveat": "Because wolfSSL is frequently compiled statically into custom binaries or embedded firmware, identifying vulnerable instances requires binary analysis rather than simple package version checks."
     },
     {
       "type": "advantage",
-      "title": "What this means for security operations",
-      "narration": "Ava: Security teams rely on user training to spot file prompts, but zero-click exploits make that awareness useless.\nBrian: That's right. Mobile policies must enforce mandatory patching rather than relying on legacy filters or user vigilance.\nAva: Security leaders should audit their management tools today <short pause> and enforce automated update windows across departments.\nBrian: App teams must also isolate parsing libraries inside restricted sandboxes so corrupt payloads can't breach memory integrity.",
+      "title": "What this means for you",
+      "narration": "Ava: If your perimeter security relies on mutual TLS, assuming CVE feeds cover your libraries is a fatal mistake.\nBrian: CISOs need to audit embedded cryptographic dependencies directly instead of waiting for scanner alerts.\nAva: AppSec engineers should write integration tests that attempt consecutive handshakes with invalid client certificates.\nBrian: And infrastructure teams must enforce automated binary dependency builds that pull vendor updates continuously.",
       "i18n": {
-        "zh-CN": "Ava: 现在安全团队都指望用户培训来防范文件提示，但零点击漏洞直接让这种安全意识成摆设了。\nBrian: 确实。移动端策略必须强制推进漏洞修补，光靠那些老掉牙的过滤机制或者指望用户长点心根本没用。\nAva: 安全负责人今天就该把管理工具盘点一遍 <short pause>，直接在各个部门落地自动更新窗口。\nBrian: 应用团队也得把解析库隔离到受限的沙盒里，这样一来，有问题的载荷就绝对搞坏不了内存完整性。"
+        "zh-CN": "Ava: 如果你的边界安全依赖双向 TLS，盲目相信 CVE 订阅能覆盖所有依赖库将是致命的错误。\nBrian: CISO 需要直接审计嵌入式加密依赖项，而不是被动等待扫描器发出警报。\nAva: AppSec 工程师应当编写集成测试，模拟连续使用无效客户端证书建立握手的攻击场景。\nBrian: 运维团队则必须强化自动化二进制依赖构建，确保能够持续拉取 upstream 的最新更新。"
       },
       "actionability": "protocol",
       "directions": [
         {
           "persona": "01 · CISO & Threat Lead",
           "oldWay": {
-            "headline": "Relying on user awareness prompts",
+            "headline": "CVE-driven patch management",
             "steps": [
-              "User education campaigns",
-              "Manual AirDrop setting audits",
-              "Delayed patch deployment"
+              "Scan lockfiles for CVE alerts",
+              "Filter non-CVE vendor releases",
+              "Defer updates lacking advisory"
             ],
-            "friction": "Zero-click flaws completely bypass user prompt screens and operational awareness training."
+            "friction": "Leaves silent security patches uninstalled because vulnerability scanners omit non-CVE vendor releases."
           },
           "newWay": {
-            "headline": "Enforcing mandatory patch windows",
+            "headline": "Direct dependency release auditing",
             "steps": [
-              "MDM fleet scanning",
-              "Automated patch enforcement",
-              "Wireless surface restriction"
+              "Track upstream git releases directly",
+              "Audit cryptographic library changelogs",
+              "Mandate quarterly static builds"
             ],
-            "delta": "Eliminates exposure to silent zero-click exploitation across all corporate mobile assets."
+            "delta": "Eliminates blind spots caused by missing CVE identifiers in critical security dependencies."
           },
-          "diffExplainer": "User awareness training gets completely bypassed because zero-click exploits execute without any user interaction. Automated patch enforcement blocks the vulnerability at the root.",
+          "diffExplainer": "Relying strictly on CVE alerts leaves your perimeter open when vendors quietly patch critical bugs. Auditing release notes directly ensures zero trust gates stay intact.",
           "blueprint": {
-            "move": "Enforce mandatory update schedules via Mobile Device Management to patch CVE-2026-114015 within forty-eight hours.",
-            "metric": "Percentage of managed mobile devices running updated OS",
-            "guardrail": "Apply when: Managing enterprise mobile fleets · Skip/Watch out when: Devices lack active supervisor profiles."
+            "move": "Audit all active TLS library versions across internal services regardless of CVE scanner output.",
+            "metric": "Percentage of internal crypto libraries updated to latest upstream releases.",
+            "guardrail": "Apply when: managing edge proxies or mTLS gateways · Skip/Watch out when: dependencies are managed by upstream OS distribution packages.",
+            "artifact": "CHECKLIST: Verify wolfSSL >= 5.9.6 in custom nginx builds; audit custom memory allocators for persistent connection state."
           }
         },
         {
           "persona": "02 · AppSec & Detection",
           "oldWay": {
-            "headline": "Trusting perimeter transport gates",
+            "headline": "Single-request cert validation testing",
             "steps": [
-              "Standard transport encryption",
-              "Single certificate checks",
-              "Unsanitized stream parsing"
+              "Send malformed cert to server",
+              "Verify HTTP 400 rejection response",
+              "Close test case on pass"
             ],
-            "friction": "Logic errors in certificate validation allow forged identities to pass internal filters."
+            "friction": "Fails to detect stateful memory corruption that occurs across sequential connection attempts."
           },
           "newWay": {
-            "headline": "Strict handshake validation",
+            "headline": "Sequential connection state fuzzing",
             "steps": [
-              "Strict chain validation",
-              "Isolated parser sandboxing",
-              "Zero-trust payload checks"
+              "Send invalid client cert request",
+              "Immediately send valid request on same worker",
+              "Assert state isolation boundaries"
             ],
-            "delta": "Prevents unauthorized identity spoofing even if transport protocol layers are compromised."
+            "delta": "Catches in-memory trust leaks before code reaches production environments."
           },
-          "diffExplainer": "Relying on single transport checks fails when certificate logic breaks. Strict chain validation and isolated parsing protect internal memory spaces.",
+          "diffExplainer": "Single-request security tests miss stateful memory leaks. Fuzzing consecutive requests across persistent connection pools exposes trust state corruption.",
           "blueprint": {
-            "move": "Audit internal peer-to-peer parsing libraries for unvalidated certificate assumptions and memory handling flaws.",
-            "metric": "Static analysis coverage of document rendering pipelines",
-            "guardrail": "Apply when: Building file viewer features · Skip/Watch out when: Utilizing read-only system frameworks."
+            "move": "Implement multi-request integration test suites that attempt secondary connections following rejected mTLS attempts.",
+            "metric": "Test coverage for multi-step authentication handshake failure modes.",
+            "guardrail": "Apply when: building custom mTLS authentication handlers · Skip/Watch out when: using stateless load balancers that terminate TLS externally."
           }
         },
         {
           "persona": "03 · Infra Maintainer",
           "oldWay": {
-            "headline": "Permissive local discovery mode",
+            "headline": "Static base image deployments",
             "steps": [
-              "Always-on wireless discovery",
-              "Manual user updates",
-              "Unmonitored BLE traffic"
+              "Compile web server with embedded TLS",
+              "Deploy container image to cluster",
+              "Rebuild only on major OS updates"
             ],
-            "friction": "Leaves local broadcast interfaces open to nearby malicious signal injection continuously."
+            "friction": "Stale binaries retain critical cryptographic bugs indefinitely without operational visibility."
           },
           "newWay": {
-            "headline": "Restricted proximity controls",
+            "headline": "Continuous upstream rebuild pipelines",
             "steps": [
-              "Restricted AirDrop policies",
-              "Rapid patching pipeline",
-              "Automated asset tracking"
+              "Monitor vendor changelogs automatically",
+              "Trigger automated binary compilation",
+              "Recycle worker processes regularly"
             ],
-            "delta": "Reduces physical attack surface window for nearby wireless exploits."
+            "delta": "Ensures memory state corruption bugs are purged via regular binary rebuilds and process recycles."
           },
-          "diffExplainer": "Unrestricted wireless discovery exposes devices to nearby spoofing. Enforcing strict policy restrictions limits physical attack vectors.",
+          "diffExplainer": "Static base images turn silent vendor fixes into long-term vulnerabilities. Automated rebuild pipelines flush stale cryptographic code automatically.",
           "blueprint": {
-            "move": "Configure enterprise mobility profiles to disable open discovery and mandate Contacts Only modes with patched firmware.",
-            "metric": "Wireless attack surface exposure metric",
-            "guardrail": "Apply when: Provisioning high-risk corporate hardware · Skip/Watch out when: Remote field sharing is required."
+            "move": "Configure CI/CD pipelines to pull the latest wolfSSL release tags during compiled binary image builds.",
+            "metric": "Mean time to deploy upstream cryptographic library patches.",
+            "guardrail": "Apply when: maintaining custom compiled edge proxies · Skip/Watch out when: third-party vendors manage the underlying proxy infrastructure."
           }
         }
       ],
-      "tldr": "Zero-click wireless vulnerabilities render user training obsolete, making rapid MDM patch enforcement critical."
+      "tldr": "Audit cryptographic dependencies directly from upstream release notes, because unassigned CVE patches leave automated security scanners completely blind."
     }
   ],
   "faq": [
     {
-      "q": "What exact vulnerability was identified in iOS AirDrop?",
-      "a": "A certificate flaw tracked as CVE-2026-114015 allowed nearby attackers to forge identity credentials, bypass Contacts Only restrictions, and force iPhones to open malicious PDF files without user interaction."
+      "q": "What specifically caused the mTLS authentication bypass in wolfSSL?",
+      "a": "When an incoming client presented an invalid certificate authority during a mutual TLS handshake, wolfSSL mistakenly added the untrusted authority into the active worker process trust store memory. Subsequent requests handled by that same worker process evaluated the untrusted client certificate against the corrupted memory state and incorrectly allowed access."
     },
     {
-      "q": "Why did traditional security controls fail to prevent this attack?",
-      "a": "The bug bypassed identity checks during trust evaluation, convincing the OS that the sender was a trusted contact. Because it triggered zero-click ingestion, no prompt appeared for the user to block."
+      "q": "Why didn't automated vulnerability scanners alert security teams about this bug?",
+      "a": "The upstream maintainers of wolfSSL fixed the authentication flaws in releases 5.9.4 and 5.9.6 without assigning formal CVE identifiers. Because vulnerability scanners rely on CVE databases to flag security risks, unpatched installations remained invisible to automated scanning tools."
     },
     {
-      "q": "Was this vulnerability limited to traffic interception?",
-      "a": "No. While early vendor advisories cited traffic interception risks, technical analysis proved it allowed zero-click document rendering and memory corruption on target devices."
+      "q": "Is nginx itself vulnerable to this mutual TLS bypass?",
+      "a": "The vulnerability is in wolfSSL's state handling, not nginx code. However, nginx servers compiled against wolfSSL with client certificate verification enabled ('ssl_verify_client on') expose the flaw to external network clients."
     },
     {
-      "q": "How can organizations protect their mobile devices against this flaw?",
-      "a": "Organizations must enforce immediate operating system updates to version 27.3.1 or higher using Mobile Device Management platforms to eliminate the zero-click attack vector."
+      "q": "How should engineering teams protect their infrastructure against unassigned CVE bugs?",
+      "a": "Teams should track upstream source repository releases directly instead of relying solely on CVE databases. Additionally, updating wolfSSL to version 5.9.6 or later and implementing multi-request integration tests will ensure mutual TLS trust boundaries remain secure."
     }
   ],
   "quality": {
-    "score": 94,
-    "scoreBefore": 74,
-    "revised": true,
-    "steps": [
-      "editor1:11"
-    ],
+    "score": 88,
+    "scoreBefore": 88,
+    "revised": false,
+    "steps": [],
     "errors": [],
     "warnings": [
-      "gloss.box-thin",
-      "gloss.box-thin"
+      "map.label-len",
+      "map.label-len",
+      "map.edge-len",
+      "exp.grade",
+      "exp.grade",
+      "idea.numbers",
+      "means.step-len",
+      "means.step-len",
+      "voice.contractions",
+      "voice.contractions"
     ]
   },
-  "id": "2026-12-25T09-51",
-  "generatedAt": "2026-12-25T09:51:40.663Z",
+  "id": "2026-12-25T10-48",
+  "generatedAt": "2026-12-25T10:48:53.521Z",
   "domain": "cybersecurity",
   "source": {
-    "title": "iOS Certificate Flaw Could Let Nearby Attackers Force iPhones to Open AirDrop PDFs Without a Tap — The Hacker News",
-    "url": "https://thehackernews.com/2026/12/researchers-exploit-ios-certificate.html"
+    "title": "Researcher Finds 3 wolfSSL Client Certificate Bypasses, All Patched With No CVEs to Track — The Hacker News",
+    "url": "https://thehackernews.com/2026/12/researcher-finds-3-wolfssl-client.html"
   },
-  "image": "episodes/cybersecurity/img/dyn-2026-12-25T09-51.jpg",
-  "imageRemote": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/83/IPhones_6%2C_7%2C_8%2C_SE2_black_-_back_camera_view.jpg/960px-IPhones_6%2C_7%2C_8%2C_SE2_black_-_back_camera_view.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
-  "imageSourceId": "wiki:IPhones_6,_7,_8,_SE2_black_-_back_camera_view.jpg",
-  "imageAlt": "Wikipedia (List of iPhone models): IPhones_6,_7,_8,_SE2_black_-_back_camera_view.jpg"
+  "image": "episodes/cybersecurity/img/dyn-2026-12-25T10-48.jpg",
+  "imageRemote": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/ee/EPROM_Microchip_SuperMacro.jpg/960px-EPROM_Microchip_SuperMacro.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+  "imageSourceId": "wiki:EPROM_Microchip_SuperMacro.jpg",
+  "imageAlt": "Wikipedia (Integrated circuit): Electronic circuit formed on a small, flat piece of semiconductor material"
 }
