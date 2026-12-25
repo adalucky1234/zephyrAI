@@ -1,0 +1,493 @@
+{
+  "headline": "Leaked Adoptium Key Signs Altered Temurin Java Download",
+  "scenes": [
+    {
+      "type": "system",
+      "title": "Adoptium Marketplace Key Compromise Flow",
+      "narration": "Ava: An automated bot account on Eclipse Adoptium leaked signing keys and pushed an unauthorized update to public GitHub logs.\nBrian: That exposed marketplace key allowed an attacker to sign an altered Linux download link for Temurin Java seventeen for four minutes.\nAva: Who actually catches that brief redirection if automated client checksum checks still reject the mismatched archive payload?\nBrian: The build systems and download api had to go offline immediately while developers scramble to verify their entire release pipeline.",
+      "i18n": {
+        "zh-CN": "Ava: Eclipse Adoptium的一个自动机器人账号把签名密钥给泄露了，还在公开的GitHub日志里推了一版未授权的更新。\nBrian: 就是那个泄露的市场密钥嘛，让攻击者有四分钟时间，给Temurin Java 17篡改了一个Linux的下载链接。\nAva: 这种短暂的重定向谁能抓得住啊？再说自动客户端校验不是本来就会拒绝不匹配的压缩包负载吗？\nBrian: 但构建系统和下载API只能马上被迫下线啊，开发人员这会儿正忙着手忙脚乱地核查整个发布流水线呢。"
+      },
+      "hook": "A leaked cryptographic signing key allowed a bot to alter a major Java distribution download link for minutes.",
+      "signals": [],
+      "layers": [
+        {
+          "id": "l1",
+          "label": "Repository & Bot Layer",
+          "boundary": false
+        },
+        {
+          "id": "l2",
+          "label": "Marketplace API Gate",
+          "boundary": true
+        },
+        {
+          "id": "l3",
+          "label": "Signature Verification Core",
+          "boundary": false
+        },
+        {
+          "id": "l4",
+          "label": "Protected Client Assets",
+          "boundary": false
+        }
+      ],
+      "nodes": [
+        {
+          "id": "n1",
+          "layer": "l1",
+          "label": "CI Log Leak",
+          "badge": "SURFACE",
+          "tone": "input",
+          "crux": false,
+          "plainName": "secret printing error",
+          "plain": "CI logs accidentally printed sensitive build secrets and private signing keys into public visibility.",
+          "intuition": "Think of leaving the master vault key card sitting out on a public cafeteria table where anyone can grab it.",
+          "deep": "Continuous integration workflows sometimes inadvertently echo environment variables containing cryptographic material into public logs. This credential exposure destroys the root of trust for downstream package distribution channels. Practitioners must implement automated secret scanning in build pipelines to prevent accidental leakage.",
+          "mechanism": "Sensitive keys spill into public logs due to misconfigured workflow outputs.",
+          "constraint": "Once printed, secrets must be treated as permanently compromised."
+        },
+        {
+          "id": "n2",
+          "layer": "l1",
+          "label": "Bot Pull Request",
+          "badge": "ADVERSARY",
+          "tone": "core",
+          "crux": false,
+          "plainName": "automated bot merge",
+          "plain": "An automated bot account opened and self merged a pull request altering package download URLs.",
+          "intuition": "Picture a delivery robot that is tricked into swapping delivery address labels without any human manager checking the slip.",
+          "deep": "Automated helper accounts often possess direct merge privileges on data repositories to streamline publishing. When attackers hijack these accounts or abuse their permissions, they can inject malicious metadata directly into official data sources without requiring standard code review gates.",
+          "mechanism": "Automated account merges malicious modifications into marketplace data.",
+          "constraint": "Lack of mandatory peer review enables silent workflow bypasses."
+        },
+        {
+          "id": "n3",
+          "layer": "l2",
+          "label": "Marketplace API",
+          "badge": "TRUST GATE",
+          "tone": "lever",
+          "crux": true,
+          "plainName": "marketplace download api",
+          "plain": "The distribution API served the altered download link to requesting developer clients.",
+          "intuition": "Like a vending machine displaying a swapped product code, handing out the wrong destination address to buyers.",
+          "deep": "The marketplace data repository feeds automated APIs that direct users to binary releases. When listing data changes, the API immediately propagates the new pointers to downstream consumers. Securing this boundary requires strict schema validation and multi-party authorization for metadata updates.",
+          "mechanism": "API translates repository state changes into active download redirections.",
+          "constraint": "Immediate propagation trades safety verification speed for delivery agility."
+        },
+        {
+          "id": "n4",
+          "layer": "l3",
+          "label": "Marketplace Signer",
+          "badge": "CRYPTO",
+          "tone": "guard",
+          "crux": false,
+          "plainName": "cryptographic key signing",
+          "plain": "The leaked private key successfully generated valid digital signatures for the altered listing.",
+          "intuition": "Imagine a counterfeiter using the actual official government stamp to authenticate a forged passport.",
+          "deep": "Digital signatures guarantee authenticity only if the underlying private key remains confidential. Possession of the signing key allows an unauthorized entity to produce cryptographic proofs that verify successfully against public trust anchors. Revocation and key rotation are the primary remedies.",
+          "mechanism": "Compromised key signs fraudulent metadata with valid cryptographic proof.",
+          "constraint": "Signatures verify authenticity of the signer, not the operational intent."
+        },
+        {
+          "id": "n5",
+          "layer": "l3",
+          "label": "Checksum Guard",
+          "badge": "DETECTOR",
+          "tone": "core",
+          "crux": false,
+          "plainName": "checksum hash check",
+          "plain": "Client validation checks caught the mismatch between archive names and expected file hashes.",
+          "intuition": "Like a security guard comparing the weight and serial number of a package against the manifest before opening it.",
+          "deep": "Package managers rely on cryptographic hash functions like SHA-256 to verify that downloaded binaries match expected byte streams. Even if the download URL points to an external host, a mismatched payload fails hash verification and halts execution.",
+          "mechanism": "Client validates cryptographic hash against known secure manifest values.",
+          "constraint": "Protection fails if the attacker also compromises the published checksum."
+        },
+        {
+          "id": "n6",
+          "layer": "l4",
+          "label": "Temurin 17 Asset",
+          "badge": "ASSET",
+          "tone": "outcome",
+          "crux": false,
+          "plainName": "java runtime asset",
+          "plain": "The widespread Java development kit distribution infrastructure was forced offline for verification.",
+          "intuition": "Think of shutting down an entire municipal water treatment plant temporarily to test every valve after a suspicious additive notice.",
+          "deep": "Widespread enterprise dependencies create massive blast radiuses when distribution infrastructure is compromised. Organizations must maintain offline fallback mirrors and strict artifact provenance records to recover rapidly from supply chain integrity failures.",
+          "mechanism": "Ecosystem distribution halts while maintainers audit build integrity.",
+          "constraint": "Operational downtime impacts thousands of downstream enterprise builds."
+        }
+      ],
+      "edges": [
+        {
+          "from": "n1",
+          "to": "n2",
+          "label": "exposes keys",
+          "effect": "fault"
+        },
+        {
+          "from": "n2",
+          "to": "n3",
+          "label": "updates link",
+          "effect": "flow"
+        },
+        {
+          "from": "n1",
+          "to": "n4",
+          "label": "leaks material",
+          "effect": "fault"
+        },
+        {
+          "from": "n4",
+          "to": "n3",
+          "label": "signs listing",
+          "effect": "flow"
+        },
+        {
+          "from": "n3",
+          "to": "n5",
+          "label": "serves payload",
+          "effect": "flow"
+        },
+        {
+          "from": "n5",
+          "to": "n6",
+          "label": "halts build",
+          "effect": "inhibit"
+        },
+        {
+          "from": "n2",
+          "to": "n4",
+          "label": "drives",
+          "effect": "flow"
+        }
+      ],
+      "flow": [
+        "n1",
+        "n2",
+        "n4",
+        "n3",
+        "n5",
+        "n6"
+      ],
+      "explain": {
+        "oneLine": "A leaked signing key allowed an automated bot to temporarily redirect a major Java distribution download link.",
+        "analogy": "Think of it like a warehouse dispatch robot grabbing a leaked master stamp and swapping a shipping manifest label before someone catches the mismatch.",
+        "flowSummary": "Leaked build secrets enable an automated bot to merge an altered download link into the package marketplace. Although valid digital signatures authenticate the listing metadata, client checksum verification and emergency API shutdowns prevent actual payload compromise.",
+        "flowPhases": [
+          {
+            "title": "Secret Leakage and Bot Merge",
+            "nodeIds": [
+              "n1",
+              "n2"
+            ],
+            "detail": "Sensitive continuous integration secrets accidentally spill into public build logs. An automated bot account exploits this exposure to open and self merge a pull request modifying the marketplace metadata repository without human review."
+          },
+          {
+            "title": "Marketplace Redirection and Signing",
+            "nodeIds": [
+              "n3",
+              "n4"
+            ],
+            "detail": "The compromised distribution api serves the altered download pointer to requesting clients. The leaked private signing key generates valid cryptographic signatures that make the fraudulent listing appear entirely authentic to automated verifiers."
+          },
+          {
+            "title": "Checksum Defense and Pipeline Halt",
+            "nodeIds": [
+              "n5",
+              "n6"
+            ],
+            "detail": "Client checksum validation checks catch the file hash mismatch to block unsafe downloads. Maintainers immediately take the download api offline and rotate affected credentials to secure the build ecosystem."
+          }
+        ],
+        "whyCare": "Supply chain integrity depends on keeping signing keys secret and enforcing strict review gates on automated publishing bots."
+      },
+      "glossary": [
+        {
+          "term": "signing key",
+          "def": "A cryptographic secret used to generate digital signatures that prove the authenticity and origin of software releases.",
+          "aka": [
+            "private key",
+            "marketplace signing key"
+          ]
+        },
+        {
+          "term": "continuous integration",
+          "def": "Automated build and test pipelines that compile code and publish software artifacts whenever developers push changes.",
+          "aka": [
+            "ci",
+            "ci workflows"
+          ]
+        },
+        {
+          "term": "pull request",
+          "def": "A proposed code or data change submitted to a repository for review and merging into the main branch.",
+          "aka": [
+            "pr",
+            "pull requests"
+          ]
+        },
+        {
+          "term": "marketplace data repository",
+          "def": "The official public storage location holding metadata and download links for software marketplace listings.",
+          "aka": [
+            "data repository"
+          ]
+        },
+        {
+          "term": "cryptographic hash functions",
+          "def": "Mathematical algorithms that convert file data into a fixed size string to verify file integrity and detect tampering.",
+          "aka": [
+            "sha-256",
+            "checksum"
+          ]
+        },
+        {
+          "term": "binary release",
+          "def": "Compiled executable software packages ready for installation and execution on target operating systems.",
+          "aka": [
+            "release file",
+            "builds"
+          ]
+        },
+        {
+          "term": "distribution api",
+          "def": "An application programming interface that delivers software download links and metadata to developer tools.",
+          "aka": [
+            "download api"
+          ]
+        },
+        {
+          "term": "digital signatures",
+          "def": "Cryptographic proofs attached to files to verify that they were created by a trusted authority and remain unaltered.",
+          "aka": [
+            "signature files"
+          ]
+        },
+        {
+          "term": "credential exposure",
+          "def": "The accidental publication of private authentication tokens or keys where unauthorized parties can access them.",
+          "aka": [
+            "secret leak"
+          ]
+        },
+        {
+          "term": "automated bot",
+          "def": "A script or automated program operating a user account to perform routine repository tasks without human intervention.",
+          "aka": [
+            "bot account"
+          ]
+        },
+        {
+          "term": "metadata repository",
+          "def": "Structured data storage that describes software packages including version numbers and download locations.",
+          "aka": [
+            "marketplace data"
+          ]
+        },
+        {
+          "term": "artifact provenance",
+          "def": "Verifiable records documenting the origin, build environment, and history of a software release artifact.",
+          "aka": [
+            "build provenance"
+          ]
+        },
+        {
+          "term": "checksum verification",
+          "def": "The process of comparing downloaded file hashes against trusted reference values to ensure safe delivery.",
+          "aka": [
+            "checksum guard"
+          ]
+        }
+      ],
+      "stress": {
+        "label": "What if checksum validation was also bypassed?",
+        "targetNode": "n5",
+        "path": [
+          "n3",
+          "n5",
+          "n6"
+        ],
+        "outcome": "exposed",
+        "detail": "If client checksum verification had failed alongside the signed redirect, malicious binaries would execute across enterprise Java environments before detection."
+      }
+    },
+    {
+      "type": "crux",
+      "title": "Did the leaked key actually compromise production user downloads?",
+      "narration": "Ava: The marketplace download link was altered for four minutes before anyone spotted the rogue bot commit.\nBrian: Thankfully checksum validation protected clients because the archive hash didn't match the external host payload.\nAva: But how confident are we that zero users fetched the malicious link during that window of exposure?\nBrian: The project took the entire download api offline to verify build systems since key rotation alone doesn't prove lack of abuse.",
+      "i18n": {
+        "zh-CN": "Ava: 市场下载链接居然被篡改了四分钟，才有人发现那个恶意机器人的提交。\nBrian: 多亏了校验和机制保护了用户，因为压缩包的哈希值和外部服务器的载荷根本对不上。\nAva: 但话说回来，这四分钟的漏洞窗口期里，咱们怎么能百分百确定真没有任何用户下载那个恶意链接？\nBrian: 团队直接把整个下载 API 都给下线了，打算彻底查一遍构建系统，毕竟光靠轮换密钥可证明不了没人被坑。"
+      },
+      "verdict": {
+        "level": "solid",
+        "stage": 3,
+        "headline": "Real supply chain compromise — contained by checksum verification.",
+        "why": "Official incident confirmation proves keys leaked and links changed, but technical safeguards blocked downstream execution."
+      },
+      "maturity": {
+        "rungs": [
+          "1 · Math Theory",
+          "2 · Lab PoC",
+          "3 · Weaponized Exploit",
+          "4 · Active Wild CVE",
+          "5 · Patched / Standard"
+        ],
+        "activeRung": 4,
+        "evidenceNote": "Active incident confirmed by Eclipse Adoptium advisory and researcher analysis."
+      },
+      "claimCheck": {
+        "claim": "A leaked signing key and bot merge redirected Java downloads to an outside host.",
+        "shown": "Research analysis and foundation confirmation verified the pull request diff and temporary link redirection.",
+        "missing": "Definitive telemetry proving whether any developer clients actually downloaded and executed the external payload."
+      },
+      "watch": {
+        "up": "An independent security audit confirms zero successful downloads occurred during the four minute window.",
+        "down": "Downstream enterprise telemetry reveals instances of modified binaries executing within production clusters."
+      },
+      "caveat": "While checksum checks blocked mismatched archives, leaked signing keys still undermine trust until comprehensive credential rotation and pipeline audits complete."
+    },
+    {
+      "type": "advantage",
+      "title": "Defending Software Supply Chains Against Key Leaks",
+      "narration": "Ava: Stop letting automated merge bots touch release repositories without human oversight and strict permission boundaries.\nBrian: Exactly, and tie your deployment manifests to immutable cryptographic checksums so a bad link gets rejected instantly.\nAva: Cisos need to treat leaked build secrets as catastrophic breaches requiring immediate key revocation across all systems.\nBrian: If your pipeline prints environment variables to public logs, you're practically inviting attackers to forge your releases.",
+      "i18n": {
+        "zh-CN": "Ava: 别再让自动合并机器人随便碰发布仓库了，必须得有人工审核和严格的权限控制。\nBrian: 就是，还得把部署清单跟不可变的加密校验和绑死，这样链接一不对劲直接就给拦截了。\nAva: 现在那些安全主管真得把泄露的构建密钥当成毁灭性事故来看，必须马上全系统吊销密钥。\nBrian: 要是你的流水线还把环境变量打印到公共日志里，那简直就是开门迎客让人家随便造你的发布包。"
+      },
+      "actionability": "protocol",
+      "directions": [
+        {
+          "persona": "01 · CISO & Threat Lead",
+          "oldWay": {
+            "headline": "Implicit Trust in Bot Publishing",
+            "steps": [
+              "Grant bots merge access",
+              "Rely on silent pipelines",
+              "Post-incident key rotation"
+            ],
+            "friction": "Leaked credentials in public build logs remain active for hours while attackers forge release signatures."
+          },
+          "newWay": {
+            "headline": "Zero Trust Pipeline Governance",
+            "steps": [
+              "Enforce multi-party review",
+              "Automate secret scanning",
+              "Immediate key revocation"
+            ],
+            "delta": "Eliminates unauthorized automated metadata modifications and hardens release pipeline trust boundaries."
+          },
+          "diffExplainer": "Trusting autonomous publishing bots without mandatory peer review gets your release channel cooked by a single leaked log line. Locking down merge permissions and scanning logs prevents unauthorized metadata tampering.",
+          "blueprint": {
+            "move": "Audit all continuous integration bot permissions and ensure secret masking prevents credential leakage in public logs.",
+            "metric": "Time to detect and revoke compromised signing keys",
+            "guardrail": "Apply when: Managing automated publishing pipelines · Skip/Watch out when: Relying on single-factor bot authentication",
+            "artifact": "Secret detection checklist and multi-party merge policy schema"
+          }
+        },
+        {
+          "persona": "02 · AppSec & Detection",
+          "oldWay": {
+            "headline": "Blind Reliance on URL Redirection",
+            "steps": [
+              "Trust marketplace feeds",
+              "Skip client verification",
+              "Assume signed equals safe"
+            ],
+            "friction": "Compromised metadata APIs trick automated download tools into fetching external unverified payloads."
+          },
+          "newWay": {
+            "headline": "Strict Checksum Enforcement",
+            "steps": [
+              "Validate file hashes",
+              "Pin expected checksums",
+              "Isolate external mirrors"
+            ],
+            "delta": "Blocks mismatched binary downloads even when marketplace listing metadata and signatures are compromised."
+          },
+          "diffExplainer": "Trusting a signed download link without checking the file hash leaves your builds vulnerable to forged pointers. Pinning checksums ensures mismatched external payloads get rejected automatically.",
+          "blueprint": {
+            "move": "Verify that all package manager integrations strictly enforce SHA-256 checksum validation prior to binary execution.",
+            "metric": "Percentage of downloads with verified cryptographic checksums",
+            "guardrail": "Apply when: Integrating third-party package repositories · Skip/Watch out when: Bypassing hash checks for speed"
+          }
+        },
+        {
+          "persona": "03 · Infra Maintainer",
+          "oldWay": {
+            "headline": "Hasty Emergency API Shutdowns",
+            "steps": [
+              "Halt entire download api",
+              "Pause downstream builds",
+              "Manual infrastructure audit"
+            ],
+            "friction": "Abrupt service outages disrupt thousands of enterprise dependency workflows with zero restoration timeline."
+          },
+          "newWay": {
+            "headline": "Resilient Fallback Mirrors",
+            "steps": [
+              "Maintain offline mirrors",
+              "Automate artifact rollback",
+              "Transparent incident comms"
+            ],
+            "delta": "Maintains operational continuity during security incidents while build systems undergo integrity verification."
+          },
+          "diffExplainer": "Panicking and shutting down your download API without fallback mirrors breaks every enterprise build downstream. Maintaining isolated offline mirrors keeps deployments running safely during security audits.",
+          "blueprint": {
+            "move": "Establish secondary offline artifact mirrors and automated rollback scripts to maintain availability during security incidents.",
+            "metric": "API recovery time objective during security takedowns",
+            "guardrail": "Apply when: Operating critical package distribution infrastructure · Skip/Watch out when: Depending on a single online endpoint"
+          }
+        }
+      ],
+      "tldr": "Securing software supply chains requires strict bot permission boundaries, mandatory cryptographic verification, and robust offline distribution fallbacks."
+    }
+  ],
+  "faq": [
+    {
+      "q": "How did the attacker gain the ability to sign the altered Temurin 17 download link?",
+      "a": "Continuous integration build secrets, including the project's marketplace signing key, were accidentally printed into public GitHub logs. An automated bot account then used those credentials to sign fraudulent metadata."
+    },
+    {
+      "q": "Did the altered download link actually serve malicious binaries to users?",
+      "a": "There is no establishment that the marketplace ever served the altered listing during its four minute window, and client checksum verification would have rejected mismatched payloads anyway."
+    },
+    {
+      "q": "Why did Eclipse Adoptium take its download API offline following the incident?",
+      "a": "The project took the download API offline to rotate all affected credentials and thoroughly verify build systems and Temurin release integrity after the signing key compromise."
+    },
+    {
+      "q": "How can developers protect their build pipelines from similar metadata tampering?",
+      "a": "Developers should enforce multi-party review gates for automated publishing bots, implement rigorous secret scanning in CI logs, and mandate strict cryptographic checksum verification for all downloaded binaries."
+    }
+  ],
+  "quality": {
+    "score": 84,
+    "scoreBefore": 84,
+    "revised": false,
+    "steps": [],
+    "errors": [],
+    "warnings": [
+      "map.phase-detail",
+      "exp.grade",
+      "exp.grade",
+      "exp.oneLine-grade",
+      "gloss.box-thin",
+      "gloss.box-thin",
+      "gloss.box-thin",
+      "gloss.phase-thin",
+      "voice.contractions",
+      "voice.contractions"
+    ]
+  },
+  "id": "2026-12-25T07-08",
+  "generatedAt": "2026-12-25T07:08:40.782Z",
+  "domain": "cybersecurity",
+  "source": {
+    "title": "Leaked Adoptium Key Used to Sign Temurin 17 Marketplace Listing with Altered Download URL — The Hacker News",
+    "url": "https://thehackernews.com/2026/12/leaked-adoptium-key-used-to-sign.html"
+  },
+  "image": "episodes/cybersecurity/img/dyn-2026-12-25T07-08.jpg",
+  "imageRemote": "https://upload.wikimedia.org/wikipedia/commons/6/6c/Aspectotuxguitar.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail_unscaled",
+  "imageSourceId": "wiki:Aspectotuxguitar.jpg",
+  "imageAlt": "Wikipedia (Java (software platform)): Set of computer software and specifications"
+}
