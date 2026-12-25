@@ -1,22 +1,22 @@
 {
-  "headline": "MARS: Surrogate-Guided Search for Cost-Efficient LLM Serving",
+  "headline": "SubCubic-LLM Speeds Up LLM Training and Prefill Latency",
   "scenes": [
     {
       "type": "system",
-      "title": "MARS End-to-End LLM Configuration Search Pipeline",
-      "narration": "Ava: People usually think picking a cloud instance isn't more than guessing what works best. <short pause> But this paper on MARS shows that treating it as an automated search across tens of thousands of options actually cuts serving costs significantly.\nBrian: It makes sense because engine settings and tensor parallel choices interact in weird ways. If you don't test on hardware, you'll miss how specs constrain performance.\nAva: That's right. Instead of testing every option, MARS builds a roofline model from hardware specs to rank candidates first.\nBrian: Then it tests a tiny fraction on target hardware each round, updates its model, and nails the best setup without wasting GPU hours.",
+      "title": "Sub-Cubic Matrix Multiplication Architecture",
+      "narration": "Ava: Traditional matrix math hits a wall when language models grow massive. This paper replaces standard cubic multiplication with faster sub-cubic math inside production runtimes.\nBrian: That usually wrecks numerical precision. <short pause> Sub-Cubic LLM adds dynamic quantization correction and merges matrix operations directly into activation kernels to prevent memory bottlenecks.\nAva: So we get faster training without sacrificing accuracy, but what's the catch when running on real hardware?\nBrian: Fusing these complex mathematical algorithms increases compiler complexity and requires careful tuning across distributed GPU networks.",
       "i18n": {
-        "zh-CN": "Ava: 大家平时挑云服务器实例，基本都靠盲猜。但看了这篇关于 MARS 的论文才发现，把它当成几万种选项的自动化搜索，其实能省下一大笔部署成本。\nBrian: 确实得这样，因为推理引擎设置和张量并行配置之间会产生各种微妙的影响。不上真机测试，根本发现不了硬件规格是怎么卡性能脖子的。\nAva: 没错。MARS 没去傻乎乎地测每一个选项，而是先根据硬件参数搞了个上限模型，把候选方案排个序。\nBrian: 然后每轮只在目标硬件上抽测一小部分，顺便更新模型，这样既不浪费 GPU 算力，又能直接找出最优配置。"
+        "zh-CN": "Ava: 传统矩阵乘法在大模型这块早就撞墙了，这篇论文直接用更快的亚立方算法替换了生产运行里的标准三次乘法。\nBrian: 这种操作一般最伤数值精度了。<short pause> 不过这个 Sub-Cubic LLM 加了动态量化修正，还把矩阵运算直接塞进了激活函数核函数里，硬是避开了显存瓶颈。\nAva: 那就是说训练速度上去了，精度也没掉，但真落到硬件上跑的时候，代价是什么？\nBrian: 把这些复杂的数学算法全融合到一起，会让编译器直接炸毛，而且必须在分布式 GPU 集群上花大力气去调优。"
       },
-      "hook": "MARS searches tens of thousands of cloud LLM serving configurations by combining a hardware roofline model with iterative benchmarking.",
+      "hook": "Replacing cubic matrix multiplication with sub-cubic algorithms speeds up LLM runtime performance while tackling numerical instability.",
       "signals": [
         {
-          "value": "12,480 to 66,200",
-          "label": "candidate configurations per model"
+          "value": "12%",
+          "label": "Max reduction in training time"
         },
         {
-          "value": "under 0.3 percent",
-          "label": "candidates actually measured"
+          "value": "28%",
+          "label": "Max cut in prefill P90 latency"
         }
       ],
       "layers": [
@@ -45,129 +45,123 @@
         {
           "id": "n1",
           "layer": "l1",
-          "label": "Candidate Space Gen",
+          "label": "Input Token Stream",
           "badge": "CLIENT",
           "tone": "input",
           "crux": false,
-          "plainName": "candidate space generator",
-          "plain": "Enumerates valid cloud instances, serving frameworks, numerical precisions, and engine settings.",
-          "intuition": "Think of this as listing every possible recipe variant before firing up the kitchen ovens.",
-          "deep": "The candidate space generation phase enumerates tens of thousands of valid combinations across cloud instance options, serving framework choices, and numerical precision settings while setting tensor parallelism constraints. Practitioners must verify that constraint filters accurately reflect runtime limitations to prevent invalid hardware mappings.",
-          "mechanism": "Generates filtered combinatorial options across hardware and software stacks.",
-          "constraint": "Excludes invalid configurations based on rigid hardware limitations."
+          "plainName": "Incoming prompt batch",
+          "plain": "Incoming prompt words are gathered into batches before passing to the execution engine.",
+          "intuition": "Think of this like letters arriving at a post office sorting desk before dispatch.",
+          "deep": "Incoming prompts arrive at the model frontend and are grouped into dynamic batches to maximize compute saturation. The raw input matrices determine the dimension of the matrix multiplication workload across attention layers. High batch sizes increase memory pressure during prefill latency phases.",
+          "mechanism": "Groups raw token sequences into batches for matrix multiplication execution.",
+          "constraint": "Unbounded batch growth risks hitting GPU memory capacity."
         },
         {
           "id": "n2",
           "layer": "l2",
-          "label": "Roofline Ranker",
-          "badge": "ROUTER",
+          "label": "Sub-Cubic Engine",
+          "badge": "WORKER",
           "tone": "core",
           "crux": false,
-          "plainName": "roofline ranker",
-          "plain": "Scores candidate setups using a theoretical roofline model based on hardware specs.",
-          "intuition": "It is like checking engine ratings on paper before test driving cars.",
-          "deep": "The roofline ranker evaluates theoretical compute and memory bandwidth limits from published hardware specs to score every generated candidate without executing workloads. This analytical model provides a fast initial ordering of serving options based on expected arithmetic intensity. The primary failure mode occurs when hardware spec sheets fail to capture subtle memory contention bottlenecks.",
-          "mechanism": "Scores candidate configurations analytically using hardware specifications.",
-          "constraint": "Relies on theoretical hardware limits which may miss runtime memory contention."
+          "plainName": "Faster matrix math core",
+          "plain": "Replaces traditional cubic matrix multiplication with faster sub-cubic arithmetic routines.",
+          "intuition": "Like using a short-cut formula in mental math instead of multiplying every single number out.",
+          "deep": "Replaces traditional cubic matmul routines with a sub-cubic algorithm inspired by Strassen matrix operations. This lowers computational complexity below standard cubic bounds. It yields dramatic hardware throughput speedups during heavy tensor projections.",
+          "mechanism": "Executes tensor matrix operations with lower algebraic complexity.",
+          "constraint": "Numerical stability drops if low precision numbers are used."
         },
         {
           "id": "n3",
           "layer": "l2",
-          "label": "Measured Search Core",
-          "badge": "CONSENSUS",
+          "label": "Quantization Corrector",
+          "badge": "ROUTER",
           "tone": "lever",
           "crux": true,
-          "plainName": "measured search engine",
-          "plain": "Benchmarks a small batch of top candidates on target hardware each round.",
-          "intuition": "Like tasting a few spoonfuls of soup to adjust the salt instead of eating the whole pot.",
-          "deep": "The measured search core executes targeted benchmarks on a tiny fraction of top-ranked candidates to evaluate actual runtime performance on the target cloud instance. By sampling fewer than one percent of the search space, it gathers empirical latency data while keeping calibration overhead minimal. Engineers must ensure benchmark workloads mirror live traffic distributions.",
-          "mechanism": "Empirically benchmarks selected candidates on target hardware.",
-          "constraint": "Limited sample size risks missing localized performance anomalies."
+          "plainName": "Precision error fixer",
+          "plain": "Adjusts reduced precision numbers to preserve model accuracy without losing mathematical speed.",
+          "intuition": "Like a fine tuner on an analog radio that sharpens a fuzzy signal into clear audio.",
+          "deep": "Applies specialized quantization noise mitigation to offset round-off errors inherent in sub-cubic algorithms. By constraining numerical drift, it keeps benchmark accuracy stable while running fast lower-precision formats. This step acts as the critical bridge enabling stable training and inference.",
+          "mechanism": "Mitigates numerical error introduced by fast sub-cubic routines through targeted error correction.",
+          "constraint": "Adds mild overhead when recalculating scale factors."
         },
         {
           "id": "n4",
           "layer": "l3",
-          "label": "Surrogate Corrector",
+          "label": "Fused Activation Kernel",
           "badge": "WORKER",
           "tone": "guard",
           "crux": false,
-          "plainName": "surrogate model corrector",
-          "plain": "Adjusts the theoretical roofline model using real benchmark measurements from test runs.",
-          "intuition": "It is like adjusting your trip time after seeing real traffic.",
-          "deep": "The surrogate model corrector ingests empirical benchmark outcomes to update and refine the analytical roofline rankings iteratively. This closed-loop adjustment corrects discrepancies between theoretical hardware limits and actual runtime performance overheads. A key trade-off involves balancing the frequency of model updates against the cost of running additional hardware benchmarks.",
-          "mechanism": "Refines analytical rankings using real-world benchmark feedback.",
-          "constraint": "Model correction latency can delay convergence on optimal configurations."
+          "plainName": "Combined calculation step",
+          "plain": "Merges matrix multiplication directly with activation functions to avoid unnecessary memory transfers.",
+          "intuition": "Like chopping vegetables directly into the pot instead of using a middle plate.",
+          "deep": "Merges sub-cubic algorithm matrix arithmetic directly with subsequent non-linear activation functions and quantization steps. Avoiding intermediate writes to main memory reduces memory bandwidth pressure. A custom fused kernel prevents launch overhead from bottlenecking speed gains.",
+          "mechanism": "Fuses mathematical transformations to minimize memory read-writes.",
+          "constraint": "Kernel fusion increases compiler optimization complexity."
         },
         {
           "id": "n5",
           "layer": "l3",
-          "label": "Optimal Stack Selector",
+          "label": "Comm Overlap Engine",
           "badge": "WORKER",
           "tone": "core",
           "crux": false,
-          "plainName": "optimal stack selector",
-          "plain": "Picks the most cost-efficient instance and engine setting combination.",
-          "intuition": "Like choosing the absolute cheapest airline route that still gets you to your meeting on time.",
-          "deep": "The optimal stack selector identifies the serving configuration that minimizes deployment cost while satisfying strict latency service level agreements. It weighs trade-offs between instance pricing, tensor parallelism, and numerical precision across multi-GPU environments. Operators verify that the selected configuration maintains stability under peak traffic spikes before rolling it out to production.",
-          "mechanism": "Selects the most cost-effective configuration meeting latency targets.",
-          "constraint": "Cost optimization may inadvertently reduce headroom for unexpected traffic spikes."
+          "plainName": "Parallel network hider",
+          "plain": "Hides cross-GPU network talk by running network communication at the same time as matrix math.",
+          "intuition": "Like unloading groceries from the car while your friend starts cooking dinner.",
+          "deep": "Synchronizes sub-cubic algorithm compute blocks with inter-GPU tensor parallelism transfers. Interleaving communication overlap with compute tasks prevents worker idle time across clusters. It ensures distributed training time stays minimal.",
+          "mechanism": "Overlaps compute operations with network synchronization.",
+          "constraint": "Network congestion can stall compute pipelines."
         },
         {
           "id": "n6",
           "layer": "l4",
-          "label": "Production Deployment",
+          "label": "KV Weight Sum Cache",
           "badge": "STORAGE",
           "tone": "outcome",
           "crux": false,
-          "plainName": "production deployment",
-          "plain": "Deploys the recommended serving stack to live cloud infrastructure.",
-          "intuition": "Like opening the restaurant doors with the new optimized kitchen workflow in place.",
-          "deep": "The production deployment phase provisions the chosen cloud instance, initializes the serving framework, and applies calibrated engine parameters for live traffic. It transitions the optimized configuration from experimental search into active serving clusters while monitoring real-time operational telemetry. Systems teams must monitor for drift between benchmarked conditions and live request characteristics.",
-          "mechanism": "Applies the optimized configuration to live serving infrastructure.",
-          "constraint": "Drift in production traffic patterns can degrade predicted cost efficiency."
+          "plainName": "Reusable memory store",
+          "plain": "Caches pre-calculated weight additions alongside cached conversation context for fast output generation.",
+          "intuition": "Like saving your favorite soup base recipe in a thermos so you do not remake it every meal.",
+          "deep": "Stores intermediate weight summation results directly inside the KV cache structure during generation. Eliminating redundant recalculations cuts decode latency significantly. It preserves long context history while reducing total memory requests.",
+          "mechanism": "Persists pre-calculated weight sums inside session memory.",
+          "constraint": "Consumes additional device memory capacity for cached states."
         }
       ],
       "edges": [
         {
           "from": "n1",
           "to": "n2",
-          "label": "filters invalid",
-          "effect": "inhibit"
+          "label": "batches tokens",
+          "effect": "flow"
         },
         {
           "from": "n2",
           "to": "n3",
-          "label": "ranks candidates",
+          "label": "passes tensor math",
           "effect": "flow"
         },
         {
           "from": "n3",
           "to": "n4",
-          "label": "supplies telemetry",
+          "label": "corrects accuracy",
+          "effect": "flow"
+        },
+        {
+          "from": "n2",
+          "to": "n4",
+          "label": "bypasses memory",
           "effect": "flow"
         },
         {
           "from": "n4",
-          "to": "n2",
-          "label": "updates model",
-          "effect": "flow"
-        },
-        {
-          "from": "n3",
           "to": "n5",
-          "label": "selects stack",
+          "label": "triggers compute",
           "effect": "flow"
         },
         {
           "from": "n5",
           "to": "n6",
-          "label": "deploys stack",
-          "effect": "flow"
-        },
-        {
-          "from": "n2",
-          "to": "n5",
-          "label": "drives",
+          "label": "stores sum states",
           "effect": "flow"
         }
       ],
@@ -176,132 +170,133 @@
         "n2",
         "n3",
         "n4",
-        "n2",
         "n5",
         "n6"
       ],
       "explain": {
-        "oneLine": "MARS cuts LLM serving costs by pairing a simple hardware model with quick benchmark tests.",
-        "analogy": "Think of it like planning a cross-country trip: first checking a map for all possible routes, estimating fuel burn on paper, test-driving a few mountain passes, and then locking in the cheapest path.",
-        "flowSummary": "The pipeline performs candidate space generation, ranks options with a roofline model, tests samples via the measured search core, refines predictions, and executes production deployment.",
+        "oneLine": "SubCubic-LLM replaces standard cubic matrix math with faster Strassen-like algorithms to speed up model training and prompt processing.",
+        "analogy": "Think of it like using algebraic short-cut formulas to solve homework problems in half the steps instead of writing out long manual additions line by line.",
+        "flowSummary": "The system ingests token batches, runs them through a sub-cubic algorithm to cut prefill latency, corrects quantization noise to preserve benchmark accuracy, and caches weight summation states in the KV cache to minimize decode latency.",
         "flowPhases": [
           {
-            "title": "Generating and ranking candidate serving options",
+            "title": "Ingesting prompts into fast math core",
             "nodeIds": [
               "n1",
               "n2"
             ],
-            "detail": "The candidate space generator enumerates thousands of valid deployment configurations across serving frameworks and hardware instances. These options flow directly into the roofline ranker, which applies published hardware specifications to score each configuration analytically without running expensive GPU benchmarks. This phase establishes a fast initial ranking of deployment options while filtering out infeasible software and hardware combinations."
+            "detail": "The input stream collects user prompt sequences into dynamic batches to prepare for computing attention layers. These inputs enter the sub-cubic engine, which swaps standard cubic matmul for a faster sub-cubic algorithm. This initial step targets prefill latency by accelerating heavy matrix multiplication workloads."
           },
           {
-            "title": "Benchmarking samples and correcting surrogate models",
+            "title": "Correcting errors and fusing operations",
             "nodeIds": [
               "n3",
               "n4"
             ],
-            "detail": "The measured search core selects a tiny fraction of top-ranked candidates for empirical benchmarking on the target hardware. Telemetry from these test runs feeds the surrogate model corrector, which updates the analytical rankings to account for real-world runtime overheads. This closed-loop iteration bridges the gap between theoretical hardware specifications and actual operational performance."
+            "detail": "Fast matrix math can introduce quantization noise when running in low precision modes. The quantization corrector applies targeted error correction to maintain benchmark accuracy without losing speed. Next, the fused kernel blends sub-cubic compute directly with non-linear activation steps to minimize memory transfers."
           },
           {
-            "title": "Selecting and deploying the optimal stack",
+            "title": "Overlapping network and caching state",
             "nodeIds": [
               "n5",
               "n6"
             ],
-            "detail": "The optimal stack selector evaluates the refined candidate rankings to identify the single most cost-effective cloud instance and engine setting combination. This winning configuration is then pushed to production deployment on live cloud infrastructure. Operators monitor live traffic telemetry to ensure the deployed stack maintains its predicted cost efficiency under real-world request patterns."
+            "detail": "To scale across multiple GPUs, the system utilizes communication overlap to hide network transfers behind active compute steps, reducing distributed training time. Finally, the system stores pre-calculated weight summation buffers in the KV cache, driving down decode latency during streaming token generation."
           }
         ],
-        "whyCare": "Cloud infrastructure costs can drop significantly when large language model serving stacks are systematically optimized instead of manually guessed."
+        "whyCare": "Accelerating fundamental matrix operations reduces cloud infrastructure costs and lowers response times for AI applications."
       },
       "glossary": [
         {
-          "term": "candidate space generation",
-          "def": "The exhaustive enumeration of valid cloud instances, serving frameworks, numerical precisions, and engine parameters.",
+          "term": "matrix multiplication",
+          "def": "The core linear algebra calculation used in neural network layers to multiply matrices of weights and activations.",
           "aka": [
-            "candidate space"
+            "matmul"
           ]
         },
         {
-          "term": "roofline model",
-          "def": "An analytical framework that evaluates theoretical compute and memory bandwidth limits from hardware specifications.",
+          "term": "sub-cubic algorithm",
+          "def": "A matrix multiplication algorithm with computational complexity lower than the standard cubic N-cubed complexity.",
           "aka": [
-            "roofline ranker"
+            "sub-cubic matmul"
           ]
         },
         {
-          "term": "arithmetic intensity",
-          "def": "The ratio of floating-point operations performed per byte of memory accessed during model execution."
+          "term": "prefill latency",
+          "def": "The delay required for an LLM to process initial prompt tokens before generating the first output token."
         },
         {
-          "term": "measured search core",
-          "def": "The component that executes empirical benchmarks on a small subset of candidate configurations on target hardware."
+          "term": "decode latency",
+          "def": "The time taken by an LLM to generate each subsequent token during auto-regressive streaming."
         },
         {
-          "term": "surrogate model corrector",
-          "def": "A feedback mechanism that updates analytical rankings using empirical benchmark measurements from actual runs.",
-          "aka": [
-            "model corrector"
-          ]
+          "term": "quantization noise",
+          "def": "Rounding errors and numerical precision loss introduced when converting full precision floating point numbers to reduced precision formats."
         },
         {
-          "term": "optimal stack selector",
-          "def": "The decision engine that identifies the serving configuration minimizing cost while meeting latency constraints."
+          "term": "error correction",
+          "def": "Algorithmic adjustments applied to counteract numerical drift introduced by fast mathematical approximations."
         },
         {
-          "term": "production deployment",
-          "def": "The operational phase where optimized cloud instances and serving parameters are provisioned for live traffic."
+          "term": "fused kernel",
+          "def": "A single optimized GPU routine that combines multiple sequential operations to eliminate unnecessary memory round-trips."
+        },
+        {
+          "term": "non-linear activation",
+          "def": "Mathematical functions applied after linear matrix layers to enable neural networks to learn complex non-linear patterns."
+        },
+        {
+          "term": "communication overlap",
+          "def": "The practice of running inter-node network data transfers concurrently with GPU compute operations to eliminate idle worker time."
         },
         {
           "term": "tensor parallelism",
-          "def": "A distributed serving technique that splits individual model layers across multiple graphics processing units."
+          "def": "A distributed execution pattern that splits individual neural network layers across multiple GPUs operating simultaneously."
         },
         {
-          "term": "numerical precision",
-          "def": "The bit-width representation of model weights and activations influencing memory footprint and throughput."
+          "term": "weight summation",
+          "def": "The accumulated sums of model weights pre-calculated to accelerate linear transformations during generation."
         },
         {
-          "term": "serving framework",
-          "def": "The specialized software stack responsible for managing model execution, request batching, and KV caching."
+          "term": "KV cache",
+          "def": "A key-value memory store retaining historical key and value tensors across conversation steps to speed up generation."
         },
         {
-          "term": "hardware specifications",
-          "def": "Published manufacturer ratings for compute throughput, memory capacity, and interconnect bandwidth.",
-          "aka": [
-            "hardware specs"
-          ]
+          "term": "cubic matmul",
+          "def": "The baseline matrix multiplication algorithm whose compute work grows proportionally to the cube of matrix dimensions."
         },
         {
-          "term": "runtime performance",
-          "def": "The actual latency and throughput observed when serving live model requests on production hardware."
+          "term": "hardware throughput",
+          "def": "The effective speed and efficiency at which an accelerator executes mathematical operations relative to its theoretical ceiling."
         },
         {
-          "term": "cloud instance",
-          "def": "A virtual server provisioned with specific CPU, GPU, and memory resources by a cloud provider."
+          "term": "benchmark accuracy",
+          "def": "Standardized evaluation score measuring a model's performance on downstream reasoning and language tasks."
         }
       ],
       "stress": {
-        "label": "What if target hardware introduces memory contention?",
+        "label": "What if low precision precision loss causes numerical explosion?",
         "targetNode": "n3",
         "path": [
+          "n2",
           "n3",
-          "n4",
-          "n2"
+          "n4"
         ],
         "outcome": "contained",
-        "detail": "If unexpected memory contention slows down benchmark runs, the surrogate model corrector captures the latency penalty. It feeds this empirical correction back to the roofline ranker so subsequent search rounds avoid similar hardware bottlenecks."
+        "detail": "If sub-cubic matrix math introduces high round-off error, the quantization corrector dynamically rescales intermediate tensors. This prevents numerical instability from propagating into downstream activation kernels."
       }
     },
     {
       "type": "crux",
-      "title": "Does automated search actually beat human tuning in production?",
-      "narration": "Ava: The paper shows MARS matches or beats standard tuning protocols while cutting costs by up to fifty-five percent in certain setups. <short pause> But does it hold up when real workloads fluctuate wildly throughout the day?\nBrian: That's the real test. The search relies on periodic benchmarks, so if traffic spikes, static choices might drift.\nAva: Exactly. The authors tested it across eight production workloads, but real cloud environments have noisy neighbors that can't be ignored.\nBrian: Still, finding setups within three percent of the cheapest option without searching every combination is a solid engineering win.",
+      "title": "Can sub-cubic matrix math beat standard GPU libraries?",
+      "narration": "Ava: The performance gains on H two hundred GPUs look impressive on paper. Is this ready for enterprise deployments today?\nBrian: It's a promising architectural advance. <short pause> The authors demonstrated real speed improvements, but it currently relies on custom kernels built for specific accelerator setups.\nAva: That means platform teams can't just flip a switch without changing their execution stack.\nBrian: Exactly. Until major frameworks merge these algorithms natively, it remains an experimental speedup for specialized cluster setups.",
       "i18n": {
-        "zh-CN": "Ava: 这篇论文提到，MARS 在某些场景下效果能持平甚至超过标准微调，成本最高还能砍掉一半还多。不过话说回来，要是碰上白天流量大起大落的真实负载，这套路子还能稳得住吗？\nBrian: 这才是真正的试金石。它搜寻最优解得靠周期性的基准测试，所以一旦流量突然暴增，那种一成不变的配置怕是容易掉链子。\nAva: 就是说啊。虽然作者在八个生产负载上做了测试，但真实的云环境里总有些甩不掉的“吵闹邻居”。\nBrian: 不过讲道理，不用把所有组合试个遍，就能找到只比最便宜方案贵不到百分之三的配置，这本身就是个很扎实的技术突破了。"
+        "zh-CN": "Ava: H200 这块 GPU 纸面上的性能提升确实挺唬人的，现在直接上企业级生产环境稳妥吗？\nBrian: 架构上确实挺有想象力的。<short pause> 论文里展示的提速效果也很实在，但问题是，它目前全靠针对特定硬件搭出来的定制算力内核。\nAva: 那也就是说，基础架构团队根本没法无缝切换，非得把整套执行栈推翻重来不可。\nBrian: 可不嘛。在主流框架把这套算法原生集成进去之前，它顶多算是在特定集群里尝尝鲜的实验性加速方案。"
       },
       "verdict": {
-        "level": "solid",
-        "stage": 2,
-        "headline": "Real and live tested — but production traffic drift remains a variable.",
-        "why": "Evaluated across multiple GPU families and production workloads with verified cost savings."
+        "level": "promising",
+        "stage": 1,
+        "headline": "Faster math in paper benchmarks — but compiler integration remains complex.",
+        "why": "Demonstrated up to twelve percent faster training and lower prefill latency on modern GPUs with minimal accuracy loss, but requires customized runtime kernels."
       },
       "maturity": {
         "rungs": [
@@ -311,151 +306,155 @@
           "4 · Multi-Region Prod",
           "5 · Battle-Tested Scale"
         ],
-        "activeRung": 3,
-        "evidenceNote": "Evaluated across five LLMs, four GPU families, and eight production workloads."
+        "activeRung": 1,
+        "evidenceNote": "Evaluated on Nvidia H200 GPUs across three LLM architectures"
       },
       "claimCheck": {
-        "claim": "MARS finds cost-efficient LLM serving configurations by searching across thousands of options using a roofline model.",
-        "shown": "Demonstrated across multiple NVIDIA GPU families and serving frameworks, measuring less than one percent of candidates.",
-        "missing": "Long-term stability data under continuous traffic fluctuation and multi-tenant resource contention."
+        "claim": "Sub-cubic matrix math accelerates LLM training and inference without losing benchmark accuracy.",
+        "shown": "Researchers achieved up to twelve percent faster training and twenty-eight percent lower prefill latency on Nvidia H200 GPUs.",
+        "missing": "Independent production deployment at multi-cluster scale and broad hardware vendor support."
       },
       "watch": {
-        "up": "Independent cloud providers adopt MARS across large-scale multi-tenant production clusters.",
-        "down": "Production traffic volatility causes selected configurations to violate latency SLAs regularly."
+        "up": "Mainstream inference frameworks integrate sub-cubic kernels into default releases.",
+        "down": "Numerical instability surfaces under extended floating point eight training runs."
       },
-      "caveat": "Benchmark results depend on stable hardware environments; noisy cloud neighbors can skew empirical correction rounds."
+      "caveat": "Sub-cubic algorithms have higher constant overheads that only pay off at large matrix sizes."
     },
     {
       "type": "advantage",
-      "title": "What this means for your infrastructure strategy",
-      "narration": "Ava: Teams usually waste weeks manually tweaking engine flags on a single instance type. <short pause> That old habit gets cooked when you see that instance choice drives most of the cost variance.\nBrian: Right, tuning batch sizes on a bad GPU choice won't fix your spending. You've got to search the hardware stack first.\nAva: That's why platform engineers need to automate this search instead of relying on gut feeling.\nBrian: Let's break down what each role should do starting tomorrow.",
+      "title": "What this means for you",
+      "narration": "Ava: If you're managing large cloud GPU clusters, how does this change your upcoming infrastructure strategy?\nBrian: Don't overhaul your production stacks just yet. <short pause> Put sub-cubic matrix kernels on your engineering watchlist for the next model upgrade cycle.\nAva: So platform teams should audit where their prefill latency bottlenecks sit before touching running code.\nBrian: Right. <chuckle> Once open-source frameworks absorb these sub-cubic techniques natively, you get faster training and lower cloud bills without maintaining custom code.",
       "i18n": {
-        "zh-CN": "Ava: 团队以前经常花好几周时间手动去调单个机型的引擎参数。<short pause> 但说实话，只要一看数据就知道，选对机型才是决定成本大头在哪的关键，老一套做法真行不通了。\nBrian: 对啊，你挑了个辣鸡GPU，就算把批处理大小调出花来也省不下钱，必须得先从底层硬件栈开始筛选。\nAva: 所以说平台工程团队得把这套搜索流程给自动化起来，不能再凭感觉瞎猜了。\nBrian: 那咱们干脆盘一下，从明天起各角色具体该怎么分工。"
+        "zh-CN": "Ava: 要是手头正管着一大拨云端大 GPU 集群，这事儿会怎么影响你们接下来的基建规划？\nBrian: 生产环境的栈先别急着大改。把那种亚立方矩阵内核放进下回模型升级的观察名单里就行。\nAva: 那平台团队在动现成代码之前，得先摸清楚预填充延迟到底卡在哪儿了呗。\nBrian: 没跑。等开源框架把这些亚立方技术原生集成进去了，咱们不用自己维护那一堆乱七八糟的自定义代码，训练速度直接起飞，还能省下一大笔云服务器的钱。"
       },
-      "actionability": "engineering",
+      "actionability": "watchlist",
       "directions": [
         {
           "persona": "01 · Distributed Sys Eng",
           "oldWay": {
-            "headline": "Manual instance and flag guessing",
+            "headline": "Standard Cubic MatMul Engines",
             "steps": [
-              "Deploy default GPU instance",
-              "Manually tweak engine flags",
-              "Accept suboptimal throughput"
+              "Run default cubic routines",
+              "Hit memory bandwidth wall",
+              "Pay high latency penalty"
             ],
-            "friction": "Wastes engineering hours on trial-and-error tuning without exploring alternate hardware families."
+            "friction": "Standard cubic matrix operations saturate compute units and stall execution pipelines on large sequence lengths."
           },
           "newWay": {
-            "headline": "Automated roofline-guided search",
+            "headline": "Sub-Cubic Runtime Integration",
             "steps": [
-              "Generate candidate matrix",
-              "Run targeted benchmarks",
-              "Deploy optimal serving stack"
+              "Adopt Strassen-like algorithms",
+              "Fuse activation kernels",
+              "Overlap compute network"
             ],
-            "delta": "Finds configurations within three percent of cheapest option while measuring under one percent of space."
+            "delta": "Up to twelve percent faster training time and twenty-eight percent lower prefill latency."
           },
-          "diffExplainer": "Manual tuning gets stuck tweaking minor engine parameters while ignoring cheaper GPU instances. Automated search explores the entire stack simultaneously to slash serving costs.",
+          "diffExplainer": "The old approach hits a hard mathematical complexity ceiling during massive matrix operations. The new sub-cubic method bypasses that complexity while fusing operations to save memory bandwidth.",
           "blueprint": {
-            "move": "Audit your current LLM serving deployments to identify whether instance types or engine flags were chosen through empirical search.",
-            "metric": "Serving cost per million tokens",
-            "guardrail": "Apply when evaluating new LLM hardware tiers · Skip when running single-instance legacy stacks."
+            "move": "Track open-source framework adoption of sub-cubic matrix multiplication kernels before refactoring training pipelines.",
+            "metric": "Prefill P90 latency and GPU compute saturation",
+            "guardrail": "Apply when: Running large matrix workloads on modern hardware · Skip/Watch out when: Running small batch inference where constant overheads dominate"
           }
         },
         {
           "persona": "02 · SRE & On-Call Lead",
           "oldWay": {
-            "headline": "Static fallback provisioning",
+            "headline": "Unoptimized Kernel Deployment",
             "steps": [
-              "Overprovision safety margin",
-              "Ignore multi-GPU trade-offs",
-              "Firefight latency spikes"
+              "Deploy stock inference images",
+              "Suffer prefill latency spikes",
+              "Scale out clusters aggressively"
             ],
-            "friction": "Overprovisioning inflates cloud bills while failing to protect against underlying hardware bottlenecks."
+            "friction": "High prefill latency forces unnecessary node scaling and increases queue backup during peak traffic."
           },
           "newWay": {
-            "headline": "Telemetry-backed adjustment",
+            "headline": "Hardware-Aligned Kernel Tuning",
             "steps": [
-              "Monitor live request latency",
-              "Feed telemetry to corrector",
-              "Validate SLA compliance"
+              "Monitor KV cache weight sums",
+              "Profile sub-cubic fusion",
+              "Balance cluster utilization"
             ],
-            "delta": "Ensures selected configurations maintain stability under production traffic distributions."
+            "delta": "Up to ten percent lower decode latency and stable tail performance."
           },
-          "diffExplainer": "Static overprovisioning bleeds capital on idle headroom. Telemetry-driven search adapts configurations to real-world traffic without sacrificing safety.",
+          "diffExplainer": "Unoptimized inference stacks throw hardware at latency spikes caused by standard matmul bounds. Fused sub-cubic operations shrink computation time per request directly on active nodes.",
           "blueprint": {
-            "move": "Establish automated alerts for latency degradation whenever serving configurations are updated.",
-            "metric": "P90 and P99 inference latency",
-            "guardrail": "Apply when evaluating live inference latency limits · Skip/Watch out when traffic volume is strictly bounded."
+            "move": "Benchmark tail latency metrics against custom sub-cubic builds before replacing production serving images.",
+            "metric": "P90 prefill and decode latency milliseconds",
+            "guardrail": "Apply when: Inference clusters suffer from long prefill queuing · Skip/Watch out when: Engine memory allocation leads to out-of-memory errors"
           }
         },
         {
           "persona": "03 · Platform FinOps",
           "oldWay": {
-            "headline": "Siloed infrastructure billing",
+            "headline": "Compute Scaling Overprovisioning",
             "steps": [
-              "Review monthly cloud invoices",
-              "Guess where GPU dollars leak",
-              "Impose arbitrary caps"
+              "Provision extra GPU nodes",
+              "Absorb high training bills",
+              "Accept fixed hardware cost"
             ],
-            "friction": "High-level spending caps miss granular instance and tensor parallel inefficiencies."
+            "friction": "Relying on brute-force hardware scaling bloats cloud infrastructure expenses significantly."
           },
           "newWay": {
-            "headline": "Systematic cost optimization",
+            "headline": "Algorithmic Efficiency Optimization",
             "steps": [
-              "Map hardware price variance",
-              "Evaluate multi-GPU savings",
-              "Automate stack selection"
+              "Audit compute complexity",
+              "Leverage sub-cubic training",
+              "Reduce active GPU hours"
             ],
-            "delta": "Cuts serving costs significantly by exploiting optimal instance and precision combinations."
+            "delta": "Cut total training time by up to twelve percent on high-end GPU clusters."
           },
-          "diffExplainer": "Blanket budget caps choke engineering output without fixing architectural inefficiencies. Systematic stack search cuts costs at the root.",
+          "diffExplainer": "Paying for more GPUs to overcome algorithmic slowness burns capital rapidly. Lowering mathematical complexity directly reduces GPU hour requirements for equivalent model training runs.",
           "blueprint": {
-            "move": "Calculate the cost delta between your current serving instances and alternative GPU families.",
-            "metric": "Total monthly cloud compute spend",
-            "guardrail": "Apply when evaluating GPU cluster cost allocations · Skip/Watch out when migration friction outweighs savings."
+            "move": "Calculate potential cloud cost savings based on reduced GPU training hours before approving cluster capacity expansion.",
+            "metric": "Cost per trained token and total GPU compute spend",
+            "guardrail": "Apply when: Large-scale training accounts for majority of infrastructure budget · Skip/Watch out when: Implementation labor costs exceed projected hardware savings"
           }
         }
       ],
-      "tldr": "Systematic search across cloud instances and serving stacks cuts LLM inference costs far better than manual trial and error."
+      "tldr": "Sub-cubic matrix math reduces training hours and latency by tackling fundamental mathematical complexity on high-end GPUs."
     }
   ],
   "faq": [
     {
-      "q": "What makes LLM serving configuration search so computationally expensive?",
-      "a": "The configuration space spans tens of thousands of combinations across cloud instances, serving frameworks, numerical precisions, and engine settings, making exhaustive benchmarking prohibitively expensive."
+      "q": "What is SubCubic-LLM and how does it speed up models?",
+      "a": "SubCubic-LLM is an optimization framework that replaces standard cubic matrix multiplication algorithms with sub-cubic, Strassen-like algorithms inside large language model runtimes. It combines error-correcting quantization, kernel fusion, and network communication overlap to reduce compute overhead during both training and inference."
     },
     {
-      "q": "How does MARS avoid benchmarking every single candidate configuration?",
-      "a": "It builds an analytical roofline model from published hardware specifications to rank candidates first, then empirically benchmarks only a tiny fraction of the top options each round."
+      "q": "Why have sub-cubic algorithms like Strassen's rarely been used in production neural networks before?",
+      "a": "Sub-cubic algorithms traditionally introduce numerical instability, higher constant overheads, and complex memory access patterns that offset speed gains. SubCubic-LLM overcomes these issues by using customized quantization correction and hardware-aligned fused kernels optimized for modern GPU architectures."
     },
     {
-      "q": "What is the main limitation of relying solely on analytical roofline models?",
-      "a": "Published hardware specifications often fail to capture subtle runtime memory contention and multi-tenant interference, which is why MARS uses empirical benchmark feedback to correct its models."
+      "q": "Does using sub-cubic matrix math reduce output quality or model accuracy?",
+      "a": "The paper demonstrates that when paired with dynamic quantization error correction, sub-cubic operations preserve benchmark accuracy with negligible reduction across standard language evaluation tasks."
     },
     {
-      "q": "How do the cost savings of automated search compare to traditional tuning methods?",
-      "a": "MARS matches or beats published tuning protocols while reducing costs by significant margins, primarily by identifying better cloud instance types and tensor-parallel degrees."
+      "q": "What performance gains were achieved in initial evaluations?",
+      "a": "On Nvidia H200 GPUs, SubCubic-LLM reduced distributed training time by up to twelve percent over PyTorch FSDP. It also lowered P90 prefill latency by up to twenty-eight percent and decode latency by up to ten percent over vLLM."
     }
   ],
   "quality": {
-    "score": 100,
-    "scoreBefore": 68,
-    "revised": true,
-    "steps": [
-      "editor1:16"
-    ],
+    "score": 88,
+    "scoreBefore": 88,
+    "revised": false,
+    "steps": [],
     "errors": [],
-    "warnings": []
+    "warnings": [
+      "map.label-len",
+      "map.badge-repeat",
+      "map.no-limits",
+      "exp.grade",
+      "exp.grade",
+      "exp.deep-thin",
+      "exp.oneLine-grade",
+      "voice.contractions"
+    ]
   },
-  "id": "2026-12-25T15-46",
-  "generatedAt": "2026-12-25T15:46:12.456Z",
+  "id": "2026-12-25T16-54",
+  "generatedAt": "2026-12-25T16:54:21.398Z",
   "domain": "cloud",
   "source": {
-    "title": "Surrogate-Guided Measured Search for Cost-Efficient LLM Serving Configurations — arXiv cs.DC",
-    "url": "https://arxiv.org/abs/2612.40066"
+    "title": "Faster Inference and Training of Large Language Models using Strassen-like Matrix Multiplication Algorithms — arXiv cs.DC",
+    "url": "https://arxiv.org/abs/2612.40290"
   },
-  "image": "episodes/cloud/img/dyn-2026-12-25T15-46.jpg",
-  "imageRemote": "https://live.staticflickr.com/3273/3025911233_fb4e7ace9f_b.jpg",
-  "imageSourceId": "openverse:a66c5af0-00c5-4778-a1ef-7404a97cbadf",
-  "imageAlt": "Openverse (Awaiting servers)"
+  "image": "episodes/cloud/img/photo-17-storage-disk.jpg"
 }

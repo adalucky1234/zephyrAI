@@ -1,0 +1,497 @@
+{
+  "headline": "Fake Linux Update Service Conceals Obfuscated Reverse Tunnel",
+  "scenes": [
+    {
+      "type": "system",
+      "title": "Unmanaged Persistence & Obfuscated Pivot Core",
+      "narration": "Ava: You check your home directory on Linux and notice a silent timer running a twelve megabyte binary disguised as a system update.\nBrian: That hidden service bypasses standard package management entirely. It runs outside declared system files, staying active across logins without needing root access.\nAva: <short pause> Why would an attacker target a user folder instead of trying to exploit system administrator privileges?\nBrian: User directories bypass strict system package rules on reproducible operating systems. The binary opens an outbound encrypted tunnel, turning the laptop into a proxy for internal network access.",
+      "i18n": {
+        "zh-CN": "Ava: 你检查 Linux 上的用户主目录，发现一个隐藏定时器正在运行伪装成系统更新的十二兆字节二进制文件。\nBrian: 这个隐藏服务完全绕过了标准的包管理机制。它运行在声明式系统文件之外，无需根权限就能在多次登录间保持存活。\nAva: <short pause> 攻击者为什么要针对用户目录，而不是尝试获取系统管理员权限？\nBrian: 在可复现的操作系统上，用户目录能够绕过严格的系统包校验。该二进制文件会建立出站加密隧道，将笔记本电脑变成横向渗透内部网络的代理节点。"
+      },
+      "hook": "An unmanaged binary disguised as a routine update service installs an obfuscated proxy to pivot inside target networks.",
+      "signals": [
+        {
+          "value": "12 MB",
+          "label": "Obfuscated binary payload size"
+        },
+        {
+          "value": "2 files",
+          "label": "Rogue systemd user service and timer"
+        }
+      ],
+      "layers": [
+        {
+          "id": "l1",
+          "label": "Adversary & Surface",
+          "boundary": false
+        },
+        {
+          "id": "l2",
+          "label": "Trust Boundary Gate",
+          "boundary": true
+        },
+        {
+          "id": "l3",
+          "label": "Execution & Proxy Core",
+          "boundary": false
+        },
+        {
+          "id": "l4",
+          "label": "Protected Network Assets",
+          "boundary": false
+        }
+      ],
+      "nodes": [
+        {
+          "id": "n1",
+          "layer": "l1",
+          "label": "Dropper Payload Drop",
+          "badge": "ADVERSARY",
+          "tone": "input",
+          "crux": false,
+          "plainName": "Hidden File Drop",
+          "plain": "An unauthorized binary is dropped directly into a user local directory.",
+          "intuition": "Think of it like dropping a disguised package directly into a home mailbox where system inspections do not check.",
+          "deep": "An external threat actor places an out-of-tree binary inside the user directory. This bypasses system package checks because it operates outside the declarative home manager setup. Incident response requires inspecting user systemd timer configurations to catch rogue binaries before they establish persistence.",
+          "mechanism": "Drops an unmanaged executable into local user storage.",
+          "constraint": "Requires local write permission within the target user profile."
+        },
+        {
+          "id": "n2",
+          "layer": "l1",
+          "label": "Systemd User Service",
+          "badge": "SURFACE",
+          "tone": "core",
+          "crux": false,
+          "plainName": "Silent Background Timer",
+          "plain": "A user service automatically launches the rogue payload on login.",
+          "intuition": "Like setting a recurring alarm clock on a phone that launches an app every morning without asking.",
+          "deep": "The payload registers a user systemd timer alongside a matching service definition. Because systemd executes user-level units automatically upon login, the persistent daemon process runs silently without root access. Verification involves auditing systemctl user units against repository configurations.",
+          "mechanism": "Triggers periodic background execution through user systemd timers.",
+          "constraint": "Executes only under the privileges of the compromised user account."
+        },
+        {
+          "id": "n3",
+          "layer": "l2",
+          "label": "Unmanaged Path Gate",
+          "badge": "TRUST GATE",
+          "tone": "lever",
+          "crux": true,
+          "plainName": "Store Bypass Trap",
+          "plain": "The rogue file avoids the immutable package store to evade system integrity checks.",
+          "intuition": "Like sneaking contraband through a side door that bypasses the central security checkpoint.",
+          "deep": "NixOS systems normally rely on symbolic link validation to guarantee package purity. An unmanaged local binary circumvents this rule by living directly in local storage. Security audits detect this anomaly by flagging files that lack symlinks back to the read-only nix store.",
+          "mechanism": "Exploits user directory write permissions to bypass system store immutability.",
+          "constraint": "Fails if host policy strictly blocks execution from unmanaged local directories."
+        },
+        {
+          "id": "n4",
+          "layer": "l2",
+          "label": "Garble Obfuscator",
+          "badge": "DETECTOR",
+          "tone": "guard",
+          "crux": false,
+          "plainName": "Code Metadata Stripper",
+          "plain": "Code obfuscation hides internal variable names and binary signatures.",
+          "intuition": "Like stripping labels and serial numbers off equipment so inspectors cannot tell what it does.",
+          "deep": "The executable applies garble obfuscation to hide its internals. This technique handles buildinfo stripping and module path mangling to prevent static analysis from revealing known tooling. Detection relies on behavioral telemetry rather than simple string inspection.",
+          "mechanism": "Strips Go symbols and scrambles internal structure to prevent static analysis.",
+          "constraint": "Increases binary footprint size to twelve megabytes."
+        },
+        {
+          "id": "n5",
+          "layer": "l3",
+          "label": "Ligolo Tunnel Core",
+          "badge": "CRYPTO",
+          "tone": "core",
+          "crux": false,
+          "plainName": "Encrypted Reverse Tunnel",
+          "plain": "A reverse proxy tool opens an outbound connection back to the attacker.",
+          "intuition": "Like making a phone call from inside a secure building to invite an external caller into the room.",
+          "deep": "The payload spawns a customized ligolo-ng engine to establish an encrypted socket connection. This creates a reverse tunnel session through outbound ports, bypassing inbound firewall rules. Network defenders monitor long-lived outbound TLS sessions to identify unauthorized command control channel activity.",
+          "mechanism": "Establishes a virtual network adapter for bidirectional traffic forwarding.",
+          "constraint": "Requires persistent outbound internet connectivity to maintain the session."
+        },
+        {
+          "id": "n6",
+          "layer": "l4",
+          "label": "Internal Subnet Pivot",
+          "badge": "ASSET",
+          "tone": "outcome",
+          "crux": false,
+          "plainName": "Network Proxy Pivot",
+          "plain": "The attacker routes traffic through the laptop to access protected internal networks.",
+          "intuition": "Like turning a compromised keycard into a bridge that lets strangers walk into restricted office rooms.",
+          "deep": "Once the command control channel opens, the attacker gains lateral network pivot capabilities across the local network. The compromised endpoint functions as a virtual router to reach internal subnet access zones. SOC teams must isolate infected endpoints immediately to protect enterprise assets.",
+          "mechanism": "Pivots inbound traffic from external servers into private intranet segments.",
+          "constraint": "Bounded by the network reach and routing rules of the host machine."
+        }
+      ],
+      "edges": [
+        {
+          "from": "n1",
+          "to": "n2",
+          "label": "registers service",
+          "effect": "flow"
+        },
+        {
+          "from": "n2",
+          "to": "n3",
+          "label": "bypasses store",
+          "effect": "flow"
+        },
+        {
+          "from": "n3",
+          "to": "n4",
+          "label": "obfuscates binary",
+          "effect": "flow"
+        },
+        {
+          "from": "n4",
+          "to": "n5",
+          "label": "spawns proxy",
+          "effect": "flow"
+        },
+        {
+          "from": "n5",
+          "to": "n6",
+          "label": "routes traffic",
+          "effect": "flow"
+        }
+      ],
+      "flow": [
+        "n1",
+        "n2",
+        "n3",
+        "n4",
+        "n5",
+        "n6"
+      ],
+      "explain": {
+        "oneLine": "A stealthy backdoor disguised as a fake system service installs an obfuscated tunnel to let remote attackers pivot into private networks.",
+        "analogy": "Think of it like dropping a disguised package into a home mailbox, setting a auto-opening timer, establishing a hidden phone connection, and letting an outsider control equipment inside your office.",
+        "flowSummary": "A rogue executable drops into a user directory and installs a persistent daemon process. Obfuscated binary code evades detection, launching an encrypted socket connection that allows remote attackers to pivot across internal subnets.",
+        "flowPhases": [
+          {
+            "title": "Dropper Installation and User Persistence",
+            "nodeIds": [
+              "n1",
+              "n2"
+            ],
+            "detail": "An unauthorized dropper installs an unmanaged local binary in the user profile directory. It configures a persistent daemon process via a user systemd timer to ensure continuous background execution. This bypasses conventional package management controls."
+          },
+          {
+            "title": "Store Bypass and Binary Obfuscation",
+            "nodeIds": [
+              "n3",
+              "n4"
+            ],
+            "detail": "The binary bypasses symbolic link validation checks because it avoids store symlinks completely. To evade host telemetry, the executable leverages garble obfuscation along with buildinfo stripping, making static signature detection difficult."
+          },
+          {
+            "title": "Reverse Tunnel Setup and Network Pivot",
+            "nodeIds": [
+              "n5",
+              "n6"
+            ],
+            "detail": "The hidden executable initializes a ligolo-ng engine to open an encrypted socket connection back to the attacker. This enables a lateral network pivot, exposing internal subnet access to remote intrusion."
+          }
+        ],
+        "whyCare": "Even reproducible systems with read-only system files can host silent reverse proxies if user directory persistence goes unmonitored."
+      },
+      "glossary": [
+        {
+          "term": "user systemd timer",
+          "def": "A user-level systemd schedule that periodically executes tasks without requiring root privileges.",
+          "aka": [
+            "systemd user timer",
+            "user timer"
+          ]
+        },
+        {
+          "term": "unmanaged local binary",
+          "def": "An executable located outside official package management channels or declarative store configurations.",
+          "aka": [
+            "unmanaged binary"
+          ]
+        },
+        {
+          "term": "garble obfuscation",
+          "def": "A Go build obfuscator that mangles package names, function names, and strips build metadata.",
+          "aka": [
+            "garble"
+          ]
+        },
+        {
+          "term": "ligolo-ng engine",
+          "def": "A tunneling tool that leverages TUN interfaces to create reverse proxy connections for network pivoting.",
+          "aka": [
+            "ligolo-ng",
+            "ligolo"
+          ]
+        },
+        {
+          "term": "reverse tunnel session",
+          "def": "An outbound network connection established by an internal host to allow remote access into a network.",
+          "aka": [
+            "reverse tunnel"
+          ]
+        },
+        {
+          "term": "lateral network pivot",
+          "def": "The technique of using a compromised internal machine as a hop to reach other internal targets.",
+          "aka": [
+            "network pivot"
+          ]
+        },
+        {
+          "term": "declarative home manager",
+          "def": "A tool for managing user environments and configuration files declaratively via Nix.",
+          "aka": [
+            "home-manager"
+          ]
+        },
+        {
+          "term": "symbolic link validation",
+          "def": "Verifying that target files point to trusted read-only paths in system store directories.",
+          "aka": [
+            "symlink check"
+          ]
+        },
+        {
+          "term": "buildinfo stripping",
+          "def": "Removing compiler and module metadata from compiled binaries to hamper forensic analysis.",
+          "aka": [
+            "strip buildinfo"
+          ]
+        },
+        {
+          "term": "module path mangling",
+          "def": "Renaming source code package paths into random strings during compilation to confuse reverse engineers.",
+          "aka": [
+            "path mangling"
+          ]
+        },
+        {
+          "term": "persistent daemon process",
+          "def": "A background service configured to stay running automatically across system reboots or logons.",
+          "aka": [
+            "persistent daemon"
+          ]
+        },
+        {
+          "term": "out-of-tree binary",
+          "def": "A software executable built or placed outside standard distribution repository build trees.",
+          "aka": [
+            "out-of-tree executable"
+          ]
+        },
+        {
+          "term": "encrypted socket connection",
+          "def": "A secure, encrypted network connection established between client and remote server endpoints.",
+          "aka": [
+            "encrypted socket"
+          ]
+        },
+        {
+          "term": "command control channel",
+          "def": "A communications channel used by attackers to send commands to compromised systems.",
+          "aka": [
+            "C2 channel"
+          ]
+        },
+        {
+          "term": "internal subnet access",
+          "def": "Reachability into non-public network segments protected behind perimeter firewalls.",
+          "aka": [
+            "internal subnet"
+          ]
+        }
+      ],
+      "stress": {
+        "label": "What if user path execution is restricted?",
+        "targetNode": "n3",
+        "path": [
+          "n1",
+          "n2",
+          "n3"
+        ],
+        "outcome": "contained",
+        "detail": "If path policies prohibit executing unmanaged binaries from local user directories, the systemd timer fails to spawn the backdoor. The lateral network pivot attempt is blocked before any external proxy connection opens."
+      }
+    },
+    {
+      "type": "crux",
+      "title": "Can declarative Linux systems prevent user-level backdoors?",
+      "narration": "Ava: This discovery started with a simple discrepancy check on a personal Linux machine. How common is this disguised reverse proxy technique?\nBrian: <short pause> Reverse tunnel tools like ligolo are widely used in penetration testing, but hiding them inside unmanaged user services is a classic persistence tactic.\nAva: The binary used heavy code scrambling to strip build metadata and obfuscate module paths. Standard signature scanners completely missed it.\nBrian: Exactly. Declarative systems track official software cleanly, but local user directories remain a blind spot unless administrators actively audit running user daemons.",
+      "i18n": {
+        "zh-CN": "Ava: 这一发现源于对一台个人 Linux 机器的简单差异检查。这种伪装的反向代理技术有多常见？\nBrian: <short pause> 像 ligolo 这样的反向隧道工具在渗透测试中被广泛使用，但将其隐藏在未托管的用户服务中是经典的持久化战术。\nAva: 该二进制文件使用了重度代码混淆，剥离了构建元数据并混淆了模块路径。标准的特征码扫描器完全漏掉了它。\nBrian: 没错。声明式系统能清晰地跟踪官方软件，但除非管理员主动审计运行中的用户守护进程，否则本地用户目录始终是一个盲区。"
+      },
+      "verdict": {
+        "level": "solid",
+        "stage": 3,
+        "headline": "Confirmed wild backdoor — disguised as a fake system service on a personal laptop.",
+        "why": "A Linux user discovered an unmanaged twelve megabyte obfuscated Go binary running a ligolo reverse tunnel via systemd user services."
+      },
+      "maturity": {
+        "rungs": [
+          "1 · Math Theory",
+          "2 · Lab PoC",
+          "3 · Weaponized Exploit",
+          "4 · Active Wild CVE",
+          "5 · Patched / Standard"
+        ],
+        "activeRung": 3,
+        "evidenceNote": "Active wild installation analyzed via AI-assisted binary reverse engineering"
+      },
+      "claimCheck": {
+        "claim": "User-level directory persistence allows obfuscated reverse tunnels to bypass system store immutability.",
+        "shown": "An unmanaged 12 MB Go binary using garble obfuscation was discovered running as a systemd user timer on NixOS.",
+        "missing": "The initial access vector that dropped the rogue binary onto the victim laptop remains unconfirmed."
+      },
+      "watch": {
+        "up": "Incident response teams publish matching IOCs or uncover additional victims running identical obfuscated binaries.",
+        "down": "Analysis proves the file was part of a localized, authorized penetration testing dry run."
+      },
+      "caveat": "Declarative operating systems isolate system packages perfectly, but user directories remain writable and susceptible to standard persistence tactics."
+    },
+    {
+      "type": "advantage",
+      "title": "Securing User Profiles Against Stealth Tunneling",
+      "narration": "Ava: Security teams rely heavily on system level logs, but rogue binaries sitting in user folders sneak right past standard host monitoring.\nBrian: Declarative configurations guarantee system store integrity, but they don't automatically purge unmanaged binaries dropped into user profiles.\nAva: <short pause> How should engineers modify their threat hunting to catch these sneaky background tunnels?\nBrian: Teams need to audit systemd user timers, inspect non symlinked executables in user directories, and flag unexpected outbound encrypted tunnels immediately.",
+      "i18n": {
+        "zh-CN": "Ava: 安全团队平时太依赖系统日志了，但凡是藏在用户目录里的恶意二进制文件，标准的主机监控根本抓不到。\nBrian: 声明式配置虽然能保证系统核心存储完整，但它也不会自动清理用户根目录下那些没人管的野路子程序。\nAva: <short pause> 那工程团队到底该怎么调整威胁狩猎的姿势，才能揪出这些藏在后台的隐蔽隧道？\nBrian: 办法其实很直接，赶紧去排查 systemd 的用户级定时器，顺便把用户目录下那些没做软链接的可执行文件全扫一遍，再盯紧所有异常的外发加密流量。"
+      },
+      "actionability": "protocol",
+      "directions": [
+        {
+          "persona": "01 · CISO & Threat Lead",
+          "oldWay": {
+            "headline": "Store-Only Integrity Audit",
+            "steps": [
+              "Verify root package store integrity",
+              "Ignore home directory executables",
+              "Assume immutability stops persistence"
+            ],
+            "friction": "User directories allow unmanaged binary drops that establish background persistence without root rights."
+          },
+          "newWay": {
+            "headline": "User-Space Telemetry Audit",
+            "steps": [
+              "Audit systemd user services",
+              "Inspect non-symlinked user binaries",
+              "Alert on unmanaged local daemons"
+            ],
+            "delta": "Detects unauthorized background persistence across non-root user profile directories."
+          },
+          "diffExplainer": "Relying solely on system-level file immutability leaves local user profiles completely unmonitored. Auditing user systemd units catches rogue persistence mechanisms instantly.",
+          "blueprint": {
+            "move": "Audit all active user systemd timers and flag any binary operating outside verified symlink paths.",
+            "metric": "Unmanaged user daemon detection rate",
+            "guardrail": "Apply when: auditing Linux developer workstations. · Skip/Watch out when: user home directories are strictly mounted noexec."
+          }
+        },
+        {
+          "persona": "02 · AppSec & Detection",
+          "oldWay": {
+            "headline": "Signature-Based Binary Scanning",
+            "steps": [
+              "Match known virus hash lists",
+              "Scan system binary folders",
+              "Overlook obfuscated custom tools"
+            ],
+            "friction": "Garble obfuscation strips symbol metadata, making static signature matching completely ineffective."
+          },
+          "newWay": {
+            "headline": "Behavioral Tunnel Detection",
+            "steps": [
+              "Monitor outbound socket creation",
+              "Track long-lived TUN interfaces",
+              "Flag mangled Go build attributes"
+            ],
+            "delta": "Identifies stealthy reverse proxies regardless of code obfuscation techniques."
+          },
+          "diffExplainer": "Static signatures fail when code scramblers alter package names and binary hashes. Behavioral network monitoring catches the underlying proxy tunnel directly.",
+          "blueprint": {
+            "move": "Implement alerting for non-standard processes spawning TUN virtual adapters or long-lived outbound TLS sessions.",
+            "metric": "Obfuscated proxy detection dwell time",
+            "guardrail": "Apply when: endpoints connect to external networks. · Skip/Watch out when: legitimate VPN tools trigger false positives."
+          }
+        },
+        {
+          "persona": "03 · Infra Maintainer",
+          "oldWay": {
+            "headline": "Unrestricted Local User Storage",
+            "steps": [
+              "Allow arbitrary local execution",
+              "Rely on user privilege limits",
+              "Ignore systemd user timers"
+            ],
+            "friction": "Attackers leverage unmanaged local write access to host proxy daemons that pivot into internal subnets."
+          },
+          "newWay": {
+            "headline": "Declarative Profile Enforcement",
+            "steps": [
+              "Enforce noexec on writable paths",
+              "Manage home directories via code",
+              "Prune unlinked user executables"
+            ],
+            "delta": "Prevents unauthorized local binaries from executing inside user storage paths."
+          },
+          "diffExplainer": "Allowing arbitrary execution in user directories undermines host security. Mounting user paths with execution restrictions stops dropped payloads cold.",
+          "blueprint": {
+            "move": "Deploy partition mount options like noexec on user-writable paths where systemd user daemons are not required.",
+            "metric": "Percentage of user storage mounted noexec",
+            "guardrail": "Apply when: hardening enterprise developer hosts. · Skip/Watch out when: workflows require local user binary execution."
+          }
+        }
+      ],
+      "tldr": "Immutability at the system level must be paired with user-space daemon auditing to prevent stealthy reverse proxy backdoors."
+    }
+  ],
+  "faq": [
+    {
+      "q": "How was the backdoor disguised on the victim laptop?",
+      "a": "The backdoor was placed in the user home directory under a fake path named nix-update. It was paired with matching systemd user service and timer files to trigger automatically on logon."
+    },
+    {
+      "q": "Why did standard system integrity checks fail to block the file?",
+      "a": "Declarative systems verify read-only package store paths, but local user directories remain writable. The rogue file avoided store symlinks and lived directly in local storage."
+    },
+    {
+      "q": "What core reverse engineering findings revealed its true purpose?",
+      "a": "AI-assisted reverse engineering showed the file was a garble-obfuscated build of ligolo-ng, a reverse tunneling tool designed to pivot network traffic into private subnets."
+    },
+    {
+      "q": "What practical step catches similar hidden user daemons?",
+      "a": "Security teams should routinely audit user-level systemd timers and flag any executable running outside verified software repository paths."
+    }
+  ],
+  "quality": {
+    "score": 91,
+    "scoreBefore": 91,
+    "revised": false,
+    "steps": [],
+    "errors": [],
+    "warnings": [
+      "map.edges",
+      "map.no-limits",
+      "exp.oneLine-grade",
+      "voice.contractions",
+      "voice.contractions",
+      "voice.contractions",
+      "voice.grade"
+    ]
+  },
+  "id": "2026-12-25T16-54",
+  "generatedAt": "2026-12-25T16:54:13.423Z",
+  "domain": "cybersecurity",
+  "source": {
+    "title": "Found a backdoor on my NixOS laptop — Hacker News",
+    "url": "https://discourse.nixos.org/t/found-a-backdoor-on-my-nixos-laptop-disguised-as-a-nix-update-service/80793"
+  },
+  "image": "episodes/cybersecurity/img/dyn-2026-12-25T16-54.jpg",
+  "imageRemote": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/68/Laptop_collage.jpg/960px-Laptop_collage.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+  "imageSourceId": "wiki:Laptop_collage.jpg",
+  "imageAlt": "Wikipedia (Laptop): Personal computer for mobile use"
+}
