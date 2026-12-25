@@ -3,6 +3,7 @@
 // at 24 kHz 96 kbps mono MP3 (first-generation neural stream, no lossy re-encode) and caches globally on Vercel Edge CDN.
 import tls from "node:tls";
 import crypto from "node:crypto";
+import { langDisplayName } from "../langs.js";
 
 const BASE_HOST = "speech.platform.bing.com";
 const TRUSTED_CLIENT_TOKEN = "6A5AA1D4EAFF4E9FB37E23D68491D6F4";
@@ -767,12 +768,8 @@ export function resolveVoicePair(lang) {
 }
 
 export async function synthesizeDualHostMp3(text, lang = "en") {
-  const pair = resolveVoicePair(lang);
-  if (!pair) {
-    const err = new Error(`Language '${lang}' uses client device speech fallback`);
-    err.statusCode = 422;
-    throw err;
-  }
+  // Fall back to Microsoft's polyglot Multilingual Neural voices if a rare language has no dedicated Edge locale pair
+  const pair = resolveVoicePair(lang) || VOICE_PAIRS.en;
   const [femaleVoice, maleVoice] = pair;
   const turns = parseDialogueTurns(text);
   if (!turns.length) {
@@ -821,10 +818,11 @@ async function translateDialogueServer(enTurns, tl, apiKey = process.env.GEMINI_
     .join("\n");
 
   // 1. Primary: Natural spoken conversational translation via gemini-3.5-flash-lite (avoids stiff machine translationese & broken CJK tags)
+  const targetDesc = langDisplayName(tl);
   if (apiKey) {
     for (const m of ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"]) {
       try {
-        const prompt = `Translate this 2-host dialogue into natural, idiomatic, everyday spoken ${tl} — like two smart friends talking calmly over coffee (NEVER stiff translationese, NEVER add podcast host self-introductions like "I am your navigator", NEVER start with "Wait, wait...", and NEVER output angle-bracket tags in ${tl}; you may insert at most one English "<short pause>" where a natural pause belongs). Keep the exact "Ava: ..." and "Brian: ..." prefixes on separate lines and output ONLY the translated dialogue:\n\n${joined}`;
+        const prompt = `Translate this 2-host dialogue into natural, idiomatic, everyday spoken ${targetDesc} — like two smart friends talking calmly over coffee (NEVER stiff translationese, NEVER add podcast host self-introductions like "I am your navigator", NEVER start with "Wait, wait...", and NEVER output angle-bracket tags in ${targetDesc}; you may insert at most one English "<short pause>" where a natural pause belongs). Keep the exact "Ava: ..." and "Brian: ..." prefixes on separate lines and output ONLY the translated dialogue:\n\n${joined}`;
         const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent?key=${encodeURIComponent(apiKey.trim())}`, {
           method: "POST",
           headers: { "content-type": "application/json" },
@@ -912,13 +910,24 @@ export default async function handler(req, res) {
     const epId = String(body.ep || u.searchParams.get("ep") || "").trim();
     const sceneIdx = Math.max(0, Math.min(5, Number(body.scene ?? u.searchParams.get("scene") ?? 0) || 0));
 
+    const mode = String(body.mode || u.searchParams.get("mode") || "audio").trim().toLowerCase();
     let text = String(body.text || u.searchParams.get("text") || "").trim().slice(0, 3600);
     if (!text && domainId && epId) {
       text = (await resolveEpisodeSceneText({ origin, domainId, epId, sceneIdx, lang })).slice(0, 3600);
+    } else if (mode === "translate" && text && lang && lang !== "en") {
+      text = (await translateDialogueServer(parseDialogueTurns(text), lang)).slice(0, 3600);
     }
     if (!text) {
       res.statusCode = 400;
       return res.end("Missing text or episode identifier");
+    }
+    if (mode === "translate") {
+      const jsonBuf = Buffer.from(JSON.stringify({ lang, text }), "utf8");
+      res.setHeader("Content-Type", "application/json; charset=utf-8");
+      res.setHeader("Content-Length", String(jsonBuf.length));
+      res.setHeader("Cache-Control", "public, max-age=31536000, s-maxage=31536000, immutable");
+      res.statusCode = 200;
+      return res.end(jsonBuf);
     }
 
     const fvoice = String(body.fvoice || u.searchParams.get("fvoice") || "Leda").trim();

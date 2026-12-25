@@ -1,7 +1,7 @@
 // zephyrbrief scene player: Flowchart-first 3-scene interactive briefing
 // (1. System & Mechanism Map -> 2. Hype Check -> 3. What It Means).
 import { DOMAINS, domain, nextDomain, setActiveDomain, renderTabs } from "./domains.js?v=59";
-import { LANGS, LANG_STORAGE, hasNeuralTts, langOptionsHtml as buildLangOptionsHtml, syncHeaderLangPill } from "./langs.js?v=49";
+import { LANGS, LANG_STORAGE, hasNeuralTts, langOptionsHtml as buildLangOptionsHtml, syncHeaderLangPill } from "./langs.js?v=62";
 import { renderSponsorSlot } from "./ads.js";
 import { mountArticleBar } from "./social.js?v=33";
 import { loadGlossary, termify, newScope, mountGlossaryTips } from "./glossary.js?v=35";
@@ -1344,6 +1344,14 @@ function buildTtsUrl(lang, dialogueText) {
   return `/api/tts?v=5&lang=${encodeURIComponent(lang || "en")}&text=${encodeURIComponent(clean)}`;
 }
 
+function buildSceneTtsUrl(sceneIdx, lang) {
+  if (curDomain?.id && ep?.id) {
+    return `/api/tts?v=5&lang=${encodeURIComponent(lang || "en")}&d=${encodeURIComponent(curDomain.id)}&ep=${encodeURIComponent(ep.id)}&scene=${sceneIdx}`;
+  }
+  const dlg = getCachedDialogue(ep?.scenes?.[sceneIdx], sceneIdx, lang) || String(ep?.scenes?.[sceneIdx]?.narration || "");
+  return buildTtsUrl(lang, dlg);
+}
+
 function getCachedDialogue(scene, sceneIdx, lang) {
   if (!scene) return "";
   if (!lang || lang === "en") return String(scene.narration || "").trim();
@@ -1360,10 +1368,8 @@ function getCachedDialogue(scene, sceneIdx, lang) {
 
 function prewarmSceneAudio(sceneIdx, lang = curLang) {
   if (!ep?.scenes?.[sceneIdx] || !hasNeuralTts(lang)) return;
-  const dlg = getCachedDialogue(ep.scenes[sceneIdx], sceneIdx, lang);
-  if (!dlg) return;
-  const url = buildTtsUrl(lang, dlg);
-  if (prewarmedTtsUrls.has(url) || readerBlobCache.has(url)) return;
+  const url = buildSceneTtsUrl(sceneIdx, lang);
+  if (!url || prewarmedTtsUrls.has(url) || readerBlobCache.has(url)) return;
   if (prewarmedTtsUrls.size > 60) prewarmedTtsUrls.clear();
   prewarmedTtsUrls.add(url);
   fetch(url, { priority: "low" })
@@ -1527,13 +1533,15 @@ function speak(text, done, legacyAudio, { keepUnlockedAudio = false } = {}) {
   const baseText = stripSpeakerTags(text);
   if (!$("#voice").checked) return void (timer = setTimeout(done, Math.max(4000, baseText.length * 60)));
 
+  if (hasNeuralTts(lang)) {
+    const useLegacy = Boolean(lang === "en" && legacyAudio);
+    const url = useLegacy ? legacyAudio : buildSceneTtsUrl(idx, lang);
+    const fallbackDlg = getCachedDialogue(scene, idx, lang) || text;
+    return void playNeuralAudioUrl(url, fallbackDlg, lang, done, myReqId, useLegacy);
+  }
+
   const cachedDlg = getCachedDialogue(scene, idx, lang);
   if (cachedDlg) {
-    if (hasNeuralTts(lang)) {
-      const useLegacy = Boolean(lang === "en" && legacyAudio);
-      const url = useLegacy ? legacyAudio : buildTtsUrl(lang, cachedDlg);
-      return void playNeuralAudioUrl(url, cachedDlg, lang, done, myReqId, useLegacy);
-    }
     return void speakBrowserDualHost(cachedDlg, lang, done, myReqId);
   }
 
@@ -1597,6 +1605,21 @@ async function translateText(text, tl) {
   const cacheKey = `zephyr_tr_v4_${tl}_${ep.id}_${idx}`;
   const cached = localStorage.getItem(cacheKey);
   if (cached && isCompleteTranslation(text, cached, tl)) return cached;
+
+  // Fast server-cached conversational translation (avoids browser CORS / HTTP 429 rate-limits on iOS Safari)
+  if (curDomain?.id && ep?.id) {
+    try {
+      const srvUrl = `/api/tts?v=5&mode=translate&lang=${encodeURIComponent(tl)}&d=${encodeURIComponent(curDomain.id)}&ep=${encodeURIComponent(ep.id)}&scene=${idx}`;
+      const sr = await fetch(srvUrl);
+      if (sr.ok) {
+        const sj = await sr.json();
+        if (sj?.text && isCompleteTranslation(text, sj.text, tl)) {
+          try { localStorage.setItem(cacheKey, sj.text); } catch {}
+          return sj.text;
+        }
+      }
+    } catch {}
+  }
 
   const lines = String(text).split(/\n+/).map((l) => l.trim()).filter(Boolean);
   const hasSpeakers = lines.some((l) => /^(Ava|Brian)\s*[:：]/i.test(l));

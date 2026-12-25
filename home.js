@@ -1,6 +1,6 @@
 // zephyrbrief Home: 3-Act Editorial Magazine Layout (Cover Spread -> Spotlight Trio -> Stream + Sticky Rail)
 import { DOMAINS, renderTabs } from "./domains.js?v=59";
-import { LANG_STORAGE, hasNeuralTts, langOptionsHtml, syncHeaderLangPill } from "./langs.js?v=49";
+import { LANG_STORAGE, hasNeuralTts, langOptionsHtml, syncHeaderLangPill } from "./langs.js?v=62";
 import { applyAccent } from "./theme.js?v=59";
 import "./auth.js?v=27";
 import { renderSponsorSlot } from "./ads.js";
@@ -382,16 +382,24 @@ async function fallbackHomeDeviceSpeech(entry, lang, myReqId) {
       const pre = ep?.scenes?.[0]?.i18n?.[lang];
       if (pre) dlg = String(pre).replace(VOCAL_TAG_RE, " ").trim();
       else {
-        const u = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=${encodeURIComponent(lang)}&dt=t&q=${encodeURIComponent(dlg)}`;
-        const tr = await fetch(u);
-        if (tr.ok) {
-          const td = await tr.json();
-          dlg = (td?.[0] || []).map((s) => s?.[0] || "").join("").trim() || dlg;
-        }
+        try {
+          const u = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=${encodeURIComponent(lang)}&dt=t&q=${encodeURIComponent(dlg)}`;
+          const tr = await fetch(u);
+          if (tr.ok) {
+            const td = await tr.json();
+            dlg = (td?.[0] || []).map((s) => s?.[0] || "").join("").trim() || dlg;
+          }
+        } catch {}
       }
     }
     if (myReqId !== homePlayer.reqId || !("speechSynthesis" in window)) return stopHomePreview();
     const lines = dlg.replace(/([^\n])\s+(?=(?:Ava|Brian|艾娃|布莱恩)\s*[:：])/gi, "$1\n").split(/\n+/).map((l) => l.trim()).filter(Boolean);
+    const vs = speechSynthesis.getVoices() || [];
+    const baseCode = String(lang || "en").toLowerCase().split("-")[0];
+    const matchVoices = vs.filter((v) => String(v.lang || "").toLowerCase().startsWith(baseCode));
+    const fallbackVoices = matchVoices.length ? matchVoices : vs.filter((v) => /^en/i.test(v.lang || ""));
+    const femVoice = fallbackVoices[0] || null;
+    const maleVoice = fallbackVoices.find((v) => v !== femVoice) || femVoice;
     let idx = 0;
     homePlayer.state = "playing";
     syncOrbButtons();
@@ -402,11 +410,20 @@ async function fallbackHomeDeviceSpeech(entry, lang, myReqId) {
       const isAva = /^(ava|艾娃)\s*[:：]/i.test(line);
       const body = line.replace(/^(Ava|Brian|艾娃|布莱恩)\s*[:：]\s*/i, "").trim();
       const utt = new SpeechSynthesisUtterance(body);
-      utt.lang = lang || "en-US";
+      const chosen = isAva ? femVoice : maleVoice;
+      if (chosen) {
+        utt.voice = chosen;
+        utt.lang = chosen.lang || "en-US";
+      } else {
+        utt.lang = matchVoices.length ? lang : "en-US";
+      }
       utt.rate = 1.04;
       utt.pitch = isAva ? 1.08 : 0.90;
       utt.onend = () => { homePlayer.synthTimer = setTimeout(next, 130); };
-      utt.onerror = () => stopHomePreview();
+      utt.onerror = () => {
+        if (idx < lines.length) homePlayer.synthTimer = setTimeout(next, 80);
+        else stopHomePreview();
+      };
       speechSynthesis.resume();
       speechSynthesis.speak(utt);
     };
@@ -985,7 +1002,7 @@ async function openSeamlessReader(entry) {
   }
   history.pushState({ spaReader: true, d: d.id, ep: item.id }, "", href(d, item.id));
   window.scrollTo(0, 0);
-  await import("./player.js?v=61");
+  await import("./player.js?v=62");
 }
 
 const prewarmedHomeUrls = new Set();

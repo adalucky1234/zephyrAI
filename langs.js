@@ -253,22 +253,25 @@ export const LANGS = [
 
 const escAttr = (s) => String(s ?? "").replace(/[&<>"]/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[m]));
 
-// 135+ language codes supported by /api/tts (Gemini 3.8 Flash multi-speaker TTS + Edge Neural fallback)
+// All 240+ language codes supported by /api/tts (Gemini 3.8 Flash native multilingual multi-speaker TTS + Edge Multilingual Neural fallback)
 export const NEURAL_TTS_CODES = new Set([
-  "ace", "af", "ak", "am", "ar", "as", "awa", "az", "ba", "ban", "be", "bem", "bg", "bho", "bn", "bs", "ca",
-  "ceb", "ckb", "crh", "cs", "cy", "da", "de", "dyu", "dz", "el", "en", "es", "et", "eu", "fa", "fa-af", "fi",
-  "fil", "fr", "ga", "gl", "gn", "gu", "ha", "he", "hi", "hr", "ht", "hu", "hy", "id", "ig", "ilo", "is", "it",
-  "iu", "iw", "ja", "jv", "jw", "ka", "kg", "kk", "km", "kn", "ko", "ks", "ky", "lg", "ln", "lo", "lt", "ltg",
-  "lv", "mag", "mai", "min", "mk", "ml", "mn", "mni-mtei", "mr", "ms", "mt", "my", "nb", "ne", "nl", "nn", "no",
-  "nso", "ny", "oc", "or", "pa", "pag", "pl", "ps", "pt", "ro", "ru", "rw", "sat", "sd", "si", "sk", "sl", "so",
-  "sq", "sr", "ss", "st", "su", "sv", "sw", "ta", "te", "tg", "th", "ti", "tl", "tr", "ug", "uk", "ur", "uz",
-  "vi", "yue", "zh", "zh-cn", "zh-tw", "zu",
+  ...LANGS.map(([c]) => c.toLowerCase()),
+  "fil", "he", "jv", "ks", "mag", "nb", "nn", "zh",
 ]);
 
 export function hasNeuralTts(lang) {
   const c = String(lang || "en").trim().toLowerCase();
   if (!c) return true;
-  return NEURAL_TTS_CODES.has(c) || NEURAL_TTS_CODES.has(c.split("-")[0]);
+  return NEURAL_TTS_CODES.has(c) || NEURAL_TTS_CODES.has(c.split("-")[0]) || /^[a-z]{2,3}(?:-[a-z0-9]+)?$/i.test(c);
+}
+
+export function langDisplayName(code = "en") {
+  const raw = String(code || "en").trim();
+  const lower = raw.toLowerCase();
+  const hit = LANGS.find(([c]) => c.toLowerCase() === lower) || LANGS.find(([c]) => c.toLowerCase() === lower.split("-")[0]);
+  if (!hit) return raw;
+  const cleaned = hit[1].replace(/^English\s*\+\s*/i, "").trim();
+  return `${cleaned} (ISO code: ${hit[0]})`;
 }
 
 export function shortLangLabel(code = "en") {
