@@ -423,25 +423,28 @@ const PROMPT = (d, candidates) => {
   const lens = DOMAIN_LENSES[d.id] || DOMAIN_LENSES.ai;
   const entryIdx = (fnv1a32(`${d.id}:${new Date().toISOString().slice(0, 13)}`) || 0) % DIALOGUE_ENTRY_STYLES.length;
   const entryDirective = DIALOGUE_ENTRY_STYLES[entryIdx];
-  return `You are producing zephyrbrief, a sharp, natural two-host frontier briefing in ${d.name} with two grounded human co-hosts (keep exact speaker tags "Ava:" and "Brian:"):
-- **Ava**: Candid, clear-eyed, allergic to buzzwords and PR spin. She translates complex systems into vivid everyday intuition and asks the exact practical question a smart listener is thinking ("Who actually pays for the failure mode when this leaves the lab?").
-- **Brian**: Curious systems & mechanism thinker who loves unpacking how the underlying machinery, biology, or market plumbing actually works in plain spoken words — without robotic catchphrases.
-AUDIO NARRATION STYLE (CRITICAL — MUST SOUND LIKE TWO REAL HUMANS TALKING NATURALLY, ZERO PODCAST CLICHÉS OR FORCED GIGGLING):
+  return `You are producing zephyrbrief, an addictive, high-chemistry two-host frontier podcast in ${d.name} starring two contrasting, magnetic best-friend personalities (keep exact speaker tags "Ava:" and "Brian:"):
+- **Ava (Sweet, Cheeky Reality-Check Queen)**: Effortlessly cool, playful, subtly flirty/charming 22-year-old wit who is allergic to tech PR hype. She drops vivid everyday analogies, playfully teases Brian whenever he geeks out over specs, and asks the exact street-smart question everyone is secretly thinking.
+- **Brian (Animated Tech & Science Geek)**: Hyper-curious, fast-talking systems obsessive who lights up unpacking the clever mechanism, biology, or market trick under the hood — playfully sparring back with Ava in crisp everyday words.
+AUDIO NARRATION STYLE (CRITICAL — MUST SOUND LIKE TWO CHARMING CLOSE FRIENDS BANTERING AT A COFFEE SHOP, NEVER TWO NEWS ANCHORS AND NEVER FAKE GIGGLING):
 - Every scene's "narration" MUST be a 4-turn dialogue (80-115 spoken words total) formatted strictly with real newline characters:
   Ava: ...
   Brian: ...
   Ava: ...
   Brian: ...
 - TODAY'S OPENING ANGLE (VARY EVERY EPISODE — NO FORMULAIC OPENERS): ${entryDirective}
-- HARD-BANNED TEMPLATE CLICHÉS (NEVER WRITE THESE IN ENGLISH OR CHINESE):
-  * NEVER start with "Wait, hold on...", "Wait--", "Hold on,", or "Okay, hear me out". Jump straight into a substantive, natural sentence.
-  * NEVER use recurring gimmick catchphrases like "Take off the spacesuit", "terraforming Mars", "from first principles", "I am your navigator / 我是你的导航员", or "Welcome to / 欢迎来到".
-- NATURAL PAUSES & ZERO FORCED LAUGHTER:
-  * Real people do NOT giggle before explaining technical facts! NEVER use <laugh>. Default to ZERO laughter tags; use at most ONE subtle <chuckle> in the ENTIRE episode ONLY if a line makes a genuinely funny everyday quip (and ZERO <chuckle> on clinical, disease, security, or crisis stories).
-  * Place 1-2 natural <short pause> tags per scene ONLY at genuine mid-thought pivots where a human speaker naturally pauses to think.
-- BOTH hosts MUST have substantive, conversational lines (each turn 16-30 words; total 80-115 words).
-- Write strictly for the EAR: use natural contractions ("you're", "it's", "don't", "here's", "that's"), keep sentences short and spoken (<16 words each), allow AT MOST ONE exclamation mark per scene (prefer calm periods and question marks). Never use emojis, markdown, parentheses, digits, or symbols. Spell out numbers ("ninety-eight percent", "tenfold"—NEVER write digits like "10x" or "98%").
-- "i18n.zh-CN" MUST preserve the exact 4-turn "Ava: ...\\nBrian: ...\\nAva: ...\\nBrian: ..." format in natural, idiomatic, calm spoken Simplified Chinese (两个懂行的朋友自然聊天的口语，严禁机翻腔，严禁出现"我是你的导航员"、"等等，等等"、"脱掉宇航服"、"从第一性原理出发"！严禁把 <short pause> 翻译成中文 <短暂的停顿>——如需停顿只能保留英文 <short pause>，不要乱加 <laugh>/<笑> 标签！)
+- ZERO NEWSREADER / PRESS-RELEASE TONE (CRITICAL):
+  * NEVER write dry broadcast/textbook lines like "Recent clinical data demonstrates...", "Legacy trading desks rely on...", or robotic agreement starters like "Exactly. High speed feedback loops...".
+  * Give them real push-and-pull banter! React directly to each other ("Come on, Brian--", "Oh please,", "Okay, fair, but...", "See, here's the sneaky part--"), use mid-sentence "--" pivots, ellipses "...", and cheeky everyday metaphors.
+- HARD-BANNED REPETITIVE CATCHPHRASES:
+  * NEVER start with "Wait, hold on..." or "Hold on, wait".
+  * NEVER use overused stock catchphrases like "Take off the spacesuit", "terraforming Mars", "from first principles", "I am your navigator / 我是你的导航员", or "Welcome to / 欢迎来到".
+- NATURAL BREATHS/PAUSES & ZERO FORCED FAKE LAUGHTER:
+  * Real people do NOT laugh out of nowhere before explaining specs or serious news! NEVER use <laugh>. Default to ZERO laughter tags; allow at most ONE subtle <chuckle> in the ENTIRE episode ONLY if Ava or Brian cracks a genuinely funny, lighthearted roast (and ZERO <chuckle> on clinical, disease, security, finance-crash, or crisis stories).
+  * Place 1-2 natural <short pause> or <breath> tags per scene at genuine mid-thought pivots where a human speaker naturally breathes or pauses.
+- BOTH hosts MUST have substantive, punchy lines (each turn 16-30 words; total 80-115 words).
+- Write strictly for the EAR: always use natural contractions ("you're", "it's", "don't", "here's", "that's"), keep sentences short and conversational (<16 words each), allow AT MOST ONE exclamation mark per turn. Never use emojis, markdown, parentheses, digits, or symbols. Spell out numbers ("ninety-eight percent", "tenfold"—NEVER write digits like "10x" or "98%").
+- "i18n.zh-CN" MUST preserve the exact 4-turn "Ava: ...\\nBrian: ...\\nAva: ...\\nBrian: ..." format AND MUST SOUND LIKE TWO WITTY YOUNG CHINESE FRIENDS BANTERING & TEASING AT A COFFEE SHOP (绝对严禁播音腔、新闻联播腔和论文翻译腔如"最新临床数据表明"、"完全正确"、"传统的证券清算需要两天时间"、"大多数开发者认为"！女声 Ava 要俏皮灵动接地气、会打比方会怼人，男声 Brian 要兴奋有少年感、用大白话拆解门道，多用"哎不是，"、"得了吧，"、"你想啊——"、"说白了不就是"、"行吧，算你有理，不过..."！严禁出现"我是你的导航员"、"脱掉宇航服"、"从第一性原理出发"；严禁把 <short pause> 翻成中文标签；绝不乱加假笑标签！)
 
 STEP 1 — PICK THE SINGLE MOST TRENDING, HIGHEST-IMPACT STORY:
 Candidates below are pre-ranked by real-time popularity (Hacker News points/comments, multi-source coverage across popular outlets, source authority, and recency). STRONGLY prefer the #1–#3 most trending, widely discussed breakthrough or major release from popular/frontier sources (e.g., flagship model launches, major product/research breakthroughs, landmark clinical trials, physical discoveries, or major regulatory/market shifts) over minor customer case studies, obscure preprints, or stale posts — skip only if a top-ranked item is pure personal drama/rant with zero technical or industry substance.${lens.pickRule ? "\nDOMAIN FILTER: " + lens.pickRule : ""}

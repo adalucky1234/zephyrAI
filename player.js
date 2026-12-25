@@ -1341,12 +1341,12 @@ function formatTranscriptHtml(text) {
 
 function buildTtsUrl(lang, dialogueText) {
   const clean = String(dialogueText || "").trim().slice(0, 3200);
-  return `/api/tts?v=5&lang=${encodeURIComponent(lang || "en")}&text=${encodeURIComponent(clean)}`;
+  return `/api/tts?v=6&lang=${encodeURIComponent(lang || "en")}&text=${encodeURIComponent(clean)}`;
 }
 
 function buildSceneTtsUrl(sceneIdx, lang) {
   if (curDomain?.id && ep?.id) {
-    return `/api/tts?v=5&lang=${encodeURIComponent(lang || "en")}&d=${encodeURIComponent(curDomain.id)}&ep=${encodeURIComponent(ep.id)}&scene=${sceneIdx}`;
+    return `/api/tts?v=6&lang=${encodeURIComponent(lang || "en")}&d=${encodeURIComponent(curDomain.id)}&ep=${encodeURIComponent(ep.id)}&scene=${sceneIdx}`;
   }
   const dlg = getCachedDialogue(ep?.scenes?.[sceneIdx], sceneIdx, lang) || String(ep?.scenes?.[sceneIdx]?.narration || "");
   return buildTtsUrl(lang, dlg);
@@ -1609,7 +1609,7 @@ async function translateText(text, tl) {
   // Fast server-cached conversational translation (avoids browser CORS / HTTP 429 rate-limits on iOS Safari)
   if (curDomain?.id && ep?.id) {
     try {
-      const srvUrl = `/api/tts?v=5&mode=translate&lang=${encodeURIComponent(tl)}&d=${encodeURIComponent(curDomain.id)}&ep=${encodeURIComponent(ep.id)}&scene=${idx}`;
+      const srvUrl = `/api/tts?v=6&mode=translate&lang=${encodeURIComponent(tl)}&d=${encodeURIComponent(curDomain.id)}&ep=${encodeURIComponent(ep.id)}&scene=${idx}`;
       const sr = await fetch(srvUrl);
       if (sr.ok) {
         const sj = await sr.json();

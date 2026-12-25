@@ -541,7 +541,7 @@ function startHomePreview(entry, forceRestart = false) {
   bindHomeMediaSession(entry);
 
   if (hasNeuralTts(lang)) {
-    const ttsUrl = `/api/tts?v=5&lang=${encodeURIComponent(lang)}&d=${encodeURIComponent(entry.d.id)}&ep=${encodeURIComponent(entry.item.id)}&scene=0`;
+    const ttsUrl = `/api/tts?v=6&lang=${encodeURIComponent(lang)}&d=${encodeURIComponent(entry.d.id)}&ep=${encodeURIComponent(entry.item.id)}&scene=0`;
     const cachedBlobUrl = blobCache.get(ttsUrl);
     if (cachedBlobUrl) {
       playBlobOnHomeAudio(cachedBlobUrl, entry, lang, myReqId);
@@ -916,7 +916,7 @@ function persistSessionHandoff(entry) {
       scene: 0,
       currentTime: homePlayer.hasRealAudio ? (homeAudio.currentTime || 0) : 0,
       wasPlaying: homePlayer.state === "playing" || homePlayer.state === "loading",
-      ttsUrl: `/api/tts?v=5&lang=${encodeURIComponent(lang)}&d=${encodeURIComponent(d.id)}&ep=${encodeURIComponent(item.id)}&scene=0`,
+      ttsUrl: `/api/tts?v=6&lang=${encodeURIComponent(lang)}&d=${encodeURIComponent(d.id)}&ep=${encodeURIComponent(item.id)}&scene=0`,
       ts: Date.now(),
     }));
   } catch {}
@@ -959,7 +959,7 @@ async function openSeamlessReader(entry) {
       lang,
       state: (homePlayer.state === "playing" || homePlayer.state === "loading") ? "playing" : "paused",
       hasRealAudio: Boolean(homePlayer.hasRealAudio && !homeAudio.ended),
-      ttsUrl: `/api/tts?v=5&lang=${encodeURIComponent(lang)}&d=${encodeURIComponent(d.id)}&ep=${encodeURIComponent(item.id)}&scene=0`,
+      ttsUrl: `/api/tts?v=6&lang=${encodeURIComponent(lang)}&d=${encodeURIComponent(d.id)}&ep=${encodeURIComponent(item.id)}&scene=0`,
     };
   } else {
     stopHomePreview();
@@ -1002,7 +1002,7 @@ async function openSeamlessReader(entry) {
   }
   history.pushState({ spaReader: true, d: d.id, ep: item.id }, "", href(d, item.id));
   window.scrollTo(0, 0);
-  await import("./player.js?v=62");
+  await import("./player.js?v=63");
 }
 
 const prewarmedHomeUrls = new Set();
@@ -1012,7 +1012,7 @@ function prewarmLeadCoverAudio() {
   if (!hasNeuralTts(lang)) return;
   const lead = [...entries].sort((a, b) => ts(b.item) - ts(a.item))[0];
   if (!lead) return;
-  const u = `/api/tts?v=5&lang=${encodeURIComponent(lang)}&d=${encodeURIComponent(lead.d.id)}&ep=${encodeURIComponent(lead.item.id)}&scene=0`;
+  const u = `/api/tts?v=6&lang=${encodeURIComponent(lang)}&d=${encodeURIComponent(lead.d.id)}&ep=${encodeURIComponent(lead.item.id)}&scene=0`;
   if (prewarmedHomeUrls.has(u) || blobCache.has(u)) return;
   prewarmedHomeUrls.add(u);
   fetch(u, { priority: "low" })

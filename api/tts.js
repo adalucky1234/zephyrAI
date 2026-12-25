@@ -329,10 +329,10 @@ function cleanGeminiTranscriptTurn(text) {
     .trim();
 }
 
-// Natural, grounded multi-speaker delivery for Gemini 3.8 Flash TTS:
-// - ZERO blind/hash-injected <laugh> or <chuckle> tags
-// - At most ONE earned <chuckle> in an entire scene (and ZERO on serious clinical/security topics or factual openers)
-// - Subtle <short pause> placed only at genuine human thought pivots
+// High-chemistry, sweet-playful-sultry × animated-geek multi-speaker delivery for Gemini 3.8 Flash TTS:
+// - Restores the vivid 22yo sweet/playful/sultry Leda + animated geek Puck banter chemistry (NEVER flat newsreaders!)
+// - ZERO blind/hash-injected <laugh>, <chuckle>, or "giggling softly" prompts (eliminates weird out-of-nowhere fake laughs)
+// - Uses natural human <breath> on excited jump-ins and <short pause> at genuine conversational clause breaks
 function buildExpressiveGeminiTurns(turns) {
   const fullSceneText = turns.map((t) => t.body).join(" ");
   const isSeriousScene = SERIOUS_TOPIC_RE.test(fullSceneText);
@@ -340,8 +340,10 @@ function buildExpressiveGeminiTurns(turns) {
 
   return turns.map((t, idx) => {
     let txt = cleanGeminiTranscriptTurn(t.body);
+    const isAva = t.spk === "ava";
 
-    // Audit every <chuckle> tag: remove if serious topic, already used 1 chuckle in scene, or slapped onto "Exactly/Precisely"
+    // Remove harsh/forced <laugh>/<giggle>/<cackle>; allow at most ONE earned <chuckle> when genuinely witty & light
+    txt = txt.replace(/<(?:laugh|laughter|giggle|cackle)>\s*/gi, "<chuckle> ");
     txt = txt.replace(/<chuckle>\s*/gi, (match, offset, str) => {
       const after = str.slice(offset + match.length).trim();
       if (isSeriousScene || chucklesUsed >= 1 || FAKE_LAUGH_FOLLOW_RE.test(after) || idx === 0) {
@@ -351,39 +353,40 @@ function buildExpressiveGeminiTurns(turns) {
       return "<chuckle> ";
     });
 
-    // Drop excessive <sigh> tags that make hosts sound melodramatic
+    // Drop melodramatic <sigh> on serious topics or opening turns
     if (isSeriousScene || idx < 2) {
       txt = txt.replace(/<sigh>\s*/gi, "");
     }
 
-    // Add a natural human <short pause> ONLY at a real mid-sentence thought pivot if none is present yet
-    const hasPause = /<(?:short|long) pause>/i.test(txt);
-    if (!hasPause) {
-      const pivotMatch = txt.match(/^(.{12,68}?(?:--|\.\.\.))(\s+\S.{12,})$/);
-      if (pivotMatch) {
-        txt = `${pivotMatch[1]} <short pause> ${pivotMatch[2].trimStart()}`;
-      } else if (idx >= 1) {
-        const clauseMatch = txt.match(/^((?:Sure|Fair point|True|Look|Honestly|On paper|The catch is|不过|但问题是|说实话|当然|其实)[,，])\s+(.{18,})$/i);
-        if (clauseMatch) {
-          txt = `${clauseMatch[1]} <short pause> ${clauseMatch[2]}`;
-        }
+    const hasPauseOrBreath = /<(?:short pause|long pause|breath)>/i.test(txt);
+    let style;
+
+    if (isAva && idx === 0) {
+      style = "young 22-year-old woman with a sweet, playful, subtly sultry and captivating voice, bright youthful timbre with soft breathy warmth, audible smile in voice, close-mic intimacy, lively charming lilt and expressive pitch variation, chatting spontaneously with a close friend, never mature or newsreader";
+      if (!hasPauseOrBreath) {
+        const m = txt.match(/^(.{10,58}?(?:[,，?？!！]|--|\.\.\.))(\s+\S.{10,})$/);
+        if (m) txt = `${m[1]} <short pause> ${m[2].trimStart()}`;
+      }
+    } else if (!isAva && idx === 1) {
+      style = "animated, fast-talking, excited Silicon Valley tech geek jumping into the conversation with infectious curiosity, lively pitch variation, and spontaneous coffee-shop banter energy, never monotone or newsreader";
+      if (!hasPauseOrBreath && !/^<chuckle>/i.test(txt)) {
+        txt = `<breath> ${txt}`;
+      }
+    } else if (isAva) {
+      style = "sweet, mischievous, playfully sultry young woman in her early twenties, bright honeyed voice with silky breathy charm and cheeky youthful sparkle, playfully teasing and challenging her geeky co-host effortlessly, lively expressive pitch inflection, never newsreader";
+      if (!hasPauseOrBreath) {
+        const m = txt.match(/^(.{6,52}?(?:[,，?？!！]|--|\.\.\.))(\s+\S.{10,})$/);
+        if (m) txt = `${m[1]} <short pause> ${m[2].trimStart()}`;
+      }
+    } else {
+      style = "good-natured smile in voice, upbeat playful conversational chemistry, playfully conceding to a close friend before dropping a sharp practical insight, lively natural human landing, never newsreader";
+      if (!hasPauseOrBreath) {
+        const m = txt.match(/^(.{2,28}?(?:[,，.。!！]|--|\.\.\.))(\s+\S.{10,})$/);
+        if (m) txt = `${m[1]} <short pause> ${m[2].trimStart()}`;
       }
     }
 
     txt = txt.replace(/\s{2,}/g, " ").trim();
-    const isAva = t.spk === "ava";
-    const hasQuestion = /[?？]/.test(txt);
-
-    let style;
-    if (isAva) {
-      style = hasQuestion
-        ? "warm, bright young woman in her early twenties asking a curious, candid question to a close friend, natural conversational pacing"
-        : "warm, sweet, grounded young woman in her early twenties chatting naturally with a friend, relaxed pacing and genuine human inflection";
-    } else {
-      style = idx === 1
-        ? "relaxed, engaged friend explaining an interesting detail clearly over coffee, natural steady conversational rhythm"
-        : "calm, thoughtful friend weighing a practical real-world trade-off naturally, grounded conversational landing";
-    }
 
     return {
       type: "text",
@@ -822,7 +825,7 @@ async function translateDialogueServer(enTurns, tl, apiKey = process.env.GEMINI_
   if (apiKey) {
     for (const m of ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"]) {
       try {
-        const prompt = `Translate this 2-host dialogue into natural, idiomatic, everyday spoken ${targetDesc} — like two smart friends talking calmly over coffee (NEVER stiff translationese, NEVER add podcast host self-introductions like "I am your navigator", NEVER start with "Wait, wait...", and NEVER output angle-bracket tags in ${targetDesc}; you may insert at most one English "<short pause>" where a natural pause belongs). Keep the exact "Ava: ..." and "Brian: ..." prefixes on separate lines and output ONLY the translated dialogue:\n\n${joined}`;
+        const prompt = `Translate and adapt this 2-host podcast banter into lively, playful, idiomatic spoken ${targetDesc} — like a sweet, cheeky, razor-witted 22-year-old woman (Ava) and her hyper-curious, animated tech-geek best friend (Brian) teasing and bantering with each other at a coffee shop! Use short punchy spoken phrases, vivid everyday vernacular, and playful push-and-pull energy — NEVER sound like a TV news broadcast, textbook, or stiff translationese (never use dry phrases like "最新研究表明" or "完全正确"), NEVER add host self-introductions, and NEVER output laughter tags (you may place at most one English "<short pause>" at a natural mid-sentence pivot). Keep the exact "Ava: ..." and "Brian: ..." prefixes on separate lines and output ONLY the translated dialogue:\n\n${joined}`;
         const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent?key=${encodeURIComponent(apiKey.trim())}`, {
           method: "POST",
           headers: { "content-type": "application/json" },

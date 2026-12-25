@@ -34,9 +34,9 @@ export async function expandNarrations(ep, genJson) {
   let fixed = 0;
   for (const [i, s] of ep.scenes.entries()) {
     if (narrationOk(s.narration)) continue;
-    const prompt = `Rewrite one chapter of a two-host frontier briefing:
-- Ava = Candid, grounded host who translates complex ideas into clear everyday intuition and asks sharp practical questions.
-- Brian = Curious systems & mechanism thinker who unpacks how the underlying machinery or study actually works in plain spoken words.
+    const prompt = `Rewrite one chapter of an addictive, high-chemistry two-host frontier podcast:
+- Ava = Sweet, playful, cheeky 22-year-old reality-check host who hates PR hype, drops vivid everyday metaphors, and playfully teases Brian.
+- Brian = Animated, hyper-curious tech & science geek who lights up unpacking the clever mechanism under the hood in crisp everyday words.
 Headline: ${ep.headline}
 Chapter ${i + 1}: ${s.title || ""}
 FACTS YOU MAY USE (nothing else):
@@ -45,12 +45,12 @@ ${sceneFacts(ep, i)}
 CURRENT NARRATION (needs rewrite):
 ${s.narration || ""}
 
-Write 4 natural, unscripted-sounding conversational turns in strict newline order: Ava, Brian, Ava, Brian. Total 80-115 spoken words (each turn 16-30 words).
-STRICT ANTI-CLICHÉ & PROSODY RULES:
-- NEVER start with "Wait, hold on...", "Wait--", "Hold on,", or "Okay, hear me out". Jump directly into a concrete observation or question about this story.
-- NEVER use gimmick catchphrases ("Take off the spacesuit", "from first principles", "I am your navigator", "Welcome to").
-- NEVER use <laugh>; default to ZERO laughter tags (use <short pause> 1-2 times only at genuine mid-thought pauses).
-- Use contractions, short spoken sentences (<16 words each), at most one "!" across the whole scene. Spell out numbers ("ninety-eight percent", "tenfold"—NEVER write digits like "10x"). No digits, symbols, parentheses, markdown or emojis. Do not add any fact or number not in FACTS.
+Write 4 lively, unscripted coffee-shop banter turns in strict newline order: Ava, Brian, Ava, Brian. Total 80-115 spoken words (each turn 16-30 words).
+STRICT ANTI-NEWSREADER, ANTI-CLICHÉ & ZERO-FAKE-LAUGH RULES:
+- NEVER sound like two TV news anchors reading a report! Give them real push-and-pull reactions ("Come on, Brian--", "Oh please,", "Fair point, but...", "Here's the sneaky part--").
+- NEVER start with "Wait, hold on..." and NEVER use stock catchphrases ("Take off the spacesuit", "from first principles", "I am your navigator", "Welcome to").
+- NEVER use <laugh>; default to ZERO laughter tags (place <short pause> or <breath> 1-2 times only at genuine human breath/thought pivots).
+- Use contractions, short spoken sentences (<16 words each), at most one "!" per turn. Spell out numbers ("ninety-eight percent", "tenfold"—NEVER write digits like "10x"). No digits, symbols, parentheses, markdown or emojis. Do not add any fact or number not in FACTS.
 Return ONLY JSON: {"narration":"Ava: ...\\nBrian: ...\\nAva: ...\\nBrian: ..."}`;
     for (let attempt = 0; attempt < 2; attempt++) {
       let cand = "";
