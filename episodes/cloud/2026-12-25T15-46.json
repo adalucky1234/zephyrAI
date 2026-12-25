@@ -1,0 +1,461 @@
+{
+  "headline": "MARS: Surrogate-Guided Search for Cost-Efficient LLM Serving",
+  "scenes": [
+    {
+      "type": "system",
+      "title": "MARS End-to-End LLM Configuration Search Pipeline",
+      "narration": "Ava: People usually think picking a cloud instance isn't more than guessing what works best. <short pause> But this paper on MARS shows that treating it as an automated search across tens of thousands of options actually cuts serving costs significantly.\nBrian: It makes sense because engine settings and tensor parallel choices interact in weird ways. If you don't test on hardware, you'll miss how specs constrain performance.\nAva: That's right. Instead of testing every option, MARS builds a roofline model from hardware specs to rank candidates first.\nBrian: Then it tests a tiny fraction on target hardware each round, updates its model, and nails the best setup without wasting GPU hours.",
+      "i18n": {
+        "zh-CN": "Ava: 大家平时挑云服务器实例，基本都靠盲猜。但看了这篇关于 MARS 的论文才发现，把它当成几万种选项的自动化搜索，其实能省下一大笔部署成本。\nBrian: 确实得这样，因为推理引擎设置和张量并行配置之间会产生各种微妙的影响。不上真机测试，根本发现不了硬件规格是怎么卡性能脖子的。\nAva: 没错。MARS 没去傻乎乎地测每一个选项，而是先根据硬件参数搞了个上限模型，把候选方案排个序。\nBrian: 然后每轮只在目标硬件上抽测一小部分，顺便更新模型，这样既不浪费 GPU 算力，又能直接找出最优配置。"
+      },
+      "hook": "MARS searches tens of thousands of cloud LLM serving configurations by combining a hardware roofline model with iterative benchmarking.",
+      "signals": [
+        {
+          "value": "12,480 to 66,200",
+          "label": "candidate configurations per model"
+        },
+        {
+          "value": "under 0.3 percent",
+          "label": "candidates actually measured"
+        }
+      ],
+      "layers": [
+        {
+          "id": "l1",
+          "label": "Edge & Traffic",
+          "boundary": false
+        },
+        {
+          "id": "l2",
+          "label": "Control & Routing Plane",
+          "boundary": true
+        },
+        {
+          "id": "l3",
+          "label": "Compute Execution",
+          "boundary": false
+        },
+        {
+          "id": "l4",
+          "label": "State, WAL & Consensus",
+          "boundary": false
+        }
+      ],
+      "nodes": [
+        {
+          "id": "n1",
+          "layer": "l1",
+          "label": "Candidate Space Gen",
+          "badge": "CLIENT",
+          "tone": "input",
+          "crux": false,
+          "plainName": "candidate space generator",
+          "plain": "Enumerates valid cloud instances, serving frameworks, numerical precisions, and engine settings.",
+          "intuition": "Think of this as listing every possible recipe variant before firing up the kitchen ovens.",
+          "deep": "The candidate space generation phase enumerates tens of thousands of valid combinations across cloud instance options, serving framework choices, and numerical precision settings while setting tensor parallelism constraints. Practitioners must verify that constraint filters accurately reflect runtime limitations to prevent invalid hardware mappings.",
+          "mechanism": "Generates filtered combinatorial options across hardware and software stacks.",
+          "constraint": "Excludes invalid configurations based on rigid hardware limitations."
+        },
+        {
+          "id": "n2",
+          "layer": "l2",
+          "label": "Roofline Ranker",
+          "badge": "ROUTER",
+          "tone": "core",
+          "crux": false,
+          "plainName": "roofline ranker",
+          "plain": "Scores candidate setups using a theoretical roofline model based on hardware specs.",
+          "intuition": "It is like checking engine ratings on paper before test driving cars.",
+          "deep": "The roofline ranker evaluates theoretical compute and memory bandwidth limits from published hardware specs to score every generated candidate without executing workloads. This analytical model provides a fast initial ordering of serving options based on expected arithmetic intensity. The primary failure mode occurs when hardware spec sheets fail to capture subtle memory contention bottlenecks.",
+          "mechanism": "Scores candidate configurations analytically using hardware specifications.",
+          "constraint": "Relies on theoretical hardware limits which may miss runtime memory contention."
+        },
+        {
+          "id": "n3",
+          "layer": "l2",
+          "label": "Measured Search Core",
+          "badge": "CONSENSUS",
+          "tone": "lever",
+          "crux": true,
+          "plainName": "measured search engine",
+          "plain": "Benchmarks a small batch of top candidates on target hardware each round.",
+          "intuition": "Like tasting a few spoonfuls of soup to adjust the salt instead of eating the whole pot.",
+          "deep": "The measured search core executes targeted benchmarks on a tiny fraction of top-ranked candidates to evaluate actual runtime performance on the target cloud instance. By sampling fewer than one percent of the search space, it gathers empirical latency data while keeping calibration overhead minimal. Engineers must ensure benchmark workloads mirror live traffic distributions.",
+          "mechanism": "Empirically benchmarks selected candidates on target hardware.",
+          "constraint": "Limited sample size risks missing localized performance anomalies."
+        },
+        {
+          "id": "n4",
+          "layer": "l3",
+          "label": "Surrogate Corrector",
+          "badge": "WORKER",
+          "tone": "guard",
+          "crux": false,
+          "plainName": "surrogate model corrector",
+          "plain": "Adjusts the theoretical roofline model using real benchmark measurements from test runs.",
+          "intuition": "It is like adjusting your trip time after seeing real traffic.",
+          "deep": "The surrogate model corrector ingests empirical benchmark outcomes to update and refine the analytical roofline rankings iteratively. This closed-loop adjustment corrects discrepancies between theoretical hardware limits and actual runtime performance overheads. A key trade-off involves balancing the frequency of model updates against the cost of running additional hardware benchmarks.",
+          "mechanism": "Refines analytical rankings using real-world benchmark feedback.",
+          "constraint": "Model correction latency can delay convergence on optimal configurations."
+        },
+        {
+          "id": "n5",
+          "layer": "l3",
+          "label": "Optimal Stack Selector",
+          "badge": "WORKER",
+          "tone": "core",
+          "crux": false,
+          "plainName": "optimal stack selector",
+          "plain": "Picks the most cost-efficient instance and engine setting combination.",
+          "intuition": "Like choosing the absolute cheapest airline route that still gets you to your meeting on time.",
+          "deep": "The optimal stack selector identifies the serving configuration that minimizes deployment cost while satisfying strict latency service level agreements. It weighs trade-offs between instance pricing, tensor parallelism, and numerical precision across multi-GPU environments. Operators verify that the selected configuration maintains stability under peak traffic spikes before rolling it out to production.",
+          "mechanism": "Selects the most cost-effective configuration meeting latency targets.",
+          "constraint": "Cost optimization may inadvertently reduce headroom for unexpected traffic spikes."
+        },
+        {
+          "id": "n6",
+          "layer": "l4",
+          "label": "Production Deployment",
+          "badge": "STORAGE",
+          "tone": "outcome",
+          "crux": false,
+          "plainName": "production deployment",
+          "plain": "Deploys the recommended serving stack to live cloud infrastructure.",
+          "intuition": "Like opening the restaurant doors with the new optimized kitchen workflow in place.",
+          "deep": "The production deployment phase provisions the chosen cloud instance, initializes the serving framework, and applies calibrated engine parameters for live traffic. It transitions the optimized configuration from experimental search into active serving clusters while monitoring real-time operational telemetry. Systems teams must monitor for drift between benchmarked conditions and live request characteristics.",
+          "mechanism": "Applies the optimized configuration to live serving infrastructure.",
+          "constraint": "Drift in production traffic patterns can degrade predicted cost efficiency."
+        }
+      ],
+      "edges": [
+        {
+          "from": "n1",
+          "to": "n2",
+          "label": "filters invalid",
+          "effect": "inhibit"
+        },
+        {
+          "from": "n2",
+          "to": "n3",
+          "label": "ranks candidates",
+          "effect": "flow"
+        },
+        {
+          "from": "n3",
+          "to": "n4",
+          "label": "supplies telemetry",
+          "effect": "flow"
+        },
+        {
+          "from": "n4",
+          "to": "n2",
+          "label": "updates model",
+          "effect": "flow"
+        },
+        {
+          "from": "n3",
+          "to": "n5",
+          "label": "selects stack",
+          "effect": "flow"
+        },
+        {
+          "from": "n5",
+          "to": "n6",
+          "label": "deploys stack",
+          "effect": "flow"
+        },
+        {
+          "from": "n2",
+          "to": "n5",
+          "label": "drives",
+          "effect": "flow"
+        }
+      ],
+      "flow": [
+        "n1",
+        "n2",
+        "n3",
+        "n4",
+        "n2",
+        "n5",
+        "n6"
+      ],
+      "explain": {
+        "oneLine": "MARS cuts LLM serving costs by pairing a simple hardware model with quick benchmark tests.",
+        "analogy": "Think of it like planning a cross-country trip: first checking a map for all possible routes, estimating fuel burn on paper, test-driving a few mountain passes, and then locking in the cheapest path.",
+        "flowSummary": "The pipeline performs candidate space generation, ranks options with a roofline model, tests samples via the measured search core, refines predictions, and executes production deployment.",
+        "flowPhases": [
+          {
+            "title": "Generating and ranking candidate serving options",
+            "nodeIds": [
+              "n1",
+              "n2"
+            ],
+            "detail": "The candidate space generator enumerates thousands of valid deployment configurations across serving frameworks and hardware instances. These options flow directly into the roofline ranker, which applies published hardware specifications to score each configuration analytically without running expensive GPU benchmarks. This phase establishes a fast initial ranking of deployment options while filtering out infeasible software and hardware combinations."
+          },
+          {
+            "title": "Benchmarking samples and correcting surrogate models",
+            "nodeIds": [
+              "n3",
+              "n4"
+            ],
+            "detail": "The measured search core selects a tiny fraction of top-ranked candidates for empirical benchmarking on the target hardware. Telemetry from these test runs feeds the surrogate model corrector, which updates the analytical rankings to account for real-world runtime overheads. This closed-loop iteration bridges the gap between theoretical hardware specifications and actual operational performance."
+          },
+          {
+            "title": "Selecting and deploying the optimal stack",
+            "nodeIds": [
+              "n5",
+              "n6"
+            ],
+            "detail": "The optimal stack selector evaluates the refined candidate rankings to identify the single most cost-effective cloud instance and engine setting combination. This winning configuration is then pushed to production deployment on live cloud infrastructure. Operators monitor live traffic telemetry to ensure the deployed stack maintains its predicted cost efficiency under real-world request patterns."
+          }
+        ],
+        "whyCare": "Cloud infrastructure costs can drop significantly when large language model serving stacks are systematically optimized instead of manually guessed."
+      },
+      "glossary": [
+        {
+          "term": "candidate space generation",
+          "def": "The exhaustive enumeration of valid cloud instances, serving frameworks, numerical precisions, and engine parameters.",
+          "aka": [
+            "candidate space"
+          ]
+        },
+        {
+          "term": "roofline model",
+          "def": "An analytical framework that evaluates theoretical compute and memory bandwidth limits from hardware specifications.",
+          "aka": [
+            "roofline ranker"
+          ]
+        },
+        {
+          "term": "arithmetic intensity",
+          "def": "The ratio of floating-point operations performed per byte of memory accessed during model execution."
+        },
+        {
+          "term": "measured search core",
+          "def": "The component that executes empirical benchmarks on a small subset of candidate configurations on target hardware."
+        },
+        {
+          "term": "surrogate model corrector",
+          "def": "A feedback mechanism that updates analytical rankings using empirical benchmark measurements from actual runs.",
+          "aka": [
+            "model corrector"
+          ]
+        },
+        {
+          "term": "optimal stack selector",
+          "def": "The decision engine that identifies the serving configuration minimizing cost while meeting latency constraints."
+        },
+        {
+          "term": "production deployment",
+          "def": "The operational phase where optimized cloud instances and serving parameters are provisioned for live traffic."
+        },
+        {
+          "term": "tensor parallelism",
+          "def": "A distributed serving technique that splits individual model layers across multiple graphics processing units."
+        },
+        {
+          "term": "numerical precision",
+          "def": "The bit-width representation of model weights and activations influencing memory footprint and throughput."
+        },
+        {
+          "term": "serving framework",
+          "def": "The specialized software stack responsible for managing model execution, request batching, and KV caching."
+        },
+        {
+          "term": "hardware specifications",
+          "def": "Published manufacturer ratings for compute throughput, memory capacity, and interconnect bandwidth.",
+          "aka": [
+            "hardware specs"
+          ]
+        },
+        {
+          "term": "runtime performance",
+          "def": "The actual latency and throughput observed when serving live model requests on production hardware."
+        },
+        {
+          "term": "cloud instance",
+          "def": "A virtual server provisioned with specific CPU, GPU, and memory resources by a cloud provider."
+        }
+      ],
+      "stress": {
+        "label": "What if target hardware introduces memory contention?",
+        "targetNode": "n3",
+        "path": [
+          "n3",
+          "n4",
+          "n2"
+        ],
+        "outcome": "contained",
+        "detail": "If unexpected memory contention slows down benchmark runs, the surrogate model corrector captures the latency penalty. It feeds this empirical correction back to the roofline ranker so subsequent search rounds avoid similar hardware bottlenecks."
+      }
+    },
+    {
+      "type": "crux",
+      "title": "Does automated search actually beat human tuning in production?",
+      "narration": "Ava: The paper shows MARS matches or beats standard tuning protocols while cutting costs by up to fifty-five percent in certain setups. <short pause> But does it hold up when real workloads fluctuate wildly throughout the day?\nBrian: That's the real test. The search relies on periodic benchmarks, so if traffic spikes, static choices might drift.\nAva: Exactly. The authors tested it across eight production workloads, but real cloud environments have noisy neighbors that can't be ignored.\nBrian: Still, finding setups within three percent of the cheapest option without searching every combination is a solid engineering win.",
+      "i18n": {
+        "zh-CN": "Ava: 这篇论文提到，MARS 在某些场景下效果能持平甚至超过标准微调，成本最高还能砍掉一半还多。不过话说回来，要是碰上白天流量大起大落的真实负载，这套路子还能稳得住吗？\nBrian: 这才是真正的试金石。它搜寻最优解得靠周期性的基准测试，所以一旦流量突然暴增，那种一成不变的配置怕是容易掉链子。\nAva: 就是说啊。虽然作者在八个生产负载上做了测试，但真实的云环境里总有些甩不掉的“吵闹邻居”。\nBrian: 不过讲道理，不用把所有组合试个遍，就能找到只比最便宜方案贵不到百分之三的配置，这本身就是个很扎实的技术突破了。"
+      },
+      "verdict": {
+        "level": "solid",
+        "stage": 2,
+        "headline": "Real and live tested — but production traffic drift remains a variable.",
+        "why": "Evaluated across multiple GPU families and production workloads with verified cost savings."
+      },
+      "maturity": {
+        "rungs": [
+          "1 · Architecture Paper",
+          "2 · Single-Node Bench",
+          "3 · Open Runtime",
+          "4 · Multi-Region Prod",
+          "5 · Battle-Tested Scale"
+        ],
+        "activeRung": 3,
+        "evidenceNote": "Evaluated across five LLMs, four GPU families, and eight production workloads."
+      },
+      "claimCheck": {
+        "claim": "MARS finds cost-efficient LLM serving configurations by searching across thousands of options using a roofline model.",
+        "shown": "Demonstrated across multiple NVIDIA GPU families and serving frameworks, measuring less than one percent of candidates.",
+        "missing": "Long-term stability data under continuous traffic fluctuation and multi-tenant resource contention."
+      },
+      "watch": {
+        "up": "Independent cloud providers adopt MARS across large-scale multi-tenant production clusters.",
+        "down": "Production traffic volatility causes selected configurations to violate latency SLAs regularly."
+      },
+      "caveat": "Benchmark results depend on stable hardware environments; noisy cloud neighbors can skew empirical correction rounds."
+    },
+    {
+      "type": "advantage",
+      "title": "What this means for your infrastructure strategy",
+      "narration": "Ava: Teams usually waste weeks manually tweaking engine flags on a single instance type. <short pause> That old habit gets cooked when you see that instance choice drives most of the cost variance.\nBrian: Right, tuning batch sizes on a bad GPU choice won't fix your spending. You've got to search the hardware stack first.\nAva: That's why platform engineers need to automate this search instead of relying on gut feeling.\nBrian: Let's break down what each role should do starting tomorrow.",
+      "i18n": {
+        "zh-CN": "Ava: 团队以前经常花好几周时间手动去调单个机型的引擎参数。<short pause> 但说实话，只要一看数据就知道，选对机型才是决定成本大头在哪的关键，老一套做法真行不通了。\nBrian: 对啊，你挑了个辣鸡GPU，就算把批处理大小调出花来也省不下钱，必须得先从底层硬件栈开始筛选。\nAva: 所以说平台工程团队得把这套搜索流程给自动化起来，不能再凭感觉瞎猜了。\nBrian: 那咱们干脆盘一下，从明天起各角色具体该怎么分工。"
+      },
+      "actionability": "engineering",
+      "directions": [
+        {
+          "persona": "01 · Distributed Sys Eng",
+          "oldWay": {
+            "headline": "Manual instance and flag guessing",
+            "steps": [
+              "Deploy default GPU instance",
+              "Manually tweak engine flags",
+              "Accept suboptimal throughput"
+            ],
+            "friction": "Wastes engineering hours on trial-and-error tuning without exploring alternate hardware families."
+          },
+          "newWay": {
+            "headline": "Automated roofline-guided search",
+            "steps": [
+              "Generate candidate matrix",
+              "Run targeted benchmarks",
+              "Deploy optimal serving stack"
+            ],
+            "delta": "Finds configurations within three percent of cheapest option while measuring under one percent of space."
+          },
+          "diffExplainer": "Manual tuning gets stuck tweaking minor engine parameters while ignoring cheaper GPU instances. Automated search explores the entire stack simultaneously to slash serving costs.",
+          "blueprint": {
+            "move": "Audit your current LLM serving deployments to identify whether instance types or engine flags were chosen through empirical search.",
+            "metric": "Serving cost per million tokens",
+            "guardrail": "Apply when evaluating new LLM hardware tiers · Skip when running single-instance legacy stacks."
+          }
+        },
+        {
+          "persona": "02 · SRE & On-Call Lead",
+          "oldWay": {
+            "headline": "Static fallback provisioning",
+            "steps": [
+              "Overprovision safety margin",
+              "Ignore multi-GPU trade-offs",
+              "Firefight latency spikes"
+            ],
+            "friction": "Overprovisioning inflates cloud bills while failing to protect against underlying hardware bottlenecks."
+          },
+          "newWay": {
+            "headline": "Telemetry-backed adjustment",
+            "steps": [
+              "Monitor live request latency",
+              "Feed telemetry to corrector",
+              "Validate SLA compliance"
+            ],
+            "delta": "Ensures selected configurations maintain stability under production traffic distributions."
+          },
+          "diffExplainer": "Static overprovisioning bleeds capital on idle headroom. Telemetry-driven search adapts configurations to real-world traffic without sacrificing safety.",
+          "blueprint": {
+            "move": "Establish automated alerts for latency degradation whenever serving configurations are updated.",
+            "metric": "P90 and P99 inference latency",
+            "guardrail": "Apply when evaluating live inference latency limits · Skip/Watch out when traffic volume is strictly bounded."
+          }
+        },
+        {
+          "persona": "03 · Platform FinOps",
+          "oldWay": {
+            "headline": "Siloed infrastructure billing",
+            "steps": [
+              "Review monthly cloud invoices",
+              "Guess where GPU dollars leak",
+              "Impose arbitrary caps"
+            ],
+            "friction": "High-level spending caps miss granular instance and tensor parallel inefficiencies."
+          },
+          "newWay": {
+            "headline": "Systematic cost optimization",
+            "steps": [
+              "Map hardware price variance",
+              "Evaluate multi-GPU savings",
+              "Automate stack selection"
+            ],
+            "delta": "Cuts serving costs significantly by exploiting optimal instance and precision combinations."
+          },
+          "diffExplainer": "Blanket budget caps choke engineering output without fixing architectural inefficiencies. Systematic stack search cuts costs at the root.",
+          "blueprint": {
+            "move": "Calculate the cost delta between your current serving instances and alternative GPU families.",
+            "metric": "Total monthly cloud compute spend",
+            "guardrail": "Apply when evaluating GPU cluster cost allocations · Skip/Watch out when migration friction outweighs savings."
+          }
+        }
+      ],
+      "tldr": "Systematic search across cloud instances and serving stacks cuts LLM inference costs far better than manual trial and error."
+    }
+  ],
+  "faq": [
+    {
+      "q": "What makes LLM serving configuration search so computationally expensive?",
+      "a": "The configuration space spans tens of thousands of combinations across cloud instances, serving frameworks, numerical precisions, and engine settings, making exhaustive benchmarking prohibitively expensive."
+    },
+    {
+      "q": "How does MARS avoid benchmarking every single candidate configuration?",
+      "a": "It builds an analytical roofline model from published hardware specifications to rank candidates first, then empirically benchmarks only a tiny fraction of the top options each round."
+    },
+    {
+      "q": "What is the main limitation of relying solely on analytical roofline models?",
+      "a": "Published hardware specifications often fail to capture subtle runtime memory contention and multi-tenant interference, which is why MARS uses empirical benchmark feedback to correct its models."
+    },
+    {
+      "q": "How do the cost savings of automated search compare to traditional tuning methods?",
+      "a": "MARS matches or beats published tuning protocols while reducing costs by significant margins, primarily by identifying better cloud instance types and tensor-parallel degrees."
+    }
+  ],
+  "quality": {
+    "score": 100,
+    "scoreBefore": 68,
+    "revised": true,
+    "steps": [
+      "editor1:16"
+    ],
+    "errors": [],
+    "warnings": []
+  },
+  "id": "2026-12-25T15-46",
+  "generatedAt": "2026-12-25T15:46:12.456Z",
+  "domain": "cloud",
+  "source": {
+    "title": "Surrogate-Guided Measured Search for Cost-Efficient LLM Serving Configurations — arXiv cs.DC",
+    "url": "https://arxiv.org/abs/2612.40066"
+  },
+  "image": "episodes/cloud/img/dyn-2026-12-25T15-46.jpg",
+  "imageRemote": "https://live.staticflickr.com/3273/3025911233_fb4e7ace9f_b.jpg",
+  "imageSourceId": "openverse:a66c5af0-00c5-4778-a1ef-7404a97cbadf",
+  "imageAlt": "Openverse (Awaiting servers)"
+}
