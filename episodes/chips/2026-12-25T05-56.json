@@ -1,0 +1,547 @@
+{
+  "headline": "Origin Shifting Slashes NTT Twiddle Memory by 65x in FPGA Hardware",
+  "scenes": [
+    {
+      "type": "system",
+      "title": "Twiddle Dictionary Optimization in Vector NTT",
+      "narration": "Ava: Can shifting transform origins really slash hardware memory on a chip without breaking the underlying math?\nBrian: It actually does. By shifting origin coordinates in a two-pass transform, identical twiddle factors align and collapse into tiny shared lookup tables.\nAva: So chip designers stop wasting massive block memory and distributed registers on redundant constants across hardware lanes.\nBrian: Exactly. The central dictionary shrinks up to sixty-five fold, freeing up area for pure compute logic <short pause> without sacrificing clock speed or throughput.",
+      "i18n": {
+        "zh-CN": "Ava: 改变变换原点真的可以在不破坏底层数学的情况下，大幅削减芯片上的硬件内存吗？\nBrian: 确实可以。通过调整双步变换里的起点坐标，相同的旋转因子得以重合，从而坍缩进极小的共享查找表里。\nAva: 这样一来，芯片设计师就不用在跨硬件通道的冗余常数上，浪费大量块内存和分布式寄存器了。\nBrian: 没错。核心字典体积缩小了高达六十五倍，在不牺牲时钟频率或吞吐量的前提下，为纯计算逻辑 <short pause> 腾出了宝贵的芯片面积。"
+      },
+      "hook": "Traditional hardware number-theoretic transform implementations waste megabytes of storage on redundant twiddle factors across parallel lanes.",
+      "signals": [
+        {
+          "value": "65.5x",
+          "label": "Twiddle dictionary reduction at 2^24"
+        },
+        {
+          "value": "72.2%",
+          "label": "FPGA distributed RAM LUT savings"
+        }
+      ],
+      "layers": [
+        {
+          "id": "l1",
+          "label": "Spec & Polynomial Split",
+          "boundary": false
+        },
+        {
+          "id": "l2",
+          "label": "Pass-1 Short Kernels",
+          "boundary": true
+        },
+        {
+          "id": "l3",
+          "label": "Twiddle Table & Indexing",
+          "boundary": false
+        },
+        {
+          "id": "l4",
+          "label": "Pass-2 & Memory Signoff",
+          "boundary": false
+        }
+      ],
+      "nodes": [
+        {
+          "id": "n1",
+          "layer": "l1",
+          "label": "Rectangular Split Spec",
+          "badge": "RTL SPEC",
+          "tone": "input",
+          "crux": false,
+          "plainName": "Transform split config",
+          "plain": "Defines how a large mathematical transform splits into smaller two-pass matrix operations.",
+          "intuition": "Think of it like splitting a thousand-word document into ten equal pages before translating.",
+          "deep": "Configures the two-pass number-theoretic transform breakdown for large vector sizes. The mathematical decomposition splits a large polynomial transform into smaller nested matrix operations. By structuring the rectangular split cleanly, hardware accelerators reduce memory bandwidth demands during post-quantum lattice cryptography operations.",
+          "mechanism": "Defines the power-of-two rectangular matrix decomposition for vector transforms.",
+          "constraint": "Sub-transform sizes must fit cleanly into available hardware execution lanes."
+        },
+        {
+          "id": "n2",
+          "layer": "l1",
+          "label": "Origin Coordinate Shift",
+          "badge": "FETCH",
+          "tone": "core",
+          "crux": false,
+          "plainName": "Origin offset shifter",
+          "plain": "Adjusts starting coordinates of short transforms so identical multiplier values match up.",
+          "intuition": "Like shifting song schedules so two choruses start on the exact same beat.",
+          "deep": "Applies origin shifting to the origin indices of short-stage kernels prior to phase processing. Shifting origins forces matrix evaluation points to align onto shared roots of unity across streaming channels. This mathematical shift directly slashes redundant constant entries stored inside on-chip memory without introducing clock latency.",
+          "mechanism": "Re-indexes transformation origins to maximize root-of-unity overlap across channels.",
+          "constraint": "Requires customized address generation logic in the fetch pipeline."
+        },
+        {
+          "id": "n3",
+          "layer": "l2",
+          "label": "First Pass Kernel",
+          "badge": "CORE",
+          "tone": "core",
+          "crux": false,
+          "plainName": "First stage processor",
+          "plain": "Processes initial small vector transforms using unit coefficients.",
+          "intuition": "Like sorting letters by zip code before sending them to destination hubs.",
+          "deep": "Executes initial small-point transforms on input data vectors using a column of unit coefficients. The first-pass kernel processes partial transform stages and routes intermediate coefficients directly toward the twiddle dictionary. This stage maintains high throughput while minimizing hardware gate count in vector architecture designs.",
+          "mechanism": "Computes column transforms and passes intermediate polynomials to memory buffers.",
+          "constraint": "Kernel butterfly stages must maintain full bit precision to avoid rounding errors."
+        },
+        {
+          "id": "n4",
+          "layer": "l3",
+          "label": "Central Twiddle Dict",
+          "badge": "SRAM / HBM",
+          "tone": "lever",
+          "crux": true,
+          "plainName": "Compact constant lookup",
+          "plain": "Stores the absolute minimal list of unique multiplication constants needed by the hardware.",
+          "intuition": "Like replacing a thick dictionary with a cheat sheet of unique words.",
+          "deep": "Stores the minimum deduplicated set of twiddle factor constants required across all transform stages. By exploiting algebraic symmetry, the central twiddle dictionary eliminates redundant roots, drastically decreasing storage footprint inside lookup table blocks. This reduction enables massive savings in distributed RAM when mapping algorithms to FPGA targets.",
+          "mechanism": "Deduplicates twiddle factors using algebraic symmetries enabled by origin shifts.",
+          "constraint": "Must provide simultaneous multi-port read access across streaming compute lanes."
+        },
+        {
+          "id": "n5",
+          "layer": "l3",
+          "label": "Distributed RAM Buffer",
+          "badge": "SRAM / HBM",
+          "tone": "guard",
+          "crux": false,
+          "plainName": "Logic element buffer",
+          "plain": "Holds constant tables inside fast on-chip logic instead of bulky memory blocks.",
+          "intuition": "Like sticking sticky notes on a monitor instead of pulling files from a cabinet.",
+          "deep": "Buffering intermediate twiddle constants across FPGA logic elements requires efficient memory layout. By minimizing dictionary size, routing logic avoids consuming block RAM resources and limits power dissipation. Hardware designs retain high clock frequency while shielding pipeline registers from memory stalls.",
+          "mechanism": "Maps small twiddle tables into distributed LUT resources to conserve dedicated block RAM.",
+          "constraint": "High LUT memory utilization can cause routing congestion if tables grow too large."
+        },
+        {
+          "id": "n6",
+          "layer": "l4",
+          "label": "Second Pass Kernel",
+          "badge": "CORE",
+          "tone": "core",
+          "crux": false,
+          "plainName": "Second stage processor",
+          "plain": "Multiplies data with twiddle values and completes the final transform stages.",
+          "intuition": "Like taking the pre-sorted packages and making final doorstep deliveries.",
+          "deep": "Applies the second-pass kernel using resolved twiddle constants from the compact storage array. Processing negacyclic transform operations requires precise root multiplication before final recombination. This step delivers full mathematical precision required for fully homomorphic encryption pipelines.",
+          "mechanism": "Applies twiddle factor multiplications and executes row-wise transform kernels.",
+          "constraint": "Multiplier pipeline depth sets the minimum latency of final coefficient output."
+        },
+        {
+          "id": "n7",
+          "layer": "l4",
+          "label": "Optimized Pipeline RTL",
+          "badge": "CHECKER",
+          "tone": "outcome",
+          "crux": false,
+          "plainName": "Verified hardware core",
+          "plain": "Delivers a signoff-ready hardware design with drastically lower memory footprint.",
+          "intuition": "Like building a fast sports car engine that fits inside a compact hatchback chassis.",
+          "deep": "Final signoff produces a fully verified vector hardware pipeline optimized for lattice cryptography computations. The architecture achieves maximum throughput while minimizing overall lookup table usage. It validates that negacyclic transform calculations match formal mathematical specifications without extra memory overhead.",
+          "mechanism": "Outputs fully transformed coefficient vectors while meeting timing signoff constraints.",
+          "constraint": "Total area savings depend heavily on target FPGA or ASIC vendor technology."
+        }
+      ],
+      "edges": [
+        {
+          "from": "n1",
+          "to": "n2",
+          "label": "specifies split",
+          "effect": "flow"
+        },
+        {
+          "from": "n2",
+          "to": "n3",
+          "label": "aligns origins",
+          "effect": "flow"
+        },
+        {
+          "from": "n3",
+          "to": "n4",
+          "label": "queries factors",
+          "effect": "flow"
+        },
+        {
+          "from": "n4",
+          "to": "n5",
+          "label": "compresses table",
+          "effect": "flow"
+        },
+        {
+          "from": "n3",
+          "to": "n6",
+          "label": "passes vector",
+          "effect": "flow"
+        },
+        {
+          "from": "n5",
+          "to": "n6",
+          "label": "provides twiddles",
+          "effect": "flow"
+        },
+        {
+          "from": "n6",
+          "to": "n7",
+          "label": "completes transform",
+          "effect": "flow"
+        },
+        {
+          "from": "n2",
+          "to": "n4",
+          "label": "cascades",
+          "effect": "inhibit"
+        }
+      ],
+      "flow": [
+        "n1",
+        "n2",
+        "n3",
+        "n4",
+        "n5",
+        "n6",
+        "n7"
+      ],
+      "explain": {
+        "oneLine": "Shifting transform origins aligns duplicate mathematical constants, slashing on-chip twiddle memory by up to sixty-five fold.",
+        "analogy": "Think of it like re-keying a music box so hundreds of notes repeat the same few pins, letting you build a tiny cylinder that plays a massive song.",
+        "flowSummary": "The flow begins by configuring a rectangular split and applying origin shifting to transform indices. Data flows through the first-pass kernel into a compressed twiddle dictionary stored in lookup table elements. Finally, the second-pass kernel executes the negacyclic transform to generate signoff-ready hardware.",
+        "flowPhases": [
+          {
+            "title": "Spec and Origin Alignment Setup",
+            "nodeIds": [
+              "n1",
+              "n2"
+            ],
+            "detail": "The design starts by selecting a rectangular split for the broad number-theoretic transform. Engineers apply origin shifting to align indexing origins across parallel computing lanes. This setup ensures redundant constants collapse early, preparing the pipeline to save precious distributed RAM without adding extra clock latency."
+          },
+          {
+            "title": "Kernel Execution and Table Compression",
+            "nodeIds": [
+              "n3",
+              "n4",
+              "n5"
+            ],
+            "detail": "Data streams through the first-pass kernel while accessing a minimal twiddle dictionary. Rather than storing millions of duplicate twiddle factor entries, the engine queries a compact table implemented in lookup table logic. This stage reduces reliance on expensive block RAM blocks while maintaining full execution speed."
+          },
+          {
+            "title": "Final Recombination and RTL Signoff",
+            "nodeIds": [
+              "n6",
+              "n7"
+            ],
+            "detail": "The second-pass kernel combines intermediate vectors with stored roots to complete the negacyclic transform. The final hardware pipeline delivers acceleration for lattice cryptography and fully homomorphic encryption applications, proving that memory bandwidth can be drastically reduced through smart origin indexing."
+          }
+        ],
+        "whyCare": "Cryptographic hardware requires massive parallel math, and reducing memory overhead makes post-quantum encryption cheap enough for everyday chips."
+      },
+      "glossary": [
+        {
+          "term": "number-theoretic transform",
+          "def": "A fast Fourier transform variant over finite fields used extensively in polynomial multiplication for post-quantum encryption.",
+          "aka": [
+            "NTT",
+            "NTTs"
+          ]
+        },
+        {
+          "term": "twiddle factor",
+          "def": "Trigonometric or root-of-unity complex constant multipliers used throughout fast transform butterfly operations.",
+          "aka": [
+            "twiddle factors",
+            "twiddles"
+          ]
+        },
+        {
+          "term": "twiddle dictionary",
+          "def": "A lookup memory structure holding precomputed twiddle factor values required by hardware transform engines.",
+          "aka": [
+            "twiddle dictionaries",
+            "central dictionary"
+          ]
+        },
+        {
+          "term": "rectangular split",
+          "def": "Decomposing an N-point transform matrix into unequal power-of-two dimensions for balanced hardware processing.",
+          "aka": [
+            "rectangular splits"
+          ]
+        },
+        {
+          "term": "negacyclic transform",
+          "def": "An NTT variant evaluated over polynomial rings with negative modular boundary conditions common in lattice cryptography.",
+          "aka": [
+            "negacyclic NTTs",
+            "negacyclic"
+          ]
+        },
+        {
+          "term": "distributed RAM",
+          "def": "Using FPGA logic lookup tables as tiny, fast RAM cells rather than dedicated memory blocks.",
+          "aka": [
+            "distributed memory"
+          ]
+        },
+        {
+          "term": "block RAM",
+          "def": "Dedicated SRAM blocks embedded across an FPGA die for medium-density data storage.",
+          "aka": [
+            "BRAM",
+            "BRAM36"
+          ]
+        },
+        {
+          "term": "lookup table",
+          "def": "Small programmable logic elements in FPGAs used to implement arbitrary boolean functions or small RAM arrays.",
+          "aka": [
+            "lookup tables",
+            "LUTs"
+          ]
+        },
+        {
+          "term": "first-pass kernel",
+          "def": "The initial hardware processing stage in a multi-pass transform that evaluates column-wise operations.",
+          "aka": [
+            "first-pass kernels"
+          ]
+        },
+        {
+          "term": "second-pass kernel",
+          "def": "The secondary hardware processing stage that applies twiddle factors and row-wise transform operations.",
+          "aka": [
+            "second-pass kernels"
+          ]
+        },
+        {
+          "term": "origin shifting",
+          "def": "Modifying starting index offsets of sub-transforms to maximize duplicate twiddle factor alignment.",
+          "aka": [
+            "origin shift",
+            "shifting origins"
+          ]
+        },
+        {
+          "term": "vector architecture",
+          "def": "Hardware design layout optimized for executing identical math operations across wide parallel data streams.",
+          "aka": [
+            "vector architectures"
+          ]
+        },
+        {
+          "term": "pipeline register",
+          "def": "Flip-flops placed between logic stages to hold intermediate state and maintain high clock speeds.",
+          "aka": [
+            "pipeline registers"
+          ]
+        },
+        {
+          "term": "fully homomorphic encryption",
+          "def": "Cryptographic scheme allowing arbitrary computation directly on encrypted data without decryption.",
+          "aka": [
+            "FHE"
+          ]
+        },
+        {
+          "term": "lattice cryptography",
+          "def": "Post-quantum security schemes built on high-dimensional geometric lattice math problems."
+        },
+        {
+          "term": "memory bandwidth",
+          "def": "The maximum rate at which data can be transferred between memory arrays and compute units."
+        },
+        {
+          "term": "clock latency",
+          "def": "The number of clock cycles required for a signal or calculation to traverse a hardware pipeline."
+        },
+        {
+          "term": "hardware gate count",
+          "def": "The total number of physical logic gates or logic elements consumed by a microarchitectural block."
+        }
+      ],
+      "stress": {
+        "label": "What if address indexing misaligns under dynamic vector lengths?",
+        "targetNode": "n4",
+        "path": [
+          "n2",
+          "n4",
+          "n5"
+        ],
+        "outcome": "contained",
+        "detail": "If variable vector sizes shift indexing, address generators fall back to centered twiddle lookup. The hardware pipeline maintains mathematical output correctness while temporarily bypass-buffering table accesses."
+      }
+    },
+    {
+      "type": "crux",
+      "title": "Can origin shifting eliminate memory bottlenecks in real hardware?",
+      "narration": "Ava: Does shrinking twiddle memory tables this drastically actually work on real FPGA hardware without slowing down overall throughput?\nBrian: Yes, physical tests on a hardware pipeline proved a sixty-five fold reduction in twiddle dictionary size at twenty-four million points without dropping clock speed.\nAva: That sounds impressive, but what's the main engineering catch when applying this origin shift technique to existing designs?\nBrian: Designers must reindex transform origins during hardware synthesis <short pause> which requires updating the internal control logic for streaming addressing.",
+      "i18n": {
+        "zh-CN": "Ava: 把旋转因子内存表缩得这么狠，在真实FPGA硬件上真跑得通吗？会不会把整体吞吐量给拖慢了？\nBrian: 没问题，硬件流水线的实测结果摆在那儿，在两千四百万点的情况下，旋转因子字典直接缩了六十五倍，而且时钟频率一点没掉。\nAva: 听着是挺牛的，但要把这种原点平移技术套到现有的设计上，最主要的工程坑在哪？\nBrian: 主要是硬件综合的时候得重新给变换原点编址，<short pause> 这就得把搞流式寻址的那套内部控制逻辑全都改一遍。"
+      },
+      "verdict": {
+        "level": "solid",
+        "stage": 2,
+        "headline": "Mathematically proven and verified in FPGA core implementations with dramatic LUT savings.",
+        "why": "The origin shifting bounds are mathematically proven for all power-of-two splits and confirmed via real FPGA core synthesis reports."
+      },
+      "maturity": {
+        "rungs": [
+          "1 · Arch / EDA Paper",
+          "2 · RTL / FPGA Sim",
+          "3 · Test-Chip Silicon",
+          "4 · Risk Production",
+          "5 · High-Volume Mfg"
+        ],
+        "activeRung": 2,
+        "evidenceNote": "Verified on FPGA core with 65.5x table reduction and 72.2% LUT savings at 2^24 points"
+      },
+      "claimCheck": {
+        "claim": "Mathematical origin shifting reduces two-pass NTT twiddle dictionaries to the theoretical minimum.",
+        "shown": "Synthesized 128-lane FPGA core reduced distributed RAM LUTs by 72.2% and BRAMs by 28.6% at identical latency.",
+        "missing": "Silicon test-chip validation in sub-three-nanometer ASIC processes remains to be tape-out tested."
+      },
+      "watch": {
+        "up": "Mainstream EDA toolchains integrate automatic origin-shifting optimization passes into NTT RTL generators.",
+        "down": "Dynamic multi-radix transform requirements force un-aligned origin indexing that negates memory savings."
+      },
+      "caveat": "Savings depend on power-of-two splits; odd-radix or dynamic length transforms require additional index translation logic."
+    },
+    {
+      "type": "advantage",
+      "title": "What this means for hardware and software teams",
+      "narration": "Ava: How does this mathematical table reduction translate into a practical win for hardware engineering teams building next-generation cryptographic accelerators?\nBrian: Silicon teams can replace bloated twiddle memory arrays with origin-shifted index generators, reclaiming seventy-two percent of distributed RAM logic.\nAva: And kernel developers get a far cleaner vector architecture target that fits large transforms directly into existing chip memory constraints.\nBrian: Exactly. Watching how EDA tools integrate origin shifting will show whether this becomes standard <short pause> across post-quantum acceleration hardware.",
+      "i18n": {
+        "zh-CN": "Ava: 这种数学上的表格压缩，如何转化为硬件工程团队构建下一代密码学加速器时的实际优势？\nBrian: 芯片团队可以用原点平移索引生成器替换臃肿的旋转因子内存阵列，从而收回百分之七十二的分布式逻辑资源。\nAva: 内核开发者也能获得更简洁的向量架构目标，将大型变换直接放入现有的芯片内存限制之内。\nBrian: 没错。观察自动化设计工具如何集成原点平移 <short pause> 将证明这是否会成为后量子加速硬件的标准配置。"
+      },
+      "actionability": "watchlist",
+      "directions": [
+        {
+          "persona": "01 · Silicon & Verification",
+          "oldWay": {
+            "headline": "Centered Indexing Twiddle Stores",
+            "steps": [
+              "Standard centered NTT split",
+              "Duplicate twiddle storage",
+              "High BRAM & LUT consumption"
+            ],
+            "friction": "Bloated twiddle tables consume over seventy percent of distributed RAM, crowding out arithmetic logic."
+          },
+          "newWay": {
+            "headline": "Origin-Shifted Minimal Tables",
+            "steps": [
+              "Shifted origin coordinate split",
+              "Deduplicated central table",
+              "Minimal distributed RAM footprints"
+            ],
+            "delta": "65.5x twiddle dictionary reduction and 72.2% LUT savings on FPGA targets."
+          },
+          "diffExplainer": "The old way wastefully stores identical mathematical roots in separate memory blocks across parallel execution channels. The origin-shifted approach forces roots to overlap, letting one tiny table feed the entire compute core.",
+          "blueprint": {
+            "move": "Audit existing NTT accelerator RTL for twiddle memory allocation and evaluate origin-shifted addressing scripts.",
+            "metric": "Distributed RAM LUT reduction percentage",
+            "guardrail": "Apply when: building static-length post-quantum NTT cores · Skip when: handling arbitrary non-power-of-two vector sizes."
+          }
+        },
+        {
+          "persona": "02 · AI Compute Buyer",
+          "oldWay": {
+            "headline": "Over-Provisioning Memory for Post-Quantum",
+            "steps": [
+              "High cryptographic memory overhead",
+              "Larger FPGA die tier selection",
+              "Increased unit hardware cost"
+            ],
+            "friction": "Cryptographic accelerators require premium FPGA models solely to house massive twiddle lookup arrays."
+          },
+          "newWay": {
+            "headline": "Compact Cryptographic Accelerators",
+            "steps": [
+              "Origin-shifted IP deployment",
+              "Smaller FPGA die footprint",
+              "Lower bill-of-materials cost"
+            ],
+            "delta": "28.6% reduction in 36-kilobit block RAM blocks for 64k-point pipelines."
+          },
+          "diffExplainer": "Traditional designs force buyers into larger, pricier chip packages to get enough memory gates. Compact twiddle tables let high-performance post-quantum math run on smaller, cheaper silicon.",
+          "blueprint": {
+            "move": "Specify twiddle-deduplicated IP requirements when evaluating post-quantum hardware accelerator vendors.",
+            "metric": "Cost per post-quantum transform core",
+            "guardrail": "Apply when: sourcing hardware accelerators for lattice cryptography · Skip when: workload is pure dense matrix AI training."
+          }
+        },
+        {
+          "persona": "03 · Kernel & Compiler Eng",
+          "oldWay": {
+            "headline": "Memory-Bound Transform Pipelines",
+            "steps": [
+              "Un-optimized twiddle fetches",
+              "Frequent memory channel stalls",
+              "Capped throughput efficiency"
+            ],
+            "friction": "Large NTT transforms stall vector pipelines while waiting to fetch precomputed constants from memory."
+          },
+          "newWay": {
+            "headline": "Origin-Aligned Streaming Kernels",
+            "steps": [
+              "Re-indexed twiddle pattern map",
+              "Zero-stall constant streaming",
+              "Saturated arithmetic execution"
+            ],
+            "delta": "23.5x reduction in central table entries for streaming 64k pipelines."
+          },
+          "diffExplainer": "Unoptimized constant stores bottleneck vector units with high memory fetch latency. Origin-aligned streaming keeps constants inside fast local registers, keeping multipliers fully fed.",
+          "blueprint": {
+            "move": "Update kernel compiler backend passes to automatically emit origin-shifted address strides for vector NTT loops.",
+            "metric": "Transform cycles per vector batch",
+            "guardrail": "Apply when: compiling homomorphic encryption workloads for SIMD architecture · Skip when: execution target lacks vector addressing units."
+          }
+        }
+      ],
+      "tldr": "Origin shifting proves that smart mathematical re-indexing can slash hardware memory overhead by up to sixty-five fold without touching compute latency."
+    }
+  ],
+  "faq": [
+    {
+      "q": "What exact mathematical trick enables the twiddle dictionary reduction?",
+      "a": "By shifting the index origin of short transforms in a two-pass NTT, the evaluation points align onto shared roots of unity. This algebraic overlap allows duplicate twiddle constants to collapse into a single minimal table."
+    },
+    {
+      "q": "Why did traditional hardware implementations waste so much memory on twiddle factors?",
+      "a": "Standard designs centered transform origins at zero, which spreads distinct constant values across different columns and rows. This prevented memory sharing across parallel execution channels, ballooning memory usage."
+    },
+    {
+      "q": "Does origin shifting add extra clock cycle latency to the compute engine?",
+      "a": "No, origin shifting only modifies how addresses are calculated during structural synthesis. The compute logic receives twiddle factors at identical pipeline intervals, preserving full hardware clock frequency."
+    },
+    {
+      "q": "What post-quantum applications benefit most from this hardware optimization?",
+      "a": "Lattice-based post-quantum cryptography schemes and fully homomorphic encryption rely heavily on large-degree polynomial multiplications via NTTs. Reducing memory overhead makes these heavy cryptographic algorithms feasible on edge chips and low-cost FPGAs."
+    }
+  ],
+  "quality": {
+    "score": 89,
+    "scoreBefore": 89,
+    "revised": false,
+    "steps": [],
+    "errors": [],
+    "warnings": [
+      "map.label-len",
+      "map.edge-len",
+      "exp.oneLine-grade",
+      "idea.numbers",
+      "hype.contrast",
+      "voice.contractions",
+      "voice.contractions",
+      "voice.contractions",
+      "voice.grade"
+    ]
+  },
+  "id": "2026-12-25T05-56",
+  "generatedAt": "2026-12-25T05:56:33.719Z",
+  "domain": "chips",
+  "source": {
+    "title": "Minimum Central Twiddle Dictionaries for Vector and Streaming NTTs — arXiv cs.AR",
+    "url": "https://arxiv.org/abs/2612.40350"
+  },
+  "image": "episodes/chips/img/dyn-2026-12-25T05-56.jpg",
+  "imageRemote": "https://upload.wikimedia.org/wikipedia/commons/f/fa/Altera_StratixIVGX_FPGA.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail_unscaled",
+  "imageSourceId": "wiki:Altera_StratixIVGX_FPGA.jpg",
+  "imageAlt": "Wikipedia (Field-programmable gate array): Array of logic gates that are reprogrammable"
+}
