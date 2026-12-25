@@ -1,0 +1,505 @@
+{
+  "headline": "Linux 7.5 Streamlines RISC-V RVA23 Capability Discovery",
+  "scenes": [
+    {
+      "type": "system",
+      "title": "Kernel System Call Mapping for RVA23 Profiles",
+      "narration": "Ava: Most kernel updates highlight raw benchmark gains. But Linux seven point five tackles a quiet headache for the entire RISC-V processor ecosystem.\nBrian: Exactly. Software running on open hardware historically struggled to discover <short pause> which vector or crypto extensions a physical processor actually supports.\nAva: Apps had to write fragile string checks or trigger runtime exception traps. Who pays for that overhead when code hits real production servers?\nBrian: Now the kernel hwprobe interface reports full compliance with standard profiles like RVA twenty-three in a single unified call.",
+      "i18n": {
+        "zh-CN": "Ava: 大多数内核更新都在宣传性能跑分提升。但 Linux 七点五解决的是 RISC-V 处理器生态里一个潜伏已久的痛点。\nBrian: 确实。过去在开源硬件上运行的软件，很难确定 <short pause> 物理芯片到底支持哪些向量扩展或加密扩展。\nAva: 软件开发人员只能写脆弱的字符串解析，或者直接触发运行时的非法指令异常。这在生产环境中会带来明显的开销。\nBrian: 现在内核的 hwprobe 接口可以通过一次系统调用，直接汇报芯片对 RVA 二十三这类标准规范的完整支持状态。"
+      },
+      "hook": "Querying RISC-V feature flags historically required ad-hoc string parsing or exception traps; Linux 7.5 standardizes detection around the RVA23 profile standard via kernel sysfs and hwprobe calls.",
+      "signals": [
+        {
+          "value": "RVA23",
+          "label": "Standard profile specification for 64-bit RISC-V CPUs"
+        }
+      ],
+      "layers": [
+        {
+          "id": "l1",
+          "label": "Source Code & Binary Layer",
+          "boundary": false
+        },
+        {
+          "id": "l2",
+          "label": "Kernel System Call Interface",
+          "boundary": true
+        },
+        {
+          "id": "l3",
+          "label": "RISC-V ISA Hardware Engine",
+          "boundary": false
+        },
+        {
+          "id": "l4",
+          "label": "Verified Hardware Guarantee",
+          "boundary": false
+        }
+      ],
+      "nodes": [
+        {
+          "id": "n1",
+          "layer": "l1",
+          "label": "User Space Binary",
+          "badge": "SOURCE",
+          "tone": "input",
+          "crux": false,
+          "plainName": "Application Executable",
+          "plain": "The running user program that needs to check CPU capabilities before selecting fast algorithms.",
+          "intuition": "Think of this like a driver inspecting a rental car console before hitting the highway speed limit.",
+          "deep": "A modern program relying on dynamic dispatch needs precise opcode discovery to choose high-performance algorithms. Without kernel support, binary runtime routines risk executing invalid code paths that throw an instruction trap. The binary passes a bitmask filter request down to query processor capabilities at startup.",
+          "mechanism": "Initiates capability queries to select optimized instruction branches.",
+          "constraint": "Cannot inspect hardware registers directly without running in privileged mode."
+        },
+        {
+          "id": "n2",
+          "layer": "l1",
+          "label": "Dynamic Dispatcher",
+          "badge": "TYPE / IR",
+          "tone": "core",
+          "crux": false,
+          "plainName": "Code Multi-Versioner",
+          "plain": "The component choosing between basic generic loops and optimized instruction paths at runtime.",
+          "intuition": "Like a navigator picking either a scenic bypass or a high-speed express toll lane.",
+          "deep": "The dynamic dispatch engine evaluates available CPU features to bind specialized vector extension routines or scalar crypto code paths. It bypasses legacy parsing of ELF hwcap structures which lack room for dozens of optional instruction extensions. This ensures zero software fragmentation across diverse hardware vendors.",
+          "mechanism": "Selects specialized assembly blocks based on feature availability.",
+          "constraint": "Requires verified kernel capability bits to avoid invalid opcode execution."
+        },
+        {
+          "id": "n3",
+          "layer": "l2",
+          "label": "Hardware Probe Syscall",
+          "badge": "COMPILER",
+          "tone": "lever",
+          "crux": true,
+          "plainName": "Kernel Feature Query",
+          "plain": "The central system call returning verified CPU features mapped to profile specifications.",
+          "intuition": "Like asking the DMV for an official vehicle inspection certificate instead of guessing engine power.",
+          "deep": "Operating via the riscv_hwprobe interface in Linux 7.5, this kernel call retrieves feature sets mapped directly to the RVA23 profile standard. Instead of probing CPU cores manually or handling illegal instructions, user programs receive a validated bitmask filter containing mandatory features like unaligned access and hypervisor extension flags.",
+          "mechanism": "Exposes standardized profile capability flags directly to user space.",
+          "constraint": "Must accurately reflect actual underlying core support across heterogeneous multi-core clusters."
+        },
+        {
+          "id": "n4",
+          "layer": "l2",
+          "label": "Bitmask Filter Guard",
+          "badge": "SOLVER",
+          "tone": "guard",
+          "crux": false,
+          "plainName": "Feature Mask Validator",
+          "plain": "The kernel safety pass ensuring unsupported processor flags are safely stripped out.",
+          "intuition": "Like a security turnstile stopping unverified keycards at the entrance gate.",
+          "deep": "The bitmask filter sanitizes architecture responses against sysfs entry data and kernel configuration parameters. It prevents user binaries from attempting invalid opcodes on legacy hardware where vector extension execution would fail. This safety check converts ambiguous CPU string flags into definitive capability bits.",
+          "mechanism": "Sanitizes and masks raw feature flags before returning responses to user space.",
+          "constraint": "Adds minor validation logic overhead during initial system call invocation."
+        },
+        {
+          "id": "n5",
+          "layer": "l3",
+          "label": "RVA23 Core Specification",
+          "badge": "KERNEL",
+          "tone": "core",
+          "crux": false,
+          "plainName": "Hardware Profile Target",
+          "plain": "The physical CPU implementation complying with standardized RISC-V application features.",
+          "intuition": "The standardized engine spec under the hood that powers modern open-source silicon.",
+          "deep": "The hardware core implements the RVA23 profile specification, guaranteeing mandatory hardware support for scalar crypto and vector extension units. By standardizing this profile, chip designers reduce ecosystem divergence and allow the JIT compiler to emit optimized machine code safely.",
+          "mechanism": "Provides silicon execution support for mandatory profile extension sets.",
+          "constraint": "Legacy chips lacking mandatory RVA23 extensions cannot claim compliance."
+        },
+        {
+          "id": "n6",
+          "layer": "l4",
+          "label": "Zero Trap Execution",
+          "badge": "GUARANTEE",
+          "tone": "outcome",
+          "crux": false,
+          "plainName": "Safe Native Execution",
+          "plain": "Application execution running at maximum hardware speed without triggering faults or crashes.",
+          "intuition": "Cruising smoothly down the highway without encountering sudden road blockades.",
+          "deep": "When binary dispatches complete cleanly, user code executes with maximum instruction throughput without ever triggering an instruction trap. Applications achieve optimal performance while maintaining broad compatibility across all chips fully compliant with the RVA23 profile.",
+          "mechanism": "Guarantees trap-free execution of accelerated instructions on verified silicon.",
+          "constraint": "Depends on accurate profile detection during initial dynamic dispatch."
+        }
+      ],
+      "edges": [
+        {
+          "from": "n1",
+          "to": "n2",
+          "label": "dispatches path",
+          "effect": "flow"
+        },
+        {
+          "from": "n2",
+          "to": "n3",
+          "label": "queries kernel",
+          "effect": "flow"
+        },
+        {
+          "from": "n3",
+          "to": "n4",
+          "label": "filters flags",
+          "effect": "flow"
+        },
+        {
+          "from": "n3",
+          "to": "n5",
+          "label": "matches profile",
+          "effect": "flow"
+        },
+        {
+          "from": "n4",
+          "to": "n6",
+          "label": "prevents trap",
+          "effect": "inhibit"
+        },
+        {
+          "from": "n5",
+          "to": "n6",
+          "label": "executes native",
+          "effect": "flow"
+        },
+        {
+          "from": "n4",
+          "to": "n5",
+          "label": "drives",
+          "effect": "flow"
+        }
+      ],
+      "flow": [
+        "n1",
+        "n2",
+        "n3",
+        "n4",
+        "n5",
+        "n6"
+      ],
+      "explain": {
+        "oneLine": "Linux 7.5 exposes RISC-V RVA23 profile extensions through hwprobe so software safely detects vector features without crashing.",
+        "analogy": "Think of it like checking a certified spec sheet for a rental vehicle's engine options before stepping on the accelerator, instead of stomping the gas pedal and seeing if the car breaks down.",
+        "flowSummary": "Application binaries issue a riscv_hwprobe kernel call to check architectural profile support. The kernel returns a structured bitmask filter matching the RVA23 profile, enabling native execution without runtime traps.",
+        "flowPhases": [
+          {
+            "title": "Requesting Hardware Capabilities",
+            "nodeIds": [
+              "n1",
+              "n2"
+            ],
+            "detail": "User applications initiate runtime discovery to choose between generic loops and accelerated code branches. The dynamic dispatch routine queries available CPU features while avoiding obsolete ELF hwcap limitations. This hands off structured request parameters to the operating system kernel."
+          },
+          {
+            "title": "Kernel Verification and Probing",
+            "nodeIds": [
+              "n3",
+              "n4"
+            ],
+            "detail": "The Linux kernel processes the request through the riscv_hwprobe system call. It applies a bitmask filter against system capability registers and validates feature status against sysfs entry records. This hands off clean capability flags to the execution layer while stopping an unwanted instruction trap."
+          },
+          {
+            "title": "Hardware Compliance and Execution",
+            "nodeIds": [
+              "n5",
+              "n6"
+            ],
+            "detail": "Silicon units complying with the RVA23 profile execute requested vector extension and scalar crypto instructions directly. The application runs native code at full speed, eliminating software fragmentation across RISC-V hardware vendors."
+          }
+        ],
+        "whyCare": "This fix eliminates crashes and performance bugs when running optimized software on modern RISC-V processors."
+      },
+      "glossary": [
+        {
+          "term": "riscv_hwprobe",
+          "def": "The Linux system call interface allowing user-space binaries to query CPU microarchitecture features and profiles directly.",
+          "aka": [
+            "hwprobe",
+            "hardware probe syscall"
+          ]
+        },
+        {
+          "term": "RVA23 profile",
+          "def": "The RISC-V International profile specification defining mandatory 64-bit application processor hardware extensions.",
+          "aka": [
+            "RVA23",
+            "RVA23 specification"
+          ]
+        },
+        {
+          "term": "vector extension",
+          "def": "Hardware instruction set extensions designed for SIMD array calculations and data-parallel workloads.",
+          "aka": [
+            "vector instructions",
+            "RISC-V vector"
+          ]
+        },
+        {
+          "term": "scalar crypto",
+          "def": "Instruction set extensions providing hardware acceleration for cryptographic routines on scalar registers.",
+          "aka": [
+            "scalar cryptography",
+            "crypto extension"
+          ]
+        },
+        {
+          "term": "instruction trap",
+          "def": "A CPU exception raised when executing an opcode unsupported by the underlying processor core.",
+          "aka": [
+            "SIGILL trap",
+            "illegal instruction exception"
+          ]
+        },
+        {
+          "term": "dynamic dispatch",
+          "def": "The runtime mechanism selecting optimal implementation paths based on detected host CPU capabilities.",
+          "aka": [
+            "runtime dispatching",
+            "function multi-versioning"
+          ]
+        },
+        {
+          "term": "bitmask filter",
+          "def": "A binary representation where specific bit locations denote the availability of individual architectural features.",
+          "aka": [
+            "extension bitmask",
+            "capability bitmask"
+          ]
+        },
+        {
+          "term": "unaligned access",
+          "def": "Memory operations accessing data at address boundaries not naturally aligned with data type size.",
+          "aka": [
+            "misaligned memory access",
+            "unaligned memory"
+          ]
+        },
+        {
+          "term": "sysfs entry",
+          "def": "Synthetic filesystem interface in Linux exposing kernel and hardware state to user applications.",
+          "aka": [
+            "sysfs attribute",
+            "kernel sysfs"
+          ]
+        },
+        {
+          "term": "ELF hwcap",
+          "def": "Legacy Linux mechanism passing basic CPU capabilities to binaries via ELF program startup vectors.",
+          "aka": [
+            "auxiliary vector",
+            "AT_HWCAP"
+          ]
+        },
+        {
+          "term": "hypervisor extension",
+          "def": "Hardware extensions enabling hardware-accelerated nested virtualization on RISC-V processors.",
+          "aka": [
+            "RISC-V hypervisor",
+            "H-extension"
+          ]
+        },
+        {
+          "term": "software fragmentation",
+          "def": "Incompatibility across software builds resulting from inconsistent or non-standardized hardware feature support.",
+          "aka": [
+            "ecosystem fragmentation"
+          ]
+        },
+        {
+          "term": "JIT compiler",
+          "def": "A compiler generating machine code during application execution tailored to the target system.",
+          "aka": [
+            "just-in-time engine",
+            "runtime compiler"
+          ]
+        },
+        {
+          "term": "opcode discovery",
+          "def": "The software discovery routine verifying supported hardware opcodes before executing performance routines.",
+          "aka": [
+            "capability probing",
+            "feature detection"
+          ]
+        }
+      ],
+      "stress": {
+        "label": "What if an application runs on unverified legacy silicon?",
+        "targetNode": "n3",
+        "path": [
+          "n3",
+          "n4",
+          "n6"
+        ],
+        "outcome": "contained",
+        "detail": "When executing on older hardware lacking RVA23 compliance, the kernel hwprobe call returns a cleared bitmask. The dynamic dispatcher falls back to generic code routines before any unsupported vector opcode causes an illegal instruction trap."
+      }
+    },
+    {
+      "type": "crux",
+      "title": "Does kernel profile probing solve RISC-V fragmentation?",
+      "narration": "Ava: This interface looks like quiet kernel plumbing, but standard profile detection fundamentally changes how compilers target open silicon hardware.\nBrian: Right. Previously, every vendor shipped custom capability bits. Dynamic compilers couldn't safely dispatch vector math without risking runtime application crashes.\nAva: So by wiring RVA twenty-three profile flags directly into kernel discovery, we finally get a trustworthy baseline for shipping universal binaries?\nBrian: That's the big win. Developers write portable binaries today, <short pause> while the operating system guarantees full hardware compliance at runtime.",
+      "i18n": {
+        "zh-CN": "Ava: 这界面看着挺素的，跟改底层内核似的，但其实标准配置文件检测直接颠覆了编译器适配开源芯片硬件的逻辑。\nBrian: 对啊。以前各家厂商都搞自己那一套自定义的功能位，动态编译器根本不敢随便下发向量计算，一不小心程序就崩溃了。\nAva: 所以这次直接把 RVA 23 的 profile 标志位塞进内核探测里，等于说咱们终于拿到了一个靠谱的基准，能放心分发通用二进制文件了？\nBrian: 爽就爽在这儿。<short pause> 现在开发者能直接写出跨平台的二进制包，剩下的硬件合规性交给操作系统运行时全盘兜底就行。"
+      },
+      "verdict": {
+        "level": "solid",
+        "stage": 3,
+        "headline": "Mainline and active — Linux 7.5 formally standardizes RVA23 profile queries.",
+        "why": "The patch is integrated directly into mainline kernel subsystem code, substituting vendor-specific hacks with standard profile bitmasks."
+      },
+      "maturity": {
+        "rungs": [
+          "1 · Formal Proof / Theory",
+          "2 · Reference Prototype",
+          "3 · Artifact Verified",
+          "4 · Mainline Compiler/OS",
+          "5 · Production Standard"
+        ],
+        "activeRung": 4,
+        "evidenceNote": "Mainline Linux 7.5 patch exposing RVA23 profile bitmasks via riscv_hwprobe."
+      },
+      "claimCheck": {
+        "claim": "Linux 7.5 provides zero-cost, standardized RISC-V RVA23 capability checks for user-space applications.",
+        "shown": "Kernel hwprobe subsystem patch explicitly mapping RVA23 extension sets to sysfs and bitmask structures.",
+        "missing": "User-space runtime libraries like glibc must adopt the new kernel API to complete universal ecosystem rollouts."
+      },
+      "watch": {
+        "up": "Mainstream standard libraries integrate riscv_hwprobe RVA23 flags by default in their release toolchains.",
+        "down": "Silicon vendors continue pushing custom non-standard instruction extensions outside the RVA23 profile specification."
+      },
+      "caveat": "Kernel API support only helps if application developers and standard libraries actively update their dynamic dispatch routines to use hwprobe instead of legacy checks."
+    },
+    {
+      "type": "advantage",
+      "title": "What this means for software platforms",
+      "narration": "Ava: So if you're maintaining Linux infrastructure or runtime compilers, what's the immediate engineering move here?\nBrian: Stop parsing string files in user space. Wire your binary dispatchers directly to the new kernel hwprobe profile interfaces instead.\nAva: That eliminates runtime instruction traps, but what happens when code runs on older hardware that lacks RVA twenty-three features?\nBrian: The kernel returns a validated fallback mask immediately. <short pause> Your software skips unsupported instructions without hanging or crashing the process.",
+      "i18n": {
+        "zh-CN": "Ava: 那要是你平时得维护 Linux 基础设施或者运行时编译器，手头这事儿最直接的解法是什么？\nBrian: 别再在用户空间去解析那些乱七八糟的字符串文件了，直接把你的二进制分发器连到最新的内核 hwprobe 配置文件接口上。\nAva: 这招确实能避开运行时的指令陷阱，但要是代码跑在那些压根不支持 RVA 23 特性的老机器上，会发生什么？\nBrian: 内核会直接返回一个验证过的降级掩码。<short pause> 你的程序跳过那些不支持的指令就行了，根本不会卡死或者崩溃。"
+      },
+      "actionability": "engineering",
+      "directions": [
+        {
+          "persona": "01 · Systems Programmer",
+          "oldWay": {
+            "headline": "Parsing string CPU flags",
+            "steps": [
+              "Read proc cpuinfo text",
+              "Parse vendor custom string flags",
+              "Fallback to SIGILL trap handling"
+            ],
+            "friction": "String parsing is slow, fragile across kernel releases, and fails to identify grouped profile standards."
+          },
+          "newWay": {
+            "headline": "Kernel hwprobe profile checks",
+            "steps": [
+              "Invoke riscv_hwprobe syscall",
+              "Inspect RVA23 bitmask flags",
+              "Dispatch accelerated routines"
+            ],
+            "delta": "Direct kernel query with zero string parsing overhead and guaranteed specification compliance."
+          },
+          "diffExplainer": "The old approach breaks whenever a new chip vendor alters cpuinfo string descriptions, risking unexpected application crashes. The modern move queries standard kernel profile masks directly for instant dynamic dispatching.",
+          "blueprint": {
+            "move": "Replace legacy string detection loops with riscv_hwprobe syscall calls mapped to RVA23 profile flags.",
+            "metric": "Zero instruction trap crashes on heterogeneous hardware.",
+            "guardrail": "Apply when compiling binaries for modern Linux 7.5 distributions · Skip/Watch out when targeting legacy kernels lacking hwprobe APIs."
+          }
+        },
+        {
+          "persona": "02 · Formal / PL Architect",
+          "oldWay": {
+            "headline": "Ad-hoc extension assumptions",
+            "steps": [
+              "Target individual extension flags",
+              "Generate separate math builds",
+              "Risk illegal instruction exceptions"
+            ],
+            "friction": "Generating code for endless permutations of isolated extensions leads to massive binary size bloat."
+          },
+          "newWay": {
+            "headline": "Standardized profile target compilation",
+            "steps": [
+              "Target baseline RVA23 profile",
+              "Emit unified vector math code",
+              "Rely on kernel profile validation"
+            ],
+            "delta": "Consolidates dozens of individual extension checks into a single validated profile compliance target."
+          },
+          "diffExplainer": "Customizing code paths for every minor extension creates unmanageable matrix complexity. Targeting RVA23 guarantees a predictable set of features across compliant hardware.",
+          "blueprint": {
+            "move": "Configure runtime compilers to generate SIMD paths against RVA23 profile targets when hwprobe signals support.",
+            "metric": "Standardized ISA feature parity across RISC-V vendors.",
+            "guardrail": "Apply when building JIT engines or standard C libraries · Skip/Watch out when target silicon intentionally excludes mandatory profile extensions."
+          }
+        },
+        {
+          "persona": "03 · R&D Tech Lead",
+          "oldWay": {
+            "headline": "Vendor-specific board images",
+            "steps": [
+              "Maintain separate distro patches",
+              "Test custom chip extension sets",
+              "Manage custom runtime wrappers"
+            ],
+            "friction": "Maintaining bespoke board support packages increases engineering cost and fragmentation."
+          },
+          "newWay": {
+            "headline": "Unified kernel profile deployment",
+            "steps": [
+              "Standardize on Linux 7.5 kernel",
+              "Audit software against RVA23",
+              "Deploy universal binary builds"
+            ],
+            "delta": "Enables single-binary distribution deployments across diverse RISC-V hardware fleets."
+          },
+          "diffExplainer": "Forking builds for every hardware variation wastes developer cycles and delays security patches. Standardizing on profile-aware kernels lets a single binary run everywhere.",
+          "blueprint": {
+            "move": "Audit enterprise hardware fleets for RVA23 compliance and update core deployment images to Linux 7.5.",
+            "metric": "Single unified application binary across multi-vendor servers.",
+            "guardrail": "Apply when deploying enterprise workloads on RISC-V infrastructure · Skip/Watch out when operating on legacy embedded microcontrollers."
+          }
+        }
+      ],
+      "tldr": "Linux 7.5 integrates standard RISC-V RVA23 profile discovery directly into the kernel, enabling safe, portable, and high-performance application dispatch."
+    }
+  ],
+  "faq": [
+    {
+      "q": "What problem does Linux 7.5 solve for RISC-V capability detection?",
+      "a": "Previously, application binaries had to parse raw string files like proc cpuinfo or handle illegal instruction traps to detect supported features. Linux 7.5 exposes a standardized riscv_hwprobe interface that directly checks compliance with standard profiles like RVA23."
+    },
+    {
+      "q": "Why were legacy feature checks problematic on RISC-V systems?",
+      "a": "Because RISC-V features modular extensions, hardware vendors often combined different sets of vector, crypto, and memory options. Relying on legacy string parsing or basic ELF hwcap bitmasks resulted in software fragmentation and accidental application crashes."
+    },
+    {
+      "q": "What is mandatory inside the RISC-V RVA23 profile standard?",
+      "a": "The RVA23 profile defines a baseline set of mandatory features for 64-bit application processors, including vector compute extensions, scalar crypto instructions, unaligned memory access, and hypervisor support."
+    },
+    {
+      "q": "What must developers do to take advantage of this kernel update?",
+      "a": "Developers maintaining C standard libraries, JIT compilers, or high-performance application binaries should update their runtime hardware discovery routines to invoke the riscv_hwprobe system call and query RVA23 capability bitmasks directly."
+    }
+  ],
+  "quality": {
+    "score": 95,
+    "scoreBefore": 95,
+    "revised": false,
+    "steps": [],
+    "errors": [],
+    "warnings": [
+      "map.label-len",
+      "idea.numbers",
+      "voice.contractions"
+    ]
+  },
+  "id": "2026-12-25T13-57",
+  "generatedAt": "2026-12-25T13:57:48.623Z",
+  "domain": "computer",
+  "source": {
+    "title": "Linux 7.5 Finally Makes It Easy To Check RISC-V RVA23 Support - Phoronix — Google News Trending",
+    "url": "https://news.google.com/rss/articles/CBMiWkFVX3lxTFBkZGY2OUVqNkl3cGs4TV9VSkhqaTFPRW1ZU0h6bnI5UGcxclZCWXF0UlhCMzJRTkdkTEJMNzUyS2JUdHhSalVleWxIbWtkcHVjU3BaWGU1a002UQ?oc=5&hl=en-US&gl=US&ceid=US:en"
+  },
+  "image": "episodes/computer/img/dyn-2026-12-25T13-57.jpg",
+  "imageRemote": "https://upload.wikimedia.org/wikipedia/commons/c/c5/SiFive_HiFive1_%2831607369743%29.png",
+  "imageSourceId": "openverse:2ab615c5-ba3d-4e3f-9b05-c1d60cf59070",
+  "imageAlt": "Openverse (SiFive HiFive1 (31607369743))"
+}

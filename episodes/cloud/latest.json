@@ -1,24 +1,15 @@
 {
-  "headline": "Everett Cuts World Model Rollback Latency Elevenfold",
+  "headline": "Compiling HPC Loops for Tenstorrent Accelerators",
   "scenes": [
     {
       "type": "system",
-      "title": "Bounded Dependency Rollback in World Models",
-      "narration": "Ava: Generative video models used to crash instantly when game engines or robots tried rolling back time to test alternative choices.\nBrian: That's because saving full attention history consumes hundreds of gigabytes in seconds, while restarting from scratch adds massive delay.\nAva: Everett fixes this bottleneck by tracking a fixed dependency triangle <short pause> so it only logs tiny input tensors per chunk.\nBrian: This lets systems restore exact historical states eleven times faster while storing up to fourteen hundred times more state context.",
+      "title": "Compiling OpenMP to Tensix Core Mesh",
+      "narration": "Ava: Today we're looking at how researchers lift legacy Fortran and C loops onto Tenstorrent accelerator chips without rewriting code by hand.\nBrian: That's a huge pain point because these chips use an unconventional spatial dataflow architecture built from a mesh of Tensix cores.\nAva: Right, and this new compilation pipeline solves it by taking annotated loop codes and lifting them into a tensor representation.\nBrian: Exactly, mapping out what's computed, which cores hold data, and how data moves across the mesh to hit near vendor performance.",
       "i18n": {
-        "zh-CN": "Ava: 以前游戏引擎或者机器人想回溯状态去测试别的路线，生成式视频模型直接就崩了。\nBrian: 对啊，因为存完整的注意力历史数据，几秒钟就能吃掉几百个G，但从头重新跑又太慢了。\nAva: Everett 这回把这个瓶颈给解决了 <short pause> 它只盯着一个固定的依赖关系三角，每个数据块只记录微小的输入张量。\nBrian: 这下系统不仅能把历史状态恢复速度提升11倍，还能多存足足1400倍的上下文状态。"
+        "zh-CN": "Ava: 咱们今天聊聊，研究人员是怎么把那些老掉牙的 Fortran 和 C 语言循环，直接塞进 Tenstorrent 加速卡里跑的，关键还不用手去重写代码。\nBrian: 这绝对是个大痛点啊，毕竟这些芯片走的是非传统的空间数据流架构，全靠一堆 Tensix 核心拼成个网格。\nAva: 对对，所以这套全新的编译管线就派上用场了，它能把加了注释的循环代码直接转成张量表达。\nBrian: 没跑，就是把计算内容、哪个核心存数据，还有数据怎么在网格里穿梭全给规划明白了，最后跑出来的性能直逼官方水平。<short pause>"
       },
-      "hook": "Generative world models burn out GPU memory during state rewinds, forcing expensive root restarts or lossy approximations.",
-      "signals": [
-        {
-          "value": "11x",
-          "label": "Mean TTFF reduction"
-        },
-        {
-          "value": "24-1441x",
-          "label": "Historical state memory boost"
-        }
-      ],
+      "hook": "A new compilation pipeline bridges legacy HPC code to spatial Tensix mesh architectures.",
+      "signals": [],
       "layers": [
         {
           "id": "l1",
@@ -45,147 +36,121 @@
         {
           "id": "n1",
           "layer": "l1",
-          "label": "Action Request",
+          "label": "OpenMP Loop Input",
           "badge": "CLIENT",
           "tone": "input",
           "crux": false,
-          "plainName": "User Action Input",
-          "plain": "Accepts time-travel or branching simulation commands from game engines or robotics controllers.",
-          "intuition": "Think of it like choosing a different turn in a interactive choose-your-own-adventure story.",
-          "deep": "Simulators for autonomous driving and robotics submit branching decisions requiring non-linear rollback to evaluate alternate paths. Standard engines perform forward execution and struggle when callers jump backward across arbitrary chunk boundaries. The API accepts explicit liveness control signals to clean up abandoned historical paths while serving real-time requests.",
-          "mechanism": "Receives non-linear branch queries and coordinates state rewind targets.",
-          "constraint": "Requests must align with pre-defined historical chunk boundaries."
+          "plainName": "annotated loop code",
+          "plain": "Developers annotate existing C or Fortran loops with standard directives for parallel execution.",
+          "intuition": "Think of dropping raw blueprints into an automated factory intake slot to prepare them for assembly.",
+          "deep": "The compilation pipeline ingests source files containing OpenMP or OpenACC pragmas. These annotations designate loop parallelism and data sharing intentions without rewriting low level routines. The parser extracts iteration spaces and dependency structures to form an abstract syntax tree suitable for tensor transformation.",
+          "mechanism": "Parses pragmas and extracts loop iteration spaces.",
+          "constraint": "Requires valid loop annotations to identify parallel regions."
         },
         {
           "id": "n2",
-          "layer": "l2",
-          "label": "Branch Router",
+          "layer": "l1",
+          "label": "Tensor Representation",
           "badge": "ROUTER",
           "tone": "core",
           "crux": false,
-          "plainName": "Branch Scheduler",
-          "plain": "Schedules parallel rewind requests alongside forward generation on shared GPU hardware.",
-          "intuition": "Think of it like a train station dispatcher routing incoming trains onto alternative tracks smoothly.",
-          "deep": "The router schedules parallel branches using malleable replay plans alongside standard forward generation on shared hardware. It coordinates incoming branch queries with active GPU capacity to avoid thrashing. By tracking history depth, it prioritizes short rewinds while scheduling background materialization for longer branches.",
-          "mechanism": "Schedules execution paths to prevent GPU resource contention during rollbacks.",
-          "constraint": "Bursty branch requests can cause scheduling queues under heavy load."
+          "plainName": "higher level abstraction",
+          "plain": "The compiler turns standard loop iterations into an explicit tensor level form.",
+          "intuition": "It is like sorting messy book chapters into tidy groups before putting them on shelves.",
+          "deep": "At the tensor level, scalar loop operations elevate into a tensor representation. This uncouples mathematical intent from specific hardware instructions, enabling algebraic transformations across diverse workloads.",
+          "mechanism": "Lifts scalar operations into multi dimensional tensor forms.",
+          "constraint": "Complex loop-carried dependencies can limit tensorization scope."
         },
         {
           "id": "n3",
           "layer": "l2",
-          "label": "Dependency Engine",
-          "badge": "ROUTER",
+          "label": "Shard Allocation",
+          "badge": "CONSENSUS",
           "tone": "lever",
           "crux": true,
-          "plainName": "Minimal Dependency Calculator",
-          "plain": "Calculates the exact minimal bounding triangle of past steps needed to recompute state.",
-          "intuition": "Think of it like looking up just the three key recipe steps instead of re-reading the entire cookbook.",
-          "deep": "By inspecting attention at layer granularity, the system reveals a dependency triangle whose span is fixed by network depth. Instead of storing massive key-value cache arrays forever, it pinpoints the compact input tensor log needed to recompute state. This bound eliminates compounding drift while keeping memory growth constant regardless of history length.",
-          "mechanism": "Identifies minimal input dependencies to enable exact local recomputation.",
-          "constraint": "Span size grows proportionally with deeper neural network architectures."
+          "plainName": "core data mapping",
+          "plain": "The compiler chooses which physical cores hold specific data pieces across the core mesh.",
+          "intuition": "It is like assigning set store rooms to workers so they do not bump into each other.",
+          "deep": "Shard level analysis partitions tensors and distributes them across the spatial mesh of Tensix cores. This phase calculates memory footprints per core, balancing local scratchpad capacities against communication overhead. Poor shard allocation creates severe memory bottlenecks and idle execution units across the processor.",
+          "mechanism": "Partitions tensors and maps data placement onto individual cores.",
+          "constraint": "Scratchpad memory limits constrain maximum shard sizes per core."
         },
         {
           "id": "n4",
-          "layer": "l3",
-          "label": "Tier Allocator",
-          "badge": "WORKER",
+          "layer": "l2",
+          "label": "Data Movement Plan",
+          "badge": "EDGE",
           "tone": "guard",
           "crux": false,
-          "plainName": "Tiered Memory Manager",
-          "plain": "Moves intermediate hidden states between GPU memory and system RAM dynamically.",
-          "intuition": "Think of it like keeping active tools on your workbench and storing secondary tools on nearby shelves.",
-          "deep": "The allocator manages intermediate states across fast GPU memory and host memory tiers to keep time to first frame low. It dynamically materializes key layers based on branch access patterns without exhausting VRAM. This prevents cache eviction while guaranteeing bitwise-exact restoration across model calls.",
-          "mechanism": "Balances cached states across memory tiers to optimize restore latency.",
-          "constraint": "Transfer speeds are limited by host-to-device PCIe bandwidth."
+          "plainName": "routing data traffic",
+          "plain": "The system plans exact paths for data movement within and between processing cores.",
+          "intuition": "Designing conveyor belts between workstations to ensure parts arrive precisely when needed.",
+          "deep": "The data movement level schedules explicit DMA transfers and router hops across the interconnect network. It optimizes communication schedules to hide latency behind active computation, preventing interconnect congestion from stalling the spatial fabric during execution.",
+          "mechanism": "Schedules explicit data routing and DMA transfers across the mesh.",
+          "constraint": "Interconnect bandwidth sets an upper bound on communication throughput."
         },
         {
           "id": "n5",
           "layer": "l3",
-          "label": "Replay Worker",
+          "label": "Hardware Lowering",
           "badge": "WORKER",
           "tone": "core",
           "crux": false,
-          "plainName": "Replay Execution Engine",
-          "plain": "Executes minimal recomputation passes over logged inputs to reconstruct target states.",
-          "intuition": "Think of it like fast-forwarding a digital tape directly to your bookmarked snapshot.",
-          "deep": "The execution engine executes reconstructed contexts using the point-and-branch API to feed autoregressive world models. It runs minimal recomputation passes only over the necessary window defined by the dependency triangle. This enables low-latency evaluation of counterfactual actions without replaying from root.",
-          "mechanism": "Reconstructs target hidden states through fast localized GPU forward passes.",
-          "constraint": "Recomputation latency increases slightly with larger model layer counts."
+          "plainName": "metalium instruction generation",
+          "plain": "Lowering translates movement and compute plans into concrete instructions for target chips.",
+          "intuition": "Translating logistics schedules into exact button presses on the assembly line machines.",
+          "deep": "The hardware level lowering stage emits low level commands for the Metalium interface on target silicon. It configures vector engines and synchronization barriers to execute the spatial dataflow graph.",
+          "mechanism": "Translates planned flows into concrete hardware instructions.",
+          "constraint": "Target architecture quirks dictate final instruction scheduling limits."
         },
         {
           "id": "n6",
           "layer": "l4",
-          "label": "Input Log Store",
+          "label": "Mesh Execution",
           "badge": "STORAGE",
           "tone": "outcome",
           "crux": false,
-          "plainName": "Input Delta Logger",
-          "plain": "Stores lightweight single-tensor inputs for every committed simulation step.",
-          "intuition": "Think of it like writing down concise bullet points in a diary instead of filming full videos.",
-          "deep": "The system writes a single compact input tensor log for every committed step rather than full attention tables. This lightweight record provides complete inputs for exact recomputation when executing a non-linear rollback. It drastically reduces persistent storage footprint compared to saving raw key-value cache structures.",
-          "mechanism": "Persists minimal input tensors per chunk for deterministic replay.",
-          "constraint": "Requires sequential write access to host storage logs."
-        },
-        {
-          "id": "n7",
-          "layer": "l4",
-          "label": "Bitwise Cache",
-          "badge": "CACHE",
-          "tone": "outcome",
-          "crux": false,
-          "plainName": "Bitwise Cache Store",
-          "plain": "Holds bitwise-exact state snapshots for fast-path state restoration.",
-          "intuition": "Think of it like a high-speed polaroid photo stack ready for instant viewing.",
-          "deep": "To minimize latency during frequent rewinds, selected intermediate hidden states are cached across memory tiers. This delivers bitwise-exact restoration without introducing numerical drift or quality degradation. If memory pressure rises, cached states drop safely because the input log can regenerate them on demand.",
-          "mechanism": "Provides immediate bit-level state matches for frequent rewind targets.",
-          "constraint": "Cache eviction requires recalculation from the input log."
+          "plainName": "spatial core processing",
+          "plain": "The accelerator executes the compiled instructions across the mesh to deliver high performance.",
+          "intuition": "Running the fully staffed factory smoothly to deliver finished products on schedule.",
+          "deep": "The Tensix mesh processes the workload in a spatial dataflow execution model. Matrix engine native workloads achieve peak throughput comparable to vendor libraries, while memory bound operations are routed to appropriate hardware tiers based on structural fit.",
+          "mechanism": "Executes compiled spatial dataflow graphs across accelerator cores.",
+          "constraint": "Non matrix workloads may underperform compared to specialized cache hierarchies."
         }
       ],
       "edges": [
         {
           "from": "n1",
           "to": "n2",
-          "label": "dispatches rewind",
+          "label": "transforms",
           "effect": "flow"
         },
         {
           "from": "n2",
           "to": "n3",
-          "label": "queries bounds",
+          "label": "partitions",
           "effect": "flow"
         },
         {
           "from": "n3",
           "to": "n4",
-          "label": "allocates tiers",
-          "effect": "flow"
-        },
-        {
-          "from": "n3",
-          "to": "n6",
-          "label": "reads input logs",
+          "label": "routes data",
           "effect": "flow"
         },
         {
           "from": "n4",
           "to": "n5",
-          "label": "feeds execution",
-          "effect": "flow"
-        },
-        {
-          "from": "n6",
-          "to": "n5",
-          "label": "supplies tensors",
+          "label": "compiles",
           "effect": "flow"
         },
         {
           "from": "n5",
-          "to": "n7",
-          "label": "restores state",
+          "to": "n6",
+          "label": "executes",
           "effect": "flow"
         },
         {
-          "from": "n4",
+          "from": "n3",
           "to": "n6",
           "label": "cascades",
           "effect": "inhibit"
@@ -197,185 +162,157 @@
         "n3",
         "n4",
         "n5",
-        "n7"
+        "n6"
       ],
       "explain": {
-        "oneLine": "Everett enables instant, exact historical state rollbacks in generative world models by logging minimal input tensors and recomputing intermediate boundaries.",
-        "analogy": "Think of it like saving a video game with a text log of your button presses instead of recording full high-definition video frames of every second.",
-        "flowSummary": "Simulators trigger non-linear rewinds by submitting action requests to the router. The core engine calculates the fixed dependency span to reconstruct needed state from logged input tensors rather than massive caches. Finally, execution workers restore bitwise-exact hidden states with low latency.",
+        "oneLine": "A new compiler lifts standard loop code onto spatial chips automatically.",
+        "analogy": "Think of it like upgrading an old hand-built assembly line into an automated factory where blueprints are instantly parsed, materials are portioned into local bins, and conveyor belts sync every workstation automatically.",
+        "flowSummary": "The compilation flow starts by ingesting annotated loop code and lifting scalar operations into tensor representations. It then partitions data across the core mesh, plans network routing, lowers instructions to metal level commands, and executes spatial dataflow processing.",
         "flowPhases": [
           {
-            "title": "Receiving branching simulation requests",
+            "title": "Ingesting and lifting source code loops",
             "nodeIds": [
               "n1",
               "n2"
             ],
-            "detail": "When evaluating alternative actions in autoregressive world models, callers trigger a non-linear rollback to explore branching outcomes. The entry layer coordinates incoming requests with malleable replay plans, scheduling forward execution alongside fast history jumps without crashing active inference streams."
+            "detail": "The compilation pipeline begins by accepting annotated loop code containing OpenMP or OpenACC pragmas. The parser extracts iteration spaces and dependency structures, feeding them into the tensor representation engine. This stage lifts traditional scalar operations into structured multi dimensional tensor forms, enabling clean algebraic transformations without altering original source logic."
           },
           {
-            "title": "Calculating dependency bounds and logs",
+            "title": "Partitioning shards and planning routing",
             "nodeIds": [
               "n3",
               "n4"
             ],
-            "detail": "Instead of caching massive key-value cache state, the control engine isolates a dependency triangle bounded by network depth. It records a compact input tensor log and orchestrates memory allocation across dynamic memory tiers to prep fast recomputation without blowing past VRAM limits."
+            "detail": "At the control layer, the compiler assigns data shards to physical cores across the spatial mesh. Shard allocation balances local scratchpad capacities before handing off to the data movement planner. This routing phase schedules explicit DMA transfers and router hops to prevent interconnect congestion across the processor fabric."
           },
           {
-            "title": "Replaying tensors and caching states",
+            "title": "Lowering instructions and executing mesh processing",
             "nodeIds": [
               "n5",
-              "n6",
-              "n7"
+              "n6"
             ],
-            "detail": "The execution engine processes recomputation via the point-and-branch API to achieve bitwise-exact restoration with minimal time to first frame latency. By storing cached intermediate hidden states, the system guarantees zero compounding drift across complex simulation paths."
+            "detail": "The final phases translate execution plans into low level Metalium commands for target silicon. The Tensix mesh then runs the spatial dataflow graph, delivering high throughput on matrix workloads while verifying hardware instruction correctness across all active cores."
           }
         ],
-        "whyCare": "It lets AI simulators explore thousands of alternate decisions in real time without crashing under massive memory costs."
+        "whyCare": "Engineers can run existing high performance computing codes on new hardware architectures without rewriting everything by hand."
       },
       "glossary": [
         {
-          "term": "autoregressive world models",
-          "def": "Generative models that act as physical or game simulators by predicting future frames based on past sequence history.",
+          "term": "tensor representation",
+          "def": "An abstraction level that elevates scalar loop operations into multi dimensional tensor forms for algebraic optimization.",
           "aka": [
-            "world models"
+            "tensor level"
           ]
         },
         {
-          "term": "non-linear rollback",
-          "def": "Jumping backward to arbitrary previous history points to evaluate alternate action choices.",
+          "term": "shard level",
+          "def": "The compilation phase that partitions data tensors and determines which physical cores hold specific shards.",
           "aka": [
-            "rollback",
-            "rewinds"
+            "shard allocation"
           ]
         },
         {
-          "term": "key-value cache",
-          "def": "Cached attention key and value states saved during transformer forward passes to accelerate future token generation.",
+          "term": "data movement level",
+          "def": "The subsystem stage that plans exact router hops and DMA transfers within and between processor cores.",
           "aka": [
-            "KV cache",
-            "KV caches",
-            "historical KV caches"
+            "data movement plan"
           ]
         },
         {
-          "term": "dependency triangle",
-          "def": "The bounded set of layer inputs required to reconstruct past hidden states without replaying from sequence start.",
+          "term": "hardware level lowering",
+          "def": "The translation step that converts abstract execution plans into concrete low level commands for target silicon.",
           "aka": [
-            "dependency span"
+            "lowering stage"
           ]
         },
         {
-          "term": "bitwise-exact restoration",
-          "def": "Recreating historical model states with zero numerical variance or lossy compression artifacts.",
+          "term": "Metalium interface",
+          "def": "The bare metal programming interface used to control hardware execution units directly on accelerator chips.",
           "aka": [
-            "bitwise-exact",
-            "bitwise restoration"
+            "metal level commands"
           ]
         },
         {
-          "term": "time to first frame",
-          "def": "The elapsed latency between triggering a historical branch rewind and rendering the first new generated frame.",
+          "term": "OpenMP",
+          "def": "Standard compiler directives added to legacy Fortran and C code to designate parallel execution loops.",
           "aka": [
-            "TTFF"
+            "OpenACC pragmas"
           ]
         },
         {
-          "term": "input tensor log",
-          "def": "A minimal record saving only single input vectors per chunk rather than massive intermediate layer caches.",
+          "term": "scratchpad memory",
+          "def": "High speed local memory buffers on individual processor cores used to store active data shards.",
           "aka": [
-            "minimal input tensor",
-            "input tensor"
+            "local scratchpad"
           ]
         },
         {
-          "term": "intermediate hidden states",
-          "def": "Internal representations generated at intermediate transformer layers during neural network processing.",
+          "term": "spatial dataflow",
+          "def": "An execution paradigm where computations flow across a physical grid of processing elements.",
           "aka": [
-            "hidden states"
+            "dataflow execution model"
           ]
         },
         {
-          "term": "memory tiers",
-          "def": "Hierarchical memory organization balancing high-speed GPU VRAM and larger host RAM storage.",
+          "term": "matrix engine",
+          "def": "Dedicated hardware arithmetic units optimized for matrix multiplication and high throughput tensor math.",
           "aka": [
-            "memory tiering",
-            "tiered memory"
+            "matrix workloads"
           ]
         },
         {
-          "term": "point-and-branch API",
-          "def": "An application interface allowing interactive applications to trigger arbitrary state jumps and fork simulation branches.",
+          "term": "DMA transfer",
+          "def": "Hardware-managed data movement operations that transfer memory blocks without CPU intervention.",
           "aka": [
-            "branching API"
+            "direct memory access"
           ]
         },
         {
-          "term": "liveness control",
-          "def": "Explicit memory management signals that discard abandoned history branches to reclaim system RAM.",
+          "term": "interconnect network",
+          "def": "The on-chip communication fabric that routes data packets between different processing cores.",
           "aka": [
-            "liveness management"
+            "router hops"
           ]
         },
         {
-          "term": "malleable replay plans",
-          "def": "Dynamic execution schedules that weave recomputation tasks alongside standard forward model generation.",
+          "term": "iteration space",
+          "def": "The mathematical domain of loop index values analyzed by the compiler for parallel execution opportunities.",
           "aka": [
-            "replay plans"
+            "dependency structures"
           ]
         },
         {
-          "term": "forward generation",
-          "def": "Standard sequential token or frame generation proceeding forward through time.",
+          "term": "abstract syntax tree",
+          "def": "A tree representation of source code structure used during initial language parsing and analysis.",
           "aka": [
-            "forward execution"
-          ]
-        },
-        {
-          "term": "chunk granularity",
-          "def": "Grouping generation steps into discrete fixed-length time windows for logging and state checkpointing.",
-          "aka": [
-            "chunk boundaries"
-          ]
-        },
-        {
-          "term": "compounding drift",
-          "def": "Accumulated numerical errors that distort simulation physics when using approximate history compaction.",
-          "aka": [
-            "drift accumulation"
-          ]
-        },
-        {
-          "term": "history depth",
-          "def": "The total number of past generation steps recorded in a simulation session.",
-          "aka": [
-            "history span"
+            "parser"
           ]
         }
       ],
       "stress": {
-        "label": "What if rewind depth exceeds VRAM cache?",
+        "label": "What if interconnect bandwidth saturates during routing?",
         "targetNode": "n4",
         "path": [
           "n4",
-          "n6",
-          "n5"
+          "n3",
+          "n6"
         ],
         "outcome": "contained",
-        "detail": "When memory pressure saturates fast cache tiers, the system drops cached intermediate states. The execution worker regenerates required states on demand from the compact input tensor log without breaking exact fidelity."
+        "detail": "Data movement congestion triggers routing backpressure, which the scheduler mitigates by reordering DMA transfers to maintain core pipeline feeding."
       }
     },
     {
       "type": "crux",
-      "title": "Is Bounded State Restoration Ready for Scale?",
-      "narration": "Ava: Does this bitwise exact state restoration mean engineers can finally build infinitely branching real time world simulators for self driving cars?\nBrian: It proves exact state rewind works cleanly without quality drift, but overall throughput still depends heavily on model depth and chunk sizes.\nAva: So when running massive multi agent simulations with unpredictable branching, recomputation bounds could still hit severe hardware bottlenecks down the road.\nBrian: Precisely <short pause> it elegantly solves historical state retention on single servers, but distributed scale and multi node coordination remain completely unproven.",
+      "title": "Will this compiler run legacy code without rewriting?",
+      "narration": "Ava: Does this compilation pipeline really run legacy loop code on spatial chips without manual tuning?\nBrian: Unmodified loops with minor pragma annotations achieve performance close to hand-written kernels on target hardware.\nAva: That sounds impressive, but what's the catch with non-matrix workloads like element-wise operations?\nBrian: The catch is that strided data movements still run better on traditional CPUs or GPUs, so hardware fit determines where it wins.",
       "i18n": {
-        "zh-CN": "Ava: 这种精确的按位状态恢复，是否意味着我们终于能为自动驾驶构建无限分支的实时世界模拟器了？\nBrian: 它证明了精确的状态回溯不会引发质量漂移，但整体吞吐量依然高度依赖于模型深度与数据块的大小。\nAva: 也就是说，在进行具有不可预测分支的大规模多智能体模拟时，重算瓶颈未来可能依然会拖后腿。\nBrian: 确实如此 <short pause> 它在单服务器上优雅地解决了历史状态留存问题，但分布式扩展与多节点协作仍未经验证。"
+        "zh-CN": "Ava: 这套编译管线真能不经人工调优，就把那些老掉牙的循环代码直接跑在空间芯片上？\nBrian: 对啊，只要稍微加点 pragma 注解，不用改动原循环，性能就能逼近手写内核。\nAva: 听着是挺牛的，但像元素级运算这种非矩阵的工作负载，里面有什么坑吗？\nBrian: 坑就在于跳跃式的数据搬运还是老式 CPU 或 GPU 更擅长，所以说到底还得看硬件跟任务搭不搭。"
       },
       "verdict": {
         "level": "promising",
-        "stage": 1,
-        "headline": "Bitwise exact and fast — but currently evaluated on single-node research setups.",
-        "why": "Everett demonstrates bitwise accuracy and huge memory efficiency gains across three model families, but live multi-node scale performance remains unproven."
+        "stage": 2,
+        "headline": "Real runtime performance on spatial silicon — but architecture fit matters.",
+        "why": "Evaluated successfully on physical chips, though performance varies heavily depending on whether the workload matches matrix engine strengths."
       },
       "maturity": {
         "rungs": [
@@ -385,156 +322,157 @@
           "4 · Multi-Region Prod",
           "5 · Battle-Tested Scale"
         ],
-        "activeRung": 1,
-        "evidenceNote": "Single-server benchmarks across three generative model families"
+        "activeRung": 2,
+        "evidenceNote": "Evaluated on Wormhole and Blackhole silicon across Berkeley Dwarfs benchmarks."
       },
       "claimCheck": {
-        "claim": "Provides bitwise-exact rollback to any historical boundary with constant latency and elevenfold faster initial frame delivery.",
-        "shown": "Demonstrated on single-node GPU systems running game exploration, driving safety, and robotics manipulation models.",
-        "missing": "Multi-node distributed serving validation under dynamic web-scale traffic and multi-tenant isolation."
+        "claim": "Compiling annotated legacy HPC loops matches hand written kernel performance on spatial accelerators.",
+        "shown": "Demonstrated successful compilation and execution of unmodified loops on Wormhole and Blackhole chips achieving competitive throughput on matrix workloads.",
+        "missing": "Broad production deployment across diverse large scale supercomputing centers remains to be proven."
       },
       "watch": {
-        "up": "An open-source runtime release with multi-GPU distributed cluster scheduling benchmarks.",
-        "down": "Severe interconnect bottlenecks occurring when host-to-device streaming falls behind under high rewind frequencies."
+        "up": "Independent research groups successfully compile full production climate codes onto spatial chips with zero manual tuning.",
+        "down": "Complex loop dependency patterns routinely force developers back to manual bare metal Metalium rewrites."
       },
-      "caveat": "While theoretical recomputation bounds hold across deep models, host PCIe bandwidth limitations can constrain throughput during bursty, chaotic branching scenarios."
+      "caveat": "While matrix workloads match top GPU performance, element wise and strided operations still favor traditional architectures."
     },
     {
       "type": "advantage",
-      "title": "What this means for you",
-      "narration": "Ava: If you're building video world models today, holding full key value memory arrays for every historical decision path is officially dead.\nBrian: Engineers should transition to logging compact input tensors and reconstructing intermediate hidden layers dynamically using bounded dependency spans.\nAva: Infrastructure leads will love seeing GPU memory consumption drop by orders of magnitude while keeping historical branch options active.\nBrian: Just remember to audit your branch access patterns <short pause> because ultra frequent rewinds will still test your host memory transfer speeds.",
+      "title": "What this means for your architecture stack",
+      "narration": "Ava: It's time to stop rewriting HPC loops for custom spatial accelerator chips by hand.\nBrian: Exactly, because writing bare-metal code is a massive bottleneck that stops teams from adopting high-efficiency hardware.\nAva: Instead of manual rewrites, engineers can now use annotation compilers to lift loop codes into tensor representations automatically.\nBrian: That shifts engineering focus from low-level register hacking to verifying hardware execution fit and memory layout across the mesh.",
       "i18n": {
-        "zh-CN": "Ava: 现在要是还想搞视频世界模型，把每个历史决策路径的完整KV缓存全存着，这招彻底过时了。\nBrian: 工程师得赶紧换个思路，改成记录精简的输入张量，然后用有限的依赖范围动态重建中间隐藏层。\nAva: 基础设施主管看到GPU显存直接暴跌好几个数量级，同时还能保留所有历史分支选项，绝对会乐坏的。\nBrian: 不过记得顺手查一下你的分支访问模式 <short pause> 因为频繁回溯对宿主机的内存传输带宽还是个不小的考验。"
+        "zh-CN": "Ava: 咱真不能再手写重构那些高性能计算的循环代码来适配各种定制的空间加速芯片了。\nBrian: 可不是嘛，搞这种底层裸机代码简直是个无底洞，直接把大家用高效硬件的积极性全给卡死了。\nAva: 现在好啦，工程师不用再人工去改了，直接用注解编译器就能自动把循环代码转成张量表达。\nBrian: 这样一来，大家的精力总算能从抠寄存器这种破事儿里解放出来，转而去检查网格间的硬件匹配度和内存布局了。"
       },
       "actionability": "watchlist",
       "directions": [
         {
           "persona": "01 · Distributed Sys Eng",
           "oldWay": {
-            "headline": "Retaining Full KV Cache History",
+            "headline": "Manual bare-metal code rewrites",
             "steps": [
-              "Action rewind request",
-              "VRAM memory exhaustion",
-              "System crash or latency spike"
+              "Port legacy loops",
+              "Hand-tune Metalium APIs",
+              "Debug core sync bugs"
             ],
-            "friction": "Storing complete key-value state for every branch path exhausts GPU memory within seconds of video generation."
+            "friction": "Wastes engineering months on manual hardware porting instead of algorithmic improvements."
           },
           "newWay": {
-            "headline": "Input Logging with Bounded Recompute",
+            "headline": "Automated tensor compilation",
             "steps": [
-              "Branch API call",
-              "Bounded dependency triangle",
-              "Bitwise exact state restoration"
+              "Annotate pragmas",
+              "Lift to tensor graph",
+              "Verify mesh execution"
             ],
-            "delta": "Up to elevenfold reduction in time to first frame and expanded historical state depth."
+            "delta": "Achieves near hand-written kernel performance with a fraction of the code lines."
           },
-          "diffExplainer": "Holding raw attention tables for every historical choice gets cooked by memory limits almost instantly. Logging minimal inputs and reconstructing bounded intermediate frames lets your pipeline branch endlessly on standard hardware.",
+          "diffExplainer": "Manual rewrites get completely cooked by architectural complexity. Automated compilation lets you target spatial chips instantly.",
           "blueprint": {
-            "move": "Audit your generative serving stack to replace static KV cache snapshotting with minimal input tensor logging.",
-            "metric": "Historical state capacity gain (states per GB)",
-            "guardrail": "Apply when: building non-linear video or robotics simulators · Skip/Watch out when: workloads are strictly sequential forward streams"
+            "move": "Audit existing Fortran and C codebases for standard parallel loop pragmas before testing compiler offload.",
+            "metric": "Code line reduction ratio",
+            "guardrail": "Apply when workloads are matrix-native · Skip out when algorithms rely heavily on irregular strided memory access."
           }
         },
         {
           "persona": "02 · SRE & On-Call Lead",
           "oldWay": {
-            "headline": "Full Checkpoint Replay on Rewind",
+            "headline": "Opaque hardware failure triage",
             "steps": [
-              "Simulation rollback",
-              "Replay from root checkpoint",
-              "Unpredictable tail latency"
+              "Detect core stalls",
+              "Trace custom assembly",
+              "Guess routing bottlenecks"
             ],
-            "friction": "Replaying generation from distant root checkpoints causes severe latency spikes that scale with history depth."
+            "friction": "Spends hours isolating low level spatial deadlock conditions across custom accelerator cores."
           },
           "newWay": {
-            "headline": "Tiered Cache Materialization",
+            "headline": "Structured routing monitoring",
             "steps": [
-              "Rewind trigger",
-              "Fetch tiered hidden state",
-              "Constant-time frame response"
+              "Monitor mesh traffic",
+              "Inspect shard metrics",
+              "Isolate stall zones"
             ],
-            "delta": "Latency independent of history length with guaranteed bitwise state fidelity."
+            "delta": "Provides clear visibility into data movement bottlenecks and core execution health."
           },
-          "diffExplainer": "Replaying from distant root checkpoints destroys real-time response guarantees as simulation history grows. Dynamic tiering keeps key intermediate states ready so rollback latency stays flat regardless of history length.",
+          "diffExplainer": "Chasing raw assembly ghosts gets exhausting fast. Structured routing telemetry cuts your incident triage time in half.",
           "blueprint": {
-            "move": "Set latency SLO alerts based on time to first frame during state rewinds rather than average generation throughput.",
-            "metric": "Mean time to first frame (TTFF in ms)",
-            "guardrail": "Apply when: interactive simulation latency SLA is under 500ms · Skip/Watch out when: host memory transfer bandwidth is saturated"
+            "move": "Establish baseline metrics for core utilization and interconnect traffic before deploying spatial compiled binaries.",
+            "metric": "Interconnect stall percentage",
+            "guardrail": "Apply when monitoring multi-node core meshes · Skip out during initial single-node sandbox testing."
           }
         },
         {
           "persona": "03 · Platform FinOps",
           "oldWay": {
-            "headline": "Over-provisioning VRAM for State",
+            "headline": "Homogeneous GPU overprovisioning",
             "steps": [
-              "Scale memory footprint",
-              "Allocate high-memory GPU nodes",
-              "Soaring cluster infrastructure cost"
+              "Rent standard GPUs",
+              "Accept high idle costs",
+              "Ignore spatial chips"
             ],
-            "friction": "Teams over-provision expensive GPU nodes simply to hold idle historical cache state during complex branching runs."
+            "friction": "Locks infrastructure budgets into expensive traditional hardware while ignoring energy-efficient accelerators."
           },
           "newWay": {
-            "headline": "Host-Tiered Memory Offload",
+            "headline": "Targeted accelerator placement",
             "steps": [
-              "Offload input tensors to RAM",
-              "Dynamic GPU materialization",
-              "Maximized GPU compute density"
+              "Benchmark workloads",
+              "Route matrix tasks",
+              "Optimize power draw"
             ],
-            "delta": "Reduces VRAM memory overhead per active simulation branch."
+            "delta": "Lowers operational compute costs by leveraging energy-efficient spatial silicon for eligible tasks."
           },
-          "diffExplainer": "Paying premium GPU prices just to store stagnant historical KV cache gets cooked by monthly host bills. Offloading input logs to cheap system memory frees up precious VRAM for active tensor compute.",
+          "diffExplainer": "Overpaying for standard GPUs on matrix tasks drains budgets. Smart workload placement lets you capture efficiency gains.",
           "blueprint": {
-            "move": "Reallocate cluster budget from VRAM capacity toward fast host RAM and PCIe gen five interconnects.",
-            "metric": "Cost per simulation branch (dollars per hour)",
-            "guardrail": "Apply when: GPU VRAM utilization exceeds 90 percent on historical caches · Skip/Watch out when: host RAM access latency bottlenecks GPU workers"
+            "move": "Evaluate workload profiles to route matrix-heavy compute tasks to spatial accelerators while keeping strided tasks on CPUs.",
+            "metric": "Compute cost per FLOP",
+            "guardrail": "Apply when scaling training clusters · Skip out on highly irregular legacy codebases without pragma support."
           }
         }
       ],
-      "tldr": "By replacing massive KV cache storage with minimal input logging and bounded recomputation, Everett makes interactive world model simulation scalable."
+      "tldr": "Automated compilers bridge legacy loop code to spatial chips, unlocking high performance without manual rewrites."
     }
   ],
   "faq": [
     {
-      "q": "What problem does Everett solve in world model serving?",
-      "a": "Generative world models require frequent rollbacks to test alternate actions. Previous serving systems either ran out of GPU VRAM by storing full historical KV caches or suffered massive latency spikes by replaying generation from scratch."
+      "q": "How does the compilation pipeline handle legacy C and Fortran code?",
+      "a": "It ingests existing loops annotated with standard OpenMP or OpenACC pragmas and parses them into structured tensor representations."
     },
     {
-      "q": "How does Everett achieve bitwise-exact state restoration?",
-      "a": "Instead of using lossy compression, Everett identifies a fixed dependency triangle across neural network layers. It logs a compact input tensor per chunk and recomputes exact intermediate hidden states on demand."
+      "q": "Why is mapping code to Tensix core meshes traditionally difficult?",
+      "a": "Because developers must manually manage tiling, data movement, synchronization, and core placement across an unconventional spatial architecture."
     },
     {
-      "q": "What performance gains were demonstrated in the research?",
-      "a": "The system lowered mean time to first frame (TTFF) during rollbacks by up to elevenfold while holding twenty-four to over fourteen hundred times more historical video states within the same memory footprint."
+      "q": "What are the primary performance limitations of this compiler?",
+      "a": "Workloads dominated by element-wise operations or strided data movement do not match the efficiency of matrix-native tasks and may run better on traditional CPUs or GPUs."
     },
     {
-      "q": "What are the main hardware constraints when deploying Everett?",
-      "a": "Because Everett offloads logged inputs and intermediate states across memory tiers, throughput relies heavily on host-to-device PCIe bandwidth during bursty, high-frequency state rewinds."
+      "q": "What hardware accelerators were used to evaluate this compilation system?",
+      "a": "The researchers evaluated the pipeline on Tenstorrent Wormhole and Blackhole accelerator silicon."
     }
   ],
   "quality": {
-    "score": 94,
-    "scoreBefore": 94,
-    "revised": false,
-    "steps": [],
+    "score": 89,
+    "scoreBefore": 79,
+    "revised": true,
+    "steps": [
+      "editor1:11"
+    ],
     "errors": [],
     "warnings": [
-      "exp.grade",
-      "exp.oneLine-grade",
+      "exp.deep-thin",
+      "exp.deep-thin",
+      "gloss.box-thin",
       "voice.contractions",
-      "voice.contractions",
-      "voice.grade",
       "voice.contractions"
     ]
   },
-  "id": "2026-12-25T12-59",
-  "generatedAt": "2026-12-25T12:59:28.038Z",
+  "id": "2026-12-25T13-55",
+  "generatedAt": "2026-12-25T13:55:59.533Z",
   "domain": "cloud",
   "source": {
-    "title": "Everett: Exact and Efficient State Restoration for Autoregressive World Models — arXiv cs.DC",
-    "url": "https://arxiv.org/abs/2612.40198"
+    "title": "From Pragmas to Tensix: Compiling OpenMP and OpenACC HPC codes for Tenstorrent accelerators — arXiv cs.DC",
+    "url": "https://arxiv.org/abs/2612.39925"
   },
-  "image": "episodes/cloud/img/dyn-2026-12-25T12-59.jpg",
-  "imageRemote": "https://upload.wikimedia.org/wikipedia/commons/c/c5/MEGWARE.CLIC.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail_unscaled",
-  "imageSourceId": "wiki:MEGWARE.CLIC.jpg",
-  "imageAlt": "Wikipedia (Computer cluster): Set of computers configured in a distributed computing system"
+  "image": "episodes/cloud/img/dyn-2026-12-25T13-55.jpg",
+  "imageRemote": "https://upload.wikimedia.org/wikipedia/commons/b/b9/C4004_two_lines.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail_unscaled",
+  "imageSourceId": "wiki:C4004_two_lines.jpg",
+  "imageAlt": "Wikipedia (Microprocessor): Computer processor contained on an integrated-circuit chip"
 }

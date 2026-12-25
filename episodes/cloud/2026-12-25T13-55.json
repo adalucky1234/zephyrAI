@@ -1,0 +1,478 @@
+{
+  "headline": "Compiling HPC Loops for Tenstorrent Accelerators",
+  "scenes": [
+    {
+      "type": "system",
+      "title": "Compiling OpenMP to Tensix Core Mesh",
+      "narration": "Ava: Today we're looking at how researchers lift legacy Fortran and C loops onto Tenstorrent accelerator chips without rewriting code by hand.\nBrian: That's a huge pain point because these chips use an unconventional spatial dataflow architecture built from a mesh of Tensix cores.\nAva: Right, and this new compilation pipeline solves it by taking annotated loop codes and lifting them into a tensor representation.\nBrian: Exactly, mapping out what's computed, which cores hold data, and how data moves across the mesh to hit near vendor performance.",
+      "i18n": {
+        "zh-CN": "Ava: 咱们今天聊聊，研究人员是怎么把那些老掉牙的 Fortran 和 C 语言循环，直接塞进 Tenstorrent 加速卡里跑的，关键还不用手去重写代码。\nBrian: 这绝对是个大痛点啊，毕竟这些芯片走的是非传统的空间数据流架构，全靠一堆 Tensix 核心拼成个网格。\nAva: 对对，所以这套全新的编译管线就派上用场了，它能把加了注释的循环代码直接转成张量表达。\nBrian: 没跑，就是把计算内容、哪个核心存数据，还有数据怎么在网格里穿梭全给规划明白了，最后跑出来的性能直逼官方水平。<short pause>"
+      },
+      "hook": "A new compilation pipeline bridges legacy HPC code to spatial Tensix mesh architectures.",
+      "signals": [],
+      "layers": [
+        {
+          "id": "l1",
+          "label": "Edge & Traffic",
+          "boundary": false
+        },
+        {
+          "id": "l2",
+          "label": "Control & Routing Plane",
+          "boundary": true
+        },
+        {
+          "id": "l3",
+          "label": "Compute Execution",
+          "boundary": false
+        },
+        {
+          "id": "l4",
+          "label": "State, WAL & Consensus",
+          "boundary": false
+        }
+      ],
+      "nodes": [
+        {
+          "id": "n1",
+          "layer": "l1",
+          "label": "OpenMP Loop Input",
+          "badge": "CLIENT",
+          "tone": "input",
+          "crux": false,
+          "plainName": "annotated loop code",
+          "plain": "Developers annotate existing C or Fortran loops with standard directives for parallel execution.",
+          "intuition": "Think of dropping raw blueprints into an automated factory intake slot to prepare them for assembly.",
+          "deep": "The compilation pipeline ingests source files containing OpenMP or OpenACC pragmas. These annotations designate loop parallelism and data sharing intentions without rewriting low level routines. The parser extracts iteration spaces and dependency structures to form an abstract syntax tree suitable for tensor transformation.",
+          "mechanism": "Parses pragmas and extracts loop iteration spaces.",
+          "constraint": "Requires valid loop annotations to identify parallel regions."
+        },
+        {
+          "id": "n2",
+          "layer": "l1",
+          "label": "Tensor Representation",
+          "badge": "ROUTER",
+          "tone": "core",
+          "crux": false,
+          "plainName": "higher level abstraction",
+          "plain": "The compiler turns standard loop iterations into an explicit tensor level form.",
+          "intuition": "It is like sorting messy book chapters into tidy groups before putting them on shelves.",
+          "deep": "At the tensor level, scalar loop operations elevate into a tensor representation. This uncouples mathematical intent from specific hardware instructions, enabling algebraic transformations across diverse workloads.",
+          "mechanism": "Lifts scalar operations into multi dimensional tensor forms.",
+          "constraint": "Complex loop-carried dependencies can limit tensorization scope."
+        },
+        {
+          "id": "n3",
+          "layer": "l2",
+          "label": "Shard Allocation",
+          "badge": "CONSENSUS",
+          "tone": "lever",
+          "crux": true,
+          "plainName": "core data mapping",
+          "plain": "The compiler chooses which physical cores hold specific data pieces across the core mesh.",
+          "intuition": "It is like assigning set store rooms to workers so they do not bump into each other.",
+          "deep": "Shard level analysis partitions tensors and distributes them across the spatial mesh of Tensix cores. This phase calculates memory footprints per core, balancing local scratchpad capacities against communication overhead. Poor shard allocation creates severe memory bottlenecks and idle execution units across the processor.",
+          "mechanism": "Partitions tensors and maps data placement onto individual cores.",
+          "constraint": "Scratchpad memory limits constrain maximum shard sizes per core."
+        },
+        {
+          "id": "n4",
+          "layer": "l2",
+          "label": "Data Movement Plan",
+          "badge": "EDGE",
+          "tone": "guard",
+          "crux": false,
+          "plainName": "routing data traffic",
+          "plain": "The system plans exact paths for data movement within and between processing cores.",
+          "intuition": "Designing conveyor belts between workstations to ensure parts arrive precisely when needed.",
+          "deep": "The data movement level schedules explicit DMA transfers and router hops across the interconnect network. It optimizes communication schedules to hide latency behind active computation, preventing interconnect congestion from stalling the spatial fabric during execution.",
+          "mechanism": "Schedules explicit data routing and DMA transfers across the mesh.",
+          "constraint": "Interconnect bandwidth sets an upper bound on communication throughput."
+        },
+        {
+          "id": "n5",
+          "layer": "l3",
+          "label": "Hardware Lowering",
+          "badge": "WORKER",
+          "tone": "core",
+          "crux": false,
+          "plainName": "metalium instruction generation",
+          "plain": "Lowering translates movement and compute plans into concrete instructions for target chips.",
+          "intuition": "Translating logistics schedules into exact button presses on the assembly line machines.",
+          "deep": "The hardware level lowering stage emits low level commands for the Metalium interface on target silicon. It configures vector engines and synchronization barriers to execute the spatial dataflow graph.",
+          "mechanism": "Translates planned flows into concrete hardware instructions.",
+          "constraint": "Target architecture quirks dictate final instruction scheduling limits."
+        },
+        {
+          "id": "n6",
+          "layer": "l4",
+          "label": "Mesh Execution",
+          "badge": "STORAGE",
+          "tone": "outcome",
+          "crux": false,
+          "plainName": "spatial core processing",
+          "plain": "The accelerator executes the compiled instructions across the mesh to deliver high performance.",
+          "intuition": "Running the fully staffed factory smoothly to deliver finished products on schedule.",
+          "deep": "The Tensix mesh processes the workload in a spatial dataflow execution model. Matrix engine native workloads achieve peak throughput comparable to vendor libraries, while memory bound operations are routed to appropriate hardware tiers based on structural fit.",
+          "mechanism": "Executes compiled spatial dataflow graphs across accelerator cores.",
+          "constraint": "Non matrix workloads may underperform compared to specialized cache hierarchies."
+        }
+      ],
+      "edges": [
+        {
+          "from": "n1",
+          "to": "n2",
+          "label": "transforms",
+          "effect": "flow"
+        },
+        {
+          "from": "n2",
+          "to": "n3",
+          "label": "partitions",
+          "effect": "flow"
+        },
+        {
+          "from": "n3",
+          "to": "n4",
+          "label": "routes data",
+          "effect": "flow"
+        },
+        {
+          "from": "n4",
+          "to": "n5",
+          "label": "compiles",
+          "effect": "flow"
+        },
+        {
+          "from": "n5",
+          "to": "n6",
+          "label": "executes",
+          "effect": "flow"
+        },
+        {
+          "from": "n3",
+          "to": "n6",
+          "label": "cascades",
+          "effect": "inhibit"
+        }
+      ],
+      "flow": [
+        "n1",
+        "n2",
+        "n3",
+        "n4",
+        "n5",
+        "n6"
+      ],
+      "explain": {
+        "oneLine": "A new compiler lifts standard loop code onto spatial chips automatically.",
+        "analogy": "Think of it like upgrading an old hand-built assembly line into an automated factory where blueprints are instantly parsed, materials are portioned into local bins, and conveyor belts sync every workstation automatically.",
+        "flowSummary": "The compilation flow starts by ingesting annotated loop code and lifting scalar operations into tensor representations. It then partitions data across the core mesh, plans network routing, lowers instructions to metal level commands, and executes spatial dataflow processing.",
+        "flowPhases": [
+          {
+            "title": "Ingesting and lifting source code loops",
+            "nodeIds": [
+              "n1",
+              "n2"
+            ],
+            "detail": "The compilation pipeline begins by accepting annotated loop code containing OpenMP or OpenACC pragmas. The parser extracts iteration spaces and dependency structures, feeding them into the tensor representation engine. This stage lifts traditional scalar operations into structured multi dimensional tensor forms, enabling clean algebraic transformations without altering original source logic."
+          },
+          {
+            "title": "Partitioning shards and planning routing",
+            "nodeIds": [
+              "n3",
+              "n4"
+            ],
+            "detail": "At the control layer, the compiler assigns data shards to physical cores across the spatial mesh. Shard allocation balances local scratchpad capacities before handing off to the data movement planner. This routing phase schedules explicit DMA transfers and router hops to prevent interconnect congestion across the processor fabric."
+          },
+          {
+            "title": "Lowering instructions and executing mesh processing",
+            "nodeIds": [
+              "n5",
+              "n6"
+            ],
+            "detail": "The final phases translate execution plans into low level Metalium commands for target silicon. The Tensix mesh then runs the spatial dataflow graph, delivering high throughput on matrix workloads while verifying hardware instruction correctness across all active cores."
+          }
+        ],
+        "whyCare": "Engineers can run existing high performance computing codes on new hardware architectures without rewriting everything by hand."
+      },
+      "glossary": [
+        {
+          "term": "tensor representation",
+          "def": "An abstraction level that elevates scalar loop operations into multi dimensional tensor forms for algebraic optimization.",
+          "aka": [
+            "tensor level"
+          ]
+        },
+        {
+          "term": "shard level",
+          "def": "The compilation phase that partitions data tensors and determines which physical cores hold specific shards.",
+          "aka": [
+            "shard allocation"
+          ]
+        },
+        {
+          "term": "data movement level",
+          "def": "The subsystem stage that plans exact router hops and DMA transfers within and between processor cores.",
+          "aka": [
+            "data movement plan"
+          ]
+        },
+        {
+          "term": "hardware level lowering",
+          "def": "The translation step that converts abstract execution plans into concrete low level commands for target silicon.",
+          "aka": [
+            "lowering stage"
+          ]
+        },
+        {
+          "term": "Metalium interface",
+          "def": "The bare metal programming interface used to control hardware execution units directly on accelerator chips.",
+          "aka": [
+            "metal level commands"
+          ]
+        },
+        {
+          "term": "OpenMP",
+          "def": "Standard compiler directives added to legacy Fortran and C code to designate parallel execution loops.",
+          "aka": [
+            "OpenACC pragmas"
+          ]
+        },
+        {
+          "term": "scratchpad memory",
+          "def": "High speed local memory buffers on individual processor cores used to store active data shards.",
+          "aka": [
+            "local scratchpad"
+          ]
+        },
+        {
+          "term": "spatial dataflow",
+          "def": "An execution paradigm where computations flow across a physical grid of processing elements.",
+          "aka": [
+            "dataflow execution model"
+          ]
+        },
+        {
+          "term": "matrix engine",
+          "def": "Dedicated hardware arithmetic units optimized for matrix multiplication and high throughput tensor math.",
+          "aka": [
+            "matrix workloads"
+          ]
+        },
+        {
+          "term": "DMA transfer",
+          "def": "Hardware-managed data movement operations that transfer memory blocks without CPU intervention.",
+          "aka": [
+            "direct memory access"
+          ]
+        },
+        {
+          "term": "interconnect network",
+          "def": "The on-chip communication fabric that routes data packets between different processing cores.",
+          "aka": [
+            "router hops"
+          ]
+        },
+        {
+          "term": "iteration space",
+          "def": "The mathematical domain of loop index values analyzed by the compiler for parallel execution opportunities.",
+          "aka": [
+            "dependency structures"
+          ]
+        },
+        {
+          "term": "abstract syntax tree",
+          "def": "A tree representation of source code structure used during initial language parsing and analysis.",
+          "aka": [
+            "parser"
+          ]
+        }
+      ],
+      "stress": {
+        "label": "What if interconnect bandwidth saturates during routing?",
+        "targetNode": "n4",
+        "path": [
+          "n4",
+          "n3",
+          "n6"
+        ],
+        "outcome": "contained",
+        "detail": "Data movement congestion triggers routing backpressure, which the scheduler mitigates by reordering DMA transfers to maintain core pipeline feeding."
+      }
+    },
+    {
+      "type": "crux",
+      "title": "Will this compiler run legacy code without rewriting?",
+      "narration": "Ava: Does this compilation pipeline really run legacy loop code on spatial chips without manual tuning?\nBrian: Unmodified loops with minor pragma annotations achieve performance close to hand-written kernels on target hardware.\nAva: That sounds impressive, but what's the catch with non-matrix workloads like element-wise operations?\nBrian: The catch is that strided data movements still run better on traditional CPUs or GPUs, so hardware fit determines where it wins.",
+      "i18n": {
+        "zh-CN": "Ava: 这套编译管线真能不经人工调优，就把那些老掉牙的循环代码直接跑在空间芯片上？\nBrian: 对啊，只要稍微加点 pragma 注解，不用改动原循环，性能就能逼近手写内核。\nAva: 听着是挺牛的，但像元素级运算这种非矩阵的工作负载，里面有什么坑吗？\nBrian: 坑就在于跳跃式的数据搬运还是老式 CPU 或 GPU 更擅长，所以说到底还得看硬件跟任务搭不搭。"
+      },
+      "verdict": {
+        "level": "promising",
+        "stage": 2,
+        "headline": "Real runtime performance on spatial silicon — but architecture fit matters.",
+        "why": "Evaluated successfully on physical chips, though performance varies heavily depending on whether the workload matches matrix engine strengths."
+      },
+      "maturity": {
+        "rungs": [
+          "1 · Architecture Paper",
+          "2 · Single-Node Bench",
+          "3 · Open Runtime",
+          "4 · Multi-Region Prod",
+          "5 · Battle-Tested Scale"
+        ],
+        "activeRung": 2,
+        "evidenceNote": "Evaluated on Wormhole and Blackhole silicon across Berkeley Dwarfs benchmarks."
+      },
+      "claimCheck": {
+        "claim": "Compiling annotated legacy HPC loops matches hand written kernel performance on spatial accelerators.",
+        "shown": "Demonstrated successful compilation and execution of unmodified loops on Wormhole and Blackhole chips achieving competitive throughput on matrix workloads.",
+        "missing": "Broad production deployment across diverse large scale supercomputing centers remains to be proven."
+      },
+      "watch": {
+        "up": "Independent research groups successfully compile full production climate codes onto spatial chips with zero manual tuning.",
+        "down": "Complex loop dependency patterns routinely force developers back to manual bare metal Metalium rewrites."
+      },
+      "caveat": "While matrix workloads match top GPU performance, element wise and strided operations still favor traditional architectures."
+    },
+    {
+      "type": "advantage",
+      "title": "What this means for your architecture stack",
+      "narration": "Ava: It's time to stop rewriting HPC loops for custom spatial accelerator chips by hand.\nBrian: Exactly, because writing bare-metal code is a massive bottleneck that stops teams from adopting high-efficiency hardware.\nAva: Instead of manual rewrites, engineers can now use annotation compilers to lift loop codes into tensor representations automatically.\nBrian: That shifts engineering focus from low-level register hacking to verifying hardware execution fit and memory layout across the mesh.",
+      "i18n": {
+        "zh-CN": "Ava: 咱真不能再手写重构那些高性能计算的循环代码来适配各种定制的空间加速芯片了。\nBrian: 可不是嘛，搞这种底层裸机代码简直是个无底洞，直接把大家用高效硬件的积极性全给卡死了。\nAva: 现在好啦，工程师不用再人工去改了，直接用注解编译器就能自动把循环代码转成张量表达。\nBrian: 这样一来，大家的精力总算能从抠寄存器这种破事儿里解放出来，转而去检查网格间的硬件匹配度和内存布局了。"
+      },
+      "actionability": "watchlist",
+      "directions": [
+        {
+          "persona": "01 · Distributed Sys Eng",
+          "oldWay": {
+            "headline": "Manual bare-metal code rewrites",
+            "steps": [
+              "Port legacy loops",
+              "Hand-tune Metalium APIs",
+              "Debug core sync bugs"
+            ],
+            "friction": "Wastes engineering months on manual hardware porting instead of algorithmic improvements."
+          },
+          "newWay": {
+            "headline": "Automated tensor compilation",
+            "steps": [
+              "Annotate pragmas",
+              "Lift to tensor graph",
+              "Verify mesh execution"
+            ],
+            "delta": "Achieves near hand-written kernel performance with a fraction of the code lines."
+          },
+          "diffExplainer": "Manual rewrites get completely cooked by architectural complexity. Automated compilation lets you target spatial chips instantly.",
+          "blueprint": {
+            "move": "Audit existing Fortran and C codebases for standard parallel loop pragmas before testing compiler offload.",
+            "metric": "Code line reduction ratio",
+            "guardrail": "Apply when workloads are matrix-native · Skip out when algorithms rely heavily on irregular strided memory access."
+          }
+        },
+        {
+          "persona": "02 · SRE & On-Call Lead",
+          "oldWay": {
+            "headline": "Opaque hardware failure triage",
+            "steps": [
+              "Detect core stalls",
+              "Trace custom assembly",
+              "Guess routing bottlenecks"
+            ],
+            "friction": "Spends hours isolating low level spatial deadlock conditions across custom accelerator cores."
+          },
+          "newWay": {
+            "headline": "Structured routing monitoring",
+            "steps": [
+              "Monitor mesh traffic",
+              "Inspect shard metrics",
+              "Isolate stall zones"
+            ],
+            "delta": "Provides clear visibility into data movement bottlenecks and core execution health."
+          },
+          "diffExplainer": "Chasing raw assembly ghosts gets exhausting fast. Structured routing telemetry cuts your incident triage time in half.",
+          "blueprint": {
+            "move": "Establish baseline metrics for core utilization and interconnect traffic before deploying spatial compiled binaries.",
+            "metric": "Interconnect stall percentage",
+            "guardrail": "Apply when monitoring multi-node core meshes · Skip out during initial single-node sandbox testing."
+          }
+        },
+        {
+          "persona": "03 · Platform FinOps",
+          "oldWay": {
+            "headline": "Homogeneous GPU overprovisioning",
+            "steps": [
+              "Rent standard GPUs",
+              "Accept high idle costs",
+              "Ignore spatial chips"
+            ],
+            "friction": "Locks infrastructure budgets into expensive traditional hardware while ignoring energy-efficient accelerators."
+          },
+          "newWay": {
+            "headline": "Targeted accelerator placement",
+            "steps": [
+              "Benchmark workloads",
+              "Route matrix tasks",
+              "Optimize power draw"
+            ],
+            "delta": "Lowers operational compute costs by leveraging energy-efficient spatial silicon for eligible tasks."
+          },
+          "diffExplainer": "Overpaying for standard GPUs on matrix tasks drains budgets. Smart workload placement lets you capture efficiency gains.",
+          "blueprint": {
+            "move": "Evaluate workload profiles to route matrix-heavy compute tasks to spatial accelerators while keeping strided tasks on CPUs.",
+            "metric": "Compute cost per FLOP",
+            "guardrail": "Apply when scaling training clusters · Skip out on highly irregular legacy codebases without pragma support."
+          }
+        }
+      ],
+      "tldr": "Automated compilers bridge legacy loop code to spatial chips, unlocking high performance without manual rewrites."
+    }
+  ],
+  "faq": [
+    {
+      "q": "How does the compilation pipeline handle legacy C and Fortran code?",
+      "a": "It ingests existing loops annotated with standard OpenMP or OpenACC pragmas and parses them into structured tensor representations."
+    },
+    {
+      "q": "Why is mapping code to Tensix core meshes traditionally difficult?",
+      "a": "Because developers must manually manage tiling, data movement, synchronization, and core placement across an unconventional spatial architecture."
+    },
+    {
+      "q": "What are the primary performance limitations of this compiler?",
+      "a": "Workloads dominated by element-wise operations or strided data movement do not match the efficiency of matrix-native tasks and may run better on traditional CPUs or GPUs."
+    },
+    {
+      "q": "What hardware accelerators were used to evaluate this compilation system?",
+      "a": "The researchers evaluated the pipeline on Tenstorrent Wormhole and Blackhole accelerator silicon."
+    }
+  ],
+  "quality": {
+    "score": 89,
+    "scoreBefore": 79,
+    "revised": true,
+    "steps": [
+      "editor1:11"
+    ],
+    "errors": [],
+    "warnings": [
+      "exp.deep-thin",
+      "exp.deep-thin",
+      "gloss.box-thin",
+      "voice.contractions",
+      "voice.contractions"
+    ]
+  },
+  "id": "2026-12-25T13-55",
+  "generatedAt": "2026-12-25T13:55:59.533Z",
+  "domain": "cloud",
+  "source": {
+    "title": "From Pragmas to Tensix: Compiling OpenMP and OpenACC HPC codes for Tenstorrent accelerators — arXiv cs.DC",
+    "url": "https://arxiv.org/abs/2612.39925"
+  },
+  "image": "episodes/cloud/img/dyn-2026-12-25T13-55.jpg",
+  "imageRemote": "https://upload.wikimedia.org/wikipedia/commons/b/b9/C4004_two_lines.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail_unscaled",
+  "imageSourceId": "wiki:C4004_two_lines.jpg",
+  "imageAlt": "Wikipedia (Microprocessor): Computer processor contained on an integrated-circuit chip"
+}
