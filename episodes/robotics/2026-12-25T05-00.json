@@ -1,0 +1,536 @@
+{
+  "headline": "Spectral Latent World Models Unlock Cadence-Flexible Planning",
+  "scenes": [
+    {
+      "type": "system",
+      "title": "Continuous Temporal Basis Trajectory Pipeline",
+      "narration": "Ava: Standard robot world models are locked to fixed time steps. <short pause> If your controller needs faster updates, you end up interpolating intermediate states and accumulating latent drift.\nBrian: That's where spectral latent world models change the equation. Instead of predicting step by step, they emit continuous trajectory curves using frequency transform coefficients.\nAva: Exactly. Now a controller can query any sub-step timestamp with a single mathematical readout at identical compute cost.\nBrian: It speeds up trajectory planning three point six times while maintaining accuracy across fine control cadences. <short pause> The temporal grid problem is solved.",
+      "i18n": {
+        "zh-CN": "Ava: 现在那些机器人世界模型啊，全被死死锁死在固定的时间步上。<short pause>要是控制器想提高刷新率吧，就只能去插值算中间状态，结果隐状态漂移越积越多。\nBrian: 所以说，频域隐式世界模型这局棋就给盘活了。它不搞一步步硬预测，而是直接用频率变换系数来输出连续的轨迹曲线。\nAva: 可不嘛。这样一来，控制器只要用数学公式扫一眼，就能随时随地揪出任意子步骤的时间戳，算力消耗还一点没变。\nBrian: 轨迹规划直接快了3.6倍，精细控制的节奏也稳得一批，没掉链子。<short pause>时间网格这块硬骨头，总算彻底啃下来了。"
+      },
+      "hook": "Standard world models break when forced off their fixed temporal grid, but emitting continuous DCT curves enables sub-step replanning at zero extra compute cost.",
+      "signals": [
+        {
+          "value": "3.6x",
+          "label": "Planning compute speedup"
+        },
+        {
+          "value": "+5.8 pp",
+          "label": "Replanning accuracy gain over baseline"
+        }
+      ],
+      "layers": [
+        {
+          "id": "l1",
+          "label": "Sensors & Proprioception",
+          "boundary": false
+        },
+        {
+          "id": "l2",
+          "label": "World Model & Planning",
+          "boundary": true
+        },
+        {
+          "id": "l3",
+          "label": "Visuomotor Policy",
+          "boundary": false
+        },
+        {
+          "id": "l4",
+          "label": "1kHz Safety & Actuation",
+          "boundary": false
+        }
+      ],
+      "nodes": [
+        {
+          "id": "n1",
+          "layer": "l1",
+          "label": "Raw Camera Frame Stream",
+          "badge": "SENSOR",
+          "tone": "input",
+          "crux": false,
+          "plainName": "incoming camera feeds",
+          "plain": "Captures video frames from visual sensors at full camera frequency.",
+          "intuition": "Like recording high-speed video so the system never misses a split-second change in direction.",
+          "deep": "Captures high-frequency sensory inputs before feeding them to downstream representations in the visuomotor control loop. Standard systems drop raw frames to match a rigid frameskip grid, missing subtle movement cues. By preserving every frame for feature extraction, the system avoids temporal aliasing. Controls engineers must audit sensor jitter to ensure incoming data feeds the spectral latent world model cleanly without phase delays.",
+          "mechanism": "Ingests raw visual frames continuously to preserve sub-frame temporal signals.",
+          "constraint": "Raw video feeds generate high memory throughput that can overload memory buffers."
+        },
+        {
+          "id": "n2",
+          "layer": "l1",
+          "label": "Discrete State Encoder",
+          "badge": "WORLD MODEL",
+          "tone": "core",
+          "crux": false,
+          "plainName": "state feature extractor",
+          "plain": "Maps visual images into compact mathematical feature vectors.",
+          "intuition": "Converts heavy image files into compact summaries that describe where objects are located.",
+          "deep": "Maps high-dimensional visual frames into a compact latent space trajectory representation. Standard architectures pass these vectors directly into an autoregressive predictor that steps forward at fixed intervals. When real-time execution demands sub-step replanning, discrete state representations force linear interpolation between steps, causing control instability. Engineers check feature alignment across spatial boundaries to guarantee encoding fidelity.",
+          "mechanism": "Encodes image observations into compact latent state representations for spatial reasoning.",
+          "constraint": "High compression ratios can erase small obstacles from the latent spatial mapping."
+        },
+        {
+          "id": "n3",
+          "layer": "l2",
+          "label": "Spectral DCT Head",
+          "badge": "WORLD MODEL",
+          "tone": "lever",
+          "crux": true,
+          "plainName": "continuous temporal generator",
+          "plain": "Predicts future robot movements as a smooth temporal math curve instead of separate step hops.",
+          "intuition": "Instead of taking separate snapshot predictions, it draws one smooth curve through time that can be read anywhere.",
+          "deep": "Generates future latent states by outputting temporal dct coefficients across a continuous temporal basis. Rather than relying on an autoregressive predictor locked to a frameskip grid, one-shot chunk prediction emits the entire trajectory curve in a single pass. This continuous representation enables sub-step replanning at any arbitrary clock frequency without retraining the trunk. Practitioners evaluate frequency truncations to ensure fast model convergence during planning iterations.",
+          "mechanism": "Projects future latent states into frequency domain curves for smooth trajectory evaluation.",
+          "constraint": "Complex trajectory dynamics require higher coefficient orders, increasing compute overhead."
+        },
+        {
+          "id": "n4",
+          "layer": "l2",
+          "label": "Continuous Readout",
+          "badge": "WORLD MODEL",
+          "tone": "core",
+          "crux": false,
+          "plainName": "instant time query",
+          "plain": "Reads the exact predicted physical state at any microsecond delay requested by the controller.",
+          "intuition": "Reads out any point along the predicted trajectory curve without having to recalculate earlier steps.",
+          "deep": "Evaluates the continuous spectral curves via inverse-transform readout to retrieve latent states at exact timestamps. This decouples world model inference from the specific actuator command cadence used by low-level controllers. By offering true cadence-flexible planning, the system supports variable control clocks seamlessly. Engineers must monitor transform latency to verify real-time guarantees during rapid trajectory adjustments.",
+          "mechanism": "Computes precise latent states for any arbitrary time offset via matrix inverse transform.",
+          "constraint": "Inverse matrix computations can introduce numerical precision errors at fine evaluation steps."
+        },
+        {
+          "id": "n5",
+          "layer": "l3",
+          "label": "Variable Cadence Planner",
+          "badge": "VLA POLICY",
+          "tone": "core",
+          "crux": false,
+          "plainName": "flexible path search",
+          "plain": "Searches potential action trajectories using a flexible cross-entropy search loop.",
+          "intuition": "Tries out hundreds of prospective steering paths at whatever rate the dynamic situation requires.",
+          "deep": "Optimizes motor control sequences using a cross-entropy method planner operating across flexible lookahead windows. By evaluating action-prefix latents on demand, the planner maintains continuous state tracking even under fluctuating control cadences. Standard planners degrade when forced off their training clock, but continuous spectral evaluation preserves scoring precision. Practitioners must calibrate target candidate counts to balance optimization speed against trajectory optimality.",
+          "mechanism": "Evaluates prospective action candidate paths against continuous target trajectory curves.",
+          "constraint": "Large candidate sampling populations increase trajectory search latency under tight time windows."
+        },
+        {
+          "id": "n6",
+          "layer": "l4",
+          "label": "High Frequency Safety",
+          "badge": "1KHZ SAFETY",
+          "tone": "outcome",
+          "crux": false,
+          "plainName": "fast safety filter",
+          "plain": "Converts planned path trajectories into rapid physical motor commands with safety checks.",
+          "intuition": "Sends high-speed corrections to the physical motors while making sure movements stay within safe physical bounds.",
+          "deep": "Translates optimal latent trajectories into motor torque targets while enforcing safety bounds on the actuator command cadence. A stationarity scoring deadline ensures that receding horizon planning does not trigger physical control lag or motor oscillations. This architecture decouples high-level reasoning from high-speed physical execution. Engineers must audit torque limits to prevent hardware saturation during sudden emergency maneuvers.",
+          "mechanism": "Dispatches real-time motor commands while executing high-rate physical safety validation.",
+          "constraint": "Mechanical motor thermal bounds strictly cap peak torque outputs during continuous operation."
+        }
+      ],
+      "edges": [
+        {
+          "from": "n1",
+          "to": "n2",
+          "label": "streams frames",
+          "effect": "flow"
+        },
+        {
+          "from": "n2",
+          "to": "n3",
+          "label": "encodes states",
+          "effect": "flow"
+        },
+        {
+          "from": "n3",
+          "to": "n4",
+          "label": "emits DCT curve",
+          "effect": "flow"
+        },
+        {
+          "from": "n4",
+          "to": "n5",
+          "label": "queries latents",
+          "effect": "flow"
+        },
+        {
+          "from": "n5",
+          "to": "n6",
+          "label": "issues actions",
+          "effect": "flow"
+        },
+        {
+          "from": "n3",
+          "to": "n6",
+          "label": "bounds acceleration",
+          "effect": "inhibit"
+        },
+        {
+          "from": "n1",
+          "to": "n3",
+          "label": "cascades",
+          "effect": "inhibit"
+        },
+        {
+          "from": "n4",
+          "to": "n6",
+          "label": "cascades",
+          "effect": "inhibit"
+        }
+      ],
+      "flow": [
+        "n1",
+        "n2",
+        "n3",
+        "n4",
+        "n5",
+        "n6"
+      ],
+      "explain": {
+        "oneLine": "Predicting future robot trajectories as continuous mathematical curves allows controllers to change replanning speeds without losing accuracy or wasting compute.",
+        "analogy": "Think of it like replacing a flipbook animation with a continuous vector video line that you can pause and inspect at any exact millisecond without blurring.",
+        "flowSummary": "Raw camera frames enter a discrete encoder that passes state vectors to a spectral DCT head. By emitting full future curves rather than discrete step hops, a continuous readout feeds path search algorithms at any replanning cadence before motor safety limits are applied.",
+        "flowPhases": [
+          {
+            "title": "Visual State Encoding",
+            "nodeIds": [
+              "n1",
+              "n2"
+            ],
+            "detail": "Raw image frames stream into the processing pipeline within the visuomotor control loop. The discrete state encoder transforms visual inputs into a compact latent space trajectory representation. Rather than discarding intermediate data across a rigid frameskip grid, all visual observations are preserved for spatial temporal alignment, passing clean feature states downstream for continuous trajectory forecasting."
+          },
+          {
+            "title": "Spectral Trajectory Generation",
+            "nodeIds": [
+              "n3",
+              "n4"
+            ],
+            "detail": "The spectral dct head replaces traditional autoregressive predictor stepping by executing one-shot chunk prediction over a continuous temporal basis. Generating temporal dct coefficients creates a continuous temporal curve. The continuous readout module uses inverse-transform readout to query exact state vectors at any time offset, enabling cadence-flexible planning without rounding errors."
+          },
+          {
+            "title": "Cadence-Flexible Control Output",
+            "nodeIds": [
+              "n5",
+              "n6"
+            ],
+            "detail": "The cross-entropy method planner evaluates action-prefix latents against the continuous target trajectory curve. The high frequency safety module validates planned motor commands against a stationarity scoring deadline before dispatching outputs at the required actuator command cadence, preventing torque saturation during high-speed physical control maneuvers."
+          }
+        ],
+        "whyCare": "Robots will react faster to sudden obstacles because physical controllers can update path plans on fine microsecond clocks without running expensive neural net passes."
+      },
+      "glossary": [
+        {
+          "term": "spectral latent world model",
+          "def": "A predictive neural network that represents future hidden robot states as continuous mathematical frequency curves rather than discrete time steps.",
+          "aka": [
+            "spectral wm",
+            "spectral world model"
+          ]
+        },
+        {
+          "term": "discrete cosine transform",
+          "def": "A mathematical technique that expresses a sequence of data points as a sum of cosine functions at different frequencies.",
+          "aka": [
+            "dct",
+            "dct coefficients"
+          ]
+        },
+        {
+          "term": "frameskip grid",
+          "def": "A fixed temporal sampling rate that forces world models to skip frames and emit predictions only at predefined interval boundaries.",
+          "aka": [
+            "frameskip",
+            "frame grid"
+          ]
+        },
+        {
+          "term": "continuous temporal basis",
+          "def": "A mathematical foundation allowing state trajectory curves to be sampled and evaluated at any continuous time offset.",
+          "aka": [
+            "temporal basis",
+            "continuous basis"
+          ]
+        },
+        {
+          "term": "inverse-transform readout",
+          "def": "A fast matrix lookup operation that reconstructs precise hidden state values at any desired millisecond offset along a predicted trajectory.",
+          "aka": [
+            "inverse transform",
+            "inverse readout"
+          ]
+        },
+        {
+          "term": "cadence-flexible planning",
+          "def": "The ability of a robot motion controller to change its path replanning frequency dynamically without retraining its predictive world model.",
+          "aka": [
+            "cadence flexibility",
+            "variable cadence"
+          ]
+        },
+        {
+          "term": "autoregressive predictor",
+          "def": "A model structure that generates future states step by step, using previous output steps as inputs for subsequent predictions.",
+          "aka": [
+            "autoregressive model",
+            "autoregressive prediction"
+          ]
+        },
+        {
+          "term": "temporal dct coefficients",
+          "def": "Frequency domain parameters that encode the entire future shape of a trajectory curve into a compact set of numbers.",
+          "aka": [
+            "dct trajectory",
+            "spectral representation"
+          ]
+        },
+        {
+          "term": "sub-step replanning",
+          "def": "Evaluating and adjusting robot movement paths at finer time resolutions than the primary visual observation clock.",
+          "aka": [
+            "fine-cadence replanning",
+            "sub-frame replanning"
+          ]
+        },
+        {
+          "term": "latent space trajectory",
+          "def": "The continuous path traced by compressed feature vectors through a neural network's hidden representation space over time.",
+          "aka": [
+            "latent dynamics",
+            "latent trajectory"
+          ]
+        },
+        {
+          "term": "action-prefix latents",
+          "def": "Predicted state feature vectors associated with a specific sequence of proposed control actions.",
+          "aka": [
+            "action prefix",
+            "action latents"
+          ]
+        },
+        {
+          "term": "stationarity scoring deadline",
+          "def": "A fixed time window constraint that prevents planning evaluation targets from shifting and causing control instabilities.",
+          "aka": [
+            "stationary deadline",
+            "receding deadline"
+          ]
+        },
+        {
+          "term": "visuomotor control loop",
+          "def": "The real-time feedback loop connecting visual camera inputs directly to physical motor torque actions.",
+          "aka": [
+            "visuomotor policy",
+            "visuomotor control"
+          ]
+        },
+        {
+          "term": "cross-entropy method planner",
+          "def": "An optimization algorithm that iteratively samples and refines candidate action sequences to find optimal robot paths.",
+          "aka": [
+            "cem planner",
+            "cem search"
+          ]
+        },
+        {
+          "term": "one-shot chunk prediction",
+          "def": "Generating a complete multi-step trajectory sequence in a single forward model pass rather than sequential steps.",
+          "aka": [
+            "chunk prediction",
+            "one-shot trajectory"
+          ]
+        },
+        {
+          "term": "actuator command cadence",
+          "def": "The physical clock rate at which target torque or position updates are dispatched to motor controllers.",
+          "aka": [
+            "actuation frequency",
+            "actuation cadence"
+          ]
+        }
+      ],
+      "stress": {
+        "label": "What if camera frame drops disrupt DCT alignment?",
+        "targetNode": "n3",
+        "path": [
+          "n1",
+          "n3",
+          "n4",
+          "n6"
+        ],
+        "outcome": "contained",
+        "detail": "Sensory frame drops degrade high-frequency DCT coefficient accuracy in the continuous temporal basis. The continuous readout module falls back to last-known smooth curve states while the safety filter clamps motor torques."
+      }
+    },
+    {
+      "type": "crux",
+      "title": "Is cadence-flexible planning ready for real factories?",
+      "narration": "Ava: Predictable benchmark gains look impressive, <short pause> leading baseline models by nearly six percentage points when replanning every single frame.\nBrian: The core trick is one-shot chunk prediction. Emitting the full continuous temporal curve in one forward pass removes the computational bottleneck of autoregressive loops.\nAva: But remember, these tests ran in physics simulations. <short pause> Real cameras suffer from frame drops, lighting shifts, and physical sensor jitter.\nBrian: Right. Until we see this running on physical arms handling unpredictable contact dynamics, it remains a promising algorithmic breakthrough.",
+      "i18n": {
+        "zh-CN": "Ava: 在基准测试中，这项技术的表现非常亮眼，<short pause> 在逐帧重规划的场景下比基线模型高出了将近六个百分点。\nBrian: 其核心诀窍在于单次分块预测。通过在一次前向传播中输出完整的连续时间曲线，直接绕开了自回归循环的计算瓶颈。\nAva: 但需要提醒的是，目前的数据全部来自物理仿真环境。<short pause> 真实世界里的摄像头会存在掉帧、光照变化和物理传感器抖动。\nBrian: 没错。在看到它跑在处理复杂物理接触的真实机械臂上之前，这依然是一项前景广阔的算法突破。"
+      },
+      "verdict": {
+        "level": "promising",
+        "stage": 1,
+        "headline": "Algorithmic leap proven in simulation — real hardware sensor noise remains unproven.",
+        "why": "Spectral world models solve fixed temporal grid lock in simulation, but physical sensor jitter and non-rigid collisions are not yet verified."
+      },
+      "maturity": {
+        "rungs": [
+          "1 · Physics Sim Only",
+          "2 · Lab Demo",
+          "3 · Warehouse Pilot",
+          "4 · Untethered Fleet",
+          "5 · Safety-Certified"
+        ],
+        "activeRung": 1,
+        "evidenceNote": "Simulated benchmark suite, +5.8 pp gain, 3.6x planner speedup"
+      },
+      "claimCheck": {
+        "claim": "Spectral world models enable continuous latent trajectory prediction for flexible-cadence robot planning without performance loss.",
+        "shown": "Simulated benchmark evaluations demonstrated a five point eight percentage point lead over standard autoregressive baselines during fine-cadence replanning, alongside three point six times faster planning compute.",
+        "missing": "Validation on real-world hardware under noisy physical sensor latency and real-time physical disturbance."
+      },
+      "watch": {
+        "up": "Independent benchmark replication on physical hardware across varied robotic manipulation tasks.",
+        "down": "Failure of continuous DCT trajectory representations under high-dimensional real-world visual dynamic shifts."
+      },
+      "caveat": "Physics simulation benchmarks do not reproduce real-world visual frame drops, physical contact noise, or actuator backlash."
+    },
+    {
+      "type": "advantage",
+      "title": "What continuous temporal world models change for you",
+      "narration": "Ava: For controls engineers, discrete state stepping is officially outdated. <short pause> Building world models around continuous temporal bases prevents control lag when switching replanning rates.\nBrian: Operations teams should track this for high-speed pick and place tasks, where variable latency usually forces safety derating on factory floors.\nAva: And hardware architects need to prepare for model architectures optimized for fast frequency domain transforms rather than simple matrix multiplication loops.\nBrian: Watch for real-world hardware deployment benchmarks over the next year. <short pause> That will prove if continuous trajectory curves survive noisy sensor physics.",
+      "i18n": {
+        "zh-CN": "Ava: 对于控制工程师来说，离散的时间步长迭代已经落伍了。<short pause> 基于连续时间基底构建世界模型，可以避免切换重规划频率时的控制延迟。\nBrian: 自动化运维团队应当密切关注这项技术在高速拾取场景的应用，过去动态延迟常常被迫降低工厂机器人的运行速度。\nAva: 硬件架构师则需要准备优化专为快速频域变换设计的模型架构，而不是传统的单纯矩阵乘法循环。\nBrian: 接下来一年要重点观察它在真实硬件上的部署表现。<short pause> 这将验证连续轨迹曲线能否经受住真实传感器物理噪声的检验。"
+      },
+      "actionability": "watchlist",
+      "directions": [
+        {
+          "persona": "01 · Controls & VLA Eng",
+          "oldWay": {
+            "headline": "Fixed Frameskip Latent Predictors",
+            "steps": [
+              "Fixed step grid inference",
+              "Sub-step rounding drift",
+              "Autoregressive compute bottleneck"
+            ],
+            "friction": "Forces controllers to round fine timing queries, causing position drift during high-speed replanning."
+          },
+          "newWay": {
+            "headline": "Continuous Spectral Latent World Models",
+            "steps": [
+              "One-shot trajectory emission",
+              "Continuous temporal basis readout",
+              "Cadence-flexible sub-step query"
+            ],
+            "delta": "Maintains policy success across fine replanning cadences while cutting planning compute 3.6x."
+          },
+          "diffExplainer": "The old way gets trapped rounding off-grid state queries to fixed step boundaries, creating accumulative spatial error. The continuous spectral move emits a smooth math curve that can be queried at any exact millisecond without drift.",
+          "blueprint": {
+            "move": "Audit existing world model inference code for temporal step rounding and test continuous DCT basis representations.",
+            "metric": "Off-grid latent readout error and CEM planning latency",
+            "guardrail": "Apply when: designing high-frequency replanning controllers · Skip/Watch out when: physical sensor latency exceeds half the control frame window"
+          }
+        },
+        {
+          "persona": "02 · Automation Ops Lead",
+          "oldWay": {
+            "headline": "Rigid Rate Safety Derating",
+            "steps": [
+              "Fixed execution cadence",
+              "Latency spike safety halts",
+              "Derated robot motion speed"
+            ],
+            "friction": "Robotics hardware runs below capacity because world models cannot adapt dynamically to clock jitter."
+          },
+          "newWay": {
+            "headline": "Dynamic Cadence Fleet Planning",
+            "steps": [
+              "Flexible replanning clocks",
+              "Real-time state trajectory query",
+              "Adaptive throughput scaling"
+            ],
+            "delta": "Eliminates control drops when compute budgets fluctuate during heavy factory workloads."
+          },
+          "diffExplainer": "Fixed-rate controllers force hardware to drop operating speed whenever onboard compute throttles down. Dynamic continuous queries let the system smoothly adjust update frequencies without stopping cell operations.",
+          "blueprint": {
+            "move": "Track spectral world model hardware trials to identify opportunities for adaptive compute allocation in high-speed cells.",
+            "metric": "Robotic cell pick rate during compute throttle events",
+            "guardrail": "Apply when: managing variable compute allocations · Skip/Watch out when: hardware safety controllers enforce fixed hardware interrupts"
+          }
+        },
+        {
+          "persona": "03 · Hardware Architect",
+          "oldWay": {
+            "headline": "Autoregressive Matrix Accelerators",
+            "steps": [
+              "Sequential token loops",
+              "High memory bandwidth load",
+              "Fixed cadence TPU pipelines"
+            ],
+            "friction": "Sequential step evaluation exhausts memory bandwidth while blocking real-time sub-step control queries."
+          },
+          "newWay": {
+            "headline": "Frequency Domain Trajectory Engine",
+            "steps": [
+              "Direct DCT coefficient compute",
+              "Single-pass inverse transform",
+              "Low latency temporal readout"
+            ],
+            "delta": "Replaces sequential autoregressive evaluation loops with instant parallel frequency transforms."
+          },
+          "diffExplainer": "Autoregressive loops stall custom silicon accelerators with high memory transfer latency for every predicted step. Continuous spectral heads generate full trajectories in a single forward pass, unlocking massive hardware parallelization.",
+          "blueprint": {
+            "move": "Evaluate custom silicon acceleration for parallel inverse DCT transformations in next-generation robot processors.",
+            "metric": "Inverse DCT transform latency per state query",
+            "guardrail": "Apply when: co-designing silicon for embodied world models · Skip/Watch out when: workloads remain strictly autoregressive"
+          }
+        }
+      ],
+      "tldr": "Continuous trajectory representations free robotic world models from rigid time grids, laying the groundwork for resilient, high-speed embodied AI."
+    }
+  ],
+  "faq": [
+    {
+      "q": "What is the core breakthrough of Spectral Latent World Models?",
+      "a": "Spectral world models output continuous temporal curves using Discrete Cosine Transform coefficients in a single forward pass. This allows controllers to query latent states at any fine timestamp without step rounding errors or extra computational cost."
+    },
+    {
+      "q": "Why do standard world models fail during fine-cadence replanning?",
+      "a": "Traditional world models are trained on rigid discrete frameskip grids. When forced to replan on finer clock cycles, controllers must round or interpolate intermediate steps, causing accumulative latent drift and policy failure."
+    },
+    {
+      "q": "How does Spectral WM achieve a 3.6x planning speedup?",
+      "a": "Instead of evaluating candidate trajectories step-by-step through sequential autoregressive prediction loops, Spectral WM emits full trajectory chunks in one shot, significantly reducing forward model passes during path search."
+    },
+    {
+      "q": "What is the main limitation holding back immediate real-world deployment?",
+      "a": "The current evaluation relies entirely on simulated benchmark environments. The model has yet to be proven on physical hardware exposed to real camera frame drops, physical sensor jitter, or complex non-rigid contact dynamics."
+    }
+  ],
+  "quality": {
+    "score": 89,
+    "scoreBefore": 89,
+    "revised": false,
+    "steps": [],
+    "errors": [],
+    "warnings": [
+      "map.label-len",
+      "map.label-len",
+      "map.badge-repeat",
+      "map.edge-len",
+      "exp.oneLine-grade",
+      "gloss.missing-concept",
+      "voice.contractions",
+      "voice.contractions",
+      "voice.contractions"
+    ]
+  },
+  "id": "2026-12-25T05-00",
+  "generatedAt": "2026-12-25T05:00:17.263Z",
+  "domain": "robotics",
+  "source": {
+    "title": "Spectral Latent World Models for Cadence-Flexible Planning — arXiv cs.RO",
+    "url": "https://arxiv.org/abs/2612.37900"
+  },
+  "image": "episodes/robotics/img/photo-04-humanoid-hand.jpg"
+}

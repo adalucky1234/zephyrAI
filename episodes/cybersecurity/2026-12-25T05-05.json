@@ -1,0 +1,521 @@
+{
+  "headline": "Dangling COM Registration Enables Windows Privilege Escalation",
+  "scenes": [
+    {
+      "type": "system",
+      "title": "Windows Dangling COM Registration Execution Flow",
+      "narration": "Ava: Did Microsoft really fix the Dark Elevator privilege escalation bug on the first try?\nBrian: No, security researchers found an incomplete patch where an orphaned registry key still pointed to a non-existent binary path in a shared folder.\nAva: <short pause> So an unprivileged local user could just drop a malicious DLL in that shared folder and wait for a system background task to run it?\nBrian: Exactly, by leveraging custom COM marshaling, the attacker tricks a privileged system service into loading that fake DLL directly into system memory.",
+      "i18n": {
+        "zh-CN": "Ava: 微软在第一次修复 Dark Elevator 提权漏洞时真的解决彻底了吗？\nBrian: 没有，安全研究人员发现补丁并不完整，系统注册表中依然残留了一个指向共享文件夹中不存在文件的孤立项。\nAva: <short pause> 也就是说，没有管理员权限的本地用户只需要在那个共享文件夹里放一个恶意动态链接库，就能等待系统后台任务去加载它？\nBrian: 没错，通过利用自定义 COM 序列化机制，攻击者可以诱导高权限系统服务直接将该伪造文件加载进系统内存中。"
+      },
+      "hook": "An incomplete patch left a system-wide registry key pointing to a missing DLL inside a world-writable path, letting unprivileged users hijack privileged background services.",
+      "signals": [],
+      "layers": [
+        {
+          "id": "l1",
+          "label": "Adversary & Surface",
+          "boundary": false
+        },
+        {
+          "id": "l2",
+          "label": "System Registry & Trust Boundary",
+          "boundary": true
+        },
+        {
+          "id": "l3",
+          "label": "COM Marshaling Core",
+          "boundary": false
+        },
+        {
+          "id": "l4",
+          "label": "Protected SYSTEM Assets",
+          "boundary": false
+        }
+      ],
+      "nodes": [
+        {
+          "id": "n1",
+          "layer": "l1",
+          "label": "Standard User Shell",
+          "badge": "ADVERSARY",
+          "tone": "input",
+          "crux": false,
+          "plainName": "Low Privilege User",
+          "plain": "A standard user or malware process running without administrative rights on the system.",
+          "intuition": "Think of it like a guest in an office building who cannot enter locked rooms on their own.",
+          "deep": "An attacker operating under unprivileged execution targets system service hosts to elevate rights. Without administrative access, the standard user shell relies on inter-process communication channels to request privileged actions. By triggering background tasks, the untrusted caller forces the operating system to resolve registered object identifiers.",
+          "mechanism": "Initiates object creation requests from an unprivileged context.",
+          "constraint": "Restricted by default operating system security boundaries."
+        },
+        {
+          "id": "n2",
+          "layer": "l1",
+          "label": "World Writable Folder",
+          "badge": "SURFACE",
+          "tone": "core",
+          "crux": false,
+          "plainName": "Shared Filesystem Path",
+          "plain": "A public folder on the computer where any user is allowed to create or modify files.",
+          "intuition": "Think of it like a public drop box in the lobby where anyone can leave an envelope.",
+          "deep": "The target payload is placed inside a world-writable directory like ProgramData where standard users hold write rights. Because the directory lacks restrictive access control list policies, any local user can plant a crafted dynamic-link library. This setup sets up binary hijacking when a higher-privilege process attempts to load the missing file.",
+          "mechanism": "Stores the attacker payload in a folder accessible to all local users.",
+          "constraint": "Requires write access permissions for unprivileged local users."
+        },
+        {
+          "id": "n3",
+          "layer": "l2",
+          "label": "Dangling Registry Key",
+          "badge": "TRUST GATE",
+          "tone": "lever",
+          "crux": true,
+          "plainName": "Orphaned System Lookup",
+          "plain": "A system registration entry pointing to a file path that no longer exists.",
+          "intuition": "Think of it like a sign in a building directing visitors to a room that was moved, pointing to an empty hallway.",
+          "deep": "A dangling COM registration exists when a system-wide registry key points to a non-existent binary path inside a shared folder. The class identifier remains exposed to all local callers despite the missing executable file. When activated, the registry resolution mechanism blindly trusts the path specified under the class identifier entry.",
+          "mechanism": "Maps system class requests to a missing binary in a user-controlled directory.",
+          "constraint": "Persists until system administrators manually or automatically clean registry entries."
+        },
+        {
+          "id": "n4",
+          "layer": "l2",
+          "label": "Custom Marshaler Gate",
+          "badge": "TRUST GATE",
+          "tone": "guard",
+          "crux": false,
+          "plainName": "Object Deserializer",
+          "plain": "A mechanism that forces high-privilege services to unpack object data from lower-level users.",
+          "intuition": "Think of it like a mailroom worker who opens packages sent by outside guests and processes their instructions.",
+          "deep": "To bypass standard loading limits, custom marshaling forces a privileged process to deserialize interface pointers from lower-integrity contexts. The custom marshaling routine invokes the object factory, forcing the host to load the missing in-process component. Without validation of the binary signature, the trust gate accepts the malicious file.",
+          "mechanism": "Forces high-integrity processes to instantiate cross-process component references.",
+          "constraint": "Fails to verify digital signatures on loaded shared libraries."
+        },
+        {
+          "id": "n5",
+          "layer": "l3",
+          "label": "Component Object Model",
+          "badge": "CRYPTO",
+          "tone": "core",
+          "crux": false,
+          "plainName": "Windows COM Subsystem",
+          "plain": "The internal system engine that connects programs and loads requested library components.",
+          "intuition": "Think of it like an automated library retrieval arm that fetches whatever book the catalog points to.",
+          "deep": "The component object model runtime instantiates the target class inside the caller host environment. Upon instantiation, the component object model loader loads the dynamic-link library specified in the registry key. This hands full code execution rights to the payload within the context of the calling process.",
+          "mechanism": "Loads and initializes specified shared binaries into process memory.",
+          "constraint": "Executes binaries based strictly on configured registry registry paths."
+        },
+        {
+          "id": "n6",
+          "layer": "l3",
+          "label": "System Service Host",
+          "badge": "DETECTOR",
+          "tone": "core",
+          "crux": false,
+          "plainName": "Privileged System Task",
+          "plain": "A high-level system service running with full administrative control over the machine.",
+          "intuition": "Think of it like the building manager who has master keys to every door.",
+          "deep": "A background system service running under the SYSTEM account receives the marshaled object request. When the system service executes the loaded in-process component, it executes with full administrative tokens. This completes arbitrary code execution within high-integrity memory space.",
+          "mechanism": "Runs background processes under top-level operating system rights.",
+          "constraint": "Loads referenced libraries into its own high-privilege context."
+        },
+        {
+          "id": "n7",
+          "layer": "l4",
+          "label": "SYSTEM Elevation",
+          "badge": "ASSET",
+          "tone": "outcome",
+          "crux": false,
+          "plainName": "Full Administrative Control",
+          "plain": "The attacker gains complete unrestricted access over the operating system and data.",
+          "intuition": "Think of it like gaining master key access to the entire building and all security controls.",
+          "deep": "The final outcome is complete privilege escalation from low user status to administrative system control. The compromise enables persistent access control override and memory inspection. Defenders must clean orphaned registry keys to stop binary hijacking attacks.",
+          "mechanism": "Grants full administrative capabilities to the unprivileged process.",
+          "constraint": "Requires full system remediation to restore security boundaries."
+        }
+      ],
+      "edges": [
+        {
+          "from": "n1",
+          "to": "n2",
+          "label": "plants payload",
+          "effect": "flow"
+        },
+        {
+          "from": "n1",
+          "to": "n4",
+          "label": "triggers marshal",
+          "effect": "flow"
+        },
+        {
+          "from": "n2",
+          "to": "n3",
+          "label": "matches path",
+          "effect": "flow"
+        },
+        {
+          "from": "n3",
+          "to": "n5",
+          "label": "resolves CLSID",
+          "effect": "fault"
+        },
+        {
+          "from": "n4",
+          "to": "n5",
+          "label": "bypasses gate",
+          "effect": "fault"
+        },
+        {
+          "from": "n5",
+          "to": "n6",
+          "label": "loads into host",
+          "effect": "flow"
+        },
+        {
+          "from": "n6",
+          "to": "n7",
+          "label": "yields control",
+          "effect": "flow"
+        }
+      ],
+      "flow": [
+        "n1",
+        "n2",
+        "n3",
+        "n5",
+        "n6",
+        "n7"
+      ],
+      "explain": {
+        "oneLine": "An orphaned registry key allowed unprivileged users to hijack system background tasks by dropping a rogue library in a public folder.",
+        "analogy": "Think of it like an official messenger picking up an unchecked package from a public lobby box and delivering it straight into the executive suite.",
+        "flowSummary": "An unprivileged user drops a payload into a public folder referenced by an orphaned system registration key. Triggering custom object marshaling forces a background system service to load the rogue file, yielding full administrative authority.",
+        "flowPhases": [
+          {
+            "title": "Unprivileged User Plants Local Binary",
+            "nodeIds": [
+              "n1",
+              "n2"
+            ],
+            "detail": "An attacker operating under unprivileged execution creates a rogue dynamic-link library inside a world-writable directory. Because standard security access control list settings allow public write access, any local user can plant files in this location. The attacker prepares the file for binary hijacking without requiring administrative rights."
+          },
+          {
+            "title": "Dangling Key Redirects Marshaling Gate",
+            "nodeIds": [
+              "n3",
+              "n4"
+            ],
+            "detail": "The central flaw lies in a dangling COM registration where a system registry key points to the non-existent file path inside the shared folder. The caller triggers custom marshaling, which forces the system to resolve the class identifier registration. The security trust gate accepts the user-supplied file because the lookup path was registered system-wide."
+          },
+          {
+            "title": "Privileged Host Executes SYSTEM Payload",
+            "nodeIds": [
+              "n5",
+              "n6",
+              "n7"
+            ],
+            "detail": "The component object model runtime fetches the rogue file and injects it into a background system service host running under the SYSTEM account. Because the service trusts the registry path, it executes the in-process component with top privileges. This completes arbitrary code execution, resulting in immediate local privilege escalation."
+          }
+        ],
+        "whyCare": "Unpatched local privilege escalation bugs allow simple user-level malware to take full control of corporate Windows endpoints."
+      },
+      "glossary": [
+        {
+          "term": "dangling COM registration",
+          "def": "An orphaned Windows Component Object Model system registration entry pointing to a missing executable binary path.",
+          "aka": [
+            "dangling COM object registration"
+          ]
+        },
+        {
+          "term": "unprivileged execution",
+          "def": "Code running under standard non-administrative user permissions without rights to perform restricted system actions.",
+          "aka": [
+            "unprivileged user",
+            "standard user shell"
+          ]
+        },
+        {
+          "term": "world-writable directory",
+          "def": "A folder on the file system configured with permissions that allow any local user to write or modify files.",
+          "aka": [
+            "world-writable path",
+            "shared folder"
+          ]
+        },
+        {
+          "term": "system service",
+          "def": "A background operating system process that runs elevated capabilities under administrative system accounts.",
+          "aka": [
+            "SYSTEM service",
+            "system service host"
+          ]
+        },
+        {
+          "term": "class identifier",
+          "def": "A unique global identifier code used by Windows to register and locate specific software components.",
+          "aka": [
+            "CLSID"
+          ]
+        },
+        {
+          "term": "registry key",
+          "def": "A database entry in the Windows registry that stores system configuration details and file locations.",
+          "aka": [
+            "system-wide registry key"
+          ]
+        },
+        {
+          "term": "in-process component",
+          "def": "A dynamic link library designed to load directly into the memory space of a host process.",
+          "aka": [
+            "in-process DLL"
+          ]
+        },
+        {
+          "term": "custom marshaling",
+          "def": "A procedure in Windows that passes object interface references across process boundaries.",
+          "aka": [
+            "custom COM marshaling"
+          ]
+        },
+        {
+          "term": "privilege escalation",
+          "def": "A security exploit technique where an attacker gains higher permission levels than originally authorized.",
+          "aka": [
+            "elevation of privilege",
+            "SYSTEM elevation"
+          ]
+        },
+        {
+          "term": "dynamic-link library",
+          "def": "A shared compiled code module in Windows that multiple programs can load and execute simultaneously.",
+          "aka": [
+            "DLL"
+          ]
+        },
+        {
+          "term": "arbitrary code execution",
+          "def": "The ability of an attacker to force a target system process to run attacker-chosen instructions.",
+          "aka": [
+            "arbitrary DLL load"
+          ]
+        },
+        {
+          "term": "access control list",
+          "def": "A set of permissions attached to system objects specifying which users can access or modify them.",
+          "aka": [
+            "ACL"
+          ]
+        },
+        {
+          "term": "binary hijacking",
+          "def": "An attack method where a program is tricked into loading a malicious library instead of the legitimate binary.",
+          "aka": [
+            "DLL hijacking"
+          ]
+        },
+        {
+          "term": "inter-process communication",
+          "def": "Mechanisms provided by the operating system to let distinct processes exchange data and signals.",
+          "aka": [
+            "IPC"
+          ]
+        },
+        {
+          "term": "system account",
+          "def": "The highest administrative operating system context used by Windows background services.",
+          "aka": [
+            "SYSTEM account"
+          ]
+        },
+        {
+          "term": "component object model",
+          "def": "A platform-independent system standard in Windows for creating binary software components.",
+          "aka": [
+            "COM"
+          ]
+        }
+      ],
+      "stress": {
+        "label": "What if an attacker drops a payload before service startup?",
+        "targetNode": "n3",
+        "path": [
+          "n2",
+          "n3",
+          "n5",
+          "n6"
+        ],
+        "outcome": "exposed",
+        "detail": "When the targeted service initializes, it reads the orphaned registry key and loads the attacker payload from the public path. Because no digital signature check is enforced, the host process grants administrative control to the rogue binary."
+      }
+    },
+    {
+      "type": "crux",
+      "title": "Is this local privilege escalation vector fully resolved?",
+      "narration": "Ava: Is this dangling registry vulnerability already being actively weaponized by criminal threat groups in real world attacks?\nBrian: Proof of concept exploit code is publicly available, though Microsoft released an official cumulative security update that wipes out the orphaned registry key.\nAva: <short pause> What happens if enterprise security teams delay deploying this Windows security update on local corporate endpoints?\nBrian: Any unprivileged user or low tier malware can silently escalate to full system authority within seconds without needing administrative credentials.",
+      "i18n": {
+        "zh-CN": "Ava: 这个残留注册表漏洞是否已经在真实的网络攻击中被黑客团伙大规模利用了？\nBrian: 概念验证攻击代码已经公开，不过微软已经发布了官方累积安全更新，彻底清除了这些残留的注册表项。\nAva: <short pause> 如果企业安全团队延迟在本地终端上部署这个 Windows 安全更新，会有什么后果？\nBrian: 任何低权限用户或初级恶意软件都能在数秒内静默提升至系统最高控制权限，完全不需要知道管理员密码。"
+      },
+      "verdict": {
+        "level": "solid",
+        "stage": 3,
+        "headline": "Confirmed flaw patched by vendor — but unpatched endpoints remain fully vulnerable.",
+        "why": "Google Project Zero independently verified and documented the incomplete patch for CVE-2026-66804, prompting an official Microsoft update."
+      },
+      "maturity": {
+        "rungs": [
+          "1 · Math Theory",
+          "2 · Lab PoC",
+          "3 · Weaponized Exploit",
+          "4 · Active Wild CVE",
+          "5 · Patched / Standard"
+        ],
+        "activeRung": 5,
+        "evidenceNote": "Verified by Project Zero researchers under CVE-2026-66804 with published proof of concept analysis."
+      },
+      "claimCheck": {
+        "claim": "Microsoft's initial fix completely eliminated local privilege escalation avenues for the CrossDevice COM component.",
+        "shown": "Project Zero demonstrated that an orphaned registry entry remained active, allowing unprivileged accounts to trigger code loading via custom marshaling.",
+        "missing": "Evidence of widespread active exploitation in the wild prior to the secondary patch release."
+      },
+      "watch": {
+        "up": "Automated security updates successfully remove dangling registry entries across enterprise patch rollouts.",
+        "down": "Additional orphaned system registry entries pointing to world-writable folders are discovered in other core Windows components."
+      },
+      "caveat": "Exploitation requires existing local execution access on the target host machine, meaning attackers must first establish a initial foothold."
+    },
+    {
+      "type": "advantage",
+      "title": "What this means for threat surface mitigation",
+      "narration": "Ava: How should security operations teams update their local endpoint auditing strategies following this privilege escalation vulnerability release?\nBrian: Enterprise administrators must immediately scan system registry keys for orphaned class identifiers that point directly into world writable user folders.\nAva: <short pause> Why is standard antivirus software failing to detect and block this specific dynamic link library hijacking technique?\nBrian: Traditional signature security tools miss custom marshaling exploits because the trusted system service loads the rogue binary during service startup.",
+      "i18n": {
+        "zh-CN": "Ava: 在这次提权漏洞发布之后，安全运维团队应该如何更新终端审计策略？\nBrian: 系统管理员必须立即扫描注册表键值，查找所有直接指向所有人可写目录的孤立类标识符。\nAva: <short pause> 为什么传统的终端杀毒软件无法识别并拦截这种特定的动态链接库劫持攻击？\nBrian: 传统特征库检测难以发现自定义序列化漏洞，因为是由受信任的系统服务在启动过程中直接加载了该恶意文件。"
+      },
+      "actionability": "protocol",
+      "directions": [
+        {
+          "persona": "01 · CISO & Threat Lead",
+          "oldWay": {
+            "headline": "Relying on Patch Release Notes",
+            "steps": [
+              "Vendor issues security advisory",
+              "Assume single patch fixes flaw",
+              "Delay audit of registry paths"
+            ],
+            "friction": "Incomplete vendor patches leave underlying architectural registry entry flaws active for months."
+          },
+          "newWay": {
+            "headline": "Proactive Registry Surface Auditing",
+            "steps": [
+              "Audit system registry entries",
+              "Flag paths pointing to user folders",
+              "Enforce strict directory ACL policies"
+            ],
+            "delta": "Eliminates systemic dangling registration vectors before secondary exploits surface."
+          },
+          "diffExplainer": "Relying solely on primary vendor release notes leaves systems exposed to incomplete patches. Auditing registry entries for user-writable target paths prevents recurring binary hijacking vectors.",
+          "blueprint": {
+            "move": "Scan system registry keys for orphaned class identifiers referencing non-protected directories and apply cumulative security patches immediately.",
+            "metric": "Zero dangling system registry keys pointing to non-protected paths.",
+            "guardrail": "Apply when: Managing Windows endpoint fleets · Skip/Watch out when: Third-party legacy software requires unauthenticated object registrations."
+          }
+        },
+        {
+          "persona": "02 · AppSec & Detection",
+          "oldWay": {
+            "headline": "Post-Execution File Scans",
+            "steps": [
+              "Monitor process tree creation",
+              "Scan dropped files after write",
+              "Miss trusted service DLL loads"
+            ],
+            "friction": "Antivirus scanners miss payloads loaded directly by authorized high-privilege system background services."
+          },
+          "newWay": {
+            "headline": "Behavioral Marshaling Monitoring",
+            "steps": [
+              "Track COM interface marshaling",
+              "Audit DLL loads in System folders",
+              "Block non-system binary loads"
+            ],
+            "delta": "Detects unauthorized library loads inside privileged process memory spaces in real time."
+          },
+          "diffExplainer": "Standard file scanning fails when a legitimate Windows service loads the payload. Monitoring marshaling events flags anomalous dynamic library requests before code execution occurs.",
+          "blueprint": {
+            "move": "Implement endpoint detection rules monitoring custom marshaling calls originating from low-integrity user processes targeting system services.",
+            "metric": "Reduction in unverified DLL load attempts inside system host processes.",
+            "guardrail": "Apply when: Configuring EDR detection scripts · Skip/Watch out when: Valid enterprise applications utilize custom marshaling channels."
+          }
+        },
+        {
+          "persona": "03 · Infra Maintainer",
+          "oldWay": {
+            "headline": "Default Directory Permissions",
+            "steps": [
+              "Maintain open ProgramData access",
+              "Allow arbitrary folder creation",
+              "Ignore orphaned path references"
+            ],
+            "friction": "World-writable system paths enable local users to drop executable payloads into trusted paths."
+          },
+          "newWay": {
+            "headline": "Hardened Directory Access Control",
+            "steps": [
+              "Restrict directory creation rights",
+              "Remove orphaned system folders",
+              "Validate binary signature paths"
+            ],
+            "delta": "Prevents unprivileged users from dropping files into legacy system target paths."
+          },
+          "diffExplainer": "Default permissions in shared system folders grant standard users key leverage. Restricting folder creation rights breaks the exploit chain even if dangling registry entries persist.",
+          "blueprint": {
+            "move": "Audit security access control lists on ProgramData subdirectories to restrict binary creation privileges for non-administrative accounts.",
+            "metric": "One hundred percent compliance on file system access control policies.",
+            "guardrail": "Apply when: Hardening base corporate OS image builds · Skip/Watch out when: Applications require write access to shared application data folders."
+          }
+        }
+      ],
+      "tldr": "Remediating dangling COM object registrations requires removing orphaned registry entries and restricting user write access across shared system folders."
+    }
+  ],
+  "faq": [
+    {
+      "q": "What is CVE-2026-66804 and why is it important?",
+      "a": "CVE-2026-66804 is a Windows privilege escalation vulnerability caused by an incomplete patch for a previous flaw. It leaves an orphaned system registry key pointing to a missing file path in a public folder, allowing local standard users to gain full administrative rights."
+    },
+    {
+      "q": "How does an attacker exploit a dangling COM registration?",
+      "a": "An attacker drops a custom dynamic link library into a world-writable directory referenced by the orphaned registry key. By invoking custom object marshaling, the attacker forces a privileged system background service to load and execute the file."
+    },
+    {
+      "q": "Why did the initial security fix fail to prevent this vulnerability?",
+      "a": "The initial security fix patched the targeted installer service trigger but left the orphaned class identifier registration in the system registry. Security researchers at Project Zero discovered alternative marshaling techniques to trigger the unfixed registry reference."
+    },
+    {
+      "q": "What steps should security teams take to protect endpoints?",
+      "a": "Security teams should immediately deploy Microsoft's cumulative security update, audit system registry entries for dangling class identifiers referencing non-system paths, and enforce strict access controls on shared user directories."
+    }
+  ],
+  "quality": {
+    "score": 94,
+    "scoreBefore": 94,
+    "revised": false,
+    "steps": [],
+    "errors": [],
+    "warnings": [
+      "exp.oneLine-grade",
+      "voice.contractions",
+      "voice.contractions",
+      "voice.grade",
+      "voice.contractions",
+      "voice.grade"
+    ]
+  },
+  "id": "2026-12-25T05-05",
+  "generatedAt": "2026-12-25T05:05:24.965Z",
+  "domain": "cybersecurity",
+  "source": {
+    "title": "Windows Exploitation Techniques: Dangling COM Object Registrations — Project Zero",
+    "url": "https://projectzero.google/2026/09/windows-dangling-com.html"
+  },
+  "image": "episodes/cybersecurity/img/photo-12-cyber-defense.jpg"
+}
