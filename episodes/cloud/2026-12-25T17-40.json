@@ -1,0 +1,527 @@
+{
+  "headline": "PlateauTree Aligns Speculative Decoding to Hardware Tiles",
+  "scenes": [
+    {
+      "type": "system",
+      "title": "Tile-Aligned Draft-Tree Decoding Architecture",
+      "narration": "Ava: Large language model decoding gets stuck waiting for memory. Speculative decoding tries guessing multiple future words at once using a tree structure, but hardware accelerators hate uneven trees.\nBrian: Exactly. The matrix units inside accelerator chips process data in fixed rectangular blocks. When speculative branches cross those hardware boundaries, compute efficiency collapses.\nAva: PlateauTree fixes this by shaping candidate word trees to match exact hardware tile plateaus, keeping every branch perfectly sized for the chip.\nBrian: It also runs tree verification entirely inside on-chip Unified Buffer memory, eliminating wasted high bandwidth memory rewrites for rejected candidate paths.",
+      "i18n": {
+        "zh-CN": "Ava: 大语言模型生成文本时，性能瓶颈往往卡在内存带宽上。推测解码尝试用树状结构一次预测多个词，但硬件加速卡很不擅长处理不规则的树。\nBrian: 没错。芯片内部的矩阵计算单元是按固定尺寸的矩形块处理数据的。一旦推测分支跨越了硬件切片边界，计算效率就会大幅下降。<short pause>\nAva: 梳状硬件对齐技术解决了这个问题。它根据芯片的具体计算切片平台来塑造候选词树，让每个分支都完美契合硬件。\nBrian: 它还将树验证完全放在片上统一缓冲区中运行，彻底消除了被拒绝候选路径在显存中造成的重复读写开销。"
+      },
+      "hook": "Unstructured draft trees trigger massive memory churn and matrix execution cliffs on static accelerator hardware.",
+      "signals": [
+        {
+          "value": "63.8x",
+          "label": "GDN replay HBM reduction"
+        },
+        {
+          "value": "+15.7%",
+          "label": "end-to-end throughput gain"
+        }
+      ],
+      "layers": [
+        {
+          "id": "l1",
+          "label": "Edge & Traffic",
+          "boundary": false
+        },
+        {
+          "id": "l2",
+          "label": "Control & Routing Plane",
+          "boundary": true
+        },
+        {
+          "id": "l3",
+          "label": "Compute Execution",
+          "boundary": false
+        },
+        {
+          "id": "l4",
+          "label": "State, WAL & Consensus",
+          "boundary": false
+        }
+      ],
+      "nodes": [
+        {
+          "id": "n1",
+          "layer": "l1",
+          "label": "Token Request Router",
+          "badge": "CLIENT",
+          "tone": "input",
+          "crux": false,
+          "plainName": "Incoming Query Handler",
+          "plain": "Receives user inference prompts and batches them into parallel stream queues.",
+          "intuition": "Think of this like the front reception desk taking incoming customer orders and sorting them into groups before sending them to the kitchen.",
+          "deep": "Incoming LLM inference requests pass to the engine where draft-tree speculative decoding attempts parallel token evaluation. In traditional setups, uniform tree branching causes severe MoE expert fanout and crosses matrix-multiply tile cliffs on static accelerator graphs. This node organizes request streams into batch queues before speculative branching.",
+          "mechanism": "Buffers incoming request streams and routes token generation prompts into batch queues.",
+          "constraint": "Batch throughput degrades if incoming prompt lengths vary wildly across queries."
+        },
+        {
+          "id": "n2",
+          "layer": "l2",
+          "label": "Comb Tree Generator",
+          "badge": "ROUTER",
+          "tone": "core",
+          "crux": false,
+          "plainName": "Candidate Branch Selector",
+          "plain": "Generates pruned branches of candidate tokens based on token probabilities.",
+          "intuition": "Think of this like a smart tree pruner that snips off weak branches early so only promising paths get watered.",
+          "deep": "The Comb tree engine constructs speculative branch structures dynamically using confidence-gated Comb trees. By filtering weak candidate branches early, it prevents exponential tree expansion across token streams. This keeps branch generation inside hardware-aligned boundaries before dispatching to matrix engines.",
+          "mechanism": "Prunes low-probability speculative paths to construct confidence-gated Comb trees.",
+          "constraint": "Excessive pruning drops token acceptance rate if confidence thresholds are set too strictly."
+        },
+        {
+          "id": "n3",
+          "layer": "l2",
+          "label": "Hardware Tile Calibrator",
+          "badge": "ROUTER",
+          "tone": "lever",
+          "crux": true,
+          "plainName": "Chip Boundary Matcher",
+          "plain": "Adjusts tree dimensions so compute tasks land exactly on hardware matrix boundaries.",
+          "intuition": "Think of this like cutting cookie dough with custom cutters so every piece fits perfectly onto a baking tray with zero wasted edge space.",
+          "deep": "This critical component aligns speculative draft trees to hardware tile plateaus measured directly on static accelerator graphs. By matching matrix sizes, it avoids crossing matrix-multiply tile cliffs that force hardware execution bubbles. Triton kernel fusion merges tree generation into a single execution launch.",
+          "mechanism": "Shapes speculative tree depth and width to align with calibrated hardware tile plateaus.",
+          "constraint": "Requires offline calibration profiles for each specific accelerator microarchitecture."
+        },
+        {
+          "id": "n4",
+          "layer": "l3",
+          "label": "Split-KV FAV3 Attention",
+          "badge": "WORKER",
+          "tone": "guard",
+          "crux": false,
+          "plainName": "Read-Only Tree Assessor",
+          "plain": "Evaluates candidate tokens without writing unverified data into key-value memory.",
+          "intuition": "Think of this like taking test notes on a scratch pad before typing the final answer into an official ledger.",
+          "deep": "To prevent corrupting state caches during speculative evaluation, Split-KV FAV3 attention performs read-only key-value lookups. It processes hybrid-attention LLMs without speculative writes to paged-KV cache structures, completely bypassing state rollbacks when candidate tokens are rejected.",
+          "mechanism": "Executes read-only attention passes across candidate branches without modifying paged-KV cache.",
+          "constraint": "Increases peak register usage during multi-head attention evaluation."
+        },
+        {
+          "id": "n5",
+          "layer": "l3",
+          "label": "On-Chip Unified Buffer",
+          "badge": "CACHE",
+          "tone": "core",
+          "crux": false,
+          "plainName": "Fast Local Memory Verification",
+          "plain": "Verifies candidate branches inside ultra-fast on-chip memory instead of main video RAM.",
+          "intuition": "Think of this like holding playing cards in your hand to check for winning combinations rather than laying them all out on a giant table.",
+          "deep": "The Unified Buffer handles intermediate tree state verification directly inside on-chip memory. For recurrent architecture modules like Gated DeltaNet models, performing verification in local SRAM prevents repeated state snapshots, cutting high bandwidth memory bandwidth pressure dramatically.",
+          "mechanism": "Holds candidate tree states in local SRAM to perform full verification without off-chip writes.",
+          "constraint": "SRAM capacity limits maximum concurrent tree verification depth per layer."
+        },
+        {
+          "id": "n6",
+          "layer": "l4",
+          "label": "Single-Launch KV Commit",
+          "badge": "STORAGE",
+          "tone": "outcome",
+          "crux": false,
+          "plainName": "Final State Memory Writer",
+          "plain": "Writes only the accepted winning tokens into global memory in a single combined batch.",
+          "intuition": "Think of this like stamping only the approved documents into the master file cabinet in one clean motion.",
+          "deep": "Once branch verification completes in the Unified Buffer, single-launch KV commit writes accepted tokens into the permanent paged-KV cache. This single atomic operation updates recurrent-state updates and key-value memory, guaranteeing zero HBM bandwidth waste on discarded candidate branches.",
+          "mechanism": "Flushes accepted token sequences to global key-value memory in a unified kernel execution.",
+          "constraint": "Commit overhead scales with the length of accepted multi-token sequences."
+        }
+      ],
+      "edges": [
+        {
+          "from": "n1",
+          "to": "n2",
+          "label": "dispatches batch",
+          "effect": "flow"
+        },
+        {
+          "from": "n2",
+          "to": "n3",
+          "label": "shapes draft tree",
+          "effect": "flow"
+        },
+        {
+          "from": "n3",
+          "to": "n4",
+          "label": "aligns compute blocks",
+          "effect": "flow"
+        },
+        {
+          "from": "n4",
+          "to": "n5",
+          "label": "verifies candidates",
+          "effect": "flow"
+        },
+        {
+          "from": "n5",
+          "to": "n6",
+          "label": "commits accepted tokens",
+          "effect": "flow"
+        },
+        {
+          "from": "n2",
+          "to": "n4",
+          "label": "unaligned tree cliff",
+          "effect": "fault"
+        }
+      ],
+      "flow": [
+        "n1",
+        "n2",
+        "n3",
+        "n4",
+        "n5",
+        "n6"
+      ],
+      "explain": {
+        "oneLine": "PlateauTree shapes speculative word trees to fit exact chip compute tiles, cutting wasted memory work.",
+        "analogy": "Think of it like cutting dough with exact cookie cutters so every piece fits perfectly onto a baking sheet without overlapping or wasting tray space.",
+        "flowSummary": "Requests pass to the Comb tree engine where candidate paths are pruned and aligned to hardware tile plateaus. Read-only Split-KV attention then verifies candidate tokens inside fast local Unified Buffer memory before committing only accepted tokens to main state memory.",
+        "flowPhases": [
+          {
+            "title": "Stream Batching and Comb Pruning",
+            "nodeIds": [
+              "n1",
+              "n2"
+            ],
+            "detail": "Incoming user queries land at the token request router, which aggregates prompts into streams. The engine then invokes confidence-gated Comb trees to construct pruned candidate branches. By filtering out low-probability paths early, this phase prevents exponential MoE expert fanout and prepares candidates for hardware alignment."
+          },
+          {
+            "title": "Hardware Tile Alignment and Split Attention",
+            "nodeIds": [
+              "n3",
+              "n4"
+            ],
+            "detail": "Candidate branches are reshaped according to calibrated hardware tile plateaus to avoid matrix-multiply tile cliffs. The system then runs Split-KV FAV3 attention using Triton kernel fusion. This performs candidate evaluation in a completely read-only mode, keeping the main paged-KV cache untouched."
+          },
+          {
+            "title": "On-Chip Verification and State Commit",
+            "nodeIds": [
+              "n5",
+              "n6"
+            ],
+            "detail": "Candidate branch states are verified inside the on-chip Unified Buffer SRAM, avoiding state snapshot rewrites for hybrid-attention LLMs and Gated DeltaNet layers. Once accepted tokens are identified, single-launch KV commit writes the winning sequence into global memory in one atomic pass, reducing HBM memory bandwidth pressure."
+          }
+        ],
+        "whyCare": "Making speculative decoding fit chip hardware speeds up AI generation while reducing datacenter power and memory cost."
+      },
+      "glossary": [
+        {
+          "term": "draft-tree speculative decoding",
+          "def": "A method where a small model guesses multiple future token paths in a tree structure for parallel verification.",
+          "aka": [
+            "draft-tree decoding",
+            "speculative decoding"
+          ]
+        },
+        {
+          "term": "static accelerator graph",
+          "def": "A fixed memory and compute execution graph compiled for AI hardware accelerators like NPUs or GPUs.",
+          "aka": [
+            "static graph",
+            "accelerator graph"
+          ]
+        },
+        {
+          "term": "hardware tile plateau",
+          "def": "Discrete matrix dimensions where hardware accelerator compute units run at peak throughput efficiency.",
+          "aka": [
+            "hardware tile plateaus",
+            "tile plateau"
+          ]
+        },
+        {
+          "term": "confidence-gated Comb tree",
+          "def": "A tree layout that prunes weak speculative paths based on probability thresholds.",
+          "aka": [
+            "Comb tree",
+            "Comb trees"
+          ]
+        },
+        {
+          "term": "Split-KV FAV3 attention",
+          "def": "A read-only attention algorithm that evaluates speculative tokens without modifying key-value memory.",
+          "aka": [
+            "Split-KV attention",
+            "FAV3 attention"
+          ]
+        },
+        {
+          "term": "single-launch KV commit",
+          "def": "An atomic memory write kernel that appends only accepted candidate tokens into key-value storage.",
+          "aka": [
+            "single-launch commit",
+            "KV commit"
+          ]
+        },
+        {
+          "term": "Unified Buffer",
+          "def": "Fast on-chip SRAM memory on NPUs used for intermediate computation without accessing main HBM.",
+          "aka": [
+            "on-chip Unified Buffer",
+            "on-chip buffer"
+          ]
+        },
+        {
+          "term": "Gated DeltaNet",
+          "def": "A linear-recurrent hybrid neural network architecture optimized for long-context sequential processing.",
+          "aka": [
+            "GDN",
+            "GDN trees"
+          ]
+        },
+        {
+          "term": "MoE expert fanout",
+          "def": "The expansion of memory requests when divergent speculative paths activate multiple sparse mixture-of-experts subnetworks.",
+          "aka": [
+            "expert fanout"
+          ]
+        },
+        {
+          "term": "paged-KV cache",
+          "def": "A paged memory management system that stores key-value activation states for transformer decoding.",
+          "aka": [
+            "paged-KV",
+            "paged KV"
+          ]
+        },
+        {
+          "term": "recurrent-state updates",
+          "def": "Internal memory state modifications in non-transformer sequence layers like state-space models.",
+          "aka": [
+            "recurrent state"
+          ]
+        },
+        {
+          "term": "Triton kernel fusion",
+          "def": "Combining multiple tensor operations into a single executable custom GPU or NPU program.",
+          "aka": [
+            "Triton kernel",
+            "kernel fusion"
+          ]
+        },
+        {
+          "term": "HBM memory bandwidth",
+          "def": "The rate at which high bandwidth memory delivers activation states to processing cores.",
+          "aka": [
+            "HBM replay",
+            "HBM bandwidth"
+          ]
+        },
+        {
+          "term": "hybrid-attention LLMs",
+          "def": "Language models combining standard attention mechanisms with linear state-space or recurrent layers.",
+          "aka": [
+            "hybrid-attention",
+            "hybrid attention"
+          ]
+        },
+        {
+          "term": "token acceptance rate",
+          "def": "The fraction of speculative candidate tokens validated as correct by the target verifier model.",
+          "aka": [
+            "token acceptance"
+          ]
+        },
+        {
+          "term": "matrix-multiply tile cliff",
+          "def": "A steep drop in compute utilization caused by tensor shapes that do not divide evenly into hardware matrix tiles.",
+          "aka": [
+            "tile cliff",
+            "tile cliffs"
+          ]
+        }
+      ],
+      "stress": {
+        "label": "What if speculative trees expand unaligned?",
+        "targetNode": "n3",
+        "path": [
+          "n2",
+          "n4",
+          "n5"
+        ],
+        "outcome": "exposed",
+        "detail": "When tree branches cross matrix boundaries, hardware matrix units stall on partial tiles. Memory traffic spikes as unaligned branches trigger HBM snapshot rewrites."
+      }
+    },
+    {
+      "type": "crux",
+      "title": "Does hardware tile alignment survive real cloud workloads?",
+      "narration": "Ava: The performance gains look impressive on paper, but does aligning speculative trees to hardware tiles actually hold up in multi-tenant cloud clusters?\nBrian: On Ascend hardware running hybrid-attention models, it cut state memory overhead by sixty-three fold while increasing total token throughput by nearly sixteen percent.\nAva: That's a real step forward, but the main caveat is tuning. The tree shape depends directly on calibrated hardware tile plateaus for a specific chip.\nBrian: Right. If you swap chip architectures or work with wildly varying prompt lengths, you need automated calibration to preserve those hardware gains.",
+      "i18n": {
+        "zh-CN": "Ava: 这纸面上的性能提升确实挺唬人的，但在多租户的云集群里，把推测树和硬件分块去做对齐，真的经得起考验吗？\nBrian: 在跑混合注意力模型的昇腾硬件上，它直接把状态内存的开销压低了六十三倍，同时总吞吐量还提升了将近百分之十六。\nAva: 这确实是个实质性的突破，不过最大的隐患还是在调优上，毕竟树的形态直接取决于特定芯片上校准好的硬件分块平台。\nBrian: 确实是这样，如果你换了芯片架构，或者遇到那种长度极其多变的提示词，就必须得靠自动校准才能保住这些硬件红利了。"
+      },
+      "verdict": {
+        "level": "promising",
+        "stage": 3,
+        "headline": "Proven in open runtime code — but tuned specifically for static NPU tile profiles.",
+        "why": "Demonstrated inside vllm-ascend on Ascend 950DT hardware with major memory bandwidth reductions, but depends on hardware-specific tile calibration."
+      },
+      "maturity": {
+        "rungs": [
+          "1 · Architecture Paper",
+          "2 · Single-Node Bench",
+          "3 · Open Runtime",
+          "4 · Multi-Region Prod",
+          "5 · Battle-Tested Scale"
+        ],
+        "activeRung": 3,
+        "evidenceNote": "Implemented in vllm-ascend open runtime across dense and hybrid 30B LLMs"
+      },
+      "claimCheck": {
+        "claim": "Hardware-tile-aligned draft trees boost LLM throughput up to fifteen point seven percent while cutting replay memory by sixty-three fold.",
+        "shown": "Evaluated on Ascend 950DT NPUs running hybrid-attention models using Split-KV attention inside vllm-ascend.",
+        "missing": "Multi-region cloud cluster benchmarks under dynamic heterogeneous chip fleets remain unverified."
+      },
+      "watch": {
+        "up": "vLLM core merges automated tile calibration across NVIDIA and AMD GPU backends",
+        "down": "Dynamic batching under heavy multi-tenant load degrades tile alignment efficiency"
+      },
+      "caveat": "Tile alignment gains rely on pre-calibrated matrix dimensions; changing underlying accelerator hardware without re-calibrating reduces throughput."
+    },
+    {
+      "type": "advantage",
+      "title": "What this means for you",
+      "narration": "Ava: If you're running high-throughput model inference infrastructure, the traditional approach of unaligned tree search is rapidly becoming obsolete.\nBrian: Engineers should transition from static linear speculative chains to tile-aligned draft trees, prioritizing read-only split attention to protect accelerator memory.\nAva: Platform operators also win big here because avoiding memory allocation churn directly translates into lower cost per generated token.\nBrian: Just make sure your deployment pipeline automatically benchmarks hardware tile plateaus whenever underlying accelerator microarchitectures are updated.",
+      "i18n": {
+        "zh-CN": "Ava: 讲真，现在要是还用老一套的非对齐树搜索来搞高吞吐模型推理，真的完全跟不上节奏了。\nBrian: 确实，工程师早就该抛弃那种死板的线性推测链了，现在都流行用“瓦片对齐”的草稿树，把注意力机制改成只读切分，这样才能保住加速器的显存。\nAva: 对平台运维来说这也是个大杀器，因为省去了来回分配显存的折腾，每个 Token 的生成成本直接就降下来了。\nBrian: 不过有一点得注意，底层加速器的微架构一更新，部署流水线里就得立马自动去测一下硬件瓦片的性能拐点。"
+      },
+      "actionability": "engineering",
+      "directions": [
+        {
+          "persona": "01 · Distributed Sys Eng",
+          "oldWay": {
+            "headline": "Uniform Linear Speculative Chains",
+            "steps": [
+              "Launch linear draft candidate",
+              "Suffer matrix tile padding",
+              "Rewrite state memory on miss"
+            ],
+            "friction": "Uniform draft chains hit matrix tile cliffs and waste up to sixty times more memory bandwidth on unverified path rollbacks."
+          },
+          "newWay": {
+            "headline": "Tile-Aligned Comb Trees",
+            "steps": [
+              "Calibrate hardware tile shape",
+              "Build confidence Comb trees",
+              "Verify in SRAM buffer"
+            ],
+            "delta": "Cuts state memory bandwidth usage by up to 63.8x while increasing overall token output by 15.7%."
+          },
+          "diffExplainer": "The old approach forces irregular speculative branches onto rigid matrix engines, causing compute stalls and massive memory rewrites. The new approach shapes candidate trees to exact hardware tile boundaries and verifies them on-chip.",
+          "blueprint": {
+            "move": "Adopt tile-aligned tree speculation in inference runtimes and verify draft branches in local SRAM before committing to main memory.",
+            "metric": "Token throughput per second and high bandwidth memory bandwidth utilization",
+            "guardrail": "Apply when: Running static graph accelerator runtimes for LLM decoding. · Skip/Watch out when: Serving ultra-short prompts where tree overhead exceeds decode time.",
+            "artifact": "TREE_MODE=auto\nTILE_ALIGN_STEPS=16\nSPLIT_KV_ENABLE=1"
+          }
+        },
+        {
+          "persona": "02 · SRE & On-Call Lead",
+          "oldWay": {
+            "headline": "Naive Speculative Engine Tuning",
+            "steps": [
+              "Deploy default tree depth",
+              "Observe unexpected HBM spikes",
+              "Manually throttle concurrency"
+            ],
+            "friction": "Unbounded tree branching causes intermittent out-of-memory errors and unpredictable tail latency on multi-tenant nodes."
+          },
+          "newWay": {
+            "headline": "Hardware-Gated Execution Profiles",
+            "steps": [
+              "Benchmark hardware tile bounds",
+              "Set Comb tree width limits",
+              "Enforce read-only attention"
+            ],
+            "delta": "Eliminates speculative KV cache corruption and stabilizes memory footprints under high concurrency."
+          },
+          "diffExplainer": "Old deployments suffer from latency spikes whenever draft trees cross matrix cliffs and overflow cache capacity. Gating tree growth to calibrated tile plateaus keeps memory footprint predictable.",
+          "blueprint": {
+            "move": "Configure engine guardrails to dynamically fall back to standard decoding if incoming batch sizes break tile alignment thresholds.",
+            "metric": "P99 token generation latency and peak VRAM allocation stability",
+            "guardrail": "Apply when: Managing shared multi-tenant inference nodes under unpredictable load. · Skip/Watch out when: Hardware accelerators lack local SRAM buffers for tree state verification."
+          }
+        },
+        {
+          "persona": "03 · Platform FinOps",
+          "oldWay": {
+            "headline": "Scaling VRAM to Mask Memory Bottlenecks",
+            "steps": [
+              "Over-provision accelerator nodes",
+              "Pay high HBM memory premiums",
+              "Accept low tensor unit duty"
+            ],
+            "friction": "Buying more high-bandwidth memory chips to cushion unoptimized speculative memory churn drives up cost per token."
+          },
+          "newWay": {
+            "headline": "Tile-Optimized Token Economics",
+            "steps": [
+              "Maximize matrix execution density",
+              "Reduce HBM bandwidth overhead",
+              "Increase queries per NPU"
+            ],
+            "delta": "Increases serving capacity by up to 15.7% per chip without purchasing additional hardware infrastructure."
+          },
+          "diffExplainer": "Old capacity planning solved memory bandwidth limits by buying more expensive accelerator nodes. Hardware tile alignment squeezes more generation throughput out of existing compute hardware.",
+          "blueprint": {
+            "move": "Audit inference fleet utilization metrics and mandate tile-aligned speculative decoding runtimes on all high-density NPU clusters.",
+            "metric": "Cost per million generated tokens and compute utilization percentage",
+            "guardrail": "Apply when: Optimizing capital expenditure for large-scale LLM inference fleets. · Skip/Watch out when: Models are hosted on heterogenous legacy GPUs without tile alignment support."
+          }
+        }
+      ],
+      "tldr": "Aligning speculative decoding trees to hardware matrix tiles unlocks higher token throughput while dramatically reducing memory bandwidth waste."
+    }
+  ],
+  "faq": [
+    {
+      "q": "Why do traditional draft trees cause efficiency loss on NPU accelerators?",
+      "a": "Traditional draft trees expand uniformly without considering hardware matrix dimensions. When branch shapes cross fixed accelerator tile boundaries, hardware compute units stall and memory access patterns become inefficient."
+    },
+    {
+      "q": "How does PlateauTree eliminate memory bandwidth waste during candidate verification?",
+      "a": "PlateauTree uses read-only Split-KV attention and performs candidate verification inside the on-chip SRAM Unified Buffer. Rejected candidate paths are discarded locally before any state updates are written to main video memory."
+    },
+    {
+      "q": "What is the primary constraint of hardware-tile-aligned speculative decoding?",
+      "a": "The primary constraint is that tree shapes depend directly on calibrated matrix tile dimensions for a specific chip. If the underlying hardware architecture changes, calibration profiles must be re-generated to maintain peak throughput."
+    },
+    {
+      "q": "What real-world throughput gains were measured with PlateauTree?",
+      "a": "On Ascend 950DT hardware running hybrid-attention and transformer LLMs, PlateauTree delivered up to a fifteen point seven percent end-to-end throughput increase while cutting state replay memory bandwidth pressure by up to sixty-three point eight fold."
+    }
+  ],
+  "quality": {
+    "score": 85,
+    "scoreBefore": 85,
+    "revised": false,
+    "steps": [],
+    "errors": [],
+    "warnings": [
+      "map.label-len",
+      "map.label-len",
+      "map.label-len",
+      "map.edge-len",
+      "map.edge-len",
+      "map.edge-len",
+      "map.edge-len",
+      "gloss.box-thin",
+      "gloss.phase-thin",
+      "voice.contractions",
+      "voice.contractions",
+      "voice.contractions"
+    ]
+  },
+  "id": "2026-12-25T17-40",
+  "generatedAt": "2026-12-25T17:40:41.845Z",
+  "domain": "cloud",
+  "source": {
+    "title": "PlateauTree: Hardware-Tile-Aligned Draft-Tree Speculative Decoding on Ascend NPUs — arXiv cs.DC",
+    "url": "https://arxiv.org/abs/2612.40521"
+  },
+  "image": "episodes/cloud/img/dyn-2026-12-25T17-40.jpg",
+  "imageRemote": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/be/Tensor_Processing_Unit_3.0.jpg/960px-Tensor_Processing_Unit_3.0.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+  "imageSourceId": "wiki:Tensor_Processing_Unit_3.0.jpg",
+  "imageAlt": "Wikipedia (Tensor Processing Unit): AI accelerator ASIC by Google"
+}

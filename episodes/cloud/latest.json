@@ -1,22 +1,22 @@
 {
-  "headline": "SubCubic-LLM Speeds Up LLM Training and Prefill Latency",
+  "headline": "PlateauTree Aligns Speculative Decoding to Hardware Tiles",
   "scenes": [
     {
       "type": "system",
-      "title": "Sub-Cubic Matrix Multiplication Architecture",
-      "narration": "Ava: Traditional matrix math hits a wall when language models grow massive. This paper replaces standard cubic multiplication with faster sub-cubic math inside production runtimes.\nBrian: That usually wrecks numerical precision. <short pause> Sub-Cubic LLM adds dynamic quantization correction and merges matrix operations directly into activation kernels to prevent memory bottlenecks.\nAva: So we get faster training without sacrificing accuracy, but what's the catch when running on real hardware?\nBrian: Fusing these complex mathematical algorithms increases compiler complexity and requires careful tuning across distributed GPU networks.",
+      "title": "Tile-Aligned Draft-Tree Decoding Architecture",
+      "narration": "Ava: Large language model decoding gets stuck waiting for memory. Speculative decoding tries guessing multiple future words at once using a tree structure, but hardware accelerators hate uneven trees.\nBrian: Exactly. The matrix units inside accelerator chips process data in fixed rectangular blocks. When speculative branches cross those hardware boundaries, compute efficiency collapses.\nAva: PlateauTree fixes this by shaping candidate word trees to match exact hardware tile plateaus, keeping every branch perfectly sized for the chip.\nBrian: It also runs tree verification entirely inside on-chip Unified Buffer memory, eliminating wasted high bandwidth memory rewrites for rejected candidate paths.",
       "i18n": {
-        "zh-CN": "Ava: 传统矩阵乘法在大模型这块早就撞墙了，这篇论文直接用更快的亚立方算法替换了生产运行里的标准三次乘法。\nBrian: 这种操作一般最伤数值精度了。<short pause> 不过这个 Sub-Cubic LLM 加了动态量化修正，还把矩阵运算直接塞进了激活函数核函数里，硬是避开了显存瓶颈。\nAva: 那就是说训练速度上去了，精度也没掉，但真落到硬件上跑的时候，代价是什么？\nBrian: 把这些复杂的数学算法全融合到一起，会让编译器直接炸毛，而且必须在分布式 GPU 集群上花大力气去调优。"
+        "zh-CN": "Ava: 大语言模型生成文本时，性能瓶颈往往卡在内存带宽上。推测解码尝试用树状结构一次预测多个词，但硬件加速卡很不擅长处理不规则的树。\nBrian: 没错。芯片内部的矩阵计算单元是按固定尺寸的矩形块处理数据的。一旦推测分支跨越了硬件切片边界，计算效率就会大幅下降。<short pause>\nAva: 梳状硬件对齐技术解决了这个问题。它根据芯片的具体计算切片平台来塑造候选词树，让每个分支都完美契合硬件。\nBrian: 它还将树验证完全放在片上统一缓冲区中运行，彻底消除了被拒绝候选路径在显存中造成的重复读写开销。"
       },
-      "hook": "Replacing cubic matrix multiplication with sub-cubic algorithms speeds up LLM runtime performance while tackling numerical instability.",
+      "hook": "Unstructured draft trees trigger massive memory churn and matrix execution cliffs on static accelerator hardware.",
       "signals": [
         {
-          "value": "12%",
-          "label": "Max reduction in training time"
+          "value": "63.8x",
+          "label": "GDN replay HBM reduction"
         },
         {
-          "value": "28%",
-          "label": "Max cut in prefill P90 latency"
+          "value": "+15.7%",
+          "label": "end-to-end throughput gain"
         }
       ],
       "layers": [
@@ -45,124 +45,124 @@
         {
           "id": "n1",
           "layer": "l1",
-          "label": "Input Token Stream",
+          "label": "Token Request Router",
           "badge": "CLIENT",
           "tone": "input",
           "crux": false,
-          "plainName": "Incoming prompt batch",
-          "plain": "Incoming prompt words are gathered into batches before passing to the execution engine.",
-          "intuition": "Think of this like letters arriving at a post office sorting desk before dispatch.",
-          "deep": "Incoming prompts arrive at the model frontend and are grouped into dynamic batches to maximize compute saturation. The raw input matrices determine the dimension of the matrix multiplication workload across attention layers. High batch sizes increase memory pressure during prefill latency phases.",
-          "mechanism": "Groups raw token sequences into batches for matrix multiplication execution.",
-          "constraint": "Unbounded batch growth risks hitting GPU memory capacity."
+          "plainName": "Incoming Query Handler",
+          "plain": "Receives user inference prompts and batches them into parallel stream queues.",
+          "intuition": "Think of this like the front reception desk taking incoming customer orders and sorting them into groups before sending them to the kitchen.",
+          "deep": "Incoming LLM inference requests pass to the engine where draft-tree speculative decoding attempts parallel token evaluation. In traditional setups, uniform tree branching causes severe MoE expert fanout and crosses matrix-multiply tile cliffs on static accelerator graphs. This node organizes request streams into batch queues before speculative branching.",
+          "mechanism": "Buffers incoming request streams and routes token generation prompts into batch queues.",
+          "constraint": "Batch throughput degrades if incoming prompt lengths vary wildly across queries."
         },
         {
           "id": "n2",
           "layer": "l2",
-          "label": "Sub-Cubic Engine",
-          "badge": "WORKER",
+          "label": "Comb Tree Generator",
+          "badge": "ROUTER",
           "tone": "core",
           "crux": false,
-          "plainName": "Faster matrix math core",
-          "plain": "Replaces traditional cubic matrix multiplication with faster sub-cubic arithmetic routines.",
-          "intuition": "Like using a short-cut formula in mental math instead of multiplying every single number out.",
-          "deep": "Replaces traditional cubic matmul routines with a sub-cubic algorithm inspired by Strassen matrix operations. This lowers computational complexity below standard cubic bounds. It yields dramatic hardware throughput speedups during heavy tensor projections.",
-          "mechanism": "Executes tensor matrix operations with lower algebraic complexity.",
-          "constraint": "Numerical stability drops if low precision numbers are used."
+          "plainName": "Candidate Branch Selector",
+          "plain": "Generates pruned branches of candidate tokens based on token probabilities.",
+          "intuition": "Think of this like a smart tree pruner that snips off weak branches early so only promising paths get watered.",
+          "deep": "The Comb tree engine constructs speculative branch structures dynamically using confidence-gated Comb trees. By filtering weak candidate branches early, it prevents exponential tree expansion across token streams. This keeps branch generation inside hardware-aligned boundaries before dispatching to matrix engines.",
+          "mechanism": "Prunes low-probability speculative paths to construct confidence-gated Comb trees.",
+          "constraint": "Excessive pruning drops token acceptance rate if confidence thresholds are set too strictly."
         },
         {
           "id": "n3",
           "layer": "l2",
-          "label": "Quantization Corrector",
+          "label": "Hardware Tile Calibrator",
           "badge": "ROUTER",
           "tone": "lever",
           "crux": true,
-          "plainName": "Precision error fixer",
-          "plain": "Adjusts reduced precision numbers to preserve model accuracy without losing mathematical speed.",
-          "intuition": "Like a fine tuner on an analog radio that sharpens a fuzzy signal into clear audio.",
-          "deep": "Applies specialized quantization noise mitigation to offset round-off errors inherent in sub-cubic algorithms. By constraining numerical drift, it keeps benchmark accuracy stable while running fast lower-precision formats. This step acts as the critical bridge enabling stable training and inference.",
-          "mechanism": "Mitigates numerical error introduced by fast sub-cubic routines through targeted error correction.",
-          "constraint": "Adds mild overhead when recalculating scale factors."
+          "plainName": "Chip Boundary Matcher",
+          "plain": "Adjusts tree dimensions so compute tasks land exactly on hardware matrix boundaries.",
+          "intuition": "Think of this like cutting cookie dough with custom cutters so every piece fits perfectly onto a baking tray with zero wasted edge space.",
+          "deep": "This critical component aligns speculative draft trees to hardware tile plateaus measured directly on static accelerator graphs. By matching matrix sizes, it avoids crossing matrix-multiply tile cliffs that force hardware execution bubbles. Triton kernel fusion merges tree generation into a single execution launch.",
+          "mechanism": "Shapes speculative tree depth and width to align with calibrated hardware tile plateaus.",
+          "constraint": "Requires offline calibration profiles for each specific accelerator microarchitecture."
         },
         {
           "id": "n4",
           "layer": "l3",
-          "label": "Fused Activation Kernel",
+          "label": "Split-KV FAV3 Attention",
           "badge": "WORKER",
           "tone": "guard",
           "crux": false,
-          "plainName": "Combined calculation step",
-          "plain": "Merges matrix multiplication directly with activation functions to avoid unnecessary memory transfers.",
-          "intuition": "Like chopping vegetables directly into the pot instead of using a middle plate.",
-          "deep": "Merges sub-cubic algorithm matrix arithmetic directly with subsequent non-linear activation functions and quantization steps. Avoiding intermediate writes to main memory reduces memory bandwidth pressure. A custom fused kernel prevents launch overhead from bottlenecking speed gains.",
-          "mechanism": "Fuses mathematical transformations to minimize memory read-writes.",
-          "constraint": "Kernel fusion increases compiler optimization complexity."
+          "plainName": "Read-Only Tree Assessor",
+          "plain": "Evaluates candidate tokens without writing unverified data into key-value memory.",
+          "intuition": "Think of this like taking test notes on a scratch pad before typing the final answer into an official ledger.",
+          "deep": "To prevent corrupting state caches during speculative evaluation, Split-KV FAV3 attention performs read-only key-value lookups. It processes hybrid-attention LLMs without speculative writes to paged-KV cache structures, completely bypassing state rollbacks when candidate tokens are rejected.",
+          "mechanism": "Executes read-only attention passes across candidate branches without modifying paged-KV cache.",
+          "constraint": "Increases peak register usage during multi-head attention evaluation."
         },
         {
           "id": "n5",
           "layer": "l3",
-          "label": "Comm Overlap Engine",
-          "badge": "WORKER",
+          "label": "On-Chip Unified Buffer",
+          "badge": "CACHE",
           "tone": "core",
           "crux": false,
-          "plainName": "Parallel network hider",
-          "plain": "Hides cross-GPU network talk by running network communication at the same time as matrix math.",
-          "intuition": "Like unloading groceries from the car while your friend starts cooking dinner.",
-          "deep": "Synchronizes sub-cubic algorithm compute blocks with inter-GPU tensor parallelism transfers. Interleaving communication overlap with compute tasks prevents worker idle time across clusters. It ensures distributed training time stays minimal.",
-          "mechanism": "Overlaps compute operations with network synchronization.",
-          "constraint": "Network congestion can stall compute pipelines."
+          "plainName": "Fast Local Memory Verification",
+          "plain": "Verifies candidate branches inside ultra-fast on-chip memory instead of main video RAM.",
+          "intuition": "Think of this like holding playing cards in your hand to check for winning combinations rather than laying them all out on a giant table.",
+          "deep": "The Unified Buffer handles intermediate tree state verification directly inside on-chip memory. For recurrent architecture modules like Gated DeltaNet models, performing verification in local SRAM prevents repeated state snapshots, cutting high bandwidth memory bandwidth pressure dramatically.",
+          "mechanism": "Holds candidate tree states in local SRAM to perform full verification without off-chip writes.",
+          "constraint": "SRAM capacity limits maximum concurrent tree verification depth per layer."
         },
         {
           "id": "n6",
           "layer": "l4",
-          "label": "KV Weight Sum Cache",
+          "label": "Single-Launch KV Commit",
           "badge": "STORAGE",
           "tone": "outcome",
           "crux": false,
-          "plainName": "Reusable memory store",
-          "plain": "Caches pre-calculated weight additions alongside cached conversation context for fast output generation.",
-          "intuition": "Like saving your favorite soup base recipe in a thermos so you do not remake it every meal.",
-          "deep": "Stores intermediate weight summation results directly inside the KV cache structure during generation. Eliminating redundant recalculations cuts decode latency significantly. It preserves long context history while reducing total memory requests.",
-          "mechanism": "Persists pre-calculated weight sums inside session memory.",
-          "constraint": "Consumes additional device memory capacity for cached states."
+          "plainName": "Final State Memory Writer",
+          "plain": "Writes only the accepted winning tokens into global memory in a single combined batch.",
+          "intuition": "Think of this like stamping only the approved documents into the master file cabinet in one clean motion.",
+          "deep": "Once branch verification completes in the Unified Buffer, single-launch KV commit writes accepted tokens into the permanent paged-KV cache. This single atomic operation updates recurrent-state updates and key-value memory, guaranteeing zero HBM bandwidth waste on discarded candidate branches.",
+          "mechanism": "Flushes accepted token sequences to global key-value memory in a unified kernel execution.",
+          "constraint": "Commit overhead scales with the length of accepted multi-token sequences."
         }
       ],
       "edges": [
         {
           "from": "n1",
           "to": "n2",
-          "label": "batches tokens",
+          "label": "dispatches batch",
           "effect": "flow"
         },
         {
           "from": "n2",
           "to": "n3",
-          "label": "passes tensor math",
+          "label": "shapes draft tree",
           "effect": "flow"
         },
         {
           "from": "n3",
           "to": "n4",
-          "label": "corrects accuracy",
-          "effect": "flow"
-        },
-        {
-          "from": "n2",
-          "to": "n4",
-          "label": "bypasses memory",
+          "label": "aligns compute blocks",
           "effect": "flow"
         },
         {
           "from": "n4",
           "to": "n5",
-          "label": "triggers compute",
+          "label": "verifies candidates",
           "effect": "flow"
         },
         {
           "from": "n5",
           "to": "n6",
-          "label": "stores sum states",
+          "label": "commits accepted tokens",
           "effect": "flow"
+        },
+        {
+          "from": "n2",
+          "to": "n4",
+          "label": "unaligned tree cliff",
+          "effect": "fault"
         }
       ],
       "flow": [
@@ -174,129 +174,188 @@
         "n6"
       ],
       "explain": {
-        "oneLine": "SubCubic-LLM replaces standard cubic matrix math with faster Strassen-like algorithms to speed up model training and prompt processing.",
-        "analogy": "Think of it like using algebraic short-cut formulas to solve homework problems in half the steps instead of writing out long manual additions line by line.",
-        "flowSummary": "The system ingests token batches, runs them through a sub-cubic algorithm to cut prefill latency, corrects quantization noise to preserve benchmark accuracy, and caches weight summation states in the KV cache to minimize decode latency.",
+        "oneLine": "PlateauTree shapes speculative word trees to fit exact chip compute tiles, cutting wasted memory work.",
+        "analogy": "Think of it like cutting dough with exact cookie cutters so every piece fits perfectly onto a baking sheet without overlapping or wasting tray space.",
+        "flowSummary": "Requests pass to the Comb tree engine where candidate paths are pruned and aligned to hardware tile plateaus. Read-only Split-KV attention then verifies candidate tokens inside fast local Unified Buffer memory before committing only accepted tokens to main state memory.",
         "flowPhases": [
           {
-            "title": "Ingesting prompts into fast math core",
+            "title": "Stream Batching and Comb Pruning",
             "nodeIds": [
               "n1",
               "n2"
             ],
-            "detail": "The input stream collects user prompt sequences into dynamic batches to prepare for computing attention layers. These inputs enter the sub-cubic engine, which swaps standard cubic matmul for a faster sub-cubic algorithm. This initial step targets prefill latency by accelerating heavy matrix multiplication workloads."
+            "detail": "Incoming user queries land at the token request router, which aggregates prompts into streams. The engine then invokes confidence-gated Comb trees to construct pruned candidate branches. By filtering out low-probability paths early, this phase prevents exponential MoE expert fanout and prepares candidates for hardware alignment."
           },
           {
-            "title": "Correcting errors and fusing operations",
+            "title": "Hardware Tile Alignment and Split Attention",
             "nodeIds": [
               "n3",
               "n4"
             ],
-            "detail": "Fast matrix math can introduce quantization noise when running in low precision modes. The quantization corrector applies targeted error correction to maintain benchmark accuracy without losing speed. Next, the fused kernel blends sub-cubic compute directly with non-linear activation steps to minimize memory transfers."
+            "detail": "Candidate branches are reshaped according to calibrated hardware tile plateaus to avoid matrix-multiply tile cliffs. The system then runs Split-KV FAV3 attention using Triton kernel fusion. This performs candidate evaluation in a completely read-only mode, keeping the main paged-KV cache untouched."
           },
           {
-            "title": "Overlapping network and caching state",
+            "title": "On-Chip Verification and State Commit",
             "nodeIds": [
               "n5",
               "n6"
             ],
-            "detail": "To scale across multiple GPUs, the system utilizes communication overlap to hide network transfers behind active compute steps, reducing distributed training time. Finally, the system stores pre-calculated weight summation buffers in the KV cache, driving down decode latency during streaming token generation."
+            "detail": "Candidate branch states are verified inside the on-chip Unified Buffer SRAM, avoiding state snapshot rewrites for hybrid-attention LLMs and Gated DeltaNet layers. Once accepted tokens are identified, single-launch KV commit writes the winning sequence into global memory in one atomic pass, reducing HBM memory bandwidth pressure."
           }
         ],
-        "whyCare": "Accelerating fundamental matrix operations reduces cloud infrastructure costs and lowers response times for AI applications."
+        "whyCare": "Making speculative decoding fit chip hardware speeds up AI generation while reducing datacenter power and memory cost."
       },
       "glossary": [
         {
-          "term": "matrix multiplication",
-          "def": "The core linear algebra calculation used in neural network layers to multiply matrices of weights and activations.",
+          "term": "draft-tree speculative decoding",
+          "def": "A method where a small model guesses multiple future token paths in a tree structure for parallel verification.",
           "aka": [
-            "matmul"
+            "draft-tree decoding",
+            "speculative decoding"
           ]
         },
         {
-          "term": "sub-cubic algorithm",
-          "def": "A matrix multiplication algorithm with computational complexity lower than the standard cubic N-cubed complexity.",
+          "term": "static accelerator graph",
+          "def": "A fixed memory and compute execution graph compiled for AI hardware accelerators like NPUs or GPUs.",
           "aka": [
-            "sub-cubic matmul"
+            "static graph",
+            "accelerator graph"
           ]
         },
         {
-          "term": "prefill latency",
-          "def": "The delay required for an LLM to process initial prompt tokens before generating the first output token."
+          "term": "hardware tile plateau",
+          "def": "Discrete matrix dimensions where hardware accelerator compute units run at peak throughput efficiency.",
+          "aka": [
+            "hardware tile plateaus",
+            "tile plateau"
+          ]
         },
         {
-          "term": "decode latency",
-          "def": "The time taken by an LLM to generate each subsequent token during auto-regressive streaming."
+          "term": "confidence-gated Comb tree",
+          "def": "A tree layout that prunes weak speculative paths based on probability thresholds.",
+          "aka": [
+            "Comb tree",
+            "Comb trees"
+          ]
         },
         {
-          "term": "quantization noise",
-          "def": "Rounding errors and numerical precision loss introduced when converting full precision floating point numbers to reduced precision formats."
+          "term": "Split-KV FAV3 attention",
+          "def": "A read-only attention algorithm that evaluates speculative tokens without modifying key-value memory.",
+          "aka": [
+            "Split-KV attention",
+            "FAV3 attention"
+          ]
         },
         {
-          "term": "error correction",
-          "def": "Algorithmic adjustments applied to counteract numerical drift introduced by fast mathematical approximations."
+          "term": "single-launch KV commit",
+          "def": "An atomic memory write kernel that appends only accepted candidate tokens into key-value storage.",
+          "aka": [
+            "single-launch commit",
+            "KV commit"
+          ]
         },
         {
-          "term": "fused kernel",
-          "def": "A single optimized GPU routine that combines multiple sequential operations to eliminate unnecessary memory round-trips."
+          "term": "Unified Buffer",
+          "def": "Fast on-chip SRAM memory on NPUs used for intermediate computation without accessing main HBM.",
+          "aka": [
+            "on-chip Unified Buffer",
+            "on-chip buffer"
+          ]
         },
         {
-          "term": "non-linear activation",
-          "def": "Mathematical functions applied after linear matrix layers to enable neural networks to learn complex non-linear patterns."
+          "term": "Gated DeltaNet",
+          "def": "A linear-recurrent hybrid neural network architecture optimized for long-context sequential processing.",
+          "aka": [
+            "GDN",
+            "GDN trees"
+          ]
         },
         {
-          "term": "communication overlap",
-          "def": "The practice of running inter-node network data transfers concurrently with GPU compute operations to eliminate idle worker time."
+          "term": "MoE expert fanout",
+          "def": "The expansion of memory requests when divergent speculative paths activate multiple sparse mixture-of-experts subnetworks.",
+          "aka": [
+            "expert fanout"
+          ]
         },
         {
-          "term": "tensor parallelism",
-          "def": "A distributed execution pattern that splits individual neural network layers across multiple GPUs operating simultaneously."
+          "term": "paged-KV cache",
+          "def": "A paged memory management system that stores key-value activation states for transformer decoding.",
+          "aka": [
+            "paged-KV",
+            "paged KV"
+          ]
         },
         {
-          "term": "weight summation",
-          "def": "The accumulated sums of model weights pre-calculated to accelerate linear transformations during generation."
+          "term": "recurrent-state updates",
+          "def": "Internal memory state modifications in non-transformer sequence layers like state-space models.",
+          "aka": [
+            "recurrent state"
+          ]
         },
         {
-          "term": "KV cache",
-          "def": "A key-value memory store retaining historical key and value tensors across conversation steps to speed up generation."
+          "term": "Triton kernel fusion",
+          "def": "Combining multiple tensor operations into a single executable custom GPU or NPU program.",
+          "aka": [
+            "Triton kernel",
+            "kernel fusion"
+          ]
         },
         {
-          "term": "cubic matmul",
-          "def": "The baseline matrix multiplication algorithm whose compute work grows proportionally to the cube of matrix dimensions."
+          "term": "HBM memory bandwidth",
+          "def": "The rate at which high bandwidth memory delivers activation states to processing cores.",
+          "aka": [
+            "HBM replay",
+            "HBM bandwidth"
+          ]
         },
         {
-          "term": "hardware throughput",
-          "def": "The effective speed and efficiency at which an accelerator executes mathematical operations relative to its theoretical ceiling."
+          "term": "hybrid-attention LLMs",
+          "def": "Language models combining standard attention mechanisms with linear state-space or recurrent layers.",
+          "aka": [
+            "hybrid-attention",
+            "hybrid attention"
+          ]
         },
         {
-          "term": "benchmark accuracy",
-          "def": "Standardized evaluation score measuring a model's performance on downstream reasoning and language tasks."
+          "term": "token acceptance rate",
+          "def": "The fraction of speculative candidate tokens validated as correct by the target verifier model.",
+          "aka": [
+            "token acceptance"
+          ]
+        },
+        {
+          "term": "matrix-multiply tile cliff",
+          "def": "A steep drop in compute utilization caused by tensor shapes that do not divide evenly into hardware matrix tiles.",
+          "aka": [
+            "tile cliff",
+            "tile cliffs"
+          ]
         }
       ],
       "stress": {
-        "label": "What if low precision precision loss causes numerical explosion?",
+        "label": "What if speculative trees expand unaligned?",
         "targetNode": "n3",
         "path": [
           "n2",
-          "n3",
-          "n4"
+          "n4",
+          "n5"
         ],
-        "outcome": "contained",
-        "detail": "If sub-cubic matrix math introduces high round-off error, the quantization corrector dynamically rescales intermediate tensors. This prevents numerical instability from propagating into downstream activation kernels."
+        "outcome": "exposed",
+        "detail": "When tree branches cross matrix boundaries, hardware matrix units stall on partial tiles. Memory traffic spikes as unaligned branches trigger HBM snapshot rewrites."
       }
     },
     {
       "type": "crux",
-      "title": "Can sub-cubic matrix math beat standard GPU libraries?",
-      "narration": "Ava: The performance gains on H two hundred GPUs look impressive on paper. Is this ready for enterprise deployments today?\nBrian: It's a promising architectural advance. <short pause> The authors demonstrated real speed improvements, but it currently relies on custom kernels built for specific accelerator setups.\nAva: That means platform teams can't just flip a switch without changing their execution stack.\nBrian: Exactly. Until major frameworks merge these algorithms natively, it remains an experimental speedup for specialized cluster setups.",
+      "title": "Does hardware tile alignment survive real cloud workloads?",
+      "narration": "Ava: The performance gains look impressive on paper, but does aligning speculative trees to hardware tiles actually hold up in multi-tenant cloud clusters?\nBrian: On Ascend hardware running hybrid-attention models, it cut state memory overhead by sixty-three fold while increasing total token throughput by nearly sixteen percent.\nAva: That's a real step forward, but the main caveat is tuning. The tree shape depends directly on calibrated hardware tile plateaus for a specific chip.\nBrian: Right. If you swap chip architectures or work with wildly varying prompt lengths, you need automated calibration to preserve those hardware gains.",
       "i18n": {
-        "zh-CN": "Ava: H200 这块 GPU 纸面上的性能提升确实挺唬人的，现在直接上企业级生产环境稳妥吗？\nBrian: 架构上确实挺有想象力的。<short pause> 论文里展示的提速效果也很实在，但问题是，它目前全靠针对特定硬件搭出来的定制算力内核。\nAva: 那也就是说，基础架构团队根本没法无缝切换，非得把整套执行栈推翻重来不可。\nBrian: 可不嘛。在主流框架把这套算法原生集成进去之前，它顶多算是在特定集群里尝尝鲜的实验性加速方案。"
+        "zh-CN": "Ava: 这纸面上的性能提升确实挺唬人的，但在多租户的云集群里，把推测树和硬件分块去做对齐，真的经得起考验吗？\nBrian: 在跑混合注意力模型的昇腾硬件上，它直接把状态内存的开销压低了六十三倍，同时总吞吐量还提升了将近百分之十六。\nAva: 这确实是个实质性的突破，不过最大的隐患还是在调优上，毕竟树的形态直接取决于特定芯片上校准好的硬件分块平台。\nBrian: 确实是这样，如果你换了芯片架构，或者遇到那种长度极其多变的提示词，就必须得靠自动校准才能保住这些硬件红利了。"
       },
       "verdict": {
         "level": "promising",
-        "stage": 1,
-        "headline": "Faster math in paper benchmarks — but compiler integration remains complex.",
-        "why": "Demonstrated up to twelve percent faster training and lower prefill latency on modern GPUs with minimal accuracy loss, but requires customized runtime kernels."
+        "stage": 3,
+        "headline": "Proven in open runtime code — but tuned specifically for static NPU tile profiles.",
+        "why": "Demonstrated inside vllm-ascend on Ascend 950DT hardware with major memory bandwidth reductions, but depends on hardware-specific tile calibration."
       },
       "maturity": {
         "rungs": [
@@ -306,155 +365,163 @@
           "4 · Multi-Region Prod",
           "5 · Battle-Tested Scale"
         ],
-        "activeRung": 1,
-        "evidenceNote": "Evaluated on Nvidia H200 GPUs across three LLM architectures"
+        "activeRung": 3,
+        "evidenceNote": "Implemented in vllm-ascend open runtime across dense and hybrid 30B LLMs"
       },
       "claimCheck": {
-        "claim": "Sub-cubic matrix math accelerates LLM training and inference without losing benchmark accuracy.",
-        "shown": "Researchers achieved up to twelve percent faster training and twenty-eight percent lower prefill latency on Nvidia H200 GPUs.",
-        "missing": "Independent production deployment at multi-cluster scale and broad hardware vendor support."
+        "claim": "Hardware-tile-aligned draft trees boost LLM throughput up to fifteen point seven percent while cutting replay memory by sixty-three fold.",
+        "shown": "Evaluated on Ascend 950DT NPUs running hybrid-attention models using Split-KV attention inside vllm-ascend.",
+        "missing": "Multi-region cloud cluster benchmarks under dynamic heterogeneous chip fleets remain unverified."
       },
       "watch": {
-        "up": "Mainstream inference frameworks integrate sub-cubic kernels into default releases.",
-        "down": "Numerical instability surfaces under extended floating point eight training runs."
+        "up": "vLLM core merges automated tile calibration across NVIDIA and AMD GPU backends",
+        "down": "Dynamic batching under heavy multi-tenant load degrades tile alignment efficiency"
       },
-      "caveat": "Sub-cubic algorithms have higher constant overheads that only pay off at large matrix sizes."
+      "caveat": "Tile alignment gains rely on pre-calibrated matrix dimensions; changing underlying accelerator hardware without re-calibrating reduces throughput."
     },
     {
       "type": "advantage",
       "title": "What this means for you",
-      "narration": "Ava: If you're managing large cloud GPU clusters, how does this change your upcoming infrastructure strategy?\nBrian: Don't overhaul your production stacks just yet. <short pause> Put sub-cubic matrix kernels on your engineering watchlist for the next model upgrade cycle.\nAva: So platform teams should audit where their prefill latency bottlenecks sit before touching running code.\nBrian: Right. <chuckle> Once open-source frameworks absorb these sub-cubic techniques natively, you get faster training and lower cloud bills without maintaining custom code.",
+      "narration": "Ava: If you're running high-throughput model inference infrastructure, the traditional approach of unaligned tree search is rapidly becoming obsolete.\nBrian: Engineers should transition from static linear speculative chains to tile-aligned draft trees, prioritizing read-only split attention to protect accelerator memory.\nAva: Platform operators also win big here because avoiding memory allocation churn directly translates into lower cost per generated token.\nBrian: Just make sure your deployment pipeline automatically benchmarks hardware tile plateaus whenever underlying accelerator microarchitectures are updated.",
       "i18n": {
-        "zh-CN": "Ava: 要是手头正管着一大拨云端大 GPU 集群，这事儿会怎么影响你们接下来的基建规划？\nBrian: 生产环境的栈先别急着大改。把那种亚立方矩阵内核放进下回模型升级的观察名单里就行。\nAva: 那平台团队在动现成代码之前，得先摸清楚预填充延迟到底卡在哪儿了呗。\nBrian: 没跑。等开源框架把这些亚立方技术原生集成进去了，咱们不用自己维护那一堆乱七八糟的自定义代码，训练速度直接起飞，还能省下一大笔云服务器的钱。"
+        "zh-CN": "Ava: 讲真，现在要是还用老一套的非对齐树搜索来搞高吞吐模型推理，真的完全跟不上节奏了。\nBrian: 确实，工程师早就该抛弃那种死板的线性推测链了，现在都流行用“瓦片对齐”的草稿树，把注意力机制改成只读切分，这样才能保住加速器的显存。\nAva: 对平台运维来说这也是个大杀器，因为省去了来回分配显存的折腾，每个 Token 的生成成本直接就降下来了。\nBrian: 不过有一点得注意，底层加速器的微架构一更新，部署流水线里就得立马自动去测一下硬件瓦片的性能拐点。"
       },
-      "actionability": "watchlist",
+      "actionability": "engineering",
       "directions": [
         {
           "persona": "01 · Distributed Sys Eng",
           "oldWay": {
-            "headline": "Standard Cubic MatMul Engines",
+            "headline": "Uniform Linear Speculative Chains",
             "steps": [
-              "Run default cubic routines",
-              "Hit memory bandwidth wall",
-              "Pay high latency penalty"
+              "Launch linear draft candidate",
+              "Suffer matrix tile padding",
+              "Rewrite state memory on miss"
             ],
-            "friction": "Standard cubic matrix operations saturate compute units and stall execution pipelines on large sequence lengths."
+            "friction": "Uniform draft chains hit matrix tile cliffs and waste up to sixty times more memory bandwidth on unverified path rollbacks."
           },
           "newWay": {
-            "headline": "Sub-Cubic Runtime Integration",
+            "headline": "Tile-Aligned Comb Trees",
             "steps": [
-              "Adopt Strassen-like algorithms",
-              "Fuse activation kernels",
-              "Overlap compute network"
+              "Calibrate hardware tile shape",
+              "Build confidence Comb trees",
+              "Verify in SRAM buffer"
             ],
-            "delta": "Up to twelve percent faster training time and twenty-eight percent lower prefill latency."
+            "delta": "Cuts state memory bandwidth usage by up to 63.8x while increasing overall token output by 15.7%."
           },
-          "diffExplainer": "The old approach hits a hard mathematical complexity ceiling during massive matrix operations. The new sub-cubic method bypasses that complexity while fusing operations to save memory bandwidth.",
+          "diffExplainer": "The old approach forces irregular speculative branches onto rigid matrix engines, causing compute stalls and massive memory rewrites. The new approach shapes candidate trees to exact hardware tile boundaries and verifies them on-chip.",
           "blueprint": {
-            "move": "Track open-source framework adoption of sub-cubic matrix multiplication kernels before refactoring training pipelines.",
-            "metric": "Prefill P90 latency and GPU compute saturation",
-            "guardrail": "Apply when: Running large matrix workloads on modern hardware · Skip/Watch out when: Running small batch inference where constant overheads dominate"
+            "move": "Adopt tile-aligned tree speculation in inference runtimes and verify draft branches in local SRAM before committing to main memory.",
+            "metric": "Token throughput per second and high bandwidth memory bandwidth utilization",
+            "guardrail": "Apply when: Running static graph accelerator runtimes for LLM decoding. · Skip/Watch out when: Serving ultra-short prompts where tree overhead exceeds decode time.",
+            "artifact": "TREE_MODE=auto\nTILE_ALIGN_STEPS=16\nSPLIT_KV_ENABLE=1"
           }
         },
         {
           "persona": "02 · SRE & On-Call Lead",
           "oldWay": {
-            "headline": "Unoptimized Kernel Deployment",
+            "headline": "Naive Speculative Engine Tuning",
             "steps": [
-              "Deploy stock inference images",
-              "Suffer prefill latency spikes",
-              "Scale out clusters aggressively"
+              "Deploy default tree depth",
+              "Observe unexpected HBM spikes",
+              "Manually throttle concurrency"
             ],
-            "friction": "High prefill latency forces unnecessary node scaling and increases queue backup during peak traffic."
+            "friction": "Unbounded tree branching causes intermittent out-of-memory errors and unpredictable tail latency on multi-tenant nodes."
           },
           "newWay": {
-            "headline": "Hardware-Aligned Kernel Tuning",
+            "headline": "Hardware-Gated Execution Profiles",
             "steps": [
-              "Monitor KV cache weight sums",
-              "Profile sub-cubic fusion",
-              "Balance cluster utilization"
+              "Benchmark hardware tile bounds",
+              "Set Comb tree width limits",
+              "Enforce read-only attention"
             ],
-            "delta": "Up to ten percent lower decode latency and stable tail performance."
+            "delta": "Eliminates speculative KV cache corruption and stabilizes memory footprints under high concurrency."
           },
-          "diffExplainer": "Unoptimized inference stacks throw hardware at latency spikes caused by standard matmul bounds. Fused sub-cubic operations shrink computation time per request directly on active nodes.",
+          "diffExplainer": "Old deployments suffer from latency spikes whenever draft trees cross matrix cliffs and overflow cache capacity. Gating tree growth to calibrated tile plateaus keeps memory footprint predictable.",
           "blueprint": {
-            "move": "Benchmark tail latency metrics against custom sub-cubic builds before replacing production serving images.",
-            "metric": "P90 prefill and decode latency milliseconds",
-            "guardrail": "Apply when: Inference clusters suffer from long prefill queuing · Skip/Watch out when: Engine memory allocation leads to out-of-memory errors"
+            "move": "Configure engine guardrails to dynamically fall back to standard decoding if incoming batch sizes break tile alignment thresholds.",
+            "metric": "P99 token generation latency and peak VRAM allocation stability",
+            "guardrail": "Apply when: Managing shared multi-tenant inference nodes under unpredictable load. · Skip/Watch out when: Hardware accelerators lack local SRAM buffers for tree state verification."
           }
         },
         {
           "persona": "03 · Platform FinOps",
           "oldWay": {
-            "headline": "Compute Scaling Overprovisioning",
+            "headline": "Scaling VRAM to Mask Memory Bottlenecks",
             "steps": [
-              "Provision extra GPU nodes",
-              "Absorb high training bills",
-              "Accept fixed hardware cost"
+              "Over-provision accelerator nodes",
+              "Pay high HBM memory premiums",
+              "Accept low tensor unit duty"
             ],
-            "friction": "Relying on brute-force hardware scaling bloats cloud infrastructure expenses significantly."
+            "friction": "Buying more high-bandwidth memory chips to cushion unoptimized speculative memory churn drives up cost per token."
           },
           "newWay": {
-            "headline": "Algorithmic Efficiency Optimization",
+            "headline": "Tile-Optimized Token Economics",
             "steps": [
-              "Audit compute complexity",
-              "Leverage sub-cubic training",
-              "Reduce active GPU hours"
+              "Maximize matrix execution density",
+              "Reduce HBM bandwidth overhead",
+              "Increase queries per NPU"
             ],
-            "delta": "Cut total training time by up to twelve percent on high-end GPU clusters."
+            "delta": "Increases serving capacity by up to 15.7% per chip without purchasing additional hardware infrastructure."
           },
-          "diffExplainer": "Paying for more GPUs to overcome algorithmic slowness burns capital rapidly. Lowering mathematical complexity directly reduces GPU hour requirements for equivalent model training runs.",
+          "diffExplainer": "Old capacity planning solved memory bandwidth limits by buying more expensive accelerator nodes. Hardware tile alignment squeezes more generation throughput out of existing compute hardware.",
           "blueprint": {
-            "move": "Calculate potential cloud cost savings based on reduced GPU training hours before approving cluster capacity expansion.",
-            "metric": "Cost per trained token and total GPU compute spend",
-            "guardrail": "Apply when: Large-scale training accounts for majority of infrastructure budget · Skip/Watch out when: Implementation labor costs exceed projected hardware savings"
+            "move": "Audit inference fleet utilization metrics and mandate tile-aligned speculative decoding runtimes on all high-density NPU clusters.",
+            "metric": "Cost per million generated tokens and compute utilization percentage",
+            "guardrail": "Apply when: Optimizing capital expenditure for large-scale LLM inference fleets. · Skip/Watch out when: Models are hosted on heterogenous legacy GPUs without tile alignment support."
           }
         }
       ],
-      "tldr": "Sub-cubic matrix math reduces training hours and latency by tackling fundamental mathematical complexity on high-end GPUs."
+      "tldr": "Aligning speculative decoding trees to hardware matrix tiles unlocks higher token throughput while dramatically reducing memory bandwidth waste."
     }
   ],
   "faq": [
     {
-      "q": "What is SubCubic-LLM and how does it speed up models?",
-      "a": "SubCubic-LLM is an optimization framework that replaces standard cubic matrix multiplication algorithms with sub-cubic, Strassen-like algorithms inside large language model runtimes. It combines error-correcting quantization, kernel fusion, and network communication overlap to reduce compute overhead during both training and inference."
+      "q": "Why do traditional draft trees cause efficiency loss on NPU accelerators?",
+      "a": "Traditional draft trees expand uniformly without considering hardware matrix dimensions. When branch shapes cross fixed accelerator tile boundaries, hardware compute units stall and memory access patterns become inefficient."
     },
     {
-      "q": "Why have sub-cubic algorithms like Strassen's rarely been used in production neural networks before?",
-      "a": "Sub-cubic algorithms traditionally introduce numerical instability, higher constant overheads, and complex memory access patterns that offset speed gains. SubCubic-LLM overcomes these issues by using customized quantization correction and hardware-aligned fused kernels optimized for modern GPU architectures."
+      "q": "How does PlateauTree eliminate memory bandwidth waste during candidate verification?",
+      "a": "PlateauTree uses read-only Split-KV attention and performs candidate verification inside the on-chip SRAM Unified Buffer. Rejected candidate paths are discarded locally before any state updates are written to main video memory."
     },
     {
-      "q": "Does using sub-cubic matrix math reduce output quality or model accuracy?",
-      "a": "The paper demonstrates that when paired with dynamic quantization error correction, sub-cubic operations preserve benchmark accuracy with negligible reduction across standard language evaluation tasks."
+      "q": "What is the primary constraint of hardware-tile-aligned speculative decoding?",
+      "a": "The primary constraint is that tree shapes depend directly on calibrated matrix tile dimensions for a specific chip. If the underlying hardware architecture changes, calibration profiles must be re-generated to maintain peak throughput."
     },
     {
-      "q": "What performance gains were achieved in initial evaluations?",
-      "a": "On Nvidia H200 GPUs, SubCubic-LLM reduced distributed training time by up to twelve percent over PyTorch FSDP. It also lowered P90 prefill latency by up to twenty-eight percent and decode latency by up to ten percent over vLLM."
+      "q": "What real-world throughput gains were measured with PlateauTree?",
+      "a": "On Ascend 950DT hardware running hybrid-attention and transformer LLMs, PlateauTree delivered up to a fifteen point seven percent end-to-end throughput increase while cutting state replay memory bandwidth pressure by up to sixty-three point eight fold."
     }
   ],
   "quality": {
-    "score": 88,
-    "scoreBefore": 88,
+    "score": 85,
+    "scoreBefore": 85,
     "revised": false,
     "steps": [],
     "errors": [],
     "warnings": [
       "map.label-len",
-      "map.badge-repeat",
-      "map.no-limits",
-      "exp.grade",
-      "exp.grade",
-      "exp.deep-thin",
-      "exp.oneLine-grade",
+      "map.label-len",
+      "map.label-len",
+      "map.edge-len",
+      "map.edge-len",
+      "map.edge-len",
+      "map.edge-len",
+      "gloss.box-thin",
+      "gloss.phase-thin",
+      "voice.contractions",
+      "voice.contractions",
       "voice.contractions"
     ]
   },
-  "id": "2026-12-25T16-54",
-  "generatedAt": "2026-12-25T16:54:21.398Z",
+  "id": "2026-12-25T17-40",
+  "generatedAt": "2026-12-25T17:40:41.845Z",
   "domain": "cloud",
   "source": {
-    "title": "Faster Inference and Training of Large Language Models using Strassen-like Matrix Multiplication Algorithms — arXiv cs.DC",
-    "url": "https://arxiv.org/abs/2612.40290"
+    "title": "PlateauTree: Hardware-Tile-Aligned Draft-Tree Speculative Decoding on Ascend NPUs — arXiv cs.DC",
+    "url": "https://arxiv.org/abs/2612.40521"
   },
-  "image": "episodes/cloud/img/photo-17-storage-disk.jpg"
+  "image": "episodes/cloud/img/dyn-2026-12-25T17-40.jpg",
+  "imageRemote": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/be/Tensor_Processing_Unit_3.0.jpg/960px-Tensor_Processing_Unit_3.0.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+  "imageSourceId": "wiki:Tensor_Processing_Unit_3.0.jpg",
+  "imageAlt": "Wikipedia (Tensor Processing Unit): AI accelerator ASIC by Google"
 }
