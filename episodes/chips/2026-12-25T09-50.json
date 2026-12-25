@@ -1,0 +1,514 @@
+{
+  "headline": "HiVa-GRPO Rescues Zero-Gradient Data for Verilog LLMs",
+  "scenes": [
+    {
+      "type": "system",
+      "title": "Dynamic Difficulty Scaling in Verilog Generation",
+      "narration": "Ava: If you give a student test questions that's either way too easy or impossibly hard, they don't learn much.\nBrian: That exact dead end happens when we train AI to write chip code with reinforcement learning.\nAva: Researchers tuned task difficulty on the fly with calibrated hints for hard chips and tough variants for easy ones.\nBrian: That simple fix saved all the wasted training data <short pause> pushing chip-design accuracy to a record seventy-one percent.",
+      "i18n": {
+        "zh-CN": "Ava: 给学生出的考题要么简单得要命，要么难得像天书，其实都学不到啥东西。\nBrian: 对啊，我们用强化学习训练AI写芯片代码时，也总卡死在这个死胡同里。\nAva: 研究人员现在会根据情况实时调整任务难度，比如给难芯片加点提示，给简单的搞点魔改变体。\nBrian: 就这么个小调整，直接省下了所有白白浪费的训练数据 <short pause> 芯片设计的准确率一下子飙到了百分之七十一的新高。"
+      },
+      "hook": "Standard reinforcement learning throws away half of Verilog training tasks when rollouts either all pass or all fail.",
+      "signals": [
+        {
+          "value": "71.3%",
+          "label": "VerilogEval v2 pass@1 score"
+        },
+        {
+          "value": "600",
+          "label": "Training problem count"
+        }
+      ],
+      "layers": [
+        {
+          "id": "l1",
+          "label": "Spec & Mutation",
+          "boundary": false
+        },
+        {
+          "id": "l2",
+          "label": "Policy & Rollout",
+          "boundary": true
+        },
+        {
+          "id": "l3",
+          "label": "Simulation Testbench",
+          "boundary": false
+        },
+        {
+          "id": "l4",
+          "label": "Benchmark Metric",
+          "boundary": false
+        }
+      ],
+      "nodes": [
+        {
+          "id": "n1",
+          "layer": "l1",
+          "label": "Raw RTL Prompts",
+          "badge": "RTL SPEC",
+          "tone": "input",
+          "crux": false,
+          "plainName": "Initial chip design description",
+          "plain": "Feeds natural language or logic specifications into the chip generator.",
+          "intuition": "Think of this like handing an engineering assignment to a freshman student.",
+          "deep": "Natural language specifications define target digital logic requirements for Verilog generation. Unmodified specification inputs often fail during initial Group Relative Policy Optimization due to overly complex logic bounds expressed in Hardware Description Language.",
+          "mechanism": "Accepts Hardware Description Language requirements expressed as natural language or structural specifications.",
+          "constraint": "Complex requirements can trigger zero-pass rollout groups that yield no gradient."
+        },
+        {
+          "id": "n2",
+          "layer": "l1",
+          "label": "Calibrated Hinting",
+          "badge": "SPEC MUTATION",
+          "tone": "lever",
+          "crux": false,
+          "plainName": "Smart clue addition",
+          "plain": "Appends targeted structural clues when a chip specification proves too difficult.",
+          "intuition": "Think of this like a teacher giving a subtle hint on a tough math problem.",
+          "deep": "When zero-pass rollouts occur because a specification is too difficult, the framework dynamically appends calibrated hints to the prompt context. This restores reward variance across candidate generations without altering the target logic design. By providing partial structural guidance calibrated to the current model state, the optimization loop continues calculating actionable gradient steps instead of discarding the problem entirely.",
+          "mechanism": "Applies calibrated hints to simplify zero-gradient problem specifications.",
+          "constraint": "Excessive hinting risks over-simplifying the underlying verification challenge."
+        },
+        {
+          "id": "n3",
+          "layer": "l2",
+          "label": "GRPO Policy Rollouts",
+          "badge": "FETCH",
+          "tone": "core",
+          "crux": true,
+          "plainName": "Code candidate sampling",
+          "plain": "Generates multiple parallel Verilog code attempts for each prompt.",
+          "intuition": "Think of this like a brainstorming session where several designers draft potential solutions.",
+          "deep": "Group Relative Policy Optimization samples a batch of candidate code rollouts for each prompt to compute relative baseline advantages. Standard training pipelines discard any problem group where candidates either all pass or all fail completely because zero variance yields zero policy gradient updates. The framework preserves the vanilla RL update mechanism by injecting calibrated problem modifications into these uninformative rollout sets.",
+          "mechanism": "Generates multiple candidate Verilog designs for a single prompt.",
+          "constraint": "Identical group outcomes zero out relative advantage calculations."
+        },
+        {
+          "id": "n4",
+          "layer": "l2",
+          "label": "Zero-Gradient Drop",
+          "badge": "CHECKER",
+          "tone": "guard",
+          "crux": false,
+          "plainName": "Wasted data filter",
+          "plain": "Identifies rollouts that offer no comparative learning feedback.",
+          "intuition": "Think of this like throwing away test scores when everyone gets an identical grade.",
+          "deep": "A zero-gradient rollout occurs when all generated policy candidates yield identical scalar rewards across the rollout group. Standard optimization algorithms discard these uniform outcome groups completely, throwing away up to sixty percent of training problems. Filtering out these groups starves the model of useful learning signals, reducing overall dataset utilization during fine-tuning.",
+          "mechanism": "Filters out uniform reward groups that provide no relative advantage.",
+          "constraint": "Discarding zero-gradient groups wastes valuable training problems."
+        },
+        {
+          "id": "n5",
+          "layer": "l2",
+          "label": "Hard Variant Generator",
+          "badge": "SPEC MUTATION",
+          "tone": "lever",
+          "crux": false,
+          "plainName": "Challenge escalator",
+          "plain": "Creates tougher design variants when the model masters an easy problem.",
+          "intuition": "Think of this like leveling up to a harder boss after beating an easy stage.",
+          "deep": "For problems where the policy achieves a uniform hundred percent success rate, the pipeline synthesizes harder design variants paired with their own reference implementations. Automated simulation testbenches verify candidate logic correctness before accepting new problem variants into the dataset. This ensures that mastered tasks continue challenging the model with harder verification conditions instead of producing zero-gradient rollouts.",
+          "mechanism": "Generates harder variants when rollouts achieve uniform success.",
+          "constraint": "Requires automated reference design checks to guarantee correct target specifications."
+        },
+        {
+          "id": "n6",
+          "layer": "l3",
+          "label": "Verilog Simulator",
+          "badge": "CORE",
+          "tone": "core",
+          "crux": false,
+          "plainName": "Logic simulation checker",
+          "plain": "Runs generated code against verification testbenches to check for bugs.",
+          "intuition": "Think of this like running a newly built car engine on a test stand.",
+          "deep": "Generated Verilog candidates undergo hardware simulation execution against formal testbench suites to verify functional correctness. Output signal vectors establish passing or failing execution status while computing partial-credit rewards for syntactic and structural validity. Simulation bounds must balance verification completeness against parallel execution throughput during intensive reinforcement learning iterations.",
+          "mechanism": "Executes hardware simulation against a formal testbench.",
+          "constraint": "Simulation runtime bounds batch execution throughput."
+        },
+        {
+          "id": "n7",
+          "layer": "l4",
+          "label": "Pass Rate Metric",
+          "badge": "CHECKER",
+          "tone": "outcome",
+          "crux": false,
+          "plainName": "Final accuracy score",
+          "plain": "Measures overall success rate on standard microchip design benchmarks.",
+          "intuition": "Think of this like the final score sheet after a series of engineering exams.",
+          "deep": "Evaluates pass@1 generation accuracy across standard hardware benchmark suites including VerilogEval v2 and RTLLM v2. The methodology achieves state-of-the-art performance among seven billion parameter models while improving pass rates across multiple base architectures. Benchmark metrics confirm that rescuing zero-gradient training data produces substantial gains on isolated digital logic synthesis tasks.",
+          "mechanism": "Evaluates model accuracy across hardware design suites.",
+          "constraint": "Benchmark accuracy does not guarantee error-free multi-million gate SoC synthesis."
+        }
+      ],
+      "edges": [
+        {
+          "from": "n1",
+          "to": "n3",
+          "label": "prompts model",
+          "effect": "flow"
+        },
+        {
+          "from": "n1",
+          "to": "n2",
+          "label": "triggers hints",
+          "effect": "flow"
+        },
+        {
+          "from": "n2",
+          "to": "n3",
+          "label": "provides context",
+          "effect": "flow"
+        },
+        {
+          "from": "n3",
+          "to": "n4",
+          "label": "zero variance",
+          "effect": "fault"
+        },
+        {
+          "from": "n3",
+          "to": "n5",
+          "label": "uniform pass",
+          "effect": "flow"
+        },
+        {
+          "from": "n5",
+          "to": "n3",
+          "label": "re-engages model",
+          "effect": "flow"
+        },
+        {
+          "from": "n3",
+          "to": "n6",
+          "label": "simulates logic",
+          "effect": "flow"
+        },
+        {
+          "from": "n6",
+          "to": "n7",
+          "label": "grades pass@1",
+          "effect": "flow"
+        },
+        {
+          "from": "n5",
+          "to": "n6",
+          "label": "drives",
+          "effect": "flow"
+        }
+      ],
+      "flow": [
+        "n1",
+        "n2",
+        "n3",
+        "n5",
+        "n6",
+        "n7"
+      ],
+      "explain": {
+        "oneLine": "Fixing wasted training data with hints and harder tasks boosts AI chip design accuracy to a record seventy-one percent.",
+        "analogy": "Think of it like a smart tutor that gives hints on impossible math questions and makes easy ones harder, keeping the student challenged without causing burnout.",
+        "flowSummary": "The architecture processes raw Hardware Description Language prompts through Group Relative Policy Optimization, rescuing zero-gradient rollout failures with calibrated hints and harder variants before running simulation testbench validation to maximize pass@1 accuracy.",
+        "flowPhases": [
+          {
+            "title": "Dynamic Specification Tuning with Hints",
+            "nodeIds": [
+              "n1",
+              "n2"
+            ],
+            "detail": "Initial Hardware Description Language requirements pass through dynamic adjustment. When initial tasks prove too difficult for the policy rollout generator, calibrated hints append structural context to prevent zero-gradient problem stalls during initial specification parsing."
+          },
+          {
+            "title": "Policy Optimization and Variant Generation",
+            "nodeIds": [
+              "n3",
+              "n4",
+              "n5"
+            ],
+            "detail": "The model runs Group Relative Policy Optimization across candidate solutions. Rather than discarding uniform zero-gradient rollout attempts, the system generates harder variants backed by a custom reference design to sustain relative advantage gradients."
+          },
+          {
+            "title": "Simulation Verification and Benchmark Grading",
+            "nodeIds": [
+              "n6",
+              "n7"
+            ],
+            "detail": "Candidate logic designs undergo automated simulation testbench execution to verify functional correctness against test vectors. Outputs establish pass or fail status and calculate partial-credit reward values for policy updates. Evaluating pass@1 accuracy across VerilogEval v2 and RTLLM v2 benchmarks demonstrates state-of-the-art performance among seven billion parameter hardware description models."
+          }
+        ],
+        "whyCare": "Higher training data efficiency allows smaller open models to write complex hardware code with commercial-grade accuracy."
+      },
+      "glossary": [
+        {
+          "term": "Group Relative Policy Optimization",
+          "def": "A reinforcement learning algorithm that updates model weights by comparing relative candidate rewards within sample groups.",
+          "aka": [
+            "GRPO"
+          ]
+        },
+        {
+          "term": "Verilog",
+          "def": "A hardware description language used to model and verify digital electronic systems."
+        },
+        {
+          "term": "zero-gradient rollout",
+          "def": "A sampling outcome where all generated candidates produce identical rewards, providing zero gradient update.",
+          "aka": [
+            "zero-gradient problem",
+            "zero-gradient rollouts"
+          ]
+        },
+        {
+          "term": "calibrated hints",
+          "def": "Targeted structural prompts dynamically added to overly difficult specifications to aid completion.",
+          "aka": [
+            "calibrated hint"
+          ]
+        },
+        {
+          "term": "harder variants",
+          "def": "Synthesized specification escalations designed to challenge policy models that master base problems.",
+          "aka": [
+            "harder variant"
+          ]
+        },
+        {
+          "term": "reference design",
+          "def": "A verified baseline implementation used to evaluate generated hardware descriptions."
+        },
+        {
+          "term": "simulation testbench",
+          "def": "An environment used to execute digital logic simulation and verify design behavior against test vectors.",
+          "aka": [
+            "testbench"
+          ]
+        },
+        {
+          "term": "partial-credit reward",
+          "def": "Intermediate reward signals granted to candidate designs that pass compilation or partial syntax checks."
+        },
+        {
+          "term": "pass@1 accuracy",
+          "def": "The percentage of problems correctly solved on the single first generation attempt.",
+          "aka": [
+            "pass@1"
+          ]
+        },
+        {
+          "term": "VerilogEval benchmark",
+          "def": "A standard evaluation suite for benchmarking language models on Verilog coding tasks.",
+          "aka": [
+            "VerilogEval v2",
+            "VerilogEval"
+          ]
+        },
+        {
+          "term": "RTLLM benchmark",
+          "def": "A benchmark dataset designed for evaluating Verilog logic generation performance.",
+          "aka": [
+            "RTLLM v2",
+            "RTLLM"
+          ]
+        },
+        {
+          "term": "policy rollout",
+          "def": "A batch of sampled text or code generations produced by an agent during training.",
+          "aka": [
+            "rollouts",
+            "rollout"
+          ]
+        },
+        {
+          "term": "Hardware Description Language",
+          "def": "A specialized language used to describe the structure and circuit behavior of digital hardware.",
+          "aka": [
+            "HDL"
+          ]
+        },
+        {
+          "term": "relative advantage",
+          "def": "The relative mathematical advantage score calculated across candidate rollouts in GRPO."
+        }
+      ],
+      "stress": {
+        "label": "What if specification hints introduce bad structural bias?",
+        "targetNode": "n2",
+        "path": [
+          "n2",
+          "n3",
+          "n6"
+        ],
+        "outcome": "contained",
+        "detail": "Automated simulation testbenches verify candidate logic output against reference designs, ensuring invalid hinted code gets rejected during reward calculation."
+      }
+    },
+    {
+      "type": "crux",
+      "title": "Can Dynamic Difficulty Fix Chip Coding LLMs?",
+      "narration": "Ava: Standard reinforcement learning throws away over half its training tasks whenever every attempt either passes or fails completely.\nBrian: This system salvages those wasted runs by giving hints on hard problems and building tougher variants for easy ones.\nAva: It's pushed a seven billion parameter model to a record seventy-one percent accuracy on standard open chip design benchmarks.\nBrian: The big question now is whether synthetic hint scaling holds up <short pause> when facing proprietary tape-out constraints and complex clock domains.",
+      "i18n": {
+        "zh-CN": "Ava: 传统强化学习太浪费了，只要训练时所有尝试全过或者全崩，那一半以上的数据直接就白扔了。\nBrian: 新搞的这套系统能把这些废掉的数据全盘救回来，遇到难的就给提示，遇到简单的就自动加码整出更难的变体。\nAva: 结果就是，它硬生生把一个七十亿参数的模型，在开源芯片设计的标准跑分上直接干到了创纪录的百分之七十一。\nBrian: 现在最大的悬念是，这种合成提示词的规模化路子 <short pause> 在碰上商业级的流片限制和复杂时钟域时，到底还能不能顶得住。"
+      },
+      "verdict": {
+        "level": "promising",
+        "stage": 1,
+        "headline": "SOTA benchmark performance — but needs evaluation on full production SOC designs.",
+        "why": "Dynamic problem calibration prevents zero-gradient data loss on standard benchmarks, though proprietary chip tape-out conditions remain untested."
+      },
+      "maturity": {
+        "rungs": [
+          "1 · Arch / EDA Paper",
+          "2 · RTL / FPGA Sim",
+          "3 · Test-Chip Silicon",
+          "4 · Risk Production",
+          "5 · High-Volume Mfg"
+        ],
+        "activeRung": 1,
+        "evidenceNote": "Tested on VerilogEval v2 and RTLLM v2 using a 7B parameter open LLM."
+      },
+      "claimCheck": {
+        "claim": "HiVa-GRPO achieves seventy-one percent pass rate on Verilog generation by eliminating zero-gradient rollout waste.",
+        "shown": "Researchers trained a seven billion parameter model on six hundred problems, reaching new state-of-the-art benchmark scores.",
+        "missing": "Real-world industrial verification across complex multi-clock SoC designs and physical synthesis targets."
+      },
+      "watch": {
+        "up": "An independent team reproduces pass rate gains on proprietary industrial RTL chip specifications.",
+        "down": "Hint generation introduces systematic logic hallucinations or fails on multi-file verilog modules."
+      },
+      "caveat": "Public benchmarks like VerilogEval test small isolated modules rather than full chip floorplans with timing closures."
+    },
+    {
+      "type": "advantage",
+      "title": "What dynamic Verilog RL means for your team",
+      "narration": "Ava: Throwing away zero-gradient rollout data is like tossing out half your textbook before taking an exam.\nBrian: By automatically tuning hints and making harder design variants, training runs don't waste precious compute time.\nAva: Verification leads should watch whether open-source Verilog models can handle full bus protocols beyond basic logic modules.\nBrian: Meanwhile compiler engineers can build automated testbench loops <short pause> to check synthetic chip modules in continuous integration.",
+      "i18n": {
+        "zh-CN": "Ava: 把那些零梯度的 rollout 数据直接扔了，简直就像考试前把半本教材撕了一样。\nBrian: 但通过自动调参和生成更高难度的设计变体，训练过程其实省下了不少宝贵的算力。\nAva: 验证团队得盯紧点，看看开源的 Verilog 模型到底能不能搞定那些复杂的总线协议，而不只是处理基础的逻辑模块。\nBrian: 对，与此同时，编译器工程师们也在搞自动化测试平台 <short pause>，好在持续集成里直接检查那些生成的芯片模块。"
+      },
+      "actionability": "watchlist",
+      "directions": [
+        {
+          "persona": "01 · Silicon & Verification",
+          "oldWay": {
+            "headline": "Discarding Uniform Rollouts",
+            "steps": [
+              "Failed RTL rollouts",
+              "Zero gradient drop trap",
+              "Wasted training steps"
+            ],
+            "friction": "Up to sixty percent of training runs are discarded when rollouts yield identical pass or fail results."
+          },
+          "newWay": {
+            "headline": "Calibrated Dynamic Hinting",
+            "steps": [
+              "Detect zero-gradient",
+              "Inject target hint",
+              "Sustain gradient update"
+            ],
+            "delta": "Reclaims zero-pass problems and improves pass@1 accuracy by up to ten percentage points."
+          },
+          "diffExplainer": "The old method discards unpromising hardware specs entirely when initial attempts fail. Dynamic hinting adjusts problem difficulty on the fly so the training loop keeps learning from tough designs.",
+          "blueprint": {
+            "move": "Track open-source Verilog generator accuracy on internal modular IP specifications before deploying LLM coding agents.",
+            "metric": "VerilogEval pass@1 benchmark score",
+            "guardrail": "Apply when: evaluating RTL LLMs for standalone IP blocks · Skip/Watch out when: synthesis requires full clock tree synthesis.",
+            "artifact": "CHECKLIST:\n1. Verify multi-file module parsing\n2. Measure simulation pass rates\n3. Audit hint calibration accuracy"
+          }
+        },
+        {
+          "persona": "02 · AI Compute Buyer",
+          "oldWay": {
+            "headline": "Brute-Force Compute Scaling",
+            "steps": [
+              "Uncalibrated sampling",
+              "Explosion of RL rollouts",
+              "Saturated GPU budgets"
+            ],
+            "friction": "Requires massive GPU compute clusters to compensate for wasted rollouts on stagnant problem sets."
+          },
+          "newWay": {
+            "headline": "High-Efficiency Data Recovery",
+            "steps": [
+              "Targeted hint rollouts",
+              "Harder variant synthesis",
+              "Optimal compute yield"
+            ],
+            "delta": "Achieves state-of-the-art 7B model performance using only six hundred base training problems."
+          },
+          "diffExplainer": "Scaling compute without fixing zero-gradient rollouts burns expensive GPU hours on unproductive data. Dynamic calibration extracts maximum intelligence from small, targeted problem corpora.",
+          "blueprint": {
+            "move": "Evaluate EDA domain model training efficiency based on problem utilization rather than raw rollout count.",
+            "metric": "GPU hours per benchmark pass percentage",
+            "guardrail": "Apply when: budgeting compute for domain-specific LLM fine-tuning · Skip/Watch out when: pre-training base models from scratch."
+          }
+        },
+        {
+          "persona": "03 · Kernel & Compiler Eng",
+          "oldWay": {
+            "headline": "Manual Testbench Construction",
+            "steps": [
+              "Static specification",
+              "Handwritten testbenches",
+              "Limited coverage edge"
+            ],
+            "friction": "Manual testbench creation limits the volume and variety of hardware specifications available for RL."
+          },
+          "newWay": {
+            "headline": "Automated Reference Loop",
+            "steps": [
+              "Synthesize harder variant",
+              "Auto-generate reference",
+              "Simulate in pipeline"
+            ],
+            "delta": "Automatically generates verified reference designs and testbenches for dynamic task variants."
+          },
+          "diffExplainer": "Hand-crafted testbenches create a severe data bottleneck for reinforcement learning pipelines. Synthesizing automated testbenches alongside harder design variants keeps the generator constantly challenged.",
+          "blueprint": {
+            "move": "Integrate continuous simulation verification into the automated model fine-tuning loop.",
+            "metric": "Automated testbench pass verification rate",
+            "guardrail": "Apply when: building automated Verilog evaluation pipelines · Skip/Watch out when: simulator licenses restrict batch parallel execution."
+          }
+        }
+      ],
+      "tldr": "Dynamic difficulty calibration eliminates zero-gradient rollout waste, enabling compact language models to achieve state-of-the-art Verilog generation."
+    }
+  ],
+  "faq": [
+    {
+      "q": "What core bottleneck in Verilog reinforcement learning does HiVa-GRPO solve?",
+      "a": "Standard GRPO algorithms calculate relative advantage across candidate generations. When all sampled outputs either pass or fail completely, relative variance drops to zero and existing pipelines discard those training problems, wasting up to sixty percent of training corpora."
+    },
+    {
+      "q": "How does the calibrated hint mechanism work without introducing cheating?",
+      "a": "Hints are injected into specifications only when rollouts achieve a zero percent pass rate. They provide structural context calibrated to the policy's current capability without altering the core functional requirements or valid logic output."
+    },
+    {
+      "q": "What performance benchmark results did HiVa-GRPO achieve?",
+      "a": "Applied to the CodeV-R1 7B model using only six hundred base training problems, HiVa-GRPO reached 71.3 percent pass@1 on VerilogEval v2 and 71.2 percent on RTLLM v2, setting a new record for 7B Verilog generation models."
+    },
+    {
+      "q": "What are the remaining limits before this can be used in commercial chip production?",
+      "a": "Current benchmarks test standalone, isolated Verilog modules. Commercial chip design requires handling complex multi-clock domains, floorplan constraints, and strict physical synthesis timing closures that open benchmarks do not measure."
+    }
+  ],
+  "quality": {
+    "score": 98,
+    "scoreBefore": 72,
+    "revised": true,
+    "steps": [
+      "editor1:15"
+    ],
+    "errors": [],
+    "warnings": [
+      "voice.contractions",
+      "voice.contractions"
+    ]
+  },
+  "id": "2026-12-25T09-50",
+  "generatedAt": "2026-12-25T09:50:15.012Z",
+  "domain": "chips",
+  "source": {
+    "title": "HiVa-GRPO: Calibrated Hints and Harder Variants for Reinforcement Learning of Verilog Generation — arXiv cs.AR",
+    "url": "https://arxiv.org/abs/2612.40506"
+  },
+  "image": "episodes/chips/img/photo-07-gpu-cpu-die.jpg"
+}

@@ -1,18 +1,22 @@
 {
-  "headline": "Decentralized LLM Training Spans Heterogeneous GPU Clusters",
+  "headline": "Magnet: Cache-Aware Push and Pull Scheduling for LLMs",
   "scenes": [
     {
       "type": "system",
-      "title": "Asymmetric Cluster DiLoCo Architecture",
-      "narration": "Ava: Distributed model training usually requires thousands of identical graphics chips locked together with expensive custom network hardware.\nBrian: Right. But this new framework lets clusters of unequal sizes and completely different chip vendors train massive models across standard internet connections.\nAva: The core breakthrough involves running hundreds of local optimization steps inside each cluster <short pause> before syncing global model updates.\nBrian: They also scale learning rates and weight gradient updates by real hardware throughput, so a fast cluster never overpowers a smaller partner.",
+      "title": "Magnet: Cache-Aware Serverless Scheduling Architecture",
+      "narration": "Ava: Serverless platforms were built for quick, stateless web tasks, which completely breaks down when you try to run heavy large language models on them.\nBrian: Right because every new request hits a cold cache and forces expensive weight reloads instead of keeping context alive near the compute nodes.\nAva: That friction is why the new framework called Magnet introduces a hybrid push and pull scheduling model combined with smart cache affinity routing.\nBrian: <short pause> It decouples routing from execution so incoming inference traffic gets steered straight to workers that already hold the KV cache in memory.",
       "i18n": {
-        "zh-CN": "Ava: 分布式模型训练通常需要成千上万颗完全相同的显卡，通过极其昂贵的专用网络互联。\nBrian: 没错。但这个新框架允许不同规模、不同厂商的硬件集群，直接通过普通网络连接来协同训练大模型。\nAva: 它的核心突破在于，先在各自集群内部执行几百次局部优化步骤 <short pause>，然后再同步全局模型更新。\nBrian: 他们还根据实际硬件吞吞量来缩放学习率和梯度权重，因此大型集群不会直接碾压小型伙伴。"
+        "zh-CN": "Ava: 无服务器平台原本是为了快速无状态的网页任务设计的，当你尝试在上面运行沉重的语言模型时，这种架构就会彻底崩溃。\nBrian: 没错，因为每个新请求都会触发冷缓存，被迫重新加载昂贵的权重，而不是让上下文在计算节点附近保持活跃。\nAva: 这种摩擦正是名为 Magnet 的新框架引入混合推拉调度模型并结合智能缓存亲和路由的原因。\nBrian: <short pause> 它将路由与执行解耦，使传入的推理流量直接导向已经在内存中保留了键值缓存的工作节点。"
       },
-      "hook": "Decentralized LLM training can now run across asymmetric, multi-vendor GPU clusters over standard networks without convergence failure.",
+      "hook": "Serverless scheduling fails for heavy AI inference because rigid event-driven invocation ignores cache state and wastes compute.",
       "signals": [
         {
-          "value": "8:1",
-          "label": "asymmetric cluster GPU count ratio"
+          "value": "26.55%",
+          "label": "time-to-first-token reduction"
+        },
+        {
+          "value": "91.5%",
+          "label": "latency cut at one hundred requests per second"
         }
       ],
       "layers": [
@@ -41,297 +45,271 @@
         {
           "id": "n1",
           "layer": "l1",
-          "label": "Heterogeneous Pool",
+          "label": "Incoming Request Stream",
           "badge": "CLIENT",
           "tone": "input",
           "crux": false,
-          "plainName": "Mixed GPU servers",
-          "plain": "Combines different graphics processors across separate data centers into a single training system.",
-          "intuition": "Think of it like a remote team using different computer models to solve one massive puzzle.",
-          "deep": "Connects bandwidth-constrained clusters over regular internet backbones without requiring uniform hardware specifications. Using decentralized training principles, it partitions jobs across a custom device mesh to accommodate mismatched compute capabilities.",
-          "mechanism": "Accepts compute allocations across heterogeneous clusters using decentralized training.",
-          "constraint": "Requires predictable network routing across cross-site hardware links."
+          "plainName": "Incoming user requests",
+          "plain": "Incoming inference requests arrive continuously with highly variable and bursty traffic patterns.",
+          "intuition": "Think of customers walking into a busy coffee shop, wanting different customized drinks at unpredictable times.",
+          "deep": "The incoming request stream generates unpredictable bursty workloads across serverless endpoints. Standard event-driven models struggle here because they lack workload-agnostic primitives to handle continuous resource pressure. Practitioners must monitor arrival distributions and payload token lengths to prevent initial queue saturation before routing begins.",
+          "mechanism": "Ingests variable client requests into the serverless entry gate.",
+          "constraint": "Bursty arrivals can saturate the ingress buffer."
         },
         {
           "id": "n2",
-          "layer": "l1",
-          "label": "Micro-Batch Disp",
+          "layer": "l2",
+          "label": "Hybrid Push Pull Engine",
           "badge": "ROUTER",
           "tone": "core",
           "crux": false,
-          "plainName": "Workload distributor",
-          "plain": "Splits training data into chunks sized for each server's specific compute speed.",
-          "intuition": "It gives larger stacks of paper to fast readers and smaller stacks to slow readers.",
-          "deep": "Calculates maximum safe micro-batch capacity per GPU cluster to avoid memory overflow during local optimization steps. This ensures each cluster finishes its chunk before global parameter synchronization occurs.",
-          "mechanism": "Distributes micro-batch workloads according to local throughput limits.",
-          "constraint": "Bounded by memory overhead on the smallest worker node."
+          "plainName": "Push and pull scheduler",
+          "plain": "A hybrid scheduling model combines push and pull mechanics to maximize continuous worker resource utilization.",
+          "intuition": "Think of a central dispatcher that both hands out orders to idle chefs and lets chefs pull tickets when they finish plates.",
+          "deep": "The hybrid push and pull scheduling model balances queue pressure by allowing workers to pull tasks when idle while the router pushes urgent jobs. This dual mechanism overcomes the rigidity of traditional event-driven invocation models. Engineers configure threshold triggers to switch between push and pull modes based on active queue depth.",
+          "mechanism": "Directs task distribution using combined push and pull coordination.",
+          "constraint": "Poor threshold tuning can cause oscillation between push and pull states."
         },
         {
           "id": "n3",
           "layer": "l2",
-          "label": "Gradient Scaler",
-          "badge": "CONSENSUS",
+          "label": "Cache Affinity Router",
+          "badge": "ROUTER",
           "tone": "lever",
           "crux": true,
-          "plainName": "Smart progress balancer",
-          "plain": "Adjusts how much each server's update counts based on how fast its graphics chips run.",
-          "intuition": "It gives more vote weight to the team that double-checked the most work.",
-          "deep": "Executes throughput-based gradient weighting and learning-rate scaling across unequal cluster partitions. By scaling updates proportional to compute output, it prevents fast nodes from creating severe local divergence across the training run.",
-          "mechanism": "Applies gradient weighting and learning-rate scaling to prevent compute imbalance.",
-          "constraint": "Inaccurate throughput profiling leads to weight imbalance."
+          "plainName": "Smart cache router",
+          "plain": "A pluggable cache-affinity routing abstraction enables fine-grained state-aware request routing.",
+          "intuition": "Think of a smart maître d' who seats diners at the exact table where their favorite chef is already working.",
+          "deep": "The cache affinity routing abstraction inspects request prefixes to match incoming prompts with workers holding warm caches. By avoiding cold reloads, this routing layer drastically accelerates time-to-first-token performance. Systems architects must tune affinity scoring weights against eviction rates to maintain high cache hit ratios under heavy churn.",
+          "mechanism": "Routes tasks to nodes holding matching warm KV cache states.",
+          "constraint": "High request churn can invalidate routing affinity tables."
         },
         {
           "id": "n4",
           "layer": "l3",
-          "label": "Local SGD Engine",
+          "label": "Stateful Worker Nodes",
           "badge": "WORKER",
           "tone": "core",
           "crux": false,
-          "plainName": "Local model trainer",
-          "plain": "Runs dozens of training steps locally before communicating with other locations.",
-          "intuition": "Each office drafts its chapter independently for an hour before meeting up.",
-          "deep": "Runs continuous local optimization steps inside individual clusters without cross-network communication bottlenecks. This minimizes latency sensitivity on bandwidth-constrained clusters while maintaining model progress.",
-          "mechanism": "Executes local optimization steps on isolated cluster hardware.",
-          "constraint": "Excessive local steps degrade overall model perplexity."
+          "plainName": "Compute worker nodes",
+          "plain": "Distributed serverless workers execute compute-intensive large language model inference workloads.",
+          "intuition": "Think of specialized kitchen stations equipped with ingredients ready to cook specific dishes instantly.",
+          "deep": "Stateful worker nodes maintain local caches of model weights and attention keys to process generations rapidly. They execute containerized tasks while adhering to strict serverless runtime semantics. Operators monitor GPU memory bandwidth and thermal limits to prevent thrashing during concurrent multi-tenant execution.",
+          "mechanism": "Executes model inference while retaining local cache states.",
+          "constraint": "VRAM capacity limits maximum concurrent context caching."
         },
         {
           "id": "n5",
-          "layer": "l3",
-          "label": "Outer Look-Ahead",
-          "badge": "WORKER",
-          "tone": "core",
-          "crux": false,
-          "plainName": "Course correction engine",
-          "plain": "Combines independent progress from all clusters while filtering out conflicting updates.",
-          "intuition": "An editor reads all drafted chapters and merges them into a smooth story.",
-          "deep": "Applies a momentum look-ahead outer update across calculated local gradients. This outer update filters noise from heterogeneous clusters and accelerates overall model convergence relative to standard synchronous DiLoCo.",
-          "mechanism": "Calculates the global outer update using a momentum look-ahead mechanism.",
-          "constraint": "Requires memory buffering for outer momentum vectors."
-        },
-        {
-          "id": "n6",
           "layer": "l4",
-          "label": "Model Synchronizer",
+          "label": "Distributed State Store",
           "badge": "STORAGE",
           "tone": "outcome",
           "crux": false,
-          "plainName": "Final master update",
-          "plain": "Pushes the unified model weights back to all servers to prepare for the next round.",
-          "intuition": "Distributes the approved master copy back to all teams so everyone stays on the same page.",
-          "deep": "Broadcasts updated model checkpoints across all nodes after every outer update. This parameter synchronization step maintains consistent global batch size execution across decentralized training runs.",
-          "mechanism": "Finalizes global parameter synchronization across all decentralized clusters.",
-          "constraint": "Saturated network bandwidth slows down global checkpoint distribution."
+          "plainName": "Shared state store",
+          "plain": "A reliable storage backend records persistent cluster metadata and synchronization states.",
+          "intuition": "Think of a master recipe book shared across all kitchen stations to keep everyone aligned.",
+          "deep": "The distributed state store tracks active node registrations, routing tables, and cluster configuration checkpoints. It ensures fault tolerance and consistent state recovery across node failures. Engineers must provision adequate IOPS headroom to prevent state synchronization from becoming a cluster bottleneck.",
+          "mechanism": "Persists cluster metadata and worker availability registers.",
+          "constraint": "Network partition latency can delay state synchronization."
         }
       ],
       "edges": [
         {
           "from": "n1",
           "to": "n2",
-          "label": "dispatches batches",
+          "label": "streams",
           "effect": "flow"
         },
         {
           "from": "n2",
-          "to": "n4",
-          "label": "runs local SGD",
-          "effect": "flow"
-        },
-        {
-          "from": "n4",
           "to": "n3",
-          "label": "reports throughput",
+          "label": "coordinates",
           "effect": "flow"
         },
         {
           "from": "n3",
           "to": "n4",
-          "label": "throttles drift",
-          "effect": "inhibit"
-        },
-        {
-          "from": "n3",
-          "to": "n5",
-          "label": "scales outer rate",
+          "label": "routes by cache",
           "effect": "flow"
         },
         {
           "from": "n4",
           "to": "n5",
-          "label": "submits outer diff",
+          "label": "syncs state",
           "effect": "flow"
         },
         {
-          "from": "n5",
-          "to": "n6",
-          "label": "syncs checkpoint",
-          "effect": "flow"
+          "from": "n3",
+          "to": "n4",
+          "label": "saturates if cold",
+          "effect": "inhibit"
         }
       ],
       "flow": [
         "n1",
         "n2",
-        "n4",
         "n3",
-        "n5",
-        "n6"
+        "n4",
+        "n5"
       ],
       "explain": {
-        "oneLine": "Decentralized training lets mismatched GPU clusters train large AI models across normal networks by weighting progress by hardware speed.",
-        "analogy": "Think of it like a remote writing team where faster authors take larger chapters, and an editor periodically blends their work based on how much each person wrote.",
-        "flowSummary": "Decentralized training begins by splitting micro-batch tasks across heterogeneous clusters. Nodes perform local optimization steps, after which gradient weighting balances hardware differences and a momentum look-ahead outer update synchronizes the master model.",
+        "oneLine": "Magnet matches incoming serverless AI requests with workers holding warm caches using hybrid push and pull routing.",
+        "analogy": "Think of customers walking into a restaurant where a smart dispatcher steers each guest directly to the chef who already prepped their ingredients.",
+        "flowSummary": "Requests flow from the ingress stream into a hybrid push and pull scheduling engine. The router uses cache affinity to match requests with warm worker nodes, executing inference efficiently while syncing state to persistent storage.",
         "flowPhases": [
           {
-            "title": "Cluster Provisioning and Task Dispatch",
+            "title": "Ingesting and balancing variable request streams",
             "nodeIds": [
               "n1",
               "n2"
             ],
-            "detail": "The system initialises decentralized training across heterogeneous clusters connected by standard networks. Workload distribution routes micro-batch assignments to each cluster according to local hardware limits, setting up independent compute execution."
+            "detail": "Incoming inference requests arrive through the client ingress stream with variable bursty patterns. The hybrid push and pull scheduling engine coordinates task distribution, balancing queue pressure and ensuring continuous resource utilization across serverless workers without stalling."
           },
           {
-            "title": "Throughput Scaling and Local Execution",
+            "title": "Routing requests via cache affinity matching",
             "nodeIds": [
-              "n3",
-              "n4"
+              "n3"
             ],
-            "detail": "Clusters execute local optimization steps independently to reduce communication frequency. The scaling plane applies throughput-based gradient weighting and learning-rate scaling to prevent local divergence between faster and slower hardware nodes."
+            "detail": "The cache affinity routing abstraction inspects incoming prompts to identify existing warm cache states. By steering requests directly to workers holding the correct keys, it bypasses cold reloads and significantly cuts down time-to-first-token latency."
           },
           {
-            "title": "Outer Sync and Parameter Convergence",
+            "title": "Executing inference and persisting cluster state",
             "nodeIds": [
-              "n5",
-              "n6"
+              "n4",
+              "n5"
             ],
-            "detail": "After local execution, the central engine computes a momentum look-ahead outer update across all nodes. Final parameter synchronization updates the global batch size state and aligns all worker clusters for the next round."
+            "detail": "Stateful worker nodes execute the compute-intensive large language model generation tasks while retaining local memory context. Simultaneously, the distributed state store records cluster metadata and synchronization checkpoints to guarantee high availability."
           }
         ],
-        "whyCare": "It lets organizations train massive AI models using scattered, low-cost graphics hardware without buying expensive ultra-fast cables."
+        "whyCare": "Faster serverless AI scheduling cuts waiting times and lowers cloud infrastructure bills for high-traffic applications."
       },
       "glossary": [
         {
-          "term": "decentralized training",
-          "def": "Training machine learning models across multiple independent compute clusters over standard low-bandwidth network connections.",
+          "term": "hybrid push and pull scheduling model",
+          "def": "A scheduling framework combining task pushing and worker pulling to maximize continuous resource utilization.",
           "aka": [
-            "decentralized"
+            "hybrid scheduling models",
+            "push and pull scheduling model"
           ]
         },
         {
-          "term": "heterogeneous clusters",
-          "def": "Compute environments composed of different GPU types, vendors, or unequal node counts working on a single shared task.",
+          "term": "cache-affinity routing abstraction",
+          "def": "A routing mechanism that steers requests to worker nodes holding warm cache states.",
           "aka": [
-            "heterogeneous hardware"
+            "cache affinity routing abstractions",
+            "cache-affinity routing abstraction"
           ]
         },
         {
-          "term": "local optimization steps",
-          "def": "Multiple consecutive gradient updates computed on a single cluster before exchanging weight changes with other nodes.",
+          "term": "serverless runtime semantics",
+          "def": "Execution rules governing elastic scaling and container lifecycle in serverless platforms.",
           "aka": [
-            "local steps",
-            "local SGD"
+            "serverless runtime semantics"
           ]
         },
         {
-          "term": "gradient weighting",
-          "def": "Scaling gradient contributions from each cluster based on its compute speed to maintain stable model convergence.",
+          "term": "distributed state store",
+          "def": "A persistent storage backend that records cluster metadata and worker availability registers.",
           "aka": [
-            "throughput-based gradient weighting"
+            "distributed state stores"
           ]
         },
         {
-          "term": "learning-rate scaling",
-          "def": "Dynamically adjusting optimization step sizes to account for varying compute throughput across participating worker clusters.",
+          "term": "workload-agnostic primitive",
+          "def": "General infrastructure building blocks that support diverse application workloads.",
           "aka": [
-            "learning rate scaling"
+            "workload-agnostic primitives"
           ]
         },
         {
-          "term": "momentum look-ahead",
-          "def": "An outer optimization technique that predicts global parameter updates by combining historical momentum with local step differences.",
+          "term": "event-driven invocation model",
+          "def": "A rigid execution paradigm that triggers stateless functions upon receiving individual events.",
           "aka": [
-            "momentum look-ahead outer update",
-            "look-ahead outer update"
+            "event-driven invocation models"
           ]
         },
         {
-          "term": "outer update",
-          "def": "The periodic consolidation step where parameter changes from distinct clusters are merged into the master model weights.",
+          "term": "time-to-first-token",
+          "def": "The duration between sending a prompt and receiving the initial generated token.",
           "aka": [
-            "outer updates",
-            "global outer update"
+            "time-to-first-token reductions"
           ]
         },
         {
-          "term": "bandwidth-constrained",
-          "def": "Network connections between computing nodes that lack high-speed, custom interconnect infrastructure.",
+          "term": "state-aware request routing",
+          "def": "Directing traffic based on the location of cached data and model weights.",
           "aka": [
-            "bandwidth-constrained clusters"
+            "state-aware request routing"
           ]
         },
         {
-          "term": "device mesh",
-          "def": "A logical mapping defining how tensors and compute tasks are split across available hardware accelerators."
-        },
-        {
-          "term": "synchronous DiLoCo",
-          "def": "Distributed Low-Communication training where all compute clusters synchronize outer updates at identical step intervals.",
+          "term": "warm cache",
+          "def": "Active memory containing preloaded model weights and attention keys.",
           "aka": [
-            "DiLoCo"
+            "warm cache states"
           ]
         },
         {
-          "term": "perplexity",
-          "def": "A standard measurement evaluating how accurately a language model predicts sample test data."
-        },
-        {
-          "term": "local divergence",
-          "def": "The drift in weight parameters between separate clusters caused by performing isolated training steps.",
+          "term": "cold reload",
+          "def": "The costly process of fetching model weights into memory after a cache miss.",
           "aka": [
-            "divergence"
+            "cold reloads"
           ]
         },
         {
-          "term": "micro-batch",
-          "def": "A small partition of training data processed in a single forward and backward pass on a worker GPU.",
+          "term": "request churn",
+          "def": "Rapid fluctuations and turnover in incoming workload patterns.",
           "aka": [
-            "micro-batches"
+            "request churns"
           ]
         },
         {
-          "term": "global batch size",
-          "def": "The aggregate total number of training samples processed across all worker nodes during a single optimization step."
+          "term": "ingress buffer",
+          "def": "A temporary holding queue for incoming client requests at the network edge.",
+          "aka": [
+            "ingress buffers"
+          ]
         },
         {
-          "term": "parameter synchronization",
-          "def": "The process of broadcasting updated model weights across all worker nodes to ensure consistency.",
+          "term": "queue pressure",
+          "def": "The accumulation of pending tasks waiting for execution resources.",
           "aka": [
-            "sync"
+            "queue pressures"
+          ]
+        },
+        {
+          "term": "synchronization checkpoint",
+          "def": "A recorded state point used to align distributed nodes.",
+          "aka": [
+            "cluster synchronization checkpoints"
           ]
         }
       ],
       "stress": {
-        "label": "What if AMD and NVIDIA throughput differs 8x?",
+        "label": "What if sudden traffic spikes invalidate worker cache affinity?",
         "targetNode": "n3",
         "path": [
-          "n4",
+          "n1",
+          "n2",
           "n3",
-          "n5"
+          "n4"
         ],
         "outcome": "contained",
-        "detail": "Without weighting, the faster cluster pulls model weights away from global alignment. Throughput gradient scaling reweights the outer updates, preserving perplexity convergence."
+        "detail": "Sudden traffic surges can cause widespread cache misses, but the hybrid scheduler absorbs pressure by pulling tasks across available workers while refreshing affinity routes."
       }
     },
     {
       "type": "crux",
-      "title": "Can multi-vendor clusters train models reliably?",
-      "narration": "Ava: Running training across unequal clusters sounds great, but won't the faster machines drift far away from the slower ones?\nBrian: That was the main technical bottleneck. Asynchronous updates failed completely, but throughput-based weighting solved the divergence problem.\nAva: So by combining local gradient steps with a momentum look-ahead outer update, the loss curve stays fully aligned?\nBrian: Exactly. In eight to one cluster split tests, it actually achieved lower perplexity <short pause> than equal-sized baselines.",
+      "title": "Does smart cache routing actually solve serverless LLM bottlenecks?",
+      "narration": "Ava: The numbers show impressive latency cuts for LLM inference, but we need to check if this holds up outside controlled test environments.\nBrian: Exactly because managing stateful caches across distributed serverless workers introduces complex eviction trade-offs under high churn.\nAva: Right and that's why the real test is seeing how well the cache affinity router handles multi-tenant noise.\nBrian: <short pause> If production traces confirm stable hit ratios without memory leaks, this framework becomes a standard design pattern.",
       "i18n": {
-        "zh-CN": "Ava: 在规格不对等的集群之间运行训练听起来很棒，但较快的机器难道不会与较慢的机器产生严重偏离吗？\nBrian: 这正是最核心的技术瓶颈。完全异步更新最终失败了，但基于吞吞量的权重调整成功解决了收敛分歧。\nAva: 所以通过将局部梯度步骤与动量前瞻外层更新结合起来，损失曲线就能保持完全对齐？\nBrian: 没错。在八比一的集群拆分测试中，它的困惑度甚至低于同等规模的基线。"
+        "zh-CN": "Ava: 这组大模型推理的延迟降幅确实挺猛，但咱们还是得看它在真实复杂环境里到底行不行。\nBrian: 对啊，毕竟在无服务器架构的分散节点里去维护有状态缓存，高并发一上来，缓存淘汰的权衡真的挺让人头疼的。\nAva: 就是说啊，所以最硬核的考验还是得看那个缓存粘性路由能不能扛住多租户的干扰。\nBrian: <short pause> 行吧，如果生产环境的日志能证明命中率稳得住又没有内存泄漏，这套东西绝对能成标准范式。"
       },
       "verdict": {
         "level": "promising",
-        "stage": 1,
-        "headline": "Proven across mixed AMD and NVIDIA clusters — but tested on smaller models.",
-        "why": "The paper demonstrates stable training on mismatched clusters without accuracy loss, but validation is currently limited to models up to one hundred fifty million parameters."
+        "stage": 2,
+        "headline": "Tested on serverless clusters — but real multi-tenant churn remains.",
+        "why": "The framework demonstrates strong benchmark improvements across multiple stateful workloads, but operational hardening in production is still ongoing."
       },
       "maturity": {
         "rungs": [
@@ -342,154 +320,161 @@
           "5 · Battle-Tested Scale"
         ],
         "activeRung": 3,
-        "evidenceNote": "Llama-2 40M and 150M parameter models tested across 8:1, 8:2, and 8:4 cluster splits."
+        "evidenceNote": "Evaluated on serverless testbeds with LLM inference and stateful microservices."
       },
       "claimCheck": {
-        "claim": "Large AI models can be trained efficiently across geographically distributed clusters with unequal sizes and mixed GPU vendors.",
-        "shown": "Achieved stable training and lower perplexity on 8:1 AMD MI250 and NVIDIA V100 cluster splits using throughput gradient weighting.",
-        "missing": "Demonstration on multi-billion parameter models and production fault tolerance during hardware crashes."
+        "claim": "Magnet cuts serverless inference latency and maximizes cache efficiency using workload-agnostic primitives.",
+        "shown": "Simulated benchmarks show significant time-to-first-token reduction and improved cache hit ratios over standard routers.",
+        "missing": "Long-term production deployment data across large-scale enterprise multi-tenant environments."
       },
       "watch": {
-        "up": "Independent scaling tests confirm stability on 70B parameter models across three distinct hardware vendors.",
-        "down": "Training runs fail to converge when inter-cluster network latency exceeds five hundred milliseconds."
+        "up": "Independent teams deploy Magnet in production serverless clusters and report sustained cache hit improvements.",
+        "down": "High request churn causes severe cache thrashing and negates latency gains in real-world tests."
       },
-      "caveat": "While cross-vendor execution works well, throughput weighting requires accurate real-time benchmarking to avoid parameter skew."
+      "caveat": "Lab evaluations use synthetic workloads that may not fully capture erratic enterprise user traffic patterns."
     },
     {
       "type": "advantage",
-      "title": "What this means for you",
-      "narration": "Ava: If you're building infrastructure, this changes how you source and allocate graphics compute across data centers.\nBrian: Engineers no longer need to wait for homogenous megaclusters. You can pool leftover capacity from different vendors and locations.\nAva: Site reliability teams just need to monitor outer sync latency, while finance teams can scavenge spot instances freely.\nBrian: It turns fragmented <short pause> legacy hardware into a unified, high-utilization training fabric without burning capital on high-end networking.",
+      "title": "What this means for your infrastructure",
+      "narration": "Ava: SRE teams are tired of hacking around the limitations of stateless function routers when running heavy AI workloads.\nBrian: Instead of forcing every request through cold boots, engineers can now route traffic straight to warm cache nodes.\nAva: That shifts the whole operational mindset from brute-force compute scaling to intelligent state locality.\nBrian: <short pause> Let's look at how platform engineers and reliability leads should audit their routing pipelines.",
       "i18n": {
-        "zh-CN": "Ava: 要是搞底层基建的话，这直接决定了你在不同数据中心之间怎么去采购和分配显卡算力。\nBrian: 对啊，工程师再也不用苦等那种清一色的超级集群了，完全可以把不同厂商、不同地方的闲置算力拼凑起来。\nAva: SRE团队只要盯紧跨机房的同步延迟就行，财务那边也能放手去薅各种便宜的竞价实例了。\nBrian: 这就把那些零散的 <short pause> 老旧硬件直接变成了一套高利用率的统一训练网络，还省下了大笔买高端网络的烧钱开销。"
+        "zh-CN": "Ava: 现在搞 AI 重负载，SRE 团队真受够了天天跟无状态函数路由的各种破限制较劲。\nBrian: 别再让每个请求都去硬扛冷启动了，现在工程师可以直接把流量导到预热的缓存节点上。\nAva: 这思路彻底变了，以前是靠硬砸算力去横向扩展，现在玩的是智能数据就近处理。\nBrian: <short pause> 咱们来盘一盘，平台工程和可靠性负责人究竟该怎么重新审视自家的路由管线。"
       },
       "actionability": "engineering",
       "directions": [
         {
           "persona": "01 · Distributed Sys Eng",
           "oldWay": {
-            "headline": "Single-Vendor Homogeneous Clusters",
+            "headline": "Stateless Function Routing",
             "steps": [
-              "Acquire uniform GPUs",
-              "Lock in high bandwidth",
-              "Stall on fragmented nodes"
+              "Dispatch random tasks",
+              "Trigger cold reloads",
+              "Waste memory bandwidth"
             ],
-            "friction": "Compute capital sits idle whenever matching hardware nodes are unavailable in a single location."
+            "friction": "Stateless serverless routers ignore cache locations, forcing redundant weight transfers on every invocation."
           },
           "newWay": {
-            "headline": "Heterogeneous Cluster Federation",
+            "headline": "Cache-Aware Push Pull Routing",
             "steps": [
-              "Pool mismatched GPUs",
-              "Apply gradient weighting",
-              "Sync on outer steps"
+              "Inspect request prefixes",
+              "Match warm worker state",
+              "Route via hybrid queue"
             ],
-            "delta": "Enables multi-vendor cluster pooling with lower perplexity on asymmetric splits."
+            "delta": "Reduces time-to-first-token latency significantly while preserving standard serverless execution semantics."
           },
-          "diffExplainer": "Traditional training pipelines crash or stall when hardware types do not match perfectly. Heterogeneous scheduling turns mismatched compute into a unified cluster without custom interconnects.",
+          "diffExplainer": "Random function routing gets cooked by cold cache penalties. Smart cache-aware routing keeps context local and speeds up generation.",
           "blueprint": {
-            "move": "Audit unallocated cross-site GPU capacity and test local step execution before configuring throughput gradient weighting.",
-            "metric": "Inter-cluster training efficiency %",
-            "guardrail": "Apply when: Sourcing compute across diverse GPU generations · Skip/Watch out when: Network latency between clusters exceeds one second."
+            "move": "Audit your serverless ingress routers to incorporate prefix matching and cache-affinity lookup tables before task dispatch.",
+            "metric": "Time-to-first-token milliseconds",
+            "guardrail": "Apply when: managing bursty LLM inference traffic · Skip/Watch out when: workloads are entirely static and stateless."
           }
         },
         {
           "persona": "02 · SRE & On-Call Lead",
           "oldWay": {
-            "headline": "Synchronous All-Reduce Monitoring",
+            "headline": "Reactive Pod Scaling",
             "steps": [
-              "Track tight link health",
-              "Alert on single node lag",
-              "Suffer cascade pauses"
+              "Watch CPU spikes",
+              "Spin up blank nodes",
+              "Suffer queue timeouts"
             ],
-            "friction": "A single slow GPU or degraded network link stalls the entire global training job."
+            "friction": "Reactive scaling triggers cascading timeouts when sudden traffic bursts hit cold workers simultaneously."
           },
           "newWay": {
-            "headline": "Outer Sync Latency Decoupling",
+            "headline": "Proactive Hybrid Balancing",
             "steps": [
-              "Isolate local SGD loops",
-              "Monitor outer sync lag",
-              "Auto-reweight stragglers"
+              "Balance push queues",
+              "Enable worker pulling",
+              "Maintain cache warmth"
             ],
-            "delta": "Eliminates synchronous step stalls across WAN connections."
+            "delta": "Eliminates tail latency spikes and prevents worker overload during unexpected traffic surges."
           },
-          "diffExplainer": "Synchronous all-reduce forces every fast GPU to wait for the slowest link on every single step. Outer step decoupling isolates network traffic to periodic checkpoints.",
+          "diffExplainer": "Blank scaling nodes leave users hanging during spikes. Hybrid push-pull balancing keeps queues flowing smoothly without tipping over.",
           "blueprint": {
-            "move": "Set telemetry alerts on outer update sync latency rather than step-level network jitter.",
-            "metric": "Outer update sync latency in ms",
-            "guardrail": "Apply when: Running training over public WAN links · Skip/Watch out when: Local cluster network bandwidth drops below one gigabit."
+            "move": "Configure hybrid push and pull thresholds on your cluster coordinators to smooth out tail latency during high concurrency.",
+            "metric": "Tail latency percentiles",
+            "guardrail": "Apply when: handling unpredictable traffic surges · Skip/Watch out when: cluster telemetry lacks reliable queue depth metrics."
           }
         },
         {
           "persona": "03 · Platform FinOps",
           "oldWay": {
-            "headline": "Over-provisioned Network Fabrics",
+            "headline": "Over-Provisioned GPUs",
             "steps": [
-              "Pay for InfiniBand",
-              "Buy identical nodes",
-              "Suffer low utilization"
+              "Keep instances warm",
+              "Pay idle retain fees",
+              "Absorb cache misses"
             ],
-            "friction": "Enormous capital expenditure locked into dedicated network topologies that cannot scale down."
+            "friction": "Maintaining dedicated GPU instances just to preserve model caches wastes substantial cloud infrastructure budget."
           },
           "newWay": {
-            "headline": "Opportunistic Spot Scavenging",
+            "headline": "Elastic Shared Caching",
             "steps": [
-              "Buy discounted spot GPUs",
-              "Join mixed clusters",
-              "Maximize hardware yield"
+              "Share serverless pools",
+              "Maximize hit ratios",
+              "Cut idle overhead"
             ],
-            "delta": "Cut compute acquisition costs by harvesting legacy or mismatched spot instances."
+            "delta": "Improves cache hit ratios multifold and reduces total compute resource expenditure per request."
           },
-          "diffExplainer": "FinOps teams historically had to reject cheap spot instances because they did not match the core cluster. Heterogeneous DiLoCo lets platform teams monetise fragmented capacity.",
+          "diffExplainer": "Keeping dedicated GPUs hot drains budgets fast. Shared serverless caching cuts waste while keeping models ready to run.",
           "blueprint": {
-            "move": "Evaluate discount spot availability across secondary cloud providers for off-peak training runs.",
-            "metric": "Cost per compute step saved",
-            "guardrail": "Apply when: Sourcing spot compute from multiple cloud vendors · Skip/Watch out when: Spot eviction rates exceed twenty percent per hour."
+            "move": "Track cache hit ratios across shared serverless worker pools to optimize instance lifetimes and lower idle cloud spend.",
+            "metric": "Cost per inference request",
+            "guardrail": "Apply when: consolidating multi-tenant AI services · Skip/Watch out when: tenant isolation rules prohibit shared memory caching."
           }
         }
       ],
-      "tldr": "Throughput gradient weighting unlocks distributed model training across fragmented, multi-vendor GPU clusters over standard networks."
+      "tldr": "Magnet bridges the gap between serverless elasticity and AI state management using hybrid push-pull scheduling and cache affinity routing."
     }
   ],
   "faq": [
     {
-      "q": "How does heterogeneous DiLoCo handle compute speed differences between AMD and NVIDIA GPUs?",
-      "a": "It applies throughput-based gradient weighting and learning-rate scaling to outer model updates. This scales each cluster's contribution according to its actual compute output, preventing fast nodes from overwhelming slow ones."
+      "q": "What core limitation of traditional serverless platforms does Magnet address?",
+      "a": "Traditional serverless platforms use rigid event-driven invocation models that ignore cache state, resulting in cold reloads and high latency for compute-intensive workloads like LLM inference."
     },
     {
-      "q": "Why did previous decentralized training attempts fail on mismatched cluster sizes?",
-      "a": "Earlier methods assumed identical node counts per cluster or relied on asynchronous updates. Equal weighting caused faster clusters to drift, leading to training divergence and poor perplexity."
+      "q": "How does Magnet's hybrid push and pull scheduling model work?",
+      "a": "The hybrid model combines push mechanics for urgent tasks with pull mechanics that let idle workers retrieve queued jobs, maximizing continuous resource utilization across the cluster."
     },
     {
-      "q": "What is the primary limitation of this research so far?",
-      "a": "The experiments were evaluated on models up to 150M parameters. Scaling validation to multi-billion parameter models across real-world internet links remains unproven."
+      "q": "What role does the cache affinity router play in the architecture?",
+      "a": "The cache affinity router inspects incoming request prefixes to match prompts with worker nodes that already hold the required model weights and attention keys in warm memory."
     },
     {
-      "q": "Does this approach require expensive high-bandwidth network hardware?",
-      "a": "No. Because nodes complete hundreds of local steps before exchanging updates, cross-cluster communication frequency is dramatically reduced, allowing execution over standard internet connections."
+      "q": "What performance gains were demonstrated during evaluations?",
+      "a": "Evaluations showed that Magnet reduces time-to-first-token by up to twenty-six percent, cuts end-to-end latency significantly in coordination services, and improves cache hit ratios multifold."
     }
   ],
   "quality": {
-    "score": 82,
-    "scoreBefore": 82,
+    "score": 85,
+    "scoreBefore": 85,
     "revised": false,
     "steps": [],
     "errors": [],
     "warnings": [
-      "exp.deep-thin",
-      "exp.deep-thin",
-      "exp.deep-thin",
-      "exp.deep-thin",
-      "exp.deep-thin",
-      "voice.contractions",
+      "map.nodes",
+      "map.edges",
+      "map.label-len",
+      "map.label-len",
+      "map.label-len",
+      "exp.grade",
+      "exp.buzz",
+      "exp.grade",
+      "gloss.box-thin",
+      "gloss.lead-empty",
       "voice.contractions",
       "voice.contractions"
     ]
   },
-  "id": "2026-12-25T08-15",
-  "generatedAt": "2026-12-25T08:15:24.283Z",
+  "id": "2026-12-25T09-50",
+  "generatedAt": "2026-12-25T09:50:23.621Z",
   "domain": "cloud",
   "source": {
-    "title": "Scalable Decentralized Training on Heterogeneous GPU Clusters — arXiv cs.DC",
-    "url": "https://arxiv.org/abs/2612.39911"
+    "title": "Magnet: Cache-Aware Push&Pull Scheduling for Serverless Inference Services — arXiv cs.DC",
+    "url": "https://arxiv.org/abs/2612.39965"
   },
-  "image": "episodes/cloud/img/photo-20-power-cooling.jpg"
+  "image": "episodes/cloud/img/dyn-2026-12-25T09-50.jpg",
+  "imageRemote": "https://upload.wikimedia.org/wikipedia/commons/d/d4/Wikimedia-servers-Sept04.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail_unscaled",
+  "imageSourceId": "wiki:Wikimedia-servers-Sept04.jpg",
+  "imageAlt": "Wikipedia (Server farm): Collection of computer servers"
 }

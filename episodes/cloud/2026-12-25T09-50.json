@@ -1,0 +1,480 @@
+{
+  "headline": "Magnet: Cache-Aware Push and Pull Scheduling for LLMs",
+  "scenes": [
+    {
+      "type": "system",
+      "title": "Magnet: Cache-Aware Serverless Scheduling Architecture",
+      "narration": "Ava: Serverless platforms were built for quick, stateless web tasks, which completely breaks down when you try to run heavy large language models on them.\nBrian: Right because every new request hits a cold cache and forces expensive weight reloads instead of keeping context alive near the compute nodes.\nAva: That friction is why the new framework called Magnet introduces a hybrid push and pull scheduling model combined with smart cache affinity routing.\nBrian: <short pause> It decouples routing from execution so incoming inference traffic gets steered straight to workers that already hold the KV cache in memory.",
+      "i18n": {
+        "zh-CN": "Ava: 无服务器平台原本是为了快速无状态的网页任务设计的，当你尝试在上面运行沉重的语言模型时，这种架构就会彻底崩溃。\nBrian: 没错，因为每个新请求都会触发冷缓存，被迫重新加载昂贵的权重，而不是让上下文在计算节点附近保持活跃。\nAva: 这种摩擦正是名为 Magnet 的新框架引入混合推拉调度模型并结合智能缓存亲和路由的原因。\nBrian: <short pause> 它将路由与执行解耦，使传入的推理流量直接导向已经在内存中保留了键值缓存的工作节点。"
+      },
+      "hook": "Serverless scheduling fails for heavy AI inference because rigid event-driven invocation ignores cache state and wastes compute.",
+      "signals": [
+        {
+          "value": "26.55%",
+          "label": "time-to-first-token reduction"
+        },
+        {
+          "value": "91.5%",
+          "label": "latency cut at one hundred requests per second"
+        }
+      ],
+      "layers": [
+        {
+          "id": "l1",
+          "label": "Edge & Traffic",
+          "boundary": false
+        },
+        {
+          "id": "l2",
+          "label": "Control & Routing Plane",
+          "boundary": true
+        },
+        {
+          "id": "l3",
+          "label": "Compute Execution",
+          "boundary": false
+        },
+        {
+          "id": "l4",
+          "label": "State, WAL & Consensus",
+          "boundary": false
+        }
+      ],
+      "nodes": [
+        {
+          "id": "n1",
+          "layer": "l1",
+          "label": "Incoming Request Stream",
+          "badge": "CLIENT",
+          "tone": "input",
+          "crux": false,
+          "plainName": "Incoming user requests",
+          "plain": "Incoming inference requests arrive continuously with highly variable and bursty traffic patterns.",
+          "intuition": "Think of customers walking into a busy coffee shop, wanting different customized drinks at unpredictable times.",
+          "deep": "The incoming request stream generates unpredictable bursty workloads across serverless endpoints. Standard event-driven models struggle here because they lack workload-agnostic primitives to handle continuous resource pressure. Practitioners must monitor arrival distributions and payload token lengths to prevent initial queue saturation before routing begins.",
+          "mechanism": "Ingests variable client requests into the serverless entry gate.",
+          "constraint": "Bursty arrivals can saturate the ingress buffer."
+        },
+        {
+          "id": "n2",
+          "layer": "l2",
+          "label": "Hybrid Push Pull Engine",
+          "badge": "ROUTER",
+          "tone": "core",
+          "crux": false,
+          "plainName": "Push and pull scheduler",
+          "plain": "A hybrid scheduling model combines push and pull mechanics to maximize continuous worker resource utilization.",
+          "intuition": "Think of a central dispatcher that both hands out orders to idle chefs and lets chefs pull tickets when they finish plates.",
+          "deep": "The hybrid push and pull scheduling model balances queue pressure by allowing workers to pull tasks when idle while the router pushes urgent jobs. This dual mechanism overcomes the rigidity of traditional event-driven invocation models. Engineers configure threshold triggers to switch between push and pull modes based on active queue depth.",
+          "mechanism": "Directs task distribution using combined push and pull coordination.",
+          "constraint": "Poor threshold tuning can cause oscillation between push and pull states."
+        },
+        {
+          "id": "n3",
+          "layer": "l2",
+          "label": "Cache Affinity Router",
+          "badge": "ROUTER",
+          "tone": "lever",
+          "crux": true,
+          "plainName": "Smart cache router",
+          "plain": "A pluggable cache-affinity routing abstraction enables fine-grained state-aware request routing.",
+          "intuition": "Think of a smart maître d' who seats diners at the exact table where their favorite chef is already working.",
+          "deep": "The cache affinity routing abstraction inspects request prefixes to match incoming prompts with workers holding warm caches. By avoiding cold reloads, this routing layer drastically accelerates time-to-first-token performance. Systems architects must tune affinity scoring weights against eviction rates to maintain high cache hit ratios under heavy churn.",
+          "mechanism": "Routes tasks to nodes holding matching warm KV cache states.",
+          "constraint": "High request churn can invalidate routing affinity tables."
+        },
+        {
+          "id": "n4",
+          "layer": "l3",
+          "label": "Stateful Worker Nodes",
+          "badge": "WORKER",
+          "tone": "core",
+          "crux": false,
+          "plainName": "Compute worker nodes",
+          "plain": "Distributed serverless workers execute compute-intensive large language model inference workloads.",
+          "intuition": "Think of specialized kitchen stations equipped with ingredients ready to cook specific dishes instantly.",
+          "deep": "Stateful worker nodes maintain local caches of model weights and attention keys to process generations rapidly. They execute containerized tasks while adhering to strict serverless runtime semantics. Operators monitor GPU memory bandwidth and thermal limits to prevent thrashing during concurrent multi-tenant execution.",
+          "mechanism": "Executes model inference while retaining local cache states.",
+          "constraint": "VRAM capacity limits maximum concurrent context caching."
+        },
+        {
+          "id": "n5",
+          "layer": "l4",
+          "label": "Distributed State Store",
+          "badge": "STORAGE",
+          "tone": "outcome",
+          "crux": false,
+          "plainName": "Shared state store",
+          "plain": "A reliable storage backend records persistent cluster metadata and synchronization states.",
+          "intuition": "Think of a master recipe book shared across all kitchen stations to keep everyone aligned.",
+          "deep": "The distributed state store tracks active node registrations, routing tables, and cluster configuration checkpoints. It ensures fault tolerance and consistent state recovery across node failures. Engineers must provision adequate IOPS headroom to prevent state synchronization from becoming a cluster bottleneck.",
+          "mechanism": "Persists cluster metadata and worker availability registers.",
+          "constraint": "Network partition latency can delay state synchronization."
+        }
+      ],
+      "edges": [
+        {
+          "from": "n1",
+          "to": "n2",
+          "label": "streams",
+          "effect": "flow"
+        },
+        {
+          "from": "n2",
+          "to": "n3",
+          "label": "coordinates",
+          "effect": "flow"
+        },
+        {
+          "from": "n3",
+          "to": "n4",
+          "label": "routes by cache",
+          "effect": "flow"
+        },
+        {
+          "from": "n4",
+          "to": "n5",
+          "label": "syncs state",
+          "effect": "flow"
+        },
+        {
+          "from": "n3",
+          "to": "n4",
+          "label": "saturates if cold",
+          "effect": "inhibit"
+        }
+      ],
+      "flow": [
+        "n1",
+        "n2",
+        "n3",
+        "n4",
+        "n5"
+      ],
+      "explain": {
+        "oneLine": "Magnet matches incoming serverless AI requests with workers holding warm caches using hybrid push and pull routing.",
+        "analogy": "Think of customers walking into a restaurant where a smart dispatcher steers each guest directly to the chef who already prepped their ingredients.",
+        "flowSummary": "Requests flow from the ingress stream into a hybrid push and pull scheduling engine. The router uses cache affinity to match requests with warm worker nodes, executing inference efficiently while syncing state to persistent storage.",
+        "flowPhases": [
+          {
+            "title": "Ingesting and balancing variable request streams",
+            "nodeIds": [
+              "n1",
+              "n2"
+            ],
+            "detail": "Incoming inference requests arrive through the client ingress stream with variable bursty patterns. The hybrid push and pull scheduling engine coordinates task distribution, balancing queue pressure and ensuring continuous resource utilization across serverless workers without stalling."
+          },
+          {
+            "title": "Routing requests via cache affinity matching",
+            "nodeIds": [
+              "n3"
+            ],
+            "detail": "The cache affinity routing abstraction inspects incoming prompts to identify existing warm cache states. By steering requests directly to workers holding the correct keys, it bypasses cold reloads and significantly cuts down time-to-first-token latency."
+          },
+          {
+            "title": "Executing inference and persisting cluster state",
+            "nodeIds": [
+              "n4",
+              "n5"
+            ],
+            "detail": "Stateful worker nodes execute the compute-intensive large language model generation tasks while retaining local memory context. Simultaneously, the distributed state store records cluster metadata and synchronization checkpoints to guarantee high availability."
+          }
+        ],
+        "whyCare": "Faster serverless AI scheduling cuts waiting times and lowers cloud infrastructure bills for high-traffic applications."
+      },
+      "glossary": [
+        {
+          "term": "hybrid push and pull scheduling model",
+          "def": "A scheduling framework combining task pushing and worker pulling to maximize continuous resource utilization.",
+          "aka": [
+            "hybrid scheduling models",
+            "push and pull scheduling model"
+          ]
+        },
+        {
+          "term": "cache-affinity routing abstraction",
+          "def": "A routing mechanism that steers requests to worker nodes holding warm cache states.",
+          "aka": [
+            "cache affinity routing abstractions",
+            "cache-affinity routing abstraction"
+          ]
+        },
+        {
+          "term": "serverless runtime semantics",
+          "def": "Execution rules governing elastic scaling and container lifecycle in serverless platforms.",
+          "aka": [
+            "serverless runtime semantics"
+          ]
+        },
+        {
+          "term": "distributed state store",
+          "def": "A persistent storage backend that records cluster metadata and worker availability registers.",
+          "aka": [
+            "distributed state stores"
+          ]
+        },
+        {
+          "term": "workload-agnostic primitive",
+          "def": "General infrastructure building blocks that support diverse application workloads.",
+          "aka": [
+            "workload-agnostic primitives"
+          ]
+        },
+        {
+          "term": "event-driven invocation model",
+          "def": "A rigid execution paradigm that triggers stateless functions upon receiving individual events.",
+          "aka": [
+            "event-driven invocation models"
+          ]
+        },
+        {
+          "term": "time-to-first-token",
+          "def": "The duration between sending a prompt and receiving the initial generated token.",
+          "aka": [
+            "time-to-first-token reductions"
+          ]
+        },
+        {
+          "term": "state-aware request routing",
+          "def": "Directing traffic based on the location of cached data and model weights.",
+          "aka": [
+            "state-aware request routing"
+          ]
+        },
+        {
+          "term": "warm cache",
+          "def": "Active memory containing preloaded model weights and attention keys.",
+          "aka": [
+            "warm cache states"
+          ]
+        },
+        {
+          "term": "cold reload",
+          "def": "The costly process of fetching model weights into memory after a cache miss.",
+          "aka": [
+            "cold reloads"
+          ]
+        },
+        {
+          "term": "request churn",
+          "def": "Rapid fluctuations and turnover in incoming workload patterns.",
+          "aka": [
+            "request churns"
+          ]
+        },
+        {
+          "term": "ingress buffer",
+          "def": "A temporary holding queue for incoming client requests at the network edge.",
+          "aka": [
+            "ingress buffers"
+          ]
+        },
+        {
+          "term": "queue pressure",
+          "def": "The accumulation of pending tasks waiting for execution resources.",
+          "aka": [
+            "queue pressures"
+          ]
+        },
+        {
+          "term": "synchronization checkpoint",
+          "def": "A recorded state point used to align distributed nodes.",
+          "aka": [
+            "cluster synchronization checkpoints"
+          ]
+        }
+      ],
+      "stress": {
+        "label": "What if sudden traffic spikes invalidate worker cache affinity?",
+        "targetNode": "n3",
+        "path": [
+          "n1",
+          "n2",
+          "n3",
+          "n4"
+        ],
+        "outcome": "contained",
+        "detail": "Sudden traffic surges can cause widespread cache misses, but the hybrid scheduler absorbs pressure by pulling tasks across available workers while refreshing affinity routes."
+      }
+    },
+    {
+      "type": "crux",
+      "title": "Does smart cache routing actually solve serverless LLM bottlenecks?",
+      "narration": "Ava: The numbers show impressive latency cuts for LLM inference, but we need to check if this holds up outside controlled test environments.\nBrian: Exactly because managing stateful caches across distributed serverless workers introduces complex eviction trade-offs under high churn.\nAva: Right and that's why the real test is seeing how well the cache affinity router handles multi-tenant noise.\nBrian: <short pause> If production traces confirm stable hit ratios without memory leaks, this framework becomes a standard design pattern.",
+      "i18n": {
+        "zh-CN": "Ava: 这组大模型推理的延迟降幅确实挺猛，但咱们还是得看它在真实复杂环境里到底行不行。\nBrian: 对啊，毕竟在无服务器架构的分散节点里去维护有状态缓存，高并发一上来，缓存淘汰的权衡真的挺让人头疼的。\nAva: 就是说啊，所以最硬核的考验还是得看那个缓存粘性路由能不能扛住多租户的干扰。\nBrian: <short pause> 行吧，如果生产环境的日志能证明命中率稳得住又没有内存泄漏，这套东西绝对能成标准范式。"
+      },
+      "verdict": {
+        "level": "promising",
+        "stage": 2,
+        "headline": "Tested on serverless clusters — but real multi-tenant churn remains.",
+        "why": "The framework demonstrates strong benchmark improvements across multiple stateful workloads, but operational hardening in production is still ongoing."
+      },
+      "maturity": {
+        "rungs": [
+          "1 · Architecture Paper",
+          "2 · Single-Node Bench",
+          "3 · Open Runtime",
+          "4 · Multi-Region Prod",
+          "5 · Battle-Tested Scale"
+        ],
+        "activeRung": 3,
+        "evidenceNote": "Evaluated on serverless testbeds with LLM inference and stateful microservices."
+      },
+      "claimCheck": {
+        "claim": "Magnet cuts serverless inference latency and maximizes cache efficiency using workload-agnostic primitives.",
+        "shown": "Simulated benchmarks show significant time-to-first-token reduction and improved cache hit ratios over standard routers.",
+        "missing": "Long-term production deployment data across large-scale enterprise multi-tenant environments."
+      },
+      "watch": {
+        "up": "Independent teams deploy Magnet in production serverless clusters and report sustained cache hit improvements.",
+        "down": "High request churn causes severe cache thrashing and negates latency gains in real-world tests."
+      },
+      "caveat": "Lab evaluations use synthetic workloads that may not fully capture erratic enterprise user traffic patterns."
+    },
+    {
+      "type": "advantage",
+      "title": "What this means for your infrastructure",
+      "narration": "Ava: SRE teams are tired of hacking around the limitations of stateless function routers when running heavy AI workloads.\nBrian: Instead of forcing every request through cold boots, engineers can now route traffic straight to warm cache nodes.\nAva: That shifts the whole operational mindset from brute-force compute scaling to intelligent state locality.\nBrian: <short pause> Let's look at how platform engineers and reliability leads should audit their routing pipelines.",
+      "i18n": {
+        "zh-CN": "Ava: 现在搞 AI 重负载，SRE 团队真受够了天天跟无状态函数路由的各种破限制较劲。\nBrian: 别再让每个请求都去硬扛冷启动了，现在工程师可以直接把流量导到预热的缓存节点上。\nAva: 这思路彻底变了，以前是靠硬砸算力去横向扩展，现在玩的是智能数据就近处理。\nBrian: <short pause> 咱们来盘一盘，平台工程和可靠性负责人究竟该怎么重新审视自家的路由管线。"
+      },
+      "actionability": "engineering",
+      "directions": [
+        {
+          "persona": "01 · Distributed Sys Eng",
+          "oldWay": {
+            "headline": "Stateless Function Routing",
+            "steps": [
+              "Dispatch random tasks",
+              "Trigger cold reloads",
+              "Waste memory bandwidth"
+            ],
+            "friction": "Stateless serverless routers ignore cache locations, forcing redundant weight transfers on every invocation."
+          },
+          "newWay": {
+            "headline": "Cache-Aware Push Pull Routing",
+            "steps": [
+              "Inspect request prefixes",
+              "Match warm worker state",
+              "Route via hybrid queue"
+            ],
+            "delta": "Reduces time-to-first-token latency significantly while preserving standard serverless execution semantics."
+          },
+          "diffExplainer": "Random function routing gets cooked by cold cache penalties. Smart cache-aware routing keeps context local and speeds up generation.",
+          "blueprint": {
+            "move": "Audit your serverless ingress routers to incorporate prefix matching and cache-affinity lookup tables before task dispatch.",
+            "metric": "Time-to-first-token milliseconds",
+            "guardrail": "Apply when: managing bursty LLM inference traffic · Skip/Watch out when: workloads are entirely static and stateless."
+          }
+        },
+        {
+          "persona": "02 · SRE & On-Call Lead",
+          "oldWay": {
+            "headline": "Reactive Pod Scaling",
+            "steps": [
+              "Watch CPU spikes",
+              "Spin up blank nodes",
+              "Suffer queue timeouts"
+            ],
+            "friction": "Reactive scaling triggers cascading timeouts when sudden traffic bursts hit cold workers simultaneously."
+          },
+          "newWay": {
+            "headline": "Proactive Hybrid Balancing",
+            "steps": [
+              "Balance push queues",
+              "Enable worker pulling",
+              "Maintain cache warmth"
+            ],
+            "delta": "Eliminates tail latency spikes and prevents worker overload during unexpected traffic surges."
+          },
+          "diffExplainer": "Blank scaling nodes leave users hanging during spikes. Hybrid push-pull balancing keeps queues flowing smoothly without tipping over.",
+          "blueprint": {
+            "move": "Configure hybrid push and pull thresholds on your cluster coordinators to smooth out tail latency during high concurrency.",
+            "metric": "Tail latency percentiles",
+            "guardrail": "Apply when: handling unpredictable traffic surges · Skip/Watch out when: cluster telemetry lacks reliable queue depth metrics."
+          }
+        },
+        {
+          "persona": "03 · Platform FinOps",
+          "oldWay": {
+            "headline": "Over-Provisioned GPUs",
+            "steps": [
+              "Keep instances warm",
+              "Pay idle retain fees",
+              "Absorb cache misses"
+            ],
+            "friction": "Maintaining dedicated GPU instances just to preserve model caches wastes substantial cloud infrastructure budget."
+          },
+          "newWay": {
+            "headline": "Elastic Shared Caching",
+            "steps": [
+              "Share serverless pools",
+              "Maximize hit ratios",
+              "Cut idle overhead"
+            ],
+            "delta": "Improves cache hit ratios multifold and reduces total compute resource expenditure per request."
+          },
+          "diffExplainer": "Keeping dedicated GPUs hot drains budgets fast. Shared serverless caching cuts waste while keeping models ready to run.",
+          "blueprint": {
+            "move": "Track cache hit ratios across shared serverless worker pools to optimize instance lifetimes and lower idle cloud spend.",
+            "metric": "Cost per inference request",
+            "guardrail": "Apply when: consolidating multi-tenant AI services · Skip/Watch out when: tenant isolation rules prohibit shared memory caching."
+          }
+        }
+      ],
+      "tldr": "Magnet bridges the gap between serverless elasticity and AI state management using hybrid push-pull scheduling and cache affinity routing."
+    }
+  ],
+  "faq": [
+    {
+      "q": "What core limitation of traditional serverless platforms does Magnet address?",
+      "a": "Traditional serverless platforms use rigid event-driven invocation models that ignore cache state, resulting in cold reloads and high latency for compute-intensive workloads like LLM inference."
+    },
+    {
+      "q": "How does Magnet's hybrid push and pull scheduling model work?",
+      "a": "The hybrid model combines push mechanics for urgent tasks with pull mechanics that let idle workers retrieve queued jobs, maximizing continuous resource utilization across the cluster."
+    },
+    {
+      "q": "What role does the cache affinity router play in the architecture?",
+      "a": "The cache affinity router inspects incoming request prefixes to match prompts with worker nodes that already hold the required model weights and attention keys in warm memory."
+    },
+    {
+      "q": "What performance gains were demonstrated during evaluations?",
+      "a": "Evaluations showed that Magnet reduces time-to-first-token by up to twenty-six percent, cuts end-to-end latency significantly in coordination services, and improves cache hit ratios multifold."
+    }
+  ],
+  "quality": {
+    "score": 85,
+    "scoreBefore": 85,
+    "revised": false,
+    "steps": [],
+    "errors": [],
+    "warnings": [
+      "map.nodes",
+      "map.edges",
+      "map.label-len",
+      "map.label-len",
+      "map.label-len",
+      "exp.grade",
+      "exp.buzz",
+      "exp.grade",
+      "gloss.box-thin",
+      "gloss.lead-empty",
+      "voice.contractions",
+      "voice.contractions"
+    ]
+  },
+  "id": "2026-12-25T09-50",
+  "generatedAt": "2026-12-25T09:50:23.621Z",
+  "domain": "cloud",
+  "source": {
+    "title": "Magnet: Cache-Aware Push&Pull Scheduling for Serverless Inference Services — arXiv cs.DC",
+    "url": "https://arxiv.org/abs/2612.39965"
+  },
+  "image": "episodes/cloud/img/dyn-2026-12-25T09-50.jpg",
+  "imageRemote": "https://upload.wikimedia.org/wikipedia/commons/d/d4/Wikimedia-servers-Sept04.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail_unscaled",
+  "imageSourceId": "wiki:Wikimedia-servers-Sept04.jpg",
+  "imageAlt": "Wikipedia (Server farm): Collection of computer servers"
+}
