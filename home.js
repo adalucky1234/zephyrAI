@@ -106,11 +106,14 @@ const homePlayer = {
   synthTimer: null, abortCtrl: null, startedAt: 0, hasRealAudio: false, progress: 0, curSec: 0, durSec: 0,
 };
 
-let tapChimeUri = "";
-function getTapChimeUri() {
-  if (tapChimeUri) return tapChimeUri;
+let keepAliveWavUri = "";
+function getSilentKeepAliveWavUri() {
+  if (keepAliveWavUri) return keepAliveWavUri;
+  // 1.0s 24 kHz 16-bit mono WAV with inaudible ±2 LSB (-84 dBFS) dither.
+  // Played with homeAudio.loop = true synchronously inside the user's tap so homeAudio NEVER hits `ended`
+  // while /api/tts synthesizes (6–15s), keeping iOS Safari WebKit gesture lock & Car Bluetooth A2DP alive.
   const sr = 24000;
-  const samples = 3600; // 150ms two-note soft podcast chime to unlock iOS WebKit & wake Car Bluetooth A2DP DAC
+  const samples = 24000;
   const buf = new ArrayBuffer(44 + samples * 2);
   const v = new DataView(buf);
   const putStr = (off, s) => { for (let i = 0; i < s.length; i++) v.setUint8(off + i, s.charCodeAt(i)); };
@@ -127,20 +130,23 @@ function getTapChimeUri() {
   v.setUint16(34, 16, true);
   putStr(36, "data");
   v.setUint32(40, samples * 2, true);
-  const half = samples >> 1;
   for (let i = 0; i < samples; i++) {
-    const second = i >= half;
-    const localIdx = second ? i - half : i;
-    const freq = second ? 659.25 : 523.25;
-    const env = 0.5 * (1 - Math.cos((2 * Math.PI * localIdx) / (half - 1)));
-    const sample = Math.sin((2 * Math.PI * freq * i) / sr) * env * (second ? 0.16 : 0.13);
-    v.setInt16(44 + i * 2, Math.max(-32767, Math.min(32767, Math.round(sample * 32767))), true);
+    v.setInt16(44 + i * 2, (i & 1) ? 2 : -2, true);
   }
   const bytes = new Uint8Array(buf);
   let bin = "";
   for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
-  tapChimeUri = `data:audio/wav;base64,${btoa(bin)}`;
-  return tapChimeUri;
+  keepAliveWavUri = `data:audio/wav;base64,${btoa(bin)}`;
+  return keepAliveWavUri;
+}
+
+function startSilentKeepAliveOnHomeAudio() {
+  homeAudio.onplaying = null;
+  homeAudio.onended = null;
+  homeAudio.onerror = null;
+  homeAudio.loop = true;
+  homeAudio.src = getSilentKeepAliveWavUri();
+  homeAudio.play().catch(() => {});
 }
 
 function activatePlaybackAudioSession() {
@@ -350,6 +356,7 @@ function stopHomePreview() {
   homeAudio.onplaying = null;
   homeAudio.onended = null;
   homeAudio.onerror = null;
+  homeAudio.loop = false;
   homeAudio.pause();
   if ("mediaSession" in navigator) {
     try { navigator.mediaSession.playbackState = "none"; } catch {}
@@ -424,7 +431,9 @@ function bindHomeMediaSession(entry) {
     navigator.mediaSession.setActionHandler("pause", () => {
       if (homePlayer.entry && homePlayer.state === "playing") startHomePreview(homePlayer.entry);
     });
-    navigator.mediaSession.setActionHandler("stop", () => stopHomePreview());
+    navigator.mediaSession.setActionHandler("stop", () => {
+      if (homePlayer.state === "playing" || homePlayer.state === "paused") stopHomePreview();
+    });
     navigator.mediaSession.setActionHandler("nexttrack", () => stepHomePreview(1));
     navigator.mediaSession.setActionHandler("previoustrack", () => stepHomePreview(-1));
   } catch {}
@@ -432,6 +441,7 @@ function bindHomeMediaSession(entry) {
 
 function playBlobOnHomeAudio(blobUrl, entry, lang, myReqId) {
   homePlayer.hasRealAudio = true;
+  homeAudio.loop = false;
   homeAudio.onplaying = () => {
     if (myReqId !== homePlayer.reqId) return;
     homePlayer.state = "playing";
@@ -451,7 +461,12 @@ function playBlobOnHomeAudio(blobUrl, entry, lang, myReqId) {
   homeAudio.src = blobUrl;
   homeAudio.play().catch((err) => {
     if (myReqId !== homePlayer.reqId || err?.name === "AbortError") return;
-    stopHomePreview();
+    // Keep loaded blobUrl ready in paused state instead of wiping out the player if OS interrupted audio
+    homePlayer.state = "paused";
+    if ("mediaSession" in navigator) {
+      try { navigator.mediaSession.playbackState = "paused"; } catch {}
+    }
+    syncOrbButtons();
   });
 }
 
@@ -516,12 +531,9 @@ function startHomePreview(entry, forceRestart = false) {
       return;
     }
 
-    // 1) Synchronously unlock HTMLAudioElement inside user tap & wake Car Bluetooth A2DP with a gentle 150ms chime
-    homeAudio.onplaying = null;
-    homeAudio.onended = null;
-    homeAudio.onerror = null;
-    homeAudio.src = getTapChimeUri();
-    homeAudio.play().catch(() => {});
+    // 1) Synchronously unlock HTMLAudioElement inside user tap & keep AVAudioSession / Bluetooth A2DP continuously alive
+    //    via a looping silent PCM stream so iOS Safari never drops gesture authorization during 10-15s synthesis.
+    startSilentKeepAliveOnHomeAudio();
 
     // 2) Fetch full audio via single clean GET (bypasses iOS CoreMedia Range: bytes=0-1 double-fetch bug & guarantees Vercel Edge CDN cache HIT)
     const ac = new AbortController();
@@ -540,12 +552,11 @@ function startHomePreview(entry, forceRestart = false) {
         }
         const blobUrl = URL.createObjectURL(blob);
         blobCache.set(ttsUrl, blobUrl);
-        const waitChime = Math.max(0, 155 - (Date.now() - homePlayer.startedAt));
-        if (waitChime > 0) await new Promise((r) => setTimeout(r, waitChime));
         if (myReqId !== homePlayer.reqId) return;
         playBlobOnHomeAudio(blobUrl, entry, lang, myReqId);
       } catch (err) {
         if (myReqId !== homePlayer.reqId || err?.name === "AbortError") return;
+        homeAudio.loop = false;
         fallbackHomeDeviceSpeech(entry, lang, myReqId);
       }
     })();
@@ -922,8 +933,7 @@ async function openSeamlessReader(entry) {
         homePlayer.abortCtrl = null;
       }
       activatePlaybackAudioSession();
-      homeAudio.src = getTapChimeUri();
-      homeAudio.play().catch(() => {});
+      startSilentKeepAliveOnHomeAudio();
     }
     adoptPayload = {
       audioEl: homeAudio,
@@ -975,12 +985,33 @@ async function openSeamlessReader(entry) {
   }
   history.pushState({ spaReader: true, d: d.id, ep: item.id }, "", href(d, item.id));
   window.scrollTo(0, 0);
-  await import("./player.js?v=60");
+  await import("./player.js?v=61");
+}
+
+const prewarmedHomeUrls = new Set();
+function prewarmLeadCoverAudio() {
+  if (!entries.length) return;
+  const lang = homeLang || "en";
+  if (!hasNeuralTts(lang)) return;
+  const lead = [...entries].sort((a, b) => ts(b.item) - ts(a.item))[0];
+  if (!lead) return;
+  const u = `/api/tts?v=5&lang=${encodeURIComponent(lang)}&d=${encodeURIComponent(lead.d.id)}&ep=${encodeURIComponent(lead.item.id)}&scene=0`;
+  if (prewarmedHomeUrls.has(u) || blobCache.has(u)) return;
+  prewarmedHomeUrls.add(u);
+  fetch(u, { priority: "low" })
+    .then((r) => (r.ok ? r.blob() : null))
+    .then((b) => {
+      if (b && b.size >= 512 && !blobCache.has(u)) {
+        blobCache.set(u, URL.createObjectURL(b));
+      }
+    })
+    .catch(() => {});
 }
 
 renderFilters();
 renderDomainPills();
 await loadAll();
+setTimeout(prewarmLeadCoverAudio, 1200);
 
 window.addEventListener("zephyr:pins", render);
 window.addEventListener("zephyr:progress", render);
