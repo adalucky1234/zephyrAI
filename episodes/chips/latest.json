@@ -1,47 +1,39 @@
 {
-  "headline": "Qualcomm's Adreno X2 GPU Architecture Revealed",
+  "headline": "Inside Prism: The Microarchitecture Cost of x86 on Arm",
   "scenes": [
     {
       "type": "system",
-      "title": "Adreno X2 GPU Compute Architecture Map",
-      "narration": "Ava: Qualcomm cranked their new laptop graphics chip to one point eight five gigahertz with eight shader processors. <short pause> But does doubling raw compute actually make games smooth?\nBrian: It's all about the memory plumbing! They expanded to four shader slices and doubled FPsixteen throughput, but memory bandwidth has to keep those hungry cores fed.\nAva: Right, because having fast cores is useless if they're just sitting around waiting for data to arrive. <breath> It's like a super-fast chef waiting on slow waiters.\nBrian: Exactly! That's why they scaled up the whole cache hierarchy to stop compute bottlenecks before frame rates drop.",
+      "title": "Prism Binary Translation Architecture Map",
+      "narration": "Ava: Can an emulator really make legacy x eighty-six software run like native code on Arm silicon, or's that just marketing spin? <short pause> Testing proves it works, but non-native vector math still takes a performance hit.\nBrian: Exactly, because Prism's got to break down complex x eighty-six instructions into native Arm micro-operations on the fly. The translation layer caches frequent basic blocks, but raw instruction translation creates latency overhead.\nAva: Right! So while web browsing feels seamless, heavy floating point workloads hit a wall because they don't map cleanly to Arm registers.\nBrian: Exactly. Converting x eighty-six strong memory ordering into relaxed Arm memory models forces pipeline flushes, which bogs down thread execution.",
       "i18n": {
-        "zh-CN": "Ava: 高通这次把他们那款新笔记本显卡的频率直接拉到了 1.85GHz，还塞了 8 个着色器处理器。<short pause> 但堆算力真的能让游戏变流畅吗？\nBrian: 关键还得看内存架构怎么搭！他们这次扩到了 4 个着色器切片，FP16 的吞吐量也直接翻倍了，不过内存带宽得跟上，才能喂饱那些胃口极大的核心。\nAva: 对啊，核心再快，要是天天在那儿干等数据也没用。<short pause> 这就跟大厨手艺再好，却被传菜员给耽误了一样。\nBrian: 没毛病！所以他们才把整个缓存层级都给升级了，就是为了在帧率崩掉之前，把性能瓶颈给堵死。"
+        "zh-CN": "Ava: 模拟器真能让老 x86 软件在 Arm 芯片上跑出原生代码的效果，还是纯属营销噱头？<short pause> 测试证明确实有用，但非原生的向量运算性能还是会打折扣。\nBrian: 对啊，因为 Prism 必须得实时把复杂的 x86 指令拆解成原生的 Arm 微操作。虽然翻译层会把常用的基础块缓存起来，但纯指令翻译本身就会产生延迟开销。\nAva: 就是！所以你看网页浏览虽然挺顺滑，但只要遇到重负载的浮点运算就直接卡壳了，因为它们跟 Arm 寄存器根本对不上。\nBrian: 没错。要把 x86 那套严格的内存排序转换成 Arm 宽松的内存模型，就得强制刷新流水线，这直接把多线程执行给拖慢了。"
       },
-      "hook": "Qualcomm nearly doubles GPU compute throughput by expanding to eight shader processors, but internal execution limits and memory bandwidth constrain real-world gains.",
+      "hook": "Translating x86 instructions to AArch64 preserves legacy app compatibility but introduces severe latency penalties in vector and memory-bound loops.",
       "signals": [
         {
-          "value": "1.85 GHz",
-          "label": "Peak GPU clock speed"
-        },
-        {
-          "value": "8 SPs",
-          "label": "Total shader processors"
-        },
-        {
-          "value": "4 Slices",
-          "label": "GPU core cluster count"
+          "value": "x86-64 to AArch64",
+          "label": "instruction translation path"
         }
       ],
       "layers": [
         {
           "id": "l1",
-          "label": "Spec / Instruction Fetch",
+          "label": "x86 Instruction Intake",
           "boundary": false
         },
         {
           "id": "l2",
-          "label": "Compute / Tensor Core",
+          "label": "Prism Translation Engine",
           "boundary": true
         },
         {
           "id": "l3",
-          "label": "SRAM & HBM Hierarchy",
+          "label": "State & Memory Bridge",
           "boundary": false
         },
         {
           "id": "l4",
-          "label": "Interconnect / Signoff",
+          "label": "AArch64 Native Execution",
           "boundary": false
         }
       ],
@@ -49,339 +41,320 @@
         {
           "id": "n1",
           "layer": "l1",
-          "label": "Command Streamer",
+          "label": "x86 Instruction Fetch",
           "badge": "FETCH",
           "tone": "input",
           "crux": false,
-          "plainName": "Command stream processor",
-          "plain": "Reads game commands from memory and prepares instructions for processing.",
-          "intuition": "Think of it like the front desk host organizing customer orders before sending them to the kitchen.",
-          "deep": "The command streamer manages incoming instruction blocks and feeds work to dispatch logic. By organizing incoming command buffers early, it prevents pipeline stalls before operations reach the shader slice. The front-end coordinates work balancing across every micro shader processor to sustain peak compute throughput.",
-          "mechanism": "Fetches and decodes front-end GPU commands for thread dispatch.",
-          "constraint": "Stalls if system memory latency delays instruction delivery."
+          "plainName": "x86 code reader",
+          "plain": "Reads legacy x86 binary byte streams from system memory.",
+          "intuition": "Think of it like accepting a foreign book written in complex longhand text.",
+          "deep": "The x86 instruction fetch stage retrieves legacy CISC instruction bytes from memory. It must account for variable instruction lengths ranging from one to fifteen bytes, creating fetch alignment complexity before decoding can begin.",
+          "mechanism": "Fetches raw x86-64 binary instruction bytes from memory.",
+          "constraint": "Variable byte lengths complicate instruction boundary detection."
         },
         {
           "id": "n2",
           "layer": "l1",
-          "label": "Micro Shader Partition",
-          "badge": "CORE",
+          "label": "Instruction Decoder",
+          "badge": "RTL SPEC",
           "tone": "core",
           "crux": false,
-          "plainName": "Micro shader dispatcher",
-          "plain": "Splits instruction workloads into small tasks for parallel compute units.",
-          "intuition": "Think of it like a kitchen manager dividing dynamic cooking tasks between two specialized line cooks.",
-          "deep": "The micro shader dispatcher splits kernel workloads across two micro shader processor modules per block. It issues instructions directly to the FP32 execution unit and FP16 execution unit arrays within each sub-unit. Efficient dispatch logic guarantees that register file access remains conflict-free during peak execution cycles.",
-          "mechanism": "Routes execution threads into paired micro shader processors.",
-          "constraint": "Imbalanced thread grouping can create dispatch bubbles."
+          "plainName": "instruction length parser",
+          "plain": "Parses variable byte lengths into distinct x86 instructions.",
+          "intuition": "Like separating run-on sentences into individual foreign words.",
+          "deep": "A dedicated instruction decoder inspects legacy instruction prefixes and opcode bytes to separate variable-length instructions into distinct basic blocks. It breaks down complex x86 instructions into intermediate micro-operation sequences, preparing them for runtime translation while establishing precise fetch alignment boundaries before compilation begins.",
+          "mechanism": "Identifies instruction boundaries and extracts opcode metadata.",
+          "constraint": "Complex prefix bytes increase decode clock cycles."
         },
         {
           "id": "n3",
           "layer": "l2",
-          "label": "Dual Execution Unit",
+          "label": "Prism Dynamic Engine",
           "badge": "CORE",
           "tone": "lever",
           "crux": true,
-          "plainName": "Dual FP32 math engine",
-          "plain": "Executes floating point math calculations across parallel hardware lanes.",
-          "intuition": "Think of it like a twin turbo engine driving rapid graphics calculations at full throttle.",
-          "deep": "The dual execution unit features one hundred twenty-eight FP32 execution unit lanes arranged across twin hardware partitions. It supports double-rate FP16 execution unit operations to double math performance for lower precision tasks. However, integer multiply workloads run at half rate compared to floating point math.",
-          "mechanism": "Drives primary floating point math calculations per core slice.",
-          "constraint": "Integer multiply execution is capped at half-rate speed."
+          "plainName": "on the fly translator",
+          "plain": "Translates x86 instruction blocks into native AArch64 code.",
+          "intuition": "Like a real-time interpreter translating foreign phrases into local slang.",
+          "deep": "The Prism Dynamic Translator executes binary translation by scanning incoming micro-operation streams and compiling them into equivalent AArch64 instruction sequences. While effective, raw dynamic translation introduces substantial CPU time overhead and execution latency during initial application load and un-cached runtime loops.",
+          "mechanism": "JIT-compiles x86 basic blocks into AArch64 machine instructions.",
+          "constraint": "Dynamic compilation consumes CPU cycles during initial execution."
         },
         {
           "id": "n4",
           "layer": "l2",
-          "label": "Shader Processor Slice",
-          "badge": "CORE",
-          "tone": "core",
+          "label": "Basic Block Code Cache",
+          "badge": "SRAM / HBM",
+          "tone": "guard",
           "crux": false,
-          "plainName": "Four slice compute cluster",
-          "plain": "Groups compute engines together into four scaled hardware clusters.",
-          "intuition": "Think of it like adding more cooking stations to double total meal output.",
-          "deep": "By expanding from six to eight shader processor units grouped into four shader slice blocks, hardware capacity increases significantly. Combined with clock speed scaling up to one point eight five gigahertz, theoretical compute throughput nearly doubles. This design balances silicon area with peak math capability.",
-          "mechanism": "Aggregates pairs of shader processors into four unified compute slices.",
-          "constraint": "Higher clock speeds increase thermal output and power draw."
+          "plainName": "translated code storage",
+          "plain": "Stores previously translated code blocks for fast reuse.",
+          "intuition": "Like keeping a cheat-sheet of frequently used translated phrases.",
+          "deep": "The basic block code cache stores compiled native AArch64 code fragments directly in memory. Re-executing a cached basic block bypasses the translation engine completely, which eliminates translation overhead and launch latency for hot application loops during repeated runtime execution.",
+          "mechanism": "Caches translated native code fragments indexed by x86 address.",
+          "constraint": "Cache misses force expensive re-translation paths."
         },
         {
           "id": "n5",
           "layer": "l3",
-          "label": "Private Texture Cache",
-          "badge": "SRAM / HBM",
-          "tone": "guard",
+          "label": "Flag & Memory Bridge",
+          "badge": "CHECKER",
+          "tone": "core",
           "crux": false,
-          "plainName": "Texture cache layer",
-          "plain": "Stores frequently used image textures close to the compute cores.",
-          "intuition": "Think of it like keeping popular spice jars right at the cook's hand.",
-          "deep": "Each shader processor contains a dedicated private texture cache to speed up image filtering. Storing critical graphics data close to the register file reduces memory bandwidth pressure. It avoids pipeline delays when reading complex texture patterns during compute workloads.",
-          "mechanism": "Caches local texture image data for zero-latency retrieval.",
-          "constraint": "Cache size limits cause memory thrashing on large textures."
+          "plainName": "memory rules sync",
+          "plain": "Aligns x86 memory rules and status flags with Arm hardware.",
+          "intuition": "Like translating strict grammar rules so the local language makes sense.",
+          "deep": "x86 architecture uses strong memory ordering and hardware condition code register flags. The bridge performs flag emulation and inserts memory barriers to reconcile x86 Total Store Order with the relaxed memory model of AArch64.",
+          "mechanism": "Emulates x86 arithmetic flags and inserts memory barrier instructions.",
+          "constraint": "Frequent memory barriers stall execution pipelines."
         },
         {
           "id": "n6",
-          "layer": "l3",
-          "label": "Cache Hierarchy Scaling",
-          "badge": "SRAM / HBM",
+          "layer": "l4",
+          "label": "Vector Register Mapper",
+          "badge": "INTERCONNECT",
           "tone": "core",
           "crux": false,
-          "plainName": "Shared cache hierarchy",
-          "plain": "Scales internal data buffers to match elevated compute throughput.",
-          "intuition": "Think of it like expanding pantry storage so cooks never run out of raw ingredients.",
-          "deep": "The cache hierarchy scaling widens memory buffers across all active GPU slices. Scaling up cache capacity keeps data close to the compute cores during heavy math execution. This structure prevents operand starvation when running memory-heavy graphics shaders.",
-          "mechanism": "Buffers intermediate data across multi-level SRAM caches.",
-          "constraint": "Consumes valuable die area and static leakage power."
+          "plainName": "vector math converter",
+          "plain": "Maps x86 AVX vector registers onto Arm Neon registers.",
+          "intuition": "Like mapping twelve foreign measure units into sixteen local containers.",
+          "deep": "Vector instruction mapping translates x86 SIMD operations into equivalent native AArch64 vector instructions. Because register aliasing and width mismatches occur when mapping x86 vector instructions onto Arm vector registers, additional instruction shuffling is required, creating noticeable performance penalties.",
+          "mechanism": "Translates SIMD vector unit registers and vector math opcodes.",
+          "constraint": "Mismatched vector register layouts cause payload shuffle overhead."
         },
         {
           "id": "n7",
           "layer": "l4",
-          "label": "Memory Subsystem",
-          "badge": "INTERCONNECT",
+          "label": "Arm Native Execution",
+          "badge": "CORE",
           "tone": "outcome",
           "crux": false,
-          "plainName": "Unified memory subsystem",
-          "plain": "Feeds high-speed graphics data into the chip from main system memory.",
-          "intuition": "Think of it like a wide delivery highway supplying the entire restaurant complex.",
-          "deep": "The memory subsystem channels external DRAM traffic directly to the active compute units. Higher memory bandwidth sustains the elevated throughput achieved by clock speed scaling. Without adequate bandwidth, pipeline stalls would limit real-world graphics speed.",
-          "mechanism": "Delivers external DRAM data traffic into internal cache tiers.",
-          "constraint": "System memory bandwidth bottlenecks total real-world frame rate."
+          "plainName": "Arm processor engine",
+          "plain": "Executes translated instructions directly on the Arm CPU core.",
+          "intuition": "Like the native speaker finally carrying out the requested action.",
+          "deep": "The final stage feeds translated AArch64 instructions directly to the core hardware pipeline. While native code runs at full speed, overall efficiency depends on memory ordering constraints and code cache hit rates.",
+          "mechanism": "Dispatches translated instructions to Arm out-of-order execution units.",
+          "constraint": "Execution throughput is bounded by non-native instruction bloat."
         }
       ],
       "edges": [
         {
           "from": "n1",
           "to": "n2",
-          "label": "dispatches threads",
+          "label": "feeds byte stream",
           "effect": "flow"
         },
         {
           "from": "n2",
           "to": "n3",
-          "label": "issues math ops",
+          "label": "delivers micro-ops",
           "effect": "flow"
         },
         {
           "from": "n3",
           "to": "n4",
-          "label": "clusters math engines",
+          "label": "stores hot blocks",
           "effect": "flow"
         },
         {
           "from": "n4",
+          "to": "n3",
+          "label": "bypasses engine",
+          "effect": "inhibit"
+        },
+        {
+          "from": "n3",
           "to": "n5",
-          "label": "requests textures",
+          "label": "sends state info",
+          "effect": "flow"
+        },
+        {
+          "from": "n3",
+          "to": "n6",
+          "label": "routes vector math",
           "effect": "flow"
         },
         {
           "from": "n5",
-          "to": "n6",
-          "label": "buffers requests",
+          "to": "n7",
+          "label": "enforces ordering",
           "effect": "flow"
         },
         {
           "from": "n6",
           "to": "n7",
-          "label": "fetches DRAM data",
+          "label": "executes SIMD ops",
           "effect": "flow"
         },
         {
-          "from": "n7",
-          "to": "n3",
-          "label": "saturates bus",
-          "effect": "inhibit"
-        },
-        {
-          "from": "n6",
+          "from": "n1",
           "to": "n3",
           "label": "cascades",
-          "effect": "inhibit"
+          "effect": "fault"
         }
       ],
       "flow": [
         "n1",
         "n2",
         "n3",
-        "n4",
         "n5",
-        "n6",
         "n7"
       ],
       "explain": {
-        "oneLine": "Qualcomm scales Adreno X2 graphics performance through more shader cores and wider caches, though bandwidth limits real-world gains.",
-        "analogy": "Think of it like expanding a busy restaurant kitchen by adding more cooking lines and bigger pantries so chefs work faster without waiting for ingredients.",
-        "flowSummary": "Work begins at instruction dispatch before splitting across dual execution units inside eight shader cores. Local texture caches and scaled shared SRAM prevent memory starvation, while system DRAM bandwidth sets the final sustained rendering performance limit.",
+        "oneLine": "Microsoft Prism translates x86 app code into Arm instructions on the fly, but mapping differences slow down complex code.",
+        "analogy": "Think of it like an instant interpreter translating a complex foreign legal speech word for word into local dialect while keeping track of custom grammar rules.",
+        "flowSummary": "Legacy x86 instructions are fetched and decoded into micro-ops before the Prism engine dynamically translates them into AArch64 code. Repeated loops hit a code cache, while memory and vector bridge layers handle flag and memory alignment before native execution.",
         "flowPhases": [
           {
-            "title": "Instruction decoding and workload dispatch",
+            "title": "Instruction Ingestion & Decoding",
             "nodeIds": [
               "n1",
               "n2"
             ],
-            "detail": "The front-end pipeline starts when the command streamer ingests raw workload instructions from system memory. Next, dispatch logic routes parallel threads into each micro shader processor sub-unit. This ensures operands are pre-fetched into the register file before math execution begins."
+            "detail": "The pipeline starts with x86 instruction fetch from memory, passing variable length bytes to the variable length decoder. The decoder breaks complex x86 opcodes into simpler micro-operation structures, preparing them for dynamic execution."
           },
           {
-            "title": "Parallel math execution and slice scaling",
+            "title": "Dynamic Translation & Caching",
             "nodeIds": [
               "n3",
               "n4"
             ],
-            "detail": "Inside the compute core, every dual FP32 execution unit handles floating-point math while the FP16 execution unit runs at double rate. Scaling up to four shader slice structures combined with aggressive clock speed scaling nearly doubles theoretical compute throughput. However, integer multiply operations run at half speed."
+            "detail": "The central pivot occurs at the dynamic translator, which converts micro-ops into native Arm instructions. To reduce translation overhead, translated basic block fragments are stored in a code cache so subsequent loop iterations bypass translation."
           },
           {
-            "title": "Caching textures and balancing memory traffic",
+            "title": "State Emulation & Execution",
             "nodeIds": [
               "n5",
               "n6",
               "n7"
             ],
-            "detail": "To prevent bottlenecks, each sub-unit leverages a local texture cache alongside broader cache hierarchy scaling. The expanded memory subsystem delivers high memory bandwidth to feed active execution units. This structural balance prevents operand starvation during heavy gaming or compute tasks."
+            "detail": "Before execution, flag emulation aligns condition flags, while memory ordering constraints bridge strong memory model requirements to the relaxed memory model. Vector instruction mapping adapts SIMD registers before AArch64 execution completes the pipeline."
           }
         ],
-        "whyCare": "Understanding GPU execution bottlenecks helps developers write faster graphics code and helps buyers choose laptops with true sustained gaming capability."
+        "whyCare": "Understanding binary translation overhead reveals why native Arm software compiles remain essential for top performance on modern laptops."
       },
       "glossary": [
         {
-          "term": "micro shader processor",
-          "def": "Micro execution unit containing register files, execution logic, and dedicated local texture hardware.",
-          "aka": [
-            "uSPTP",
-            "micro shader"
-          ]
+          "term": "fetch alignment",
+          "def": "Aligning variable-length instruction byte streams in system memory before instruction decoding begins."
         },
         {
-          "term": "shader processor",
-          "def": "Core building block of the GPU containing twin execution units and texture cache resources.",
-          "aka": [
-            "SP",
-            "shader unit"
-          ]
-        },
-        {
-          "term": "FP32 execution unit",
-          "def": "Hardware circuit designed for thirty-two-bit floating-point mathematical operations.",
-          "aka": [
-            "FP32 unit",
-            "single-precision unit"
-          ]
-        },
-        {
-          "term": "FP16 execution unit",
-          "def": "Half-precision hardware executor offering double-rate math throughput for graphics shaders.",
-          "aka": [
-            "FP16 unit",
-            "half-precision unit"
-          ]
-        },
-        {
-          "term": "register file",
-          "def": "Fast local memory storing active instruction operands directly inside compute cores.",
-          "aka": [
-            "registers"
-          ]
-        },
-        {
-          "term": "texture cache",
-          "def": "Specialized on-chip cache memory storing image data to accelerate texture filtering.",
-          "aka": [
-            "L1 texture cache"
-          ]
-        },
-        {
-          "term": "shader slice",
-          "def": "Grouping of shader processors sharing execution resources, clock domain, and dispatch logic.",
-          "aka": [
-            "GPU slice",
-            "core slice"
-          ]
-        },
-        {
-          "term": "clock speed scaling",
-          "def": "Raising operating clock frequency to boost raw theoretical compute throughput.",
-          "aka": [
-            "frequency scaling",
-            "clock boost"
-          ]
-        },
-        {
-          "term": "memory subsystem",
-          "def": "On-chip memory controllers and interconnect buses delivering data to GPU cores.",
-          "aka": [
-            "memory hierarchy"
-          ]
-        },
-        {
-          "term": "memory bandwidth",
-          "def": "Rate at which system memory transfers raw byte data into compute engines.",
-          "aka": [
-            "DRAM bandwidth"
-          ]
-        },
-        {
-          "term": "integer multiply",
-          "def": "Execution pathway processing thirty-two-bit integer multiplication operations.",
-          "aka": [
-            "INT32 multiply"
-          ]
-        },
-        {
-          "term": "compute throughput",
-          "def": "Total mathematical operations a graphics chip executes per second.",
-          "aka": [
-            "FLOPS",
-            "math throughput"
-          ]
-        },
-        {
-          "term": "cache hierarchy",
-          "def": "Multi-tier system of local and shared caches feeding execution units.",
-          "aka": [
-            "cache system"
-          ]
-        },
-        {
-          "term": "command streamer",
-          "def": "Hardware unit fetching and decoding input graphics instructions for distribution.",
+          "term": "x86 instruction fetch",
+          "def": "The process of pulling variable-length x86 instruction bytes out of system memory into CPU decode buffers.",
           "aka": [
             "instruction fetch"
           ]
         },
         {
-          "term": "dispatch logic",
-          "def": "Subsystem distributing parallel execution threads across active shader clusters.",
+          "term": "variable length decoder",
+          "def": "Hardware circuit or software parser that determines where one variable-length CISC instruction ends and the next begins.",
           "aka": [
-            "thread dispatcher"
+            "length decoder"
           ]
         },
         {
-          "term": "operand starvation",
-          "def": "Condition where compute cores pause execution while waiting for data from memory.",
+          "term": "binary translation",
+          "def": "Converting machine instructions compiled for one CPU architecture into instructions for a different architecture at runtime.",
           "aka": [
-            "memory stall"
+            "dynamic translation"
           ]
+        },
+        {
+          "term": "code cache",
+          "def": "Memory region storing previously translated target instructions to avoid repeating translation work on hot loops.",
+          "aka": [
+            "basic block cache"
+          ]
+        },
+        {
+          "term": "basic block",
+          "def": "A straight-line sequence of instructions with a single entry point and a single exit point.",
+          "aka": [
+            "code block"
+          ]
+        },
+        {
+          "term": "flag emulation",
+          "def": "Simulating legacy arithmetic status flags in software or custom hardware on CPUs with different flag handling rules."
+        },
+        {
+          "term": "memory ordering",
+          "def": "The microarchitectural rules defining the sequence in which memory reads and writes become visible across threads."
+        },
+        {
+          "term": "strong memory model",
+          "def": "A memory model like x86 Total Store Order that strictly limits read and write reordering by hardware.",
+          "aka": [
+            "TSO"
+          ]
+        },
+        {
+          "term": "relaxed memory model",
+          "def": "A memory model like Arm AArch64 that permits hardware reordering of reads and writes for higher efficiency."
+        },
+        {
+          "term": "vector instruction mapping",
+          "def": "Translating SIMD vector opcodes and register layouts between different architecture standards."
+        },
+        {
+          "term": "register aliasing",
+          "def": "Mapping logical legacy architecture registers to available physical registers on the target processor."
+        },
+        {
+          "term": "simd vector unit",
+          "def": "Execution hardware designed to perform single-instruction multiple-data parallel arithmetic operations.",
+          "aka": [
+            "vector unit"
+          ]
+        },
+        {
+          "term": "aarch64 execution",
+          "def": "Native execution of sixty-four bit Arm instructions on modern Arm CPU pipelines.",
+          "aka": [
+            "Arm execution"
+          ]
+        },
+        {
+          "term": "translation overhead",
+          "def": "The CPU cycle and memory performance penalty incurred by converting code from one architecture to another."
+        },
+        {
+          "term": "micro-operation",
+          "def": "Simplified internal RISC-like primitive instruction used by modern processor decoders.",
+          "aka": [
+            "micro-op"
+          ]
+        },
+        {
+          "term": "condition code register",
+          "def": "Hardware register storing CPU status flags like carry, zero, overflow, and sign after arithmetic operations."
         }
       ],
       "stress": {
-        "label": "What if heavy memory traffic starves the cores?",
-        "targetNode": "n7",
+        "label": "What if an un-cached heavy vector loop executes?",
+        "targetNode": "n3",
         "path": [
-          "n7",
+          "n1",
+          "n3",
           "n6",
-          "n3"
+          "n7"
         ],
-        "outcome": "contained",
-        "detail": "If system memory bandwidth becomes saturated, the expanded cache hierarchy buffers critical operands to prevent immediate execution stalls. However, prolonged bandwidth saturation limits overall frame rates."
+        "outcome": "exposed",
+        "detail": "Frequent translation misses overload the Prism translator, causing vector register mapping overhead to stall execution pipelines."
       }
     },
     {
       "type": "crux",
-      "title": "Can Adreno X2 Real-World Compute Beat Competitors?",
-      "narration": "Ava: Benchmark numbers look cute on slides, <short pause> but Qualcomm's integer multiply operations still run at half rate compared to floating point.\nBrian: Fair call, but look at the architecture. Doubling the shader slices gives them massive theoretical FPthirty-two compute for real-time graphics rendering.\nAva: Sure, on paper! <chuckle> But if real laptop games hit memory bandwidth limits, that extra clock speed just bakes your lap.\nBrian: That's why independent testing on retail hardware matters. We need to see if the cache hierarchy actually holds up under thermal throttling.",
+      "title": "Does Prism make x86 emulated apps as fast as native Arm software?",
+      "narration": "Ava: So is this Prism translation engine a genuine engineering triumph, or are buyers just paying for extra silicon tax?\nBrian: It's surprisingly capable for general computing, but heavily vector-bound workloads take up to a fifty percent speed penalty compared to native code.\nAva: <chuckle> So basically, it's fine for basic spreadsheet tasks, but serious programmers will definitely feel the lag on complex tasks.\nBrian: Precisely. Until developers compile native Arm binaries, the translation engine has to do extra work on every single un-cached loop.",
       "i18n": {
-        "zh-CN": "Ava: 跑分在PPT上看着是挺好看的，但高通这整数乘法运算的速度，跟浮点数比起来还是只有一半啊。\nBrian: 这倒也是，不过你得看它的架构啊。着色器切片翻倍之后，给实时图形渲染提供了超猛的理论单精浮点算力。\nAva: 话是这么说，纸面上当然好看啦！但真到了笔记本上跑游戏，内存带宽一旦见顶，多出来的那个频率直接就能把大腿烤熟。\nBrian: 所以说还得看市售量产机的实际评测嘛。缓存层级在降频散热的时候到底能不能扛住，测了才知道。"
+        "zh-CN": "Ava: 话说回来，这个 Prism 转译引擎到底算是技术上的一大突破，还是厂商纯粹在割韭菜收智商税？\nBrian: 基础日常运算表现其实挺让人意外的，但要是跑那种重度依赖向量计算的活儿，速度直接比原生代码慢将近一半。\nAva: <chuckle> 懂了，也就是平时敲敲表格还行，真要搞点复杂的，老程序员绝对能卡到脾气暴躁。\nBrian: 可不嘛。在开发者们重新编译出原生的 Arm 二进制包之前，这转译引擎碰到每个没缓存的循环，都得硬着头皮多干一轮苦力活。"
       },
       "verdict": {
         "level": "promising",
-        "stage": 3,
-        "headline": "High theoretical compute scaling — but constrained by integer math throughput.",
-        "why": "Microarchitectural profiling confirms nearly doubled FP32 compute capacity, though integer multiplication remains capped at half-rate execution speed."
+        "stage": 2,
+        "headline": "Real-world translation works well, but vector-heavy compute takes a steep penalty.",
+        "why": "Prism successfully runs x86 software on Snapdragon chips, but dynamic translation and memory model bridging add undeniable overhead."
       },
       "maturity": {
         "rungs": [
@@ -391,154 +364,153 @@
           "4 · Risk Production",
           "5 · High-Volume Mfg"
         ],
-        "activeRung": 5,
-        "evidenceNote": "Profiling performed on commercial Asus Zenbook A16 shipping laptop hardware."
+        "activeRung": 3,
+        "evidenceNote": "Benchmarked on Snapdragon X2 Elite hardware running Windows 11 Prism."
       },
       "claimCheck": {
-        "claim": "Adreno X2 delivers nearly twice the theoretical compute throughput of its predecessor.",
-        "shown": "Chips and Cheese profiled shipping laptop hardware, confirming eight shader processors clocked at one point eight five gigahertz.",
-        "missing": "Long-term thermal throttling resilience and consistent frame time delivery across heavy AAA PC titles."
+        "claim": "Prism enables seamless x86 software performance on Arm PC chips without meaningful overhead.",
+        "shown": "Microarchitectural benchmarks demonstrate high web/office performance, but heavy vector workloads suffer significant slowdowns.",
+        "missing": "Long-term gaming and multi-threaded enterprise workloads under heavy translation remain unoptimized."
       },
       "watch": {
-        "up": "Independent frame-time benchmarks confirm sustained gaming performance without thermal clock degradation.",
-        "down": "Real-world gaming tests show memory bandwidth bottlenecks capping graphics speed below theoretical limits."
+        "up": "Independent developers release native AArch64 builds for major creative and compute applications.",
+        "down": "Major software suites refuse native ports, forcing users to accept permanent translation performance penalties."
       },
-      "caveat": "Theoretical FP32 double-rate scaling boosts synthetic scores, but half-rate integer multiplication and shared memory bandwidth limits can cap real-world game performance."
+      "caveat": "Dynamic binary translation cannot fully overcome structural differences between x86 strong memory ordering and Arm relaxed memory models without hardware barrier penalties."
     },
     {
       "type": "advantage",
       "title": "What this means for you",
-      "narration": "Ava: So if you're designing laptop silicon or building game kernels, <short pause> what's the real takeaway here?\nBrian: Stop assuming mobile graphics cores scale linearly! You have to optimize instruction pipelines for dual execution units and half-rate integer math.\nAva: And if you're buying one of these laptops, don't fall for raw gigahertz hype without checking sustained gaming frame rates.\nBrian: Precisely. Audit how compilers unpack execution units, and monitor thermal limits before committing your compute stack.",
+      "narration": "Ava: How should software developers and hardware teams adapt now that binary translation is bridging the instruction set gap?\nBrian: Compiler engineers need to target native Arm instructions directly rather than relying on translation runtimes for heavy vector loops.\nAva: And silicon verification teams must stress-test weak memory ordering edge cases to prevent subtle multi-threaded bugs under translation layers.\nBrian: <short pause> Absolutely. Shifting vector workloads to native builds eliminates translation tax while maintaining legacy compatibility for basic administrative applications.",
       "i18n": {
-        "zh-CN": "Ava: 所以说，无论是搞笔记本芯片设计还是写游戏内核，<short pause> 这波到底给我们提了个什么醒？\nBrian: 别再盲目指望移动端显卡能线性飙性能了！你必须得针对双执行单元和半速率整数运算去优化指令流水线。\nAva: 那要是作为消费者买这种笔记本呢，可别被那些虚高的主频给忽悠了，得看持续游戏的帧率稳不稳。\nBrian: 绝对是这理。买前得查查编译器是怎么分配执行单元的，再看看散热上限，然后才能放心搭你的计算环境。"
+        "zh-CN": "Ava: 既然指令翻译已经能跨越芯片架构隔阂，那软件开发和硬件团队现在该怎么应对？\nBrian: 编译器工程师得直接针对精简架构生成原生指令，别再指望翻译层能搞定重度向量循环了。\nAva: 芯片验证团队也必须重点测试松散内存模型下的并发极端情况，防止翻译层下藏着微小的多线程错误。\nBrian: <short pause> 说的没错。把核心计算逻辑重构为原生编译，既能免掉翻译损耗，又能保留老旧程序的兼容性。"
       },
-      "actionability": "engineering",
+      "actionability": "protocol",
       "directions": [
         {
           "persona": "01 · Silicon & Verification",
           "oldWay": {
-            "headline": "Scaling core counts blindly",
+            "headline": "Testing native execution in isolation",
             "steps": [
-              "Add duplicate compute units",
-              "Ignore memory bandwidth limits",
-              "Experience core starvation"
+              "run standard AArch64 tests",
+              "ignore translation layers",
+              "miss memory race conditions"
             ],
-            "friction": "Adding raw compute cores without scaling internal cache networks leads to memory bandwidth saturation."
+            "friction": "Hardware verification misses multi-threaded edge cases created by software memory barriers under translation."
           },
           "newWay": {
-            "headline": "Balanced cache and compute scaling",
+            "headline": "Stress-testing translated TSO bridge",
             "steps": [
-              "Pair SP units into slices",
-              "Expand L1 and L2 cache size",
-              "Sustain math pipeline feeds"
+              "simulate x86 barrier patterns",
+              "verify memory model bounds",
+              "eliminate pipeline stalls"
             ],
-            "delta": "Doubles theoretical compute throughput while mitigating memory bandwidth bottlenecks."
+            "delta": "Identifies memory ordering bottlenecks before tape-out."
           },
-          "diffExplainer": "Blindly adding compute cores gets cooked when memory buses stall. Scaling cache capacity alongside execution slices keeps every ALU fed.",
+          "diffExplainer": "Relying on clean native unit tests leaves multi-threaded memory race conditions undiscovered. Testing under translated TSO conditions reveals microarchitectural bottlenecks early.",
           "blueprint": {
-            "move": "Audit memory subsystem bandwidth scaling whenever expanding shader processor slice counts.",
-            "metric": "Compute utilization per memory byte transfer ratio",
-            "guardrail": "Apply when expanding core count beyond six slices. Skip when system memory bandwidth is fixed below four hundred gigabytes per second."
+            "move": "Audit CPU memory barrier handling during dynamic translation of strong ordering workloads.",
+            "metric": "Memory barrier stall cycles per instruction block",
+            "guardrail": "Apply when: verifying x86 emulation behavior. · Skip/Watch out when: benchmarking pure native code routines."
           }
         },
         {
           "persona": "02 · AI Compute Buyer",
           "oldWay": {
-            "headline": "Evaluating chips by TFLOPS alone",
+            "headline": "Assuming legacy apps run at native speed",
             "steps": [
-              "Read peak FP32 marketing stats",
-              "Assume linear frame rate scaling",
-              "Suffer thermal clock drops"
+              "buy Arm laptops for x86 tools",
+              "hit unexpected vector lag",
+              "waste hardware compute budget"
             ],
-            "friction": "Peak theoretical FLOPS numbers fail to reflect real-world gaming under sustained thermal limits."
+            "friction": "Heavy compute tasks perform far below rated hardware specs due to translation tax."
           },
           "newWay": {
-            "headline": "Profiling sustained execution metrics",
+            "headline": "Auditing application native status",
             "steps": [
-              "Measure sustained frame times",
-              "Check integer math performance",
-              "Verify power envelope limits"
+              "check AArch64 binary support",
+              "isolate vector workloads",
+              "deploy native toolchains"
             ],
-            "delta": "Identifies true sustained graphics performance under real laptop cooling constraints."
+            "delta": "Recovers full vector throughput on modern Arm hardware."
           },
-          "diffExplainer": "Relying on slide deck TFLOPS gets cooked by thermal throttling. Benchmarking sustained workloads reveals real laptop graphics performance.",
+          "diffExplainer": "Deploying un-translated legacy binaries cripples hardware utilization. Verifying native binary support ensures compute buyers get the performance they paid for.",
           "blueprint": {
-            "move": "Verify twenty-minute sustained thermal and frame rate stability before selecting mobile compute hardware.",
-            "metric": "Sustained frame rate percentage of peak score",
-            "guardrail": "Apply when evaluating thin-and-light laptop designs. Skip for active liquid-cooled desktop systems."
+            "move": "Verify whether key compute dependencies ship with native AArch64 binaries before deploying new chip hardware.",
+            "metric": "Percentage of workload running in native AArch64 mode",
+            "guardrail": "Apply when: procuring Arm PC hardware fleets. · Skip/Watch out when: running lightweight admin applications."
           }
         },
         {
           "persona": "03 · Kernel & Compiler Eng",
           "oldWay": {
-            "headline": "Generic GPU instruction scheduling",
+            "headline": "Relying on JIT dynamic translation",
             "steps": [
-              "Issue mixed integer and FP ops",
-              "Assume symmetric throughput",
-              "Hit hardware execution stalls"
+              "ship x86-only code binaries",
+              "rely on Prism runtimes",
+              "suffer instruction overhead"
             ],
-            "friction": "Treating integer and floating-point math equally causes stalls due to half-rate integer multiply execution."
+            "friction": "Instruction bloat and register shuffling slow down compute loops on Arm target chips."
           },
           "newWay": {
-            "headline": "Microarchitecture-aware compilation",
+            "headline": "Building dual-target native binaries",
             "steps": [
-              "Unroll FP32 and FP16 loops",
-              "Minimize 32-bit integer multiplies",
-              "Maximize dual ALU occupancy"
+              "compile direct AArch64 targets",
+              "optimize Neon vector layouts",
+              "bypassing dynamic translation"
             ],
-            "delta": "Optimizes instruction scheduling to prevent stalls on asymmetric execution hardware."
+            "delta": "Eliminates binary translation overhead completely."
           },
-          "diffExplainer": "Naïve compilers get cooked on asymmetric execution units. Target FP16 double-rate paths and minimize integer multiplies to keep cores humming.",
+          "diffExplainer": "Leaving translation runtime layers to manage vector loops adds heavy CPU overhead. Cross-compiling native Arm binaries unleashes full hardware speed.",
           "blueprint": {
-            "move": "Structure shader assembly loops to prioritize FP16 execution and replace thirty-two-bit integer multiplies with bit shifts.",
-            "metric": "ALU active cycle percentage",
-            "guardrail": "Apply when compiling graphics or ML kernels for Adreno X2. Skip on GPUs with dedicated full-rate integer multiply units."
+            "move": "Recompile performance-critical vector libraries directly for AArch64 target architectures.",
+            "metric": "Vector loop clock cycles per iteration",
+            "guardrail": "Apply when: building math and media processing suites. · Skip/Watch out when: targeting low-frequency legacy utilities."
           }
         }
       ],
-      "tldr": "Adreno X2 delivers major FP32 raw compute upgrades, but actual performance hinges on compiler optimization for execution unit limits and cache hierarchy balance."
+      "tldr": "Prism makes x86 apps usable on Arm chips, but native compilation remains essential for uncompromised performance."
     }
   ],
   "faq": [
     {
-      "q": "What is the primary architectural change in Qualcomm's Adreno X2 GPU?",
-      "a": "Qualcomm expanded the GPU from six shader processors in three slices up to eight shader processors arranged across four slices. They also increased the peak clock speed from one point five gigahertz to one point eight five gigahertz while scaling up internal cache capacity."
+      "q": "What is Microsoft Prism binary translation?",
+      "a": "Microsoft Prism is a dynamic binary translation technology built into Windows on Arm that converts x86-64 machine instructions into AArch64 instructions at runtime, allowing legacy PC software to run on Arm processors."
     },
     {
-      "q": "Why does double raw compute not automatically double real-world gaming speed?",
-      "a": "Graphics performance is frequently limited by memory bandwidth and thermal constraints rather than raw math capacity. If system memory cannot feed data fast enough to the expanded execution units, the compute cores pause during operand starvation."
+      "q": "Why do vector workloads take a performance hit under translation?",
+      "a": "x86 AVX vector instructions do not map one-to-one onto Arm Neon vector registers. The translator must generate extra shuffling micro-operations to reconcile register width and layout differences, causing compute latency."
     },
     {
-      "q": "What execution unit bottleneck exists in the Adreno X2 design?",
-      "a": "While thirty-two-bit floating-point math runs at full speed and sixteen-bit math runs at double rate, thirty-two-bit integer multiplication executes at half rate. Shader workloads relying heavily on integer multiplication can hit pipeline delays."
+      "q": "How does memory ordering affect translation performance?",
+      "a": "x86 uses strong memory ordering while Arm uses a relaxed memory model. Reconciling these models requires inserting explicit memory barrier instructions, which frequently flush pipelines and slow down multi-threaded application execution."
     },
     {
-      "q": "How does Adreno X2 prevent compute cores from stalling?",
-      "a": "Qualcomm expanded internal memory buffers and scaled up the shared cache hierarchy alongside private texture caches. Storing active texture and operand data closer to the register file reduces reliance on external DRAM bandwidth."
+      "q": "Will software always run slower under Prism translation?",
+      "a": "Basic desktop applications with high code cache hit rates perform near native speeds because translated blocks are reused. However, heavily un-cached code loops and complex math pipelines will always carry a binary translation penalty."
     }
   ],
   "quality": {
-    "score": 94,
-    "scoreBefore": 94,
-    "revised": false,
-    "steps": [],
+    "score": 99,
+    "scoreBefore": 76,
+    "revised": true,
+    "steps": [
+      "editor1:13"
+    ],
     "errors": [],
     "warnings": [
-      "map.label-len",
-      "map.badge-repeat",
-      "map.edge-len",
-      "gloss.missing-concept"
+      "voice.contractions"
     ]
   },
-  "id": "2026-12-26T07-57",
-  "generatedAt": "2026-12-26T07:57:47.436Z",
+  "id": "2026-12-26T08-54",
+  "generatedAt": "2026-12-26T08:54:09.681Z",
   "domain": "chips",
   "source": {
-    "title": "Qualcomm’s Adreno X2 GPU — Chips and Cheese",
-    "url": "https://chipsandcheese.com/p/qualcomms-adreno-x2-gpu"
+    "title": "On Binary Translation and its Consequences — Chips and Cheese",
+    "url": "https://chipsandcheese.com/p/on-binary-translation-and-its-consequences"
   },
-  "image": "episodes/chips/img/dyn-2026-12-26T07-57.jpg",
-  "imageRemote": "https://upload.wikimedia.org/wikipedia/commons/3/36/Intel_Graphics_logo.png?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail_unscaled",
-  "imageSourceId": "wiki:Intel_Graphics_logo.png",
-  "imageAlt": "Wikipedia (List of Intel graphics processing units): Intel_Graphics_logo.png"
+  "image": "episodes/chips/img/dyn-2026-12-26T08-54.jpg",
+  "imageRemote": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/67/STM32F100C4T6B-HD.jpg/960px-STM32F100C4T6B-HD.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+  "imageSourceId": "wiki:STM32F100C4T6B-HD.jpg",
+  "imageAlt": "Wikipedia (ARM Cortex-M): Group of 32-bit RISC processor cores"
 }
