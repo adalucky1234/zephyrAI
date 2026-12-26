@@ -1,39 +1,47 @@
 {
-  "headline": "Qualcomm Redesigns Laptop Chip Interconnect for Speed",
+  "headline": "Qualcomm's Adreno X2 GPU Architecture Revealed",
   "scenes": [
     {
       "type": "system",
-      "title": "Snapdragon X2 System Interconnect Architecture",
-      "narration": "Ava: Routing data between eighteen cores used to choke chip wires whenever heavy apps ran.\nBrian: Exactly. Qualcomm fixed that massive bottleneck in the new Snapdragon Xtwo Elite by grouping cores into six-core clusters.\nAva: So instead of eighteen separate cores screaming across the chip for data, you get three tidy group leaders.\nBrian: Exactly! And each cluster gets its own tightly coupled shared cache running at five gigahertz. <short pause> That drops memory access time down to just twenty cycles.",
+      "title": "Adreno X2 GPU Compute Architecture Map",
+      "narration": "Ava: Qualcomm cranked their new laptop graphics chip to one point eight five gigahertz with eight shader processors. <short pause> But does doubling raw compute actually make games smooth?\nBrian: It's all about the memory plumbing! They expanded to four shader slices and doubled FPsixteen throughput, but memory bandwidth has to keep those hungry cores fed.\nAva: Right, because having fast cores is useless if they're just sitting around waiting for data to arrive. <breath> It's like a super-fast chef waiting on slow waiters.\nBrian: Exactly! That's why they scaled up the whole cache hierarchy to stop compute bottlenecks before frame rates drop.",
       "i18n": {
-        "zh-CN": "Ava: 以前只要一跑重度应用，十八个核心之间抢数据，芯片内部的电路直接就堵死。\nBrian: 对啊，高通这次在全新的骁龙 X2 至尊版里彻底解决这个大痛点，他们把核心全给归置成六个一组的小团队。\nAva: 所以就不再是十八个独立核心满芯片乱叫着找数据了，而是变成了三个井井有条的组长带队。\nBrian: 可不嘛！而且每组都有自己专属的紧耦合共享缓存，频率直接飙到五吉赫兹。<short pause> 这么一来，内存访问延迟一下子缩短到了只有二十个时钟周期。"
+        "zh-CN": "Ava: 高通这次把他们那款新笔记本显卡的频率直接拉到了 1.85GHz，还塞了 8 个着色器处理器。<short pause> 但堆算力真的能让游戏变流畅吗？\nBrian: 关键还得看内存架构怎么搭！他们这次扩到了 4 个着色器切片，FP16 的吞吐量也直接翻倍了，不过内存带宽得跟上，才能喂饱那些胃口极大的核心。\nAva: 对啊，核心再快，要是天天在那儿干等数据也没用。<short pause> 这就跟大厨手艺再好，却被传菜员给耽误了一样。\nBrian: 没毛病！所以他们才把整个缓存层级都给升级了，就是为了在帧率崩掉之前，把性能瓶颈给堵死。"
       },
-      "hook": "Grouping eighteen cores into three clusters resolves die interconnect bottlenecks while maintaining sub-twenty-one cycle L2 cache latency.",
+      "hook": "Qualcomm nearly doubles GPU compute throughput by expanding to eight shader processors, but internal execution limits and memory bandwidth constrain real-world gains.",
       "signals": [
         {
-          "value": "20 cycles",
-          "label": "Shared L2 cache hit latency"
+          "value": "1.85 GHz",
+          "label": "Peak GPU clock speed"
+        },
+        {
+          "value": "8 SPs",
+          "label": "Total shader processors"
+        },
+        {
+          "value": "4 Slices",
+          "label": "GPU core cluster count"
         }
       ],
       "layers": [
         {
           "id": "l1",
-          "label": "Instruction Fetch",
+          "label": "Spec / Instruction Fetch",
           "boundary": false
         },
         {
           "id": "l2",
-          "label": "Compute Core Cluster",
+          "label": "Compute / Tensor Core",
           "boundary": true
         },
         {
           "id": "l3",
-          "label": "SRAM Cache Hierarchy",
+          "label": "SRAM & HBM Hierarchy",
           "boundary": false
         },
         {
           "id": "l4",
-          "label": "System Interconnect",
+          "label": "Interconnect / Signoff",
           "boundary": false
         }
       ],
@@ -41,130 +49,150 @@
         {
           "id": "n1",
           "layer": "l1",
-          "label": "Instruction Fetch Engine",
+          "label": "Command Streamer",
           "badge": "FETCH",
           "tone": "input",
           "crux": false,
-          "plainName": "Instruction grabber unit",
-          "plain": "Grabs incoming code instructions and passes them directly to the processing cores.",
-          "intuition": "Think of this like a mail clerk handing incoming letters straight to office workers.",
-          "deep": "The instruction fetch engine pulls instructions ahead of execution to feed the core cluster. It coordinates with the decode pipeline to maintain steady throughput. Without continuous supply, execution stalls and memory bandwidth goes unused.",
-          "mechanism": "Pulls instruction streams continuously for execution.",
-          "constraint": "Stalls if the instruction fetch stream mispredicts branches."
+          "plainName": "Command stream processor",
+          "plain": "Reads game commands from memory and prepares instructions for processing.",
+          "intuition": "Think of it like the front desk host organizing customer orders before sending them to the kitchen.",
+          "deep": "The command streamer manages incoming instruction blocks and feeds work to dispatch logic. By organizing incoming command buffers early, it prevents pipeline stalls before operations reach the shader slice. The front-end coordinates work balancing across every micro shader processor to sustain peak compute throughput.",
+          "mechanism": "Fetches and decodes front-end GPU commands for thread dispatch.",
+          "constraint": "Stalls if system memory latency delays instruction delivery."
         },
         {
           "id": "n2",
-          "layer": "l2",
-          "label": "Six-Core CPU Cluster",
+          "layer": "l1",
+          "label": "Micro Shader Partition",
           "badge": "CORE",
           "tone": "core",
           "crux": false,
-          "plainName": "Six core worker group",
-          "plain": "Groups six processor cores together to share local memory and reduce routing chaos.",
-          "intuition": "Think of six office workers sharing a single fast filing cabinet right next to their desks.",
-          "deep": "Grouping cores into a core cluster allows six prime core instances to act as a unified client. This setup reduces congestion on the system interconnect while keeping cache latency low. Each cluster relies on its own high-speed SRAM cell array for local storage.",
-          "mechanism": "Executes parallel workloads inside a single cluster.",
-          "constraint": "Limited by shared L2 cache capacity per cluster."
+          "plainName": "Micro shader dispatcher",
+          "plain": "Splits instruction workloads into small tasks for parallel compute units.",
+          "intuition": "Think of it like a kitchen manager dividing dynamic cooking tasks between two specialized line cooks.",
+          "deep": "The micro shader dispatcher splits kernel workloads across two micro shader processor modules per block. It issues instructions directly to the FP32 execution unit and FP16 execution unit arrays within each sub-unit. Efficient dispatch logic guarantees that register file access remains conflict-free during peak execution cycles.",
+          "mechanism": "Routes execution threads into paired micro shader processors.",
+          "constraint": "Imbalanced thread grouping can create dispatch bubbles."
         },
         {
           "id": "n3",
-          "layer": "l3",
-          "label": "Centralized L2 Crossbar",
-          "badge": "SRAM / HBM",
+          "layer": "l2",
+          "label": "Dual Execution Unit",
+          "badge": "CORE",
           "tone": "lever",
           "crux": true,
-          "plainName": "Central cache switchboard",
-          "plain": "Routes cache data between six cores and their shared high-speed local memory.",
-          "intuition": "Think of a central switchboard connecting six workers to shared filing drawers without physical collisions.",
-          "deep": "The crossbar interconnect serves as the central router for the shared L2 cache within each cluster. Operating at full core speed, it avoids multi-hop latency traps. However, physical distance across the die can introduce latency asymmetry.",
-          "mechanism": "Routes memory requests at full core clock frequency.",
-          "constraint": "Physical distance forces extra pipeline stage delays on outer cores."
+          "plainName": "Dual FP32 math engine",
+          "plain": "Executes floating point math calculations across parallel hardware lanes.",
+          "intuition": "Think of it like a twin turbo engine driving rapid graphics calculations at full throttle.",
+          "deep": "The dual execution unit features one hundred twenty-eight FP32 execution unit lanes arranged across twin hardware partitions. It supports double-rate FP16 execution unit operations to double math performance for lower precision tasks. However, integer multiply workloads run at half rate compared to floating point math.",
+          "mechanism": "Drives primary floating point math calculations per core slice.",
+          "constraint": "Integer multiply execution is capped at half-rate speed."
         },
         {
           "id": "n4",
-          "layer": "l3",
-          "label": "Tightly Coupled L2 Cache",
-          "badge": "SRAM / HBM",
+          "layer": "l2",
+          "label": "Shader Processor Slice",
+          "badge": "CORE",
           "tone": "core",
           "crux": false,
-          "plainName": "Fast shared memory drawer",
-          "plain": "Stores frequently used data right next to the compute cores at full clock speed.",
-          "intuition": "Think of a shared workspace table stocked with immediate work documents.",
-          "deep": "Running on the primary clock domain, the L2 cache provides high memory bandwidth directly to the cluster cores. Bypassing traditional mid-level caches reduces fetch distance. Cache coherency across clusters is managed at the top-level bus.",
-          "mechanism": "Delivers low-latency data returns to execution units.",
-          "constraint": "Consumes significant die area and static leakage power."
+          "plainName": "Four slice compute cluster",
+          "plain": "Groups compute engines together into four scaled hardware clusters.",
+          "intuition": "Think of it like adding more cooking stations to double total meal output.",
+          "deep": "By expanding from six to eight shader processor units grouped into four shader slice blocks, hardware capacity increases significantly. Combined with clock speed scaling up to one point eight five gigahertz, theoretical compute throughput nearly doubles. This design balances silicon area with peak math capability.",
+          "mechanism": "Aggregates pairs of shader processors into four unified compute slices.",
+          "constraint": "Higher clock speeds increase thermal output and power draw."
         },
         {
           "id": "n5",
           "layer": "l3",
-          "label": "Pipeline Stage Balancer",
-          "badge": "CHECKER",
+          "label": "Private Texture Cache",
+          "badge": "SRAM / HBM",
           "tone": "guard",
           "crux": false,
-          "plainName": "Timing alignment buffer",
-          "plain": "Adds micro-delays to keep data synchronized across cores that sit slightly farther away.",
-          "intuition": "Think of a traffic light ensuring cars from distant lanes enter the highway smoothly.",
-          "deep": "To handle high frequencies up to five gigahertz, additional pipeline stage elements absorb routing delays. This prevents timing violations across distant prime core locations. It incurs a small cache latency penalty of two extra cycles on specific cores.",
-          "mechanism": "Equalizes cycle timing across physical die distances.",
-          "constraint": "Increases worst-case core access latency."
+          "plainName": "Texture cache layer",
+          "plain": "Stores frequently used image textures close to the compute cores.",
+          "intuition": "Think of it like keeping popular spice jars right at the cook's hand.",
+          "deep": "Each shader processor contains a dedicated private texture cache to speed up image filtering. Storing critical graphics data close to the register file reduces memory bandwidth pressure. It avoids pipeline delays when reading complex texture patterns during compute workloads.",
+          "mechanism": "Caches local texture image data for zero-latency retrieval.",
+          "constraint": "Cache size limits cause memory thrashing on large textures."
         },
         {
           "id": "n6",
+          "layer": "l3",
+          "label": "Cache Hierarchy Scaling",
+          "badge": "SRAM / HBM",
+          "tone": "core",
+          "crux": false,
+          "plainName": "Shared cache hierarchy",
+          "plain": "Scales internal data buffers to match elevated compute throughput.",
+          "intuition": "Think of it like expanding pantry storage so cooks never run out of raw ingredients.",
+          "deep": "The cache hierarchy scaling widens memory buffers across all active GPU slices. Scaling up cache capacity keeps data close to the compute cores during heavy math execution. This structure prevents operand starvation when running memory-heavy graphics shaders.",
+          "mechanism": "Buffers intermediate data across multi-level SRAM caches.",
+          "constraint": "Consumes valuable die area and static leakage power."
+        },
+        {
+          "id": "n7",
           "layer": "l4",
-          "label": "System Level Interconnect",
+          "label": "Memory Subsystem",
           "badge": "INTERCONNECT",
           "tone": "outcome",
           "crux": false,
-          "plainName": "Main chip highway",
-          "plain": "Connects core clusters, graphics, and system memory across the entire chip.",
-          "intuition": "Think of a main interstate highway linking three distinct industrial parks to the seaport.",
-          "deep": "The system interconnect manages global traffic between core clusters, the graphics processor, and the memory controller. Treating clusters as single endpoints minimizes network node count. This maintains high throughput without oversaturating cross-chip wiring.",
-          "mechanism": "Routes cross-cluster and external DRAM traffic.",
-          "constraint": "Becomes a bottleneck if cluster traffic exceeds fabric capacity."
+          "plainName": "Unified memory subsystem",
+          "plain": "Feeds high-speed graphics data into the chip from main system memory.",
+          "intuition": "Think of it like a wide delivery highway supplying the entire restaurant complex.",
+          "deep": "The memory subsystem channels external DRAM traffic directly to the active compute units. Higher memory bandwidth sustains the elevated throughput achieved by clock speed scaling. Without adequate bandwidth, pipeline stalls would limit real-world graphics speed.",
+          "mechanism": "Delivers external DRAM data traffic into internal cache tiers.",
+          "constraint": "System memory bandwidth bottlenecks total real-world frame rate."
         }
       ],
       "edges": [
         {
           "from": "n1",
           "to": "n2",
-          "label": "fetches ops",
+          "label": "dispatches threads",
           "effect": "flow"
         },
         {
           "from": "n2",
           "to": "n3",
-          "label": "requests data",
+          "label": "issues math ops",
           "effect": "flow"
         },
         {
           "from": "n3",
           "to": "n4",
-          "label": "routes cache access",
+          "label": "clusters math engines",
           "effect": "flow"
         },
         {
           "from": "n4",
-          "to": "n2",
-          "label": "returns data",
-          "effect": "flow"
-        },
-        {
-          "from": "n3",
           "to": "n5",
-          "label": "adds delay cycles",
-          "effect": "inhibit"
+          "label": "requests textures",
+          "effect": "flow"
         },
         {
           "from": "n5",
           "to": "n6",
-          "label": "saturates fabric",
+          "label": "buffers requests",
           "effect": "flow"
         },
         {
-          "from": "n4",
-          "to": "n5",
-          "label": "drives",
+          "from": "n6",
+          "to": "n7",
+          "label": "fetches DRAM data",
           "effect": "flow"
+        },
+        {
+          "from": "n7",
+          "to": "n3",
+          "label": "saturates bus",
+          "effect": "inhibit"
+        },
+        {
+          "from": "n6",
+          "to": "n3",
+          "label": "cascades",
+          "effect": "inhibit"
         }
       ],
       "flow": [
@@ -173,126 +201,187 @@
         "n3",
         "n4",
         "n5",
-        "n6"
+        "n6",
+        "n7"
       ],
       "explain": {
-        "oneLine": "Qualcomm groups laptop processor cores into clusters sharing ultra-fast local cache to boost speed and prevent chip traffic jams.",
-        "analogy": "Think of it like dividing eighteen workers into three six-person teams, each with their own rapid filing cabinet right at their desk instead of everyone running to a giant central store room.",
-        "flowSummary": "Instructions flow from fetch units into six-core clusters that share a high-speed L2 cache via a central crossbar. Distant cores use pipeline balancing to maintain stable clock rates before handing off global traffic to the main system interconnect.",
+        "oneLine": "Qualcomm scales Adreno X2 graphics performance through more shader cores and wider caches, though bandwidth limits real-world gains.",
+        "analogy": "Think of it like expanding a busy restaurant kitchen by adding more cooking lines and bigger pantries so chefs work faster without waiting for ingredients.",
+        "flowSummary": "Work begins at instruction dispatch before splitting across dual execution units inside eight shader cores. Local texture caches and scaled shared SRAM prevent memory starvation, while system DRAM bandwidth sets the final sustained rendering performance limit.",
         "flowPhases": [
           {
-            "title": "Clustering execution units to simplify traffic",
+            "title": "Instruction decoding and workload dispatch",
             "nodeIds": [
               "n1",
               "n2"
             ],
-            "detail": "The instruction fetch engine feeds decoded instructions straight into the core cluster. By grouping six prime core units together, the chip turns individual core requests into unified cluster traffic. This layout prevents immediate bottlenecks at the chip level while preserving instruction fetch pipeline throughput."
+            "detail": "The front-end pipeline starts when the command streamer ingests raw workload instructions from system memory. Next, dispatch logic routes parallel threads into each micro shader processor sub-unit. This ensures operands are pre-fetched into the register file before math execution begins."
           },
           {
-            "title": "Routing local cache data at core clock speed",
+            "title": "Parallel math execution and slice scaling",
             "nodeIds": [
               "n3",
-              "n4",
-              "n5"
+              "n4"
             ],
-            "detail": "Inside the cluster, a crossbar interconnect connects each core directly to the shared L2 cache running at full core frequency. To maintain stability across physical die distances, a pipeline stage balancer adds two extra cycles for outer cores, maintaining tight cache latency while safeguarding cache coherency."
+            "detail": "Inside the compute core, every dual FP32 execution unit handles floating-point math while the FP16 execution unit runs at double rate. Scaling up to four shader slice structures combined with aggressive clock speed scaling nearly doubles theoretical compute throughput. However, integer multiply operations run at half speed."
           },
           {
-            "title": "Handoff to global chip system interconnect",
+            "title": "Caching textures and balancing memory traffic",
             "nodeIds": [
-              "n6"
+              "n5",
+              "n6",
+              "n7"
             ],
-            "detail": "Once local cache operations complete, external data requests move out to the system interconnect. Connecting clusters as single clients to the memory controller maximizes available memory bandwidth while keeping total die wiring uncluttered."
+            "detail": "To prevent bottlenecks, each sub-unit leverages a local texture cache alongside broader cache hierarchy scaling. The expanded memory subsystem delivers high memory bandwidth to feed active execution units. This structural balance prevents operand starvation during heavy gaming or compute tasks."
           }
         ],
-        "whyCare": "Faster laptop processors often hit thermal and latency limits; this design delivers desktop-grade computing while extending battery life."
+        "whyCare": "Understanding GPU execution bottlenecks helps developers write faster graphics code and helps buyers choose laptops with true sustained gaming capability."
       },
       "glossary": [
         {
-          "term": "instruction fetch",
-          "def": "The process of retrieving machine code instructions from memory to feed processor execution pipelines."
+          "term": "micro shader processor",
+          "def": "Micro execution unit containing register files, execution logic, and dedicated local texture hardware.",
+          "aka": [
+            "uSPTP",
+            "micro shader"
+          ]
         },
         {
-          "term": "decode pipeline",
-          "def": "The stage in a processor that translates raw instructions into actionable micro-operations."
+          "term": "shader processor",
+          "def": "Core building block of the GPU containing twin execution units and texture cache resources.",
+          "aka": [
+            "SP",
+            "shader unit"
+          ]
         },
         {
-          "term": "core cluster",
-          "def": "A group of CPU cores physically placed together to share local cache and management circuitry."
+          "term": "FP32 execution unit",
+          "def": "Hardware circuit designed for thirty-two-bit floating-point mathematical operations.",
+          "aka": [
+            "FP32 unit",
+            "single-precision unit"
+          ]
         },
         {
-          "term": "prime core",
-          "def": "A high-performance CPU core tuned for maximum single-threaded execution speed."
+          "term": "FP16 execution unit",
+          "def": "Half-precision hardware executor offering double-rate math throughput for graphics shaders.",
+          "aka": [
+            "FP16 unit",
+            "half-precision unit"
+          ]
         },
         {
-          "term": "L2 cache",
-          "def": "A fast intermediate memory pool shared among CPU cores to minimize main RAM access delays."
+          "term": "register file",
+          "def": "Fast local memory storing active instruction operands directly inside compute cores.",
+          "aka": [
+            "registers"
+          ]
         },
         {
-          "term": "crossbar interconnect",
-          "def": "A switch network connecting multiple input channels directly to multiple output memory paths."
+          "term": "texture cache",
+          "def": "Specialized on-chip cache memory storing image data to accelerate texture filtering.",
+          "aka": [
+            "L1 texture cache"
+          ]
         },
         {
-          "term": "cache latency",
-          "def": "The time delay between a core requesting data from cache and receiving that data."
+          "term": "shader slice",
+          "def": "Grouping of shader processors sharing execution resources, clock domain, and dispatch logic.",
+          "aka": [
+            "GPU slice",
+            "core slice"
+          ]
         },
         {
-          "term": "pipeline stage",
-          "def": "A discrete step in an electronic execution path divided to allow higher operating frequencies."
+          "term": "clock speed scaling",
+          "def": "Raising operating clock frequency to boost raw theoretical compute throughput.",
+          "aka": [
+            "frequency scaling",
+            "clock boost"
+          ]
         },
         {
-          "term": "SRAM cell",
-          "def": "A high-speed memory circuit using transistors to hold data without needing periodic refresh cycles."
+          "term": "memory subsystem",
+          "def": "On-chip memory controllers and interconnect buses delivering data to GPU cores.",
+          "aka": [
+            "memory hierarchy"
+          ]
         },
         {
           "term": "memory bandwidth",
-          "def": "The maximum rate at which data can be transferred between memory and compute cores."
+          "def": "Rate at which system memory transfers raw byte data into compute engines.",
+          "aka": [
+            "DRAM bandwidth"
+          ]
         },
         {
-          "term": "system interconnect",
-          "def": "The main internal bus structure routing data between CPU clusters, GPU, and system controllers."
+          "term": "integer multiply",
+          "def": "Execution pathway processing thirty-two-bit integer multiplication operations.",
+          "aka": [
+            "INT32 multiply"
+          ]
         },
         {
-          "term": "cache coherency",
-          "def": "The hardware mechanism ensuring all processor cores read identical values from shared memory locations."
+          "term": "compute throughput",
+          "def": "Total mathematical operations a graphics chip executes per second.",
+          "aka": [
+            "FLOPS",
+            "math throughput"
+          ]
         },
         {
-          "term": "clock domain",
-          "def": "A section of a integrated circuit driven by a single unified clock signal."
+          "term": "cache hierarchy",
+          "def": "Multi-tier system of local and shared caches feeding execution units.",
+          "aka": [
+            "cache system"
+          ]
         },
         {
-          "term": "latency asymmetry",
-          "def": "Difference in access time experienced by different cores accessing the exact same cache resource."
+          "term": "command streamer",
+          "def": "Hardware unit fetching and decoding input graphics instructions for distribution.",
+          "aka": [
+            "instruction fetch"
+          ]
         },
         {
-          "term": "memory controller",
-          "def": "The digital circuit managing data movement between the processor die and external DRAM chips."
+          "term": "dispatch logic",
+          "def": "Subsystem distributing parallel execution threads across active shader clusters.",
+          "aka": [
+            "thread dispatcher"
+          ]
+        },
+        {
+          "term": "operand starvation",
+          "def": "Condition where compute cores pause execution while waiting for data from memory.",
+          "aka": [
+            "memory stall"
+          ]
         }
       ],
       "stress": {
-        "label": "What if high core frequency creates wire delay spikes?",
-        "targetNode": "n3",
+        "label": "What if heavy memory traffic starves the cores?",
+        "targetNode": "n7",
         "path": [
-          "n3",
-          "n5",
-          "n4"
+          "n7",
+          "n6",
+          "n3"
         ],
         "outcome": "contained",
-        "detail": "High clock speeds cause timing margins to narrow across long wire paths. The pipeline stage balancer absorbs the extra timing latency with a two-cycle buffer, keeping cache access stable without crashing the cluster."
+        "detail": "If system memory bandwidth becomes saturated, the expanded cache hierarchy buffers critical operands to prevent immediate execution stalls. However, prolonged bandwidth saturation limits overall frame rates."
       }
     },
     {
       "type": "crux",
-      "title": "Does this cluster architecture hold up under heavy load?",
-      "narration": "Ava: So the benchmark numbers look fast, but can this layout actually survive sustained heavy gaming?\nBrian: That's the big question. Running caches at full five-gigahertz core speed generates serious thermal pressure.\nAva: <chuckle> Right, nobody wants their shiny new laptop throttling down after ten minutes of video editing.\nBrian: Fair point. They proved the silicon works in lab testing, but mass retail production is the real test. <short pause> Watch for real-world battery tests next.",
+      "title": "Can Adreno X2 Real-World Compute Beat Competitors?",
+      "narration": "Ava: Benchmark numbers look cute on slides, <short pause> but Qualcomm's integer multiply operations still run at half rate compared to floating point.\nBrian: Fair call, but look at the architecture. Doubling the shader slices gives them massive theoretical FPthirty-two compute for real-time graphics rendering.\nAva: Sure, on paper! <chuckle> But if real laptop games hit memory bandwidth limits, that extra clock speed just bakes your lap.\nBrian: That's why independent testing on retail hardware matters. We need to see if the cache hierarchy actually holds up under thermal throttling.",
       "i18n": {
-        "zh-CN": "Ava: 跑分看着是挺猛，但这散热布局真能扛得住长时间高强度打游戏吗？\nBrian: 害，这回的痛点就在这儿呢。全核拉满到5Ghz，那个发热量可不是闹着玩的。\nAva: 确实，谁也不想花大价钱买的新电脑，剪个视频十分钟就直接降频吧。\nBrian: 也是哈。实验室跑通那套芯片算过关了，能量产落地才是大考。<short pause> 接下来还是得看实际测评的续航。"
+        "zh-CN": "Ava: 跑分在PPT上看着是挺好看的，但高通这整数乘法运算的速度，跟浮点数比起来还是只有一半啊。\nBrian: 这倒也是，不过你得看它的架构啊。着色器切片翻倍之后，给实时图形渲染提供了超猛的理论单精浮点算力。\nAva: 话是这么说，纸面上当然好看啦！但真到了笔记本上跑游戏，内存带宽一旦见顶，多出来的那个频率直接就能把大腿烤熟。\nBrian: 所以说还得看市售量产机的实际评测嘛。缓存层级在降频散热的时候到底能不能扛住，测了才知道。"
       },
       "verdict": {
         "level": "promising",
         "stage": 3,
-        "headline": "Clever interconnect design — but real-world thermal throttling remains unproven.",
-        "why": "Silicon tests confirm sub-twenty-one cycle L2 cache access, but full laptop retail power consumption across extended multi-threaded workloads is still being verified."
+        "headline": "High theoretical compute scaling — but constrained by integer math throughput.",
+        "why": "Microarchitectural profiling confirms nearly doubled FP32 compute capacity, though integer multiplication remains capped at half-rate execution speed."
       },
       "maturity": {
         "rungs": [
@@ -302,157 +391,154 @@
           "4 · Risk Production",
           "5 · High-Volume Mfg"
         ],
-        "activeRung": 3,
-        "evidenceNote": "Independent silicon latency testing verified twenty-cycle cache access on Snapdragon X2 Elite silicon."
+        "activeRung": 5,
+        "evidenceNote": "Profiling performed on commercial Asus Zenbook A16 shipping laptop hardware."
       },
       "claimCheck": {
-        "claim": "Six-core clusters with integrated L2 caches maintain low latency while scaling laptop core counts.",
-        "shown": "Silicon measurements show twenty to twenty-three cycle L2 cache hits across eighteen CPU cores.",
-        "missing": "Long-term thermal throttling performance in thin fanless laptop chassis."
+        "claim": "Adreno X2 delivers nearly twice the theoretical compute throughput of its predecessor.",
+        "shown": "Chips and Cheese profiled shipping laptop hardware, confirming eight shader processors clocked at one point eight five gigahertz.",
+        "missing": "Long-term thermal throttling resilience and consistent frame time delivery across heavy AAA PC titles."
       },
       "watch": {
-        "up": "Independent third-party thermal benchmarks showing sustained multi-core clock retention above four gigahertz.",
-        "down": "Reports of core throttling down below base clocks under combined CPU and GPU stress."
+        "up": "Independent frame-time benchmarks confirm sustained gaming performance without thermal clock degradation.",
+        "down": "Real-world gaming tests show memory bandwidth bottlenecks capping graphics speed below theoretical limits."
       },
-      "caveat": "Running L2 caches at core clock frequencies creates high localized heat density that requires expensive thermal designs in thin laptops."
+      "caveat": "Theoretical FP32 double-rate scaling boosts synthetic scores, but half-rate integer multiplication and shared memory bandwidth limits can cap real-world game performance."
     },
     {
       "type": "advantage",
-      "title": "What this means for chip architects and buyers",
-      "narration": "Ava: So if you're designing silicon or buying new hardware, the old monolithic cache play is dead.\nBrian: Completely. Split your cores into clusters and bring the shared cache right onto the core clock domain.\nAva: That way compiler engineers can predict memory latency instead of fighting unpredictable interconnect traffic jams.\nBrian: Spot on! Buyers get desktop-class computing speed <short pause> without draining the laptop battery in two hours flat.",
+      "title": "What this means for you",
+      "narration": "Ava: So if you're designing laptop silicon or building game kernels, <short pause> what's the real takeaway here?\nBrian: Stop assuming mobile graphics cores scale linearly! You have to optimize instruction pipelines for dual execution units and half-rate integer math.\nAva: And if you're buying one of these laptops, don't fall for raw gigahertz hype without checking sustained gaming frame rates.\nBrian: Precisely. Audit how compilers unpack execution units, and monitor thermal limits before committing your compute stack.",
       "i18n": {
-        "zh-CN": "Ava: 所以现在不管是做芯片设计还是买新硬件，那种老掉牙的整块大缓存套路早就吃不开了。\nBrian: 可不是嘛。干脆把核心分成好几个簇，把共享缓存直接塞进核心时钟域里。\nAva: 这样一来，写编译器的工程师总算能算出内存延迟了，不用再去应付那些莫名其妙的互联总线拥堵。\nBrian: 太对了！买家既能享受台式机级别的运算速度 <short pause>，又不会两小时就把笔记本电池耗光。"
+        "zh-CN": "Ava: 所以说，无论是搞笔记本芯片设计还是写游戏内核，<short pause> 这波到底给我们提了个什么醒？\nBrian: 别再盲目指望移动端显卡能线性飙性能了！你必须得针对双执行单元和半速率整数运算去优化指令流水线。\nAva: 那要是作为消费者买这种笔记本呢，可别被那些虚高的主频给忽悠了，得看持续游戏的帧率稳不稳。\nBrian: 绝对是这理。买前得查查编译器是怎么分配执行单元的，再看看散热上限，然后才能放心搭你的计算环境。"
       },
-      "actionability": "protocol",
+      "actionability": "engineering",
       "directions": [
         {
           "persona": "01 · Silicon & Verification",
           "oldWay": {
-            "headline": "Monolithic Ring Bus Interconnect",
+            "headline": "Scaling core counts blindly",
             "steps": [
-              "Connect all cores to one bus",
-              "Ring bandwidth saturates",
-              "Latency spikes on edge cores"
+              "Add duplicate compute units",
+              "Ignore memory bandwidth limits",
+              "Experience core starvation"
             ],
-            "friction": "Adding more cores exponentially increases ring latency and routing complexity."
+            "friction": "Adding raw compute cores without scaling internal cache networks leads to memory bandwidth saturation."
           },
           "newWay": {
-            "headline": "Clustered Core Crossbar Layout",
+            "headline": "Balanced cache and compute scaling",
             "steps": [
-              "Group cores into six-core clusters",
-              "Couple shared L2 at core clock",
-              "Connect clusters as single clients"
+              "Pair SP units into slices",
+              "Expand L1 and L2 cache size",
+              "Sustain math pipeline feeds"
             ],
-            "delta": "Keeps local cache latency under twenty-one cycles regardless of total core count."
+            "delta": "Doubles theoretical compute throughput while mitigating memory bandwidth bottlenecks."
           },
-          "diffExplainer": "The old ring bus locks up as soon as core counts grow because every single core fights for the same ring stops. Grouping cores into tight clusters with local crossbars keeps cache access immediate.",
+          "diffExplainer": "Blindly adding compute cores gets cooked when memory buses stall. Scaling cache capacity alongside execution slices keeps every ALU fed.",
           "blueprint": {
-            "move": "Partition multi-core floorplans into discrete clusters with dedicated L2 crossbars before routing global chip interconnects.",
-            "metric": "L2 cache hit latency below twenty-one cycles",
-            "guardrail": "Apply when: Designing high-core-count processor dies. · Skip when: Operating under extreme area constraints that cannot fit per-cluster crossbars.",
-            "artifact": "cluster_l2_latency_check --max-cycles=21 --core-count=18"
+            "move": "Audit memory subsystem bandwidth scaling whenever expanding shader processor slice counts.",
+            "metric": "Compute utilization per memory byte transfer ratio",
+            "guardrail": "Apply when expanding core count beyond six slices. Skip when system memory bandwidth is fixed below four hundred gigabytes per second."
           }
         },
         {
           "persona": "02 · AI Compute Buyer",
           "oldWay": {
-            "headline": "Selecting Chips by Raw Core Count",
+            "headline": "Evaluating chips by TFLOPS alone",
             "steps": [
-              "Count total CPU cores",
-              "Ignore interconnect topology",
-              "Experience unexpected throttling"
+              "Read peak FP32 marketing stats",
+              "Assume linear frame rate scaling",
+              "Suffer thermal clock drops"
             ],
-            "friction": "High core count chips without adequate interconnects stall waiting on memory access."
+            "friction": "Peak theoretical FLOPS numbers fail to reflect real-world gaming under sustained thermal limits."
           },
           "newWay": {
-            "headline": "Evaluating Cluster Cache Topology",
+            "headline": "Profiling sustained execution metrics",
             "steps": [
-              "Inspect per-cluster cache size",
-              "Verify core-to-L2 latency metrics",
-              "Ensure steady multi-core throughput"
+              "Measure sustained frame times",
+              "Check integer math performance",
+              "Verify power envelope limits"
             ],
-            "delta": "Delivers up to forty percent higher sustained bandwidth during heavy local compute workloads."
+            "delta": "Identifies true sustained graphics performance under real laptop cooling constraints."
           },
-          "diffExplainer": "Buying based purely on core counts leads to disappointment when memory bottlenecks starve those cores. Checking cluster cache routing ensures those cores actually stay productive.",
+          "diffExplainer": "Relying on slide deck TFLOPS gets cooked by thermal throttling. Benchmarking sustained workloads reveals real laptop graphics performance.",
           "blueprint": {
-            "move": "Audit candidate processor specs for dedicated cluster caches running on primary core clock domains.",
-            "metric": "Sustained multi-thread memory bandwidth in gigabytes per second",
-            "guardrail": "Apply when: Sourcing laptop fleets for heavy software build workloads. · Skip when: Workloads fit entirely inside L1 cache."
+            "move": "Verify twenty-minute sustained thermal and frame rate stability before selecting mobile compute hardware.",
+            "metric": "Sustained frame rate percentage of peak score",
+            "guardrail": "Apply when evaluating thin-and-light laptop designs. Skip for active liquid-cooled desktop systems."
           }
         },
         {
           "persona": "03 · Kernel & Compiler Eng",
           "oldWay": {
-            "headline": "Uniform Thread Scheduling",
+            "headline": "Generic GPU instruction scheduling",
             "steps": [
-              "Schedule threads across any core",
-              "Suffer cross-cluster cache misses",
-              "Waste execution cycles"
+              "Issue mixed integer and FP ops",
+              "Assume symmetric throughput",
+              "Hit hardware execution stalls"
             ],
-            "friction": "Migrating threads between clusters invalidates L2 cache lines and incurs heavy penalties."
+            "friction": "Treating integer and floating-point math equally causes stalls due to half-rate integer multiply execution."
           },
           "newWay": {
-            "headline": "Cluster-Aware Thread Affinity",
+            "headline": "Microarchitecture-aware compilation",
             "steps": [
-              "Detect core cluster boundaries",
-              "Pin related threads within cluster",
-              "Maximize L2 cache locality"
+              "Unroll FP32 and FP16 loops",
+              "Minimize 32-bit integer multiplies",
+              "Maximize dual ALU occupancy"
             ],
-            "delta": "Eliminates cross-cluster memory hops and reduces average execution latency."
+            "delta": "Optimizes instruction scheduling to prevent stalls on asymmetric execution hardware."
           },
-          "diffExplainer": "Treating all cores as identical causes threads to bounce across physical clusters, dumping fast local cache. Pinning work to single clusters keeps data right next to the execution engines.",
+          "diffExplainer": "Naïve compilers get cooked on asymmetric execution units. Target FP16 double-rate paths and minimize integer multiplies to keep cores humming.",
           "blueprint": {
-            "move": "Configure OS thread schedulers to respect physical six-core cluster boundaries for latency-sensitive tasks.",
-            "metric": "L2 cache miss rate reduction",
-            "guardrail": "Apply when: Optimizing multi-threaded runtime engines. · Skip when: Task execution times are too short to justify affinity setup overhead."
+            "move": "Structure shader assembly loops to prioritize FP16 execution and replace thirty-two-bit integer multiplies with bit shifts.",
+            "metric": "ALU active cycle percentage",
+            "guardrail": "Apply when compiling graphics or ML kernels for Adreno X2. Skip on GPUs with dedicated full-rate integer multiply units."
           }
         }
       ],
-      "tldr": "Grouping CPU cores into clusters with tightly coupled local caches resolves interconnect traffic jams without sacrifing clock speed."
+      "tldr": "Adreno X2 delivers major FP32 raw compute upgrades, but actual performance hinges on compiler optimization for execution unit limits and cache hierarchy balance."
     }
   ],
   "faq": [
     {
-      "q": "What is the key architectural change in the Snapdragon X2 Elite system interconnect?",
-      "a": "Qualcomm grouped eighteen CPU cores into three six-core clusters, giving each cluster its own shared L2 cache connected via a local crossbar operating at full core clock speed."
+      "q": "What is the primary architectural change in Qualcomm's Adreno X2 GPU?",
+      "a": "Qualcomm expanded the GPU from six shader processors in three slices up to eight shader processors arranged across four slices. They also increased the peak clock speed from one point five gigahertz to one point eight five gigahertz while scaling up internal cache capacity."
     },
     {
-      "q": "Why did previous multi-core laptop chips suffer from latency bottlenecks?",
-      "a": "Older designs routed all individual cores directly onto a shared main ring bus or system interconnect, causing routing congestion and high access delays as core counts grew."
+      "q": "Why does double raw compute not automatically double real-world gaming speed?",
+      "a": "Graphics performance is frequently limited by memory bandwidth and thermal constraints rather than raw math capacity. If system memory cannot feed data fast enough to the expanded execution units, the compute cores pause during operand starvation."
     },
     {
-      "q": "Why do some cores in the prime cluster show slightly higher L2 cache latency?",
-      "a": "Physical wire length across the die creates minor timing differences; Qualcomm added pipeline stage balancers to distant cores, adding two extra cycles to ensure stable timing at five gigahertz."
+      "q": "What execution unit bottleneck exists in the Adreno X2 design?",
+      "a": "While thirty-two-bit floating-point math runs at full speed and sixteen-bit math runs at double rate, thirty-two-bit integer multiplication executes at half rate. Shader workloads relying heavily on integer multiplication can hit pipeline delays."
     },
     {
-      "q": "What is the main challenge with running L2 caches at core clock speed?",
-      "a": "Operating shared SRAM caches at high frequencies generates significant localized heat and power draw, requiring effective thermal dissipation in thin laptop designs."
+      "q": "How does Adreno X2 prevent compute cores from stalling?",
+      "a": "Qualcomm expanded internal memory buffers and scaled up the shared cache hierarchy alongside private texture caches. Storing active texture and operand data closer to the register file reduces reliance on external DRAM bandwidth."
     }
   ],
   "quality": {
-    "score": 91,
-    "scoreBefore": 91,
+    "score": 94,
+    "scoreBefore": 94,
     "revised": false,
     "steps": [],
     "errors": [],
     "warnings": [
       "map.label-len",
-      "map.label-len",
-      "map.label-len",
-      "map.label-len",
-      "map.label-len",
+      "map.badge-repeat",
       "map.edge-len",
-      "voice.contractions",
-      "voice.contractions",
-      "voice.contractions"
+      "gloss.missing-concept"
     ]
   },
-  "id": "2026-12-26T06-58",
-  "generatedAt": "2026-12-26T06:58:31.934Z",
+  "id": "2026-12-26T07-57",
+  "generatedAt": "2026-12-26T07:57:47.436Z",
   "domain": "chips",
   "source": {
-    "title": "Qualcomm’s System Level Architecture in the Snapdragon X2 Elite — Chips and Cheese",
-    "url": "https://chipsandcheese.com/p/qualcomms-system-level-architecture"
+    "title": "Qualcomm’s Adreno X2 GPU — Chips and Cheese",
+    "url": "https://chipsandcheese.com/p/qualcomms-adreno-x2-gpu"
   },
-  "image": "episodes/chips/img/photo-14-pcb-interconnect.jpg"
+  "image": "episodes/chips/img/dyn-2026-12-26T07-57.jpg",
+  "imageRemote": "https://upload.wikimedia.org/wikipedia/commons/3/36/Intel_Graphics_logo.png?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail_unscaled",
+  "imageSourceId": "wiki:Intel_Graphics_logo.png",
+  "imageAlt": "Wikipedia (List of Intel graphics processing units): Intel_Graphics_logo.png"
 }
