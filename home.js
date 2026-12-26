@@ -3,7 +3,7 @@ import { DOMAINS, renderTabs } from "./domains.js?v=59";
 import { LANG_STORAGE, hasNeuralTts, langOptionsHtml, syncHeaderLangPill } from "./langs.js?v=62";
 import { applyAccent } from "./theme.js?v=59";
 import "./auth.js?v=27";
-import { renderSponsorSlot } from "./ads.js";
+import { renderSponsorSlot, mountDigestSignup } from "./ads.js?v=64";
 import {
   isPinned, togglePin, getProgress, renderProgressBadgeHtml, mountSavedDrawer,
 } from "./reading.js?v=47";
@@ -14,7 +14,8 @@ const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (m) => ({ "&": "&amp;", "<
 renderTabs("read.html", { home: true });
 applyAccent("#c96442");
 mountSavedDrawer();
-renderSponsorSlot();
+mountDigestSignup("#home-digest", { topic: "all", variant: "rail", source: "home-rail" });
+renderSponsorSlot("#sponsor-slot", { group: "all" });
 
 $("#home-count").textContent = DOMAINS.length;
 $("#home-date").textContent = new Date().toLocaleDateString("en-US", { timeZone: "America/Los_Angeles", weekday: "short", month: "short", day: "numeric" }) + " · Tech 1h · Science 4h (PT)";
@@ -705,6 +706,8 @@ function renderFilters() {
     b.onclick = () => {
       activeGroup = b.dataset.group;
       renderFilters();
+      mountDigestSignup("#home-digest", { topic: activeGroup, variant: "rail", source: "home-rail" });
+      renderSponsorSlot("#sponsor-slot", { group: activeGroup });
       render();
     };
   });
@@ -865,6 +868,7 @@ const READER_BODY_HTML =
       `<section id="stage"></section>` +
     `</div>` +
     `<div id="article-bar" class="article-bar" role="toolbar" aria-label="Article actions" hidden></div>` +
+    `<section id="digest-slot" class="digest-slot" aria-label="Morning email digest" hidden></section>` +
     `<aside id="sponsor-slot" class="sponsor-slot" aria-label="Sponsored" hidden></aside>` +
     `<section id="ask" class="ask-panel" aria-label="Follow-up questions">` +
       `<div class="ask-head"><div>` +
@@ -886,7 +890,7 @@ const READER_BODY_HTML =
       `<div id="story-grid" class="story-grid"></div>` +
     `</section>` +
     `<nav class="site-meta-links" aria-label="Site info">` +
-      `<a href="about.html">About</a> · <a href="privacy.html">Privacy Policy</a> · <a href="archive.html">Archive</a>` +
+      `<a href="about.html">About</a> · <a href="about.html#sponsor">Sponsor</a> · <a href="privacy.html">Privacy Policy</a> · <a href="archive.html">Archive</a>` +
     `</nav>` +
   `</main>` +
   `<footer>` +
@@ -1002,7 +1006,7 @@ async function openSeamlessReader(entry) {
   }
   history.pushState({ spaReader: true, d: d.id, ep: item.id }, "", href(d, item.id));
   window.scrollTo(0, 0);
-  await import("./player.js?v=63");
+  await import("./player.js?v=64");
 }
 
 const prewarmedHomeUrls = new Set();

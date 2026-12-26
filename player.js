@@ -2,7 +2,7 @@
 // (1. System & Mechanism Map -> 2. Hype Check -> 3. What It Means).
 import { DOMAINS, domain, nextDomain, setActiveDomain, renderTabs } from "./domains.js?v=59";
 import { LANGS, LANG_STORAGE, hasNeuralTts, langOptionsHtml as buildLangOptionsHtml, syncHeaderLangPill } from "./langs.js?v=62";
-import { renderSponsorSlot } from "./ads.js";
+import { renderSponsorSlot, mountDigestSignup } from "./ads.js?v=64";
 import { mountArticleBar } from "./social.js?v=33";
 import { loadGlossary, termify, newScope, mountGlossaryTips } from "./glossary.js?v=35";
 import "./auth.js?v=27";
@@ -2018,6 +2018,8 @@ async function loadEpisode(want) {
   mountArticleBar($("#article-bar"), { domain: curDomain, ep, hook: ep.scenes?.[0]?.explain?.oneLine || ep.scenes?.[0]?.hook || "" });
   show(0);
   setTimeout(() => prewarmSceneAudio(0, curLang), 500);
+  mountDigestSignup("#digest-slot", { topic: curDomain.id, domainName: curDomain.name, variant: "inline", source: "reader" });
+  renderSponsorSlot("#sponsor-slot", { domainId: curDomain.id });
   renderMoreStories();
 }
 
@@ -2188,7 +2190,6 @@ async function renderMoreStories() {
   });
   await loadEpisode(want);
   initPushAlerts();
-  renderSponsorSlot();
 
   if (!want) {
     setInterval(async () => {
