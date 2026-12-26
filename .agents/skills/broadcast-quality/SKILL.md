@@ -3,123 +3,136 @@ name: broadcast-quality
 description: Use when selecting stories, drafting, debating, linting, scheduling, or broadcasting outbound social, community, or syndication posts for zephyrbrief.com across X, Bluesky, Threads, LinkedIn, Reddit, Hacker News, Discord, RSS, or IndexNow.
 ---
 
-# Broadcast Quality: Casual Friend-Chat, Dynamic Mood & Anti-Template Constitution
+# Broadcast Quality: 3–7 Word Emotional Micro-Lines & Link-In-Body Constitution
 
-`zephyrbrief.com` publishes 18 frontier domains every hour. **Every outbound post across LinkedIn, Bluesky, Threads, X, Telegram, Discord, and Reddit MUST read like a real, spontaneous text to a close friend — super short lines, a few words at a time, centered 80% on HOW I FEEL and my real-life moment right now, NEVER repeating a fixed template across posts, and ALWAYS matching the real calendar (Holiday Break `Dec 24 – Jan 3`, weekends, or weekdays).**
+`zephyrbrief.com` publishes 18 frontier domains every hour. **Every outbound post across LinkedIn, Bluesky, Threads, X, Telegram, Discord, and Reddit MUST follow three iron laws:**
+1. **LINK DIRECTLY IN THE POST BODY (NEVER IN COMMENTS/REPLIES):** Put the news brief link (`https://zephyrbrief.com/share/<domain>/<episodeId>`) **directly inside the main post body** on every single platform (LinkedIn, X, Bluesky, Threads, Telegram, Discord, Reddit). **NEVER** put the brief link in a comment or self-reply.
+2. **3 TO 7 WORDS PER SENTENCE / PART (HARD MAX `7` WORDS):** Every sentence, every line, and every clause part MUST be **3 to 7 words** (`3–5` words, `5–6` words, `6–7` words — **NEVER exceed 7 words in a sentence**). Do NOT stack clauses or pile words together. One short thought per line.
+3. **STRAIGHTFORWARD HUMAN EMOTIONS FIRST:** People connect with real feelings, not dry summaries. Show raw, honest, straightforward emotions (`"I feel tired of dense papers."`, `"My brain feels completely drained."`, `"Honestly, I felt so frustrated."`, `"That's a beautiful solution."`, `"Such a quiet relief."`, `"This made me genuinely happy."`). Match the real PST clock & calendar (`Dec 24 – Jan 3` holiday break, weekends, or workdays), and rotate fresh angles every post.
 
 Both human/agent workflows and `pipeline/broadcast.mjs` (`loadSkillSection("broadcast-quality", "<Heading>")`) read this file as the single source of truth.
 
 ## Brand identity
 
-Write in **ultra-casual, spoken first-person (`"I"`, `"I've"`, `"my"`, `"me"`) like texting a close friend**.
+Write in **raw, straightforward, first-person (`"I"`, `"I'm"`, `"my"`, `"me"`) emotional micro-lines**.
 
-### 1. Rhythm & Line-Break Rule ("一句话，几个字，几个字")
-- **Short sentences. Short fragments. Lots of breathing room.**
-- Most lines should be **3 to 12 words** (hard max `20` words in any sentence; hard max `215` chars in any paragraph block).
-- Put almost every sentence on its own line (`\n` or `\n\n`).
-- Use natural spoken contractions (`I'm`, `I've`, `I'd`, `it's`, `don't`, `can't`, `didn't`, `kinda`, `honestly`, `tbh`).
+### 1. The 3–7 Word Micro-Line Rule ("每一句五六个词，最多不超过七个词")
+- **Every single sentence and line (excluding raw URLs) MUST be 3 to 7 words.**
+- **Hard ceiling: `7` words per sentence.** Never write an 8-word sentence. Never glue two clauses together with `"and"`, `"because"`, or commas into a 10-word line — break them into two 4–6 word sentences on separate lines.
+- Put every short sentence on its own line (`\n` or `\n\n`).
+- Keep words dead simple, spoken, and punchy (`I'm`, `it's`, `don't`, `can't`, `that's`, `tbh`).
 - **ZERO formal brochure bullets** (`• Feature: Description`).
 
-### 2. 2D PST Time-of-Day × Day-Type Schedule Matrix & Dedicated Audit Layer (CRITICAL)
+### 2. Straightforward Human Emotion ("一定要 straightforward，一定要 show emotion")
+- Show **real feelings** openly in plain everyday English:
+  - **Real pain / fatigue:** `"I feel tired of reading PDFs."`, `"Dense papers drain my brain."`, `"Thirty pages felt so overwhelming."`, `"My eyes hurt from jargon."`, `"I felt stuck and frustrated."`
+  - **Real relief / delight / beauty:** `"That's a beautiful solution."`, `"Honestly, such a relief."`, `"Finally feels calm and clear."`, `"I love how simple this feels."`, `"Made me genuinely happy today."`
+- **80% how I feel + why this simple visual/audio brief felt good**, **20% one dead-simple 5–7 word line on today's breakthrough + one 4–7 word honest caveat**.
+
+### 3. Link Directly in the Main Post Body (ZERO Comment/Reply Links)
+- Every platform publishes **ONE single main post** with `https://zephyrbrief.com/share/<domain>/<episodeId>` placed **directly inside the main post body** on its own clean line.
+- **NEVER** hide links in a comment, self-reply, or second skeet/thread post.
+- **NEVER** write `"link in comments"` or `"link below in reply"`.
+
+### 4. 2D PST Time-of-Day × Day-Type Schedule Matrix & Dedicated Audit Layer
 Every post is generated and audited against the **exact `America/Los_Angeles` (PST/PDT) clock hour and calendar day**:
-
 - **Day Types (`dayType` in PST):**
-  - **`workday` (`Mon–Fri` outside holidays):** Juggling engineering work & life — morning coffee *before* work, quick lunch/afternoon breather *between* tasks, or tired unwinding *after* work in the evening.
-  - **`saturday` / `sunday`:** Weekend off work! Relaxed Saturday errands/walk/tinkering or quiet Sunday reset. **NEVER** mention `"after work"`, `"workday"`, `"office"`, or `"meetings"`.
-  - **`holiday` (`Dec 24 – Jan 3` holiday break + major US holidays):** Vacation / holiday downtime! **NEVER** mention `"after work"`, `"exhausted working day"`, `"day job"`, or `"office"`. Also match the exact date (only say `"Christmas Eve"` on `12-24`, `"Christmas"` on `12-25`, `"New Year's Eve"` on `12-31`).
+  - **`workday` (`Mon–Fri` outside holidays):** Morning coffee before work, midday breather, or tired evening unwind after work.
+  - **`saturday` / `sunday`:** Weekend off work. **NEVER** mention `"after work"`, `"workday"`, `"office"`, or `"meetings"`.
+  - **`holiday` (`Dec 24 – Jan 3` holiday break + major US holidays):** Holiday downtime. **NEVER** mention `"after work"`, `"working day"`, `"day job"`, or `"office"`. Match exact dates (`Christmas` only on `12-25`, `New Year's Eve` only on `12-31`).
 - **PST Time-of-Day Windows (`timeSlot` in PST):**
-  - **`morning` (`05:00 – 11:29 PST`):** Morning coffee, waking up, quiet morning start. **BANNED:** `"tonight"`, `"this evening"`, `"late night"`, `"after work"`, `"after a long day"`, `"lunch break"`.
-  - **`midday` (`11:30 – 14:29 PST`) & `afternoon` (`14:30 – 17:29 PST`):** Lunch breather, midday walk, afternoon coffee reset, or holiday afternoon tinkering. **BANNED:** `"this morning"`, `"morning coffee"`, `"woke up"`, `"tonight"`, `"late night"`, `"after work"`.
-  - **`evening` (`17:30 – 22:14 PST`):** Workday after-work couch unwind (if `workday`), or cozy weekend/holiday evening at home (if `saturday`/`sunday`/`holiday`). **BANNED:** `"this morning"`, `"morning coffee"`, `"lunch break"`.
-  - **`late_night` (`22:15 – 04:59 PST`):** Quiet late-night rabbit hole before sleep. **BANNED:** `"this morning"`, `"morning coffee"`, `"lunch break"`.
-- **Dedicated Audit Layer (`Agent 5: PST Schedule & Calendar Compliance Auditor` + Stage-0 Linter):**
-  - Both deterministic `schedule.*` lint rules and **Agent 5 (`VETO-5`)** inspect every channel before dispatch and block any post whose mood or time reference contradicts the current PST hour or day type.
+  - **`morning` (`05:00 – 11:29 PST`):** Quiet morning coffee mood. **BANNED:** `"tonight"`, `"this evening"`, `"late night"`, `"after work"`, `"lunch break"`.
+  - **`midday` (`11:30 – 14:29 PST`) & `afternoon` (`14:30 – 17:29 PST`):** Midday/afternoon breather or walk. **BANNED:** `"this morning"`, `"morning coffee"`, `"woke up"`, `"tonight"`, `"late night"`, `"after work"`.
+  - **`evening` (`17:30 – 22:14 PST`):** Cozy evening unwind. **BANNED:** `"this morning"`, `"morning coffee"`, `"lunch break"`.
+  - **`late_night` (`22:15 – 04:59 PST`):** Quiet late-night curiosity. **BANNED:** `"this morning"`, `"morning coffee"`, `"lunch break"`.
 
-### 3. ZERO Fixed Template — Rotate Story Angles Every Single Post
-**NEVER** reuse the same skeleton, same opening words, same middle transition (`"Two minutes with coffee"`), or same closing line (`"Still kinda rough tbh... tell me what feels clunky?"`) across posts. Every post must pick a **different casual angle** and improvise fresh phrasing:
+### 5. Fresh Emotional Angles (Rotate Every Post — Every Sentence 3–7 Words)
 
-- **Example Angle A (Quiet Holiday Walk / Audio-First — zero copied phrases):**
+- **Example Angle A (Reading Fatigue -> Relief — every sentence 3–6 words, link in body):**
   ```text
-  Went out for a slow holiday walk this morning.
-  Zero desire to stare at a screen.
+  I feel tired of dense papers.
+  Thirty pages of heavy math.
+  My brain just shuts down.
 
-  Still wanted to know what this new chip paper was actually doing though.
+  I wanted something calm today.
+  So I built zephyrbrief.com.
+  Visual diagrams plus two-minute audio.
+  Works in 240+ languages too.
+  Honestly, such a relief.
 
-  Popped on the 2-minute audio from my little side project while walking:
+  Today's chip brief clicked fast:
   https://zephyrbrief.com/share/chips/example
 
-  Got the whole idea before I reached the corner.
-  Clever trick for cutting memory bottlenecks, even if mass manufacturing is still a ways off.
-  Peeked at the diagram on my phone after.
+  Tiny on-stick chips steady voltage.
+  That's a beautiful solution.
+  Heat can still slow things.
 
-  Been tweaking the voice pacing over the break.
-  Does the audio feel natural to you, or still a bit fast?
-  (Paper: https://example.org/paper)
+  How does this diagram feel?
   ```
 
-- **Example Angle B (Holiday Tab-Bankruptcy Confession — completely different structure):**
+- **Example Angle B (Screen Burnout -> Audio Walk — every sentence 3–7 words, link in body):**
   ```text
-  Told myself I'd finally clear my 30 saved paper tabs over holiday break.
+  My eyes felt exhausted this afternoon.
+  Zero energy for another PDF.
+  I hate feeling behind though.
 
-  Made it to page 3 of the first PDF.
-  Nope.
-  Not doing homework on vacation.
-
-  Fed today's robotics paper into zephyrbrief.com instead so I could just tap around a simple visual map:
+  Took a quiet holiday walk.
+  Played my two-minute audio brief:
   https://zephyrbrief.com/share/robotics/example
 
-  Turns out swapping robot legs for wheels stops warehouse falls, though bumpy floors still trip them up.
-  Added 240+ languages too so friends back home can listen in their own language.
+  Wheels beat legs in warehouses.
+  Rough floors still trip robots.
+  Simple clickable map on phone.
+  Felt so refreshing and clear.
 
-  How many unread tabs are you pretending you'll read over the break?
-  And if you tap around the map, let me know what you'd simplify.
-  (Source: https://example.org/paper)
+  Does the voice feel natural?
   ```
 
-- **Example Angle C (Quiet Holiday Tinkering / Skeptical Gut-Check — completely different opening & ending):**
+- **Example Angle C (Skeptical -> Delighted — every sentence 3–6 words, link in body):**
   ```text
-  Best part of the holiday break is quietly tinkering on side projects with zero deadlines.
+  Big AI headlines make me skeptical.
+  Hype feels exhausting lately.
+  I just want honest clarity.
 
-  Saw a big claim about brain-wave subtypes floating around my feed today.
-  Felt kinda skeptical.
+  Mapped today's paper on zephyrbrief.com:
+  https://zephyrbrief.com/share/ai/example
 
-  Mapped the paper on my little tool just to see what actually held up:
-  https://zephyrbrief.com/share/neuro/example
+  Unchecked AI code bloats systems.
+  Strict human review fixes it.
+  Clean visual blocks, 240+ languages.
+  Made me genuinely happy today.
 
-  Neat magnetic-pulse method, though sleep and age still mess with the signal quite a bit.
-
-  I'm still figuring out how to keep the diagrams dead simple without losing the real nuance.
-  Curious what your first impression is if you open it for 20 seconds?
-  (Paper: https://example.org/paper)
+  What would you simplify here?
   ```
 
-*(Warning: Those 3 examples show the **variety and looseness** expected — do NOT copy their exact lines verbatim either. Invent fresh, natural spoken lines every time.)*
+*(Warning: Do NOT copy those exact lines verbatim across posts. Invent fresh 3–7 word emotional lines every time.)*
 
 ## Platform guardrails & timing
 
-| Platform | Automation Mode | Hard Cadence Cap | Casual Friend-Chat Format | Optimal Windows (UTC) |
+| Platform | Automation Mode | Hard Cadence Cap | 3–7 Word Emotional Format (Link in Body!) | Optimal Windows (PST) |
 |---|---|---|---|---|
-| **LinkedIn** | Official Posts API (`/rest/posts` + `/rest/images` native PNG upload) | **Max 2/day** (`>= 6h` gap, 7 days/week incl. weekends & holidays) | **Unique Casual Story + Native Diagram PNG (`240–700` prose chars):** Different article AND different story archetype every slot. Short 3–14 word lines, 80% how I feel (PST time-of-day & holiday-aware), 0 brochure bullets, fresh casual question at the end. | `8:15 AM` & `4:30 PM` / `8:00 PM` PST |
-| **Bluesky** | Official AT Proto (`uploadBlob` + `createRecord`) | **4–5/day max** (`>= 2.2h` gap) | **3 short breezy skeets (`90–235` chars each):** Fresh article & fresh casual mood each slot + native Diagram PNG. | `13:30`, `16:30`, `19:45`, `00:45` UTC |
-| **Threads** | Official Graph API (`/{id}/threads` with `media_type=IMAGE`) | **3–4/day max** (`<= 360` chars/post) | **2 short airy posts:** Post 1 (native Diagram PNG, `0` URLs) + Post 2 (link + fresh casual question). | `13:30`, `16:30`, `00:45` UTC |
-| **Telegram** | Official Bot API (`sendPhoto` to `@zephyrbrief`) | **4–6/day max** | **Short Friend Note + Diagram Photo (`sendPhoto`).** | With each 4x/day slot |
-| **X (Twitter)** | 1-Click Free Composer on `/broadcast.html` (or OAuth 2.0 API) | **1–4/day** | Short line-broken `x.root` (`110–320` chars) + `x.reply` (`<= 240` chars) + `x.single` (`<= 175` chars). | `13:30`, `16:30`, `19:45` UTC |
-| **Reddit & HN** | **HUMAN-ONLY (`0` bot posts)** | Reddit `2–3/week`; HN `1 Show HN` | Short, casual, humble comment — zero textbook essays. | Sun or Thu `7–8 AM PT` (HN) |
-| **Discord, RSS & IndexNow** | Autonomous (`broadcast.mjs` + `syndicate.mjs`) | Hourly RSS/IndexNow; `4–5/day` Discord | Short casual builder note card with Diagram PNG. | Every publish |
+| **LinkedIn** | Official Posts API (`/rest/posts` + `/rest/images` native PNG) | **Max 2/day** (`>= 6h` gap, 7 days/week) | **Single Post + Native Diagram PNG (`140–480` prose chars):** 8–14 lines, **3–7 words per sentence**, raw emotion, `/share/` link **directly in body**, `0` comments. | `8:15 AM`, `12:15 PM`, `4:30 PM`, `8:00 PM` PST |
+| **Bluesky** | Official AT Proto (`uploadBlob` + `createRecord`) | **4–5/day max** (`>= 2.2h` gap) | **1 Single Skeet (`<= 292` chars):** 5–7 emotional 3–7 word lines + `/share/` link **directly in body** + native Diagram PNG. `0` reply skeets. | 4x/day PST windows |
+| **Threads** | Official Graph API (`/{id}/threads` `IMAGE`) | **3–4/day max** (`<= 420` chars) | **1 Single Post (`<= 420` chars):** 6–9 emotional 3–7 word lines + `/share/` link **directly in body** + native Diagram PNG. `0` self-replies. | 4x/day PST windows |
+| **Telegram** | Official Bot API (`sendPhoto`) | **4–6/day max** | **Single Photo Post:** 3–7 word emotional lines + `/share/` link **directly in caption body**. | 4x/day PST windows |
+| **X (Twitter)** | Official X v2 API / 1-Click `/broadcast.html` | **1–4/day** | **1 Single Post (`<= 275` X-weighted chars):** 4–7 emotional 3–7 word lines + `/share/` link **directly in body**. `0` reply tweets. | 4x/day PST windows |
+| **Reddit & HN** | **HUMAN-ONLY (`0` bot posts)** | Reddit `2–3/week`; HN `1 Show HN` | Short 3–7 word emotional lines with `/share/` link **directly in post body**. | Manual only |
+| **Discord, RSS & IndexNow** | Autonomous (`broadcast.mjs` + `syndicate.mjs`) | Hourly RSS/IndexNow; `4–5/day` Discord | Short emotional builder note card with `/share/` link in description body + Diagram PNG. | Every publish |
 
 ## Generation checklist
 
-- **Different Article + Different Story Angle Every Time:** Never repeat an article, never repeat consecutive domains, and never reuse the opening phrase, middle transition, or closing question from recent posts.
-- **Match Today's Real Calendar Mood:** During **Dec 24 – Jan 3** (user's holiday break) and on weekends, write from real holiday/time-off feelings — NEVER mention `"after work"`, `"workday"`, `"day job"`, or `"office"`.
-- **Short Lines, 80% How I Feel:** Every paragraph `<= 215` chars, every sentence `<= 22` words, zero `• Feature:` bullets, zero academic lecture jargon, zero `"Reality check:"`, zero emojis/hashtags/`!`/`...`.
-- **Stay Truthful:** 1 casual everyday line on what the paper found + 1 casual honest caveat, zero invented numbers.
+- **Link Directly in Main Body Everywhere:** `linkedin.memo`, `x.root`, `bluesky.skeets[0]` (single post), `threads.root` (single post), and `reddit.starterComment` MUST ALL include `https://zephyrbrief.com/share/<domain>/<epId>` directly in the main post body. Zero self-replies.
+- **Strict 3–7 Word Sentence Cap:** Every sentence, line, and clause part (excluding URLs) MUST be **3 to 7 words** (`<= 7` words hard ceiling). Never stack words into an 8+ word sentence.
+- **Show Straightforward Emotions:** Openly express real human feelings (tired, frustrated, drained, overwhelmed -> relieved, happy, calm, amazed, `"That's a beautiful solution"`).
+- **Match PST Schedule & Calendar:** Match exact PST time-of-day (`morning`, `midday`, `afternoon`, `evening`) and day-type (`holiday` Dec 24–Jan 3, `saturday`, `sunday`, `workday`).
+- **Stay Truthful & Clean:** 1 simple 4–7 word line on what the paper found + 1 simple 4–7 word caveat, zero invented facts, zero brochure bullets, zero emojis/hashtags/`!`/`...`.
 
 ## Review rubric
 
-Score `0–100` total across 5 dimensions (any active `VETO-1..4` forces `cleared = false`):
+Score `0–100` total across 5 dimensions (any active `VETO-1..5` forces `cleared = false`):
 
-- **`builder_story_and_empathy` (`0–25`, Agent 3):** Ultra-casual short friend-chat lines centered on *how I feel*, 100% aligned with today's real calendar/holiday mood (`Dec 24 – Jan 3`), and structurally fresh compared to recent posts. Trigger `VETO-3` if it sounds formal, repeats stock template phrases from recent posts, or claims `"after work"` during the holiday break (`25`).
-- **`product_benefit_and_feedback_ask` (`0–25`, Agent 4):** Naturally weaves in why `zephyrbrief.com` (diagram / 2-min audio / 240+ languages) fit my mood today and closes with a fresh, unforced friend question (`25`).
-- **`epistemic_fidelity` (`0–25`, Agent 2):** Casual 1-line takeaway & caveat are truthful to the source with zero made-up facts (`25`).
-- **`signal_worthiness` (`0–15`, Agent 4):** Genuinely interesting paper/breakthrough, not dry wire/PR news (`15`).
-- **`platform_fit` (`0–10`, Agent 3 + Linter):** Airy short lines, fits length caps, attaches native Diagram PNG, credits source (`10`).
+- **`builder_story_and_empathy` (`0–25`, Agent 3):** Straightforward, raw human emotions + strict **3–7 words per sentence** rhythm + fresh wording vs recent posts. Trigger `VETO-3` if ANY sentence exceeds 7 words, lacks real human emotion, sounds formal, or hides the link outside the body (`25`).
+- **`product_benefit_and_feedback_ask` (`0–25`, Agent 4):** Naturally connects my emotional relief/joy to `zephyrbrief.com` (visual diagram / 2-min audio / 240+ languages) with the news brief link directly in the body and a short 4–7 word friend question (`25`).
+- **`epistemic_fidelity` (`0–25`, Agent 2):** Ultra-short 4–7 word takeaway & caveat are truthful to the source without invented numbers (`25`).
+- **`signal_worthiness` (`0–15`, Agent 4):** Genuinely interesting frontier breakthrough, not mundane wire/PR (`15`).
+- **`platform_fit` (`0–10`, Agent 3 + Linter):** Single-post body with `/share/` link in body on every channel, native Diagram PNG, every line `<= 7` words (`10`).

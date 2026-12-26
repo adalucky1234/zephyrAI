@@ -207,10 +207,11 @@ const BANNED_CLOSER = /\b(thoughts\?|agree\?|drop a comment|bookmark this|save t
 const LINKEDIN_COMMENT_BRIDGE = /\b(link in (the )?(first )?comments?|in the first comment|check (the )?comments? below|see first comment)\b/i;
 const WITHHELD_TEASER = /\b(read more to find out|click to see the catch|here'?s the catch\s*[↓⬇]|full catch below)\b/i;
 
-// First-person casual friend voice + light product mention + casual feedback ask
+// First-person casual friend voice + straightforward human emotion + light product mention + casual feedback ask
 const FIRST_PERSON_RE = /\b(I|I'm|I've|I'd|my|me)\b/;
-const PRODUCT_FEATURE_RE = /\b(diagram\w*|flowchart\w*|visual map|audio|listen\w*|240\+ languages)\b/i;
-const FEEDBACK_ASK_RE = /\b(feedback|suggest\w*|advice|critique|improve\w*|simplif\w*|tweak\w*|first impressions?|curious (how|what|if|whether)|how (do|many)|what feels|feel(s)? natural|make(s)? (instant )?sense|let me know|poke around|give it a (spin|try|look)|tell me|what would you)\b|\?/i;
+const EMOTION_WORD_RE = /\b(feel|feels|felt|feeling|tired|exhausted|drained|frustrated|overwhelmed|annoyed|bored|burnout|burned|burnt|stuck|lost|hate|hated|dread|painful|heavy|dizzy|skeptical|scared|anxious|hurt|hurts|crushed|relieved|relief|beautiful|love|loved|loving|happy|glad|proud|excited|amazed|surprised|peaceful|calm|joy|grateful|refreshing|sweet|obsessed|sanity)\b/gi;
+const PRODUCT_FEATURE_RE = /\b(diagram\w*|flowchart\w*|visual\s*(map|blocks?)|map|audio|listen\w*|voice\w*|240\+?\s*languages?)\b/i;
+const FEEDBACK_ASK_RE = /\b(feedback|suggest\w*|advice|critique|improve\w*|simplif\w*|tweak\w*|first impressions?|curious|how (do|does|many)|what feels|feel(s)? (natural|clear|off|good)|make(s)? (instant )?sense|let me know|poke around|give it a (spin|try|look)|tell me|what would you)\b|\?/i;
 
 const EMOJI_RE = /\p{Extended_Pictographic}/u;
 const MATH_BOLD_RE = /[\u{1D400}-\u{1D7FF}]/u;
@@ -233,29 +234,80 @@ const ALLOWED_CAPS = new Set([
   "PDFS", "ARXIV", "TLDR", "FOMO",
 ]);
 
-function checkCasualBrevity(label, text, { maxParaChars = 235, maxSentenceWords = 24, requireLineBreaks = false } = {}, E, W) {
+function stripUrlsForWordCount(raw) {
+  return String(raw || "")
+    .replace(/^\s*\(?(?:original\s+)?(?:paper|source|study|brief|link)\s*:\s*https?:\/\/\S+\)?\s*$/gim, "")
+    .replace(/\(?(?:original\s+)?(?:paper|source|study)\s*:\s*https?:\/\/\S+\)?/gi, "")
+    .replace(/https?:\/\/\S+/g, "")
+    .replace(/[—–]+/g, " — ");
+}
+
+function countProseWords(chunk) {
+  const cleaned = String(chunk || "")
+    .replace(/[—–]+/g, " ")
+    .replace(/\s--\s/g, " ")
+    .replace(/[()[\]"]/g, " ")
+    .trim();
+  if (!cleaned) return 0;
+  return cleaned.split(/\s+/).filter((t) => /[A-Za-z0-9]/.test(t)).length;
+}
+
+function checkCasualBrevity(
+  label,
+  text,
+  { maxSentenceWords = 7, minEmotionHits = 1, requireLineBreaks = true } = {},
+  E
+) {
   const s = String(text || "").trim();
   if (!s) return;
   if (FORMAL_BROCHURE_BULLET_RE.test(s)) {
-    E(`${label}.formal-bullets`, `${label} uses formal brochure bullets ('• Feature: ...') — write casual short friend-chat lines instead`);
+    E(`${label}.formal-bullets`, `${label} uses formal brochure bullets ('• Feature: ...') — write ultra-short 3–7 word emotional lines instead`);
   }
-  const strippedUrls = s.replace(/https?:\/\/\S+/g, "").trim();
-  const paras = strippedUrls.split(/\n+/).map((p) => p.trim()).filter(Boolean);
-  if (requireLineBreaks && paras.length < 3) {
-    E(`${label}.no-linebreaks`, `${label} is lumped into ${paras.length} block(s) — break thoughts into short airy lines (3–14 words per line)`);
+  const stripped = stripUrlsForWordCount(s).trim();
+  const lines = stripped.split(/\n+/).map((p) => p.trim()).filter(Boolean);
+  if (requireLineBreaks && lines.length < 3) {
+    E(`${label}.no-linebreaks`, `${label} only has ${lines.length} line(s) — put each 3–7 word sentence on its own line`);
   }
-  for (const p of paras) {
-    if (graphemes(p) > maxParaChars) {
-      E(`${label}.wall-of-text`, `${label} has a dense ${graphemes(p)}-char paragraph (max ${maxParaChars}) — split into short casual lines`);
+  // Every line AND every sentence MUST be <= maxSentenceWords (default 7 words hard max!)
+  for (const line of lines) {
+    const lineSents = line.split(/[.!?]+/).map((x) => x.trim()).filter(Boolean);
+    if (lineSents.length > 1 && countProseWords(line) > maxSentenceWords) {
+      E(
+        `${label}.stacked-line`,
+        `${label} stacks multiple sentences onto one ${countProseWords(line)}-word line ("${line.slice(0, 68)}") — put one 3–7 word sentence per line`
+      );
       break;
     }
+    for (const sent of lineSents) {
+      const wc = countProseWords(sent);
+      if (wc > maxSentenceWords) {
+        E(
+          `${label}.long-sentence`,
+          `${label} has a ${wc}-word sentence ("${sent.slice(0, 72)}") — STRICT MAX is ${maxSentenceWords} words per sentence (3–7 words only)`
+        );
+        return;
+      }
+      const parts = sent.split(/[,;:—–]+|\s--\s/).map((x) => x.trim()).filter(Boolean);
+      for (const part of parts) {
+        const pwc = countProseWords(part);
+        if (pwc > maxSentenceWords) {
+          E(
+            `${label}.long-part`,
+            `${label} has a ${pwc}-word clause ("${part.slice(0, 72)}") — STRICT MAX is ${maxSentenceWords} words per part`
+          );
+          return;
+        }
+      }
+    }
   }
-  const sentences = strippedUrls.split(/[.?\n]+/).map((x) => x.trim()).filter(Boolean);
-  for (const sent of sentences) {
-    const wc = words(sent).length;
-    if (wc > maxSentenceWords) {
-      E(`${label}.long-sentence`, `${label} has a formal ${wc}-word sentence (max ${maxSentenceWords} words) — talk in short casual sentences like texting a friend`);
-      break;
+
+  if (minEmotionHits > 0) {
+    const hits = new Set((stripped.match(EMOTION_WORD_RE) || []).map((w) => w.toLowerCase()));
+    if (hits.size < minEmotionHits) {
+      E(
+        `${label}.emotion-missing`,
+        `${label} lacks straightforward human emotion (found ${hits.size}, need >=${minEmotionHits} explicit feeling words like 'feel', 'tired', 'frustrated', 'relieved', 'beautiful', 'happy')`
+      );
     }
   }
 }
@@ -316,107 +368,92 @@ export function lintBroadcastPackage(pkg, { ep, domainId = "", ledger = [], now 
   const shareUrl = `https://zephyrbrief.com/share/${domainId}/${ep?.id || ""}`;
   const primaryUrl = String(ep?.source?.url || "").trim();
 
-  // 1. X (Twitter): Short casual friend-chat Root (no URLs, 110-360 chars) + Reply (<=275 chars, link + casual feedback ask)
+  // 1. X (Twitter): Single Main Post <= 276 X-weighted chars, 3–7 words per sentence, raw emotion, /share/ link DIRECTLY IN BODY (0 reply comments!)
   const x = pkg?.x || {};
-  checkCommonProse("x.root", x.root, { maxEmdash: 3, allowUrls: false, domainId }, E, W);
-  checkCasualBrevity("x.root", x.root, { maxParaChars: 210, maxSentenceWords: 23, requireLineBreaks: true }, E, W);
-  const xLen = graphemes(x.root);
-  if (xLen < 100 || xLen > 380) E("x.root-len", `x.root is ${xLen} chars (target 120–340 short casual lines)`);
-  if (!FIRST_PERSON_RE.test(`${x.root || ""} ${x.reply || ""}`)) {
-    E("x.first-person", "X thread must be narrated in first-person ('I' / 'my') as the builder, never dry 3rd-person news wire");
+  const xBody = String(x.root || x.post || "").trim();
+  checkCommonProse("x.root", xBody, { maxEmdash: 2, allowUrls: true, domainId }, E, W);
+  checkCasualBrevity("x.root", xBody, { maxSentenceWords: 7, minEmotionHits: 1, requireLineBreaks: true }, E);
+  if (xWeightedLen(xBody) > 276) {
+    E("x.root-len", `x.root is ${xWeightedLen(xBody)} X-weighted chars (max 276 including link in body)`);
   }
-  const xReply = String(x.reply || "").trim();
-  if (!xReply) E("x.reply-empty", "x.reply is empty");
-  else {
-    checkCommonProse("x.reply", xReply, { maxEmdash: 2, allowUrls: true, domainId }, E, W);
-    if (xWeightedLen(xReply) > 276) E("x.reply-len", `x.reply is ${xWeightedLen(xReply)} X-weighted chars (max 276)`);
-    if (!xReply.includes(`/share/${domainId}/`)) E("x.reply-share", "x.reply missing zephyrbrief /share/ link");
-    if (!PRODUCT_FEATURE_RE.test(`${x.root || ""} ${xReply}`)) {
-      E("x.product-pitch", "X thread must highlight zephyrbrief's clickable diagrams / audio / 240+ languages");
-    }
+  if (!FIRST_PERSON_RE.test(xBody)) {
+    E("x.first-person", "X post must be narrated in first-person ('I' / 'my') showing real emotion");
   }
-  if (x.single) {
-    checkCommonProse("x.single", x.single, { maxEmdash: 2, allowUrls: false, domainId }, E, W);
-    if (graphemes(x.single) > 212) E("x.single-len", `x.single is ${graphemes(x.single)} chars (max 212 for 1-click 280-char X post)`);
+  if (!xBody.includes(`/share/${domainId}/`)) {
+    E("x.share-in-body", "x.root MUST include the zephyrbrief /share/ link DIRECTLY inside the post body (never in a reply/comment)");
+  }
+  if (LINKEDIN_COMMENT_BRIDGE.test(xBody)) {
+    E("x.comment-bridge", "x.root mentions link in comments — put the link directly in the body");
   }
 
-  // 2. Bluesky: 2-3 skeets in first-person builder voice, every skeet <= 295 graphemes & <= 3000 bytes
+  // 2. Bluesky: 1 Single Main Skeet <= 292 graphemes, 3–7 words per sentence, raw emotion, /share/ link DIRECTLY IN BODY (0 reply skeets!)
   const bsky = pkg?.bluesky || {};
   const skeets = Array.isArray(bsky.skeets) ? bsky.skeets : [];
-  if (skeets.length < 2 || skeets.length > 3) {
-    E("bsky.count", `bluesky.skeets must have 2–3 skeets (got ${skeets.length})`);
+  if (skeets.length !== 1) {
+    E("bsky.single-post", `bluesky.skeets must be 1 single post with the link directly in the body (got ${skeets.length} skeets — never put links in reply skeets)`);
   } else {
-    skeets.forEach((sk, idx) => {
-      const isLast = idx === skeets.length - 1;
-      const g = graphemes(sk);
-      const b = utf8Bytes(sk);
-      if (g > 275) E(`bsky.len-${idx + 1}`, `bluesky skeet ${idx + 1} is ${g} graphemes (keep breezy <= 275)`);
-      if (b > 2950) E(`bsky.bytes-${idx + 1}`, `bluesky skeet ${idx + 1} exceeds UTF-8 byte cap`);
-      checkCommonProse(`bsky.s${idx + 1}`, sk, { maxEmdash: 2, allowUrls: isLast, domainId }, E, W);
-      checkCasualBrevity(`bsky.s${idx + 1}`, sk, { maxParaChars: 215, maxSentenceWords: 23 }, E, W);
-    });
-    const fullBsky = skeets.join(" ");
-    if (!FIRST_PERSON_RE.test(fullBsky)) {
-      E("bsky.first-person", "Bluesky thread must be narrated in first-person ('I' / 'my') as the builder");
+    const sk = String(skeets[0] || "").trim();
+    const g = graphemes(sk);
+    const b = utf8Bytes(sk);
+    if (g > 292) E("bsky.len-1", `bluesky post is ${g} graphemes (max 292 including link in body)`);
+    if (b > 2950) E("bsky.bytes-1", "bluesky post exceeds UTF-8 byte cap");
+    checkCommonProse("bsky.s1", sk, { maxEmdash: 2, allowUrls: true, domainId }, E, W);
+    checkCasualBrevity("bsky.s1", sk, { maxSentenceWords: 7, minEmotionHits: 1, requireLineBreaks: true }, E);
+    if (!FIRST_PERSON_RE.test(sk)) {
+      E("bsky.first-person", "Bluesky post must use first-person ('I' / 'my')");
     }
-    if (!PRODUCT_FEATURE_RE.test(fullBsky)) {
-      E("bsky.product-pitch", "Bluesky thread must highlight zephyrbrief's interactive diagrams / audio / 240+ languages");
-    }
-    const lastSk = String(skeets[skeets.length - 1] || "");
-    if (!lastSk.includes(`/share/${domainId}/`)) {
-      E("bsky.share-missing", "final bluesky skeet must include zephyrbrief /share/ URL");
+    if (!sk.includes(`/share/${domainId}/`)) {
+      E("bsky.share-in-body", "Bluesky main post MUST include the zephyrbrief /share/ URL DIRECTLY in the post body");
     }
   }
 
-  // 3. LinkedIn: 220–720 prose chars (excluding URLs), ultra-casual short-line friend chat ("how I feel" + short lines + zero brochure bullets)
+  // 3. LinkedIn: 110–480 prose chars (excluding URLs), 3–7 words per sentence, raw human emotion, /share/ link DIRECTLY IN BODY (0 comments!)
   const li = String(pkg?.linkedin?.memo || "").trim();
-  checkCommonProse("linkedin", li, { maxEmdash: 4, allowUrls: true, domainId }, E, W);
-  checkCasualBrevity("linkedin", li, { maxParaChars: 225, maxSentenceWords: 23, requireLineBreaks: true }, E, W);
-  const liProseLen = graphemes(li.replace(/https?:\/\/\S+/g, "").trim());
-  if (liProseLen < 220 || liProseLen > 740) E("linkedin.len", `linkedin.memo prose is ${liProseLen} chars excluding URLs (target 260–680 short casual lines, never a long formal essay)`);
+  checkCommonProse("linkedin", li, { maxEmdash: 3, allowUrls: true, domainId }, E, W);
+  checkCasualBrevity("linkedin", li, { maxSentenceWords: 7, minEmotionHits: 2, requireLineBreaks: true }, E);
+  const liProseLen = graphemes(stripUrlsForWordCount(li).trim());
+  if (liProseLen < 110 || liProseLen > 520) {
+    E("linkedin.len", `linkedin.memo prose is ${liProseLen} chars excluding URLs (target 130–460 ultra-short 3–7 word emotional lines)`);
+  }
   if (LINKEDIN_COMMENT_BRIDGE.test(li)) {
-    E("linkedin.comment-bridge", "linkedin.memo contains 'link in first comment' bridge phrase (triggers 80% NLP suppression)");
+    E("linkedin.comment-bridge", "linkedin.memo mentions link in comments — put the link directly in the body");
   }
   const firstLine = li.split("\n").find((l) => l.trim()) || "";
-  if (graphemes(firstLine) > 210) {
-    W("linkedin.fold", `linkedin line 1 is ${graphemes(firstLine)} chars (target <= 195 above '...more' fold)`);
-  }
-  if (!FIRST_PERSON_RE.test(firstLine) && !FIRST_PERSON_RE.test(li.slice(0, 260))) {
-    E("linkedin.first-person-hook", "linkedin.memo opening must start in authentic first-person ('I' / 'my') sharing the builder's lived frustration or story");
+  if (!FIRST_PERSON_RE.test(firstLine) && !FIRST_PERSON_RE.test(li.slice(0, 180))) {
+    E("linkedin.first-person-hook", "linkedin.memo must open in first-person ('I' / 'my') showing real emotion");
   }
   if (!FEEDBACK_ASK_RE.test(li)) {
-    E("linkedin.feedback-ask", "linkedin.memo must close with a genuine, humble builder ask for feedback, advice, or peer experience");
+    E("linkedin.feedback-ask", "linkedin.memo must close with a short 3–7 word question inviting feedback or feelings");
   }
   if (!li.includes(`/share/${domainId}/`)) {
-    E("linkedin.share-missing", "linkedin.memo must include clickable zephyrbrief /share/ link");
+    E("linkedin.share-in-body", "linkedin.memo MUST include clickable zephyrbrief /share/ link DIRECTLY in the post body");
   }
-  if (!/zephyrbrief/i.test(li) || !PRODUCT_FEATURE_RE.test(li)) {
-    E("linkedin.product-pitch", "linkedin.memo must naturally explain zephyrbrief.com's benefits (clickable diagrams, audio, 240+ languages)");
-  }
-
-  // 4. Threads: Short airy friend-chat Root <= 360 chars (0 URLs) + Reply <= 340 chars (/share/ link + casual feedback ask)
-  if (pkg?.threads?.root) {
-    checkCommonProse("threads.root", pkg.threads.root, { maxEmdash: 3, allowUrls: false, domainId }, E, W);
-    checkCasualBrevity("threads.root", pkg.threads.root, { maxParaChars: 215, maxSentenceWords: 23, requireLineBreaks: true }, E, W);
-    if (graphemes(pkg.threads.root) > 370) {
-      E("threads.root-len", `threads.root is ${graphemes(pkg.threads.root)} chars (max 370 — keep it short & casual)`);
-    }
-    const thReply = String(pkg.threads?.reply || "").trim();
-    if (!thReply) E("threads.reply-empty", "threads.reply is empty");
-    else {
-      checkCommonProse("threads.reply", thReply, { maxEmdash: 2, allowUrls: true, domainId }, E, W);
-      if (graphemes(thReply) > 490) E("threads.reply-len", `threads.reply is ${graphemes(thReply)} chars (max 490)`);
-      if (!thReply.includes(`/share/${domainId}/`)) E("threads.share-missing", "threads.reply missing zephyrbrief /share/ link");
-      if (!FIRST_PERSON_RE.test(`${pkg.threads.root} ${thReply}`)) {
-        E("threads.first-person", "Threads post must use first-person builder voice ('I' / 'my')");
-      }
-      if (!PRODUCT_FEATURE_RE.test(`${pkg.threads.root} ${thReply}`)) {
-        E("threads.product-pitch", "Threads post+reply must highlight zephyrbrief's clickable diagram / audio / 240+ language benefits");
-      }
-    }
+  if (!PRODUCT_FEATURE_RE.test(li)) {
+    E("linkedin.product-pitch", "linkedin.memo must mention the visual diagram / audio / 240+ languages in a short 3–7 word line");
   }
 
-  // 5. Reddit: Human-dispatched only, allowed subreddit, filter-safe wording, disclosure footer
+  // 4. Threads: 1 Single Main Post <= 430 chars, 3–7 words per sentence, raw emotion, /share/ link DIRECTLY IN BODY (0 self-replies!)
+  const thRoot = String(pkg?.threads?.root || "").trim();
+  if (!thRoot) {
+    E("threads.empty", "threads.root is empty");
+  } else {
+    checkCommonProse("threads.root", thRoot, { maxEmdash: 2, allowUrls: true, domainId }, E, W);
+    checkCasualBrevity("threads.root", thRoot, { maxSentenceWords: 7, minEmotionHits: 2, requireLineBreaks: true }, E);
+    if (graphemes(thRoot) > 430) {
+      E("threads.root-len", `threads.root is ${graphemes(thRoot)} chars (max 430 including link in body)`);
+    }
+    if (!thRoot.includes(`/share/${domainId}/`)) {
+      E("threads.share-in-body", "threads.root MUST include zephyrbrief /share/ link DIRECTLY in the main post body (never in a reply)");
+    }
+    if (!FIRST_PERSON_RE.test(thRoot)) {
+      E("threads.first-person", "Threads post must use first-person ('I' / 'my')");
+    }
+    if (!PRODUCT_FEATURE_RE.test(thRoot)) {
+      E("threads.product-pitch", "Threads post must mention the visual diagram / audio / 240+ languages");
+    }
+  }
+
+  // 5. Reddit: Human-dispatched only, 3–7 words per sentence, raw emotion, /share/ link DIRECTLY IN POST BODY
   const rd = pkg?.reddit || {};
   const sub = String(rd.subreddit || "").trim().replace(/^\/?r\//i, "").toLowerCase();
   if (!sub) E("reddit.sub-empty", "reddit.subreddit is empty");
@@ -434,9 +471,9 @@ export function lintBroadcastPackage(pkg, { ep, domainId = "", ledger = [], now 
   }
   const rdBody = String(rd.starterComment || "").trim();
   checkCommonProse("reddit.comment", rdBody, { maxEmdash: 3, allowUrls: true, domainId }, E, W);
-  checkCasualBrevity("reddit.comment", rdBody, { maxParaChars: 260, maxSentenceWords: 24, requireLineBreaks: true }, E, W);
-  if (!/zephyrbrief\.com/i.test(rdBody)) {
-    E("reddit.disclosure-missing", "reddit.starterComment must include zephyrbrief.com link & disclosure");
+  checkCasualBrevity("reddit.comment", rdBody, { maxSentenceWords: 7, minEmotionHits: 2, requireLineBreaks: true }, E);
+  if (!rdBody.includes(`/share/${domainId}/`)) {
+    E("reddit.share-in-body", "reddit post body MUST include zephyrbrief /share/ link directly in the body");
   }
 
   // 6. Discord Rich Embed: no @everyone/@here, PNG og image (never .svg!)
@@ -447,13 +484,10 @@ export function lintBroadcastPackage(pkg, { ep, domainId = "", ledger = [], now 
 
   // 7. 2D PST Schedule & Calendar Compliance Gate (Time-of-Day × Workday / Saturday / Sunday / Holiday)
   const combinedSocial = [
-    x.single,
-    x.root,
-    x.reply,
+    xBody,
     ...(Array.isArray(bsky.skeets) ? bsky.skeets : []),
     li,
-    pkg?.threads?.root,
-    pkg?.threads?.reply,
+    thRoot,
     rdBody,
     dc.description,
   ]

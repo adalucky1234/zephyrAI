@@ -252,10 +252,10 @@ export async function runFourAgentDebate({ domain, ep, ledger = [], apiKey, now 
     },
   };
 
-  const builderPrompt = ({ patchContext = "" } = {}) => `You are Agent 1 (A Tired, Curious Engineer Texting a Close Friend) for zephyrbrief.com.
-Write an ultra-casual, short-line social post package for "${domain.name}" (${domain.id}) that reads 100% like you're texting a close friend about HOW YOU FEEL today.
+  const builderPrompt = ({ patchContext = "" } = {}) => `You are Agent 1 (An Honest, Emotional Builder Sharing Real Feelings) for zephyrbrief.com.
+Write an ultra-short, deeply emotional social post package for "${domain.name}" (${domain.id}).
 
-BRAND CONSTITUTION (READ THE REFERENCE VIBE CAREFULLY):
+BRAND CONSTITUTION (READ EVERY RULE CAREFULLY):
 ${brandSection}
 
 GENERATION CHECKLIST (STRICT):
@@ -265,73 +265,75 @@ TODAY'S REAL CALENDAR & LIFE CONTEXT (MANDATORY — MATCH THIS MOOD):
 - Current Context: ${lifeCtx.label}
 - Rule: ${lifeCtx.guidance}
 
-TODAY'S ASSIGNED STORY ARCHETYPE (MAKE THIS POST FEEL COMPLETELY UNIQUE, NOT A TEMPLATE):
+TODAY'S ASSIGNED STORY ARCHETYPE (MAKE THIS POST UNIQUE, NEVER A REPEATED TEMPLATE):
 - Archetype: "${archetype.title}" (${archetype.id})
-- Narrative Angle to Improvise Around: ${archetype.angle}
+- Narrative Angle: ${archetype.angle}
 
-RECENT POSTS — DO NOT REUSE THEIR OPENING WORDS, MIDDLE TRANSITIONS, OR CLOSING QUESTIONS:
+RECENT POSTS — DO NOT COPY THEIR OPENING OR CLOSING LINES:
 ${recentSnippets.join("\n") || "(none yet)"}
-(Specifically: DO NOT repeat stock lines like "Honestly, I...", "Two minutes with coffee", "eyes glazed over on page two", "Still kinda rough tbh", or "tell me what feels clunky?" if they appeared recently — invent fresh, natural friend-chat phrasing!)
 
-EPISODE CONTEXT (ONLY FOR 1 CASUAL EVERYDAY LINE — DO NOT DUMP JARGON):
+EPISODE CONTEXT (FOR ONE SIMPLE 4-7 WORD TAKEAWAY + ONE 4-7 WORD CAVEAT):
 ${JSON.stringify(slimEp)}
 
 URLS & TARGETS:
 - Primary Source URL: ${primaryUrl}
-- ZephyrBrief Link: ${shareUrl}
+- ZephyrBrief News Brief Link (MUST BE DIRECTLY IN EVERY POST BODY!): ${shareUrl}
 - Diagram PNG URL: ${ogUrl}
 - Target Reddit Subreddit: r/${targetSub}
 
-NON-NEGOTIABLE FRIEND-CHAT RULES:
-1. WRITE LIKE YOU TEXT A FRIEND:
-   - Super short sentences. Super short fragments ("28 pages.", "Nope.", "Out for a walk.", "Zero desire to stare at a screen.").
-   - Put almost every sentence on its own line ("\\n" or "\\n\\n").
-   - EVERY paragraph block MUST be <= 200 chars, and EVERY sentence MUST be <= 20 words!
-   - NEVER write formal paragraphs. NEVER write formal "• Title: Description" bullets. NEVER lecture like a professor or science journalist.
-2. 80% HOW I FEEL (MATCHING ${lifeCtx.label}), 20% THE PAPER:
-   - Focus on your real mood right now (${lifeCtx.guidance}) and improvise around "${archetype.title}" (${archetype.angle}).
-   - Mention today's paper in JUST ONE casual, everyday sentence a friend gets instantly + a quick casual caveat ("though it's still early / small sample"). Zero scientific jargon!
-   - Casually mention tapping the diagram, listening to the 2-minute audio, or 240+ languages in normal spoken words — never like an ad.
-   - End with a fresh, unforced question to a friend (vary how you ask for advice, first impressions, or their own habits — NEVER repeat the same closing line across posts!).
-3. ZERO emojis, ZERO hashtags, ZERO "!", ZERO "...", ZERO "Reality check:", ZERO "Rung X/5", ZERO "Not X, it's Y", ZERO "link in first comment".
+THREE IRON LAWS (VIOLATING ANY ONE CAUSES INSTANT REJECTION):
+1. EVERY SENTENCE & EVERY LINE MUST BE 3 TO 7 WORDS (HARD CEILING: 7 WORDS!):
+   - Count every word in every sentence! 3, 4, 5, 6, or 7 words ONLY. NEVER write an 8-word sentence!
+   - NEVER stack two clauses onto one line. Put ONE 3-7 word sentence per line ("\\n" or "\\n\\n").
+   - Examples of good 3-7 word lines:
+     * "I feel tired of dense papers." (6 words)
+     * "Thirty pages drain my brain." (5 words)
+     * "Honestly, I felt so frustrated." (5 words)
+     * "So I built zephyrbrief.com." (4 words)
+     * "Visual diagrams plus two-minute audio." (5 words)
+     * "Works in 240+ languages too." (5 words)
+     * "That's a beautiful solution." (4 words)
+     * "Such a quiet relief today." (5 words)
+2. STRAIGHTFORWARD HUMAN EMOTIONS FIRST:
+   - People love real emotions. Show straightforward feelings openly (tired, exhausted, drained, frustrated, overwhelmed, skeptical -> relieved, happy, calm, proud, amazed, "That's a beautiful solution").
+   - Match ${lifeCtx.label} (${lifeCtx.guidance}).
+3. NEWS BRIEF LINK DIRECTLY IN THE MAIN POST BODY ON EVERY PLATFORM:
+   - Include ${shareUrl} on its own line DIRECTLY inside the main post body of LinkedIn, X, Bluesky (1 single skeet!), Threads (1 single post!), and Reddit!
+   - NEVER put the link in a comment or reply! NEVER write "link in comments"!
+4. ZERO emojis, ZERO hashtags, ZERO "!", ZERO "...", ZERO formal bullets ("• Feature: ..."), ZERO academic jargon.
 
 ${patchContext}
 
-Return ONLY valid JSON with this exact shape:
+Return ONLY valid JSON with this exact shape (COUNT WORDS ON EVERY LINE — MAX 7 WORDS PER LINE/SENTENCE!):
 {
   "claimLedger": [{"claim": "...", "sourceField": "...", "verbatimEvidence": "..."}],
   "x": {
-    "single": "STRICTLY <=170 chars, ZERO URLs. 2-3 super short spoken sentences ('I' / 'my') matching ${lifeCtx.label} & ${archetype.title} + the 10-word gist of today's ${domain.name.toLowerCase()} paper.",
-    "root": "130-310 chars, ZERO URLs, MUST have '\\n' line breaks between short lines (3-14 words per line, max 20 words/sentence). My casual mood (${lifeCtx.label}, ${archetype.title}) + 1 dead-simple line on today's ${domain.name.toLowerCase()} paper (and why it's still early).",
-    "reply": "<=235 chars. Casual friend note sharing my diagram / 2-min audio / 240+ languages link + a fresh, humble friend question asking for advice or impressions: ${shareUrl}\\nPaper: ${primaryUrl}"
+    "root": "SINGLE X POST <=255 X-weighted chars INCLUDING ${shareUrl} DIRECTLY IN THIS BODY! 4 to 6 ultra-short '\\n' lines (3-7 words per sentence ONLY!) showing raw emotion (${lifeCtx.label}) + 1 simple 4-7 word takeaway + ${shareUrl} on its own line + 1 short 3-6 word question."
   },
   "bluesky": {
     "skeets": [
-      "Skeet 1: 110-230 chars, ZERO URLs, short '\\n' lines. My mood right now (${lifeCtx.label}, ${archetype.title}) + stumbling on today's ${domain.name.toLowerCase()} paper and getting the simple gist.",
-      "Skeet 2: 110-230 chars, ZERO URLs, short '\\n' lines. Quick honest caveat + how tapping the diagram or listening to the 2-min audio (240+ languages) on zephyrbrief.com fit my day.",
-      "Skeet 3: <=240 chars. Fresh, warm friend question inviting honest advice or impressions + ${shareUrl}\\nPaper: ${primaryUrl}"
+      "SINGLE BLUESKY POST (array of EXACTLY 1 string, <=280 chars) INCLUDING ${shareUrl} DIRECTLY IN THIS BODY! 5 to 7 ultra-short '\\n' lines (3-7 words per sentence ONLY!) showing raw emotion (${lifeCtx.label}), visual diagram/audio relief, 1 simple 4-7 word paper takeaway, ${shareUrl} on its own line, and 1 short 3-6 word question."
     ]
   },
   "threads": {
-    "root": "140-300 chars, ZERO URLs, short '\\n' lines (3-13 words per line). My mood right now (${lifeCtx.label}, ${archetype.title}) + the 1-line everyday takeaway (and quick caveat) from today's ${domain.name.toLowerCase()} paper.",
-    "reply": "<=260 chars. Casual note on why I built zephyrbrief.com (simple diagram + 2-min audio in 240+ languages) + a fresh friend question inviting feedback: ${shareUrl}\\nPaper: ${primaryUrl}"
+    "root": "SINGLE THREADS POST <=390 chars INCLUDING ${shareUrl} DIRECTLY IN THIS BODY! 6 to 9 ultra-short '\\n' lines (3-7 words per sentence ONLY!) showing straightforward emotion (${lifeCtx.label}), why my visual diagram + two-minute audio (240+ languages) felt like a relief, 1 simple 4-7 word takeaway + 1 short 4-6 word caveat, ${shareUrl} on its own line, and 1 short 4-6 word question."
   },
   "linkedin": {
-    "memo": "320-720 chars TOTAL (SHORT!). 8 to 13 breezy, short '\\n' / '\\n\\n' lines (3-15 words per line, ZERO bullets, ZERO dense paragraphs >200 chars, ZERO sentences >20 words). Follow TODAY'S ASSIGNED STORY ARCHETYPE (${archetype.title}) and TODAY'S REAL CALENDAR CONTEXT (${lifeCtx.label}) so it reads like a fresh, one-of-a-kind casual message to a friend — NEVER a repeated fill-in-the-blank template. Include ${shareUrl}, 1 dead-simple everyday sentence on today's paper + 1 casual honest caveat, a natural nod to the diagram / audio / 240+ languages, a fresh closing friend question, and '(Paper: ${primaryUrl})'."
+    "memo": "SINGLE LINKEDIN POST (140-430 prose chars excluding URLs). 8 to 13 ultra-short '\\n' / '\\n\\n' lines where EVERY SINGLE SENTENCE AND LINE IS 3 TO 7 WORDS (HARD MAX 7 WORDS!). Show straightforward human emotion (${lifeCtx.label}, ${archetype.title}) -> why building zephyrbrief.com (visual diagrams, two-minute audio, 240+ languages) felt relieving/beautiful -> ${shareUrl} DIRECTLY IN THIS BODY -> 1 simple 4-7 word takeaway + 1 short 4-7 word caveat -> 1 short 4-7 word friend question -> 'Paper: ${primaryUrl}' on its own final line."
   },
   "reddit": {
     "mode": "human_only",
     "subreddit": "${targetSub}",
     "linkUrl": "${primaryUrl}",
-    "title": "Simple, conversational human title on what the paper found (zero ALL-CAPS, zero '!')",
-    "starterComment": "3-4 short, casual paragraphs (each <=230 chars, every sentence <=20 words, like chatting in comments, matching ${lifeCtx.label}): (1) Why I opened this paper + 2 simple sentences on how it works, (2) Quick honest caveat on what's still unproven, (3) Casual dev note sharing the interactive diagram + 2-min audio page I built on https://zephyrbrief.com (${shareUrl}, 240+ languages, paper: ${primaryUrl}) and asking for honest advice on what to simplify."
+    "title": "Short 4-7 word honest title (zero ALL-CAPS, zero '!')",
+    "starterComment": "SINGLE REDDIT POST BODY with 7 to 11 ultra-short '\\n' lines (EVERY sentence STRICTLY 3-7 words!) showing raw emotion (${lifeCtx.label}), 1 simple 4-7 word takeaway, 1 short 4-7 word caveat, ${shareUrl} DIRECTLY IN THIS BODY, and 1 short 4-6 word feedback question."
   },
   "discord": {
-    "title": "<=75 chars casual everyday title",
-    "description": "1-2 short casual sentences on my mood (${lifeCtx.label}) opening this paper",
-    "cruxField": "1-2 short casual sentences explaining the gist like telling a friend",
-    "hypeField": "1 short casual sentence on why it is still early or limited",
-    "moveField": "Tap around the diagram + 2-min audio (240+ languages) and share honest advice"
+    "title": "<=55 chars short 4-7 word title",
+    "description": "2 ultra-short 3-6 word emotional sentences (${lifeCtx.label})",
+    "cruxField": "1-2 short 4-7 word sentences on the main idea",
+    "hypeField": "1 short 4-7 word sentence on the honest limit",
+    "moveField": "Tap diagram or audio right here"
   }
 }`;
 
@@ -355,10 +357,11 @@ Return ONLY JSON: {"epistemic_fidelity": 0, "veto": null, "indictments": [{"plat
         apiKey
       ),
       callGeminiJson(
-        `You are Agent 3 (Casual Friend-Chat Rhythm & Anti-Template Judge).
-Check two things ruthlessly:
-1. Does it read like casually texting a close friend (3-14 words per line, lots of line breaks, 80% how I feel, ZERO formal paragraphs or bullets)?
-2. Is it FRESH compared to recent posts (${JSON.stringify(recentSnippets.slice(0, 4))}) rather than a copy-paste template?
+        `You are Agent 3 (3-to-7-Word Micro-Rhythm, Raw Emotion & Link-In-Body Judge).
+Check THREE iron rules ruthlessly:
+1. STRICT 3-TO-7-WORD SENTENCES: Is EVERY non-URL sentence and line across LinkedIn, X, Bluesky, Threads, and Reddit <= 7 words (3-7 words per sentence, zero stacked clauses)?
+2. STRAIGHTFORWARD HUMAN EMOTION: Does every post openly show real human feelings (e.g., tired, drained, frustrated, overwhelmed -> relieved, beautiful solution, happy, calm), NOT dry factual reporting?
+3. LINK DIRECTLY IN BODY & FRESHNESS: Is ${shareUrl} directly inside the main post body of every platform (1 single post on X, Bluesky, Threads, LinkedIn — zero reply/comment link splitting), and fresh compared to recent posts (${JSON.stringify(recentSnippets.slice(0, 4))})?
 RUBRIC:
 ${rubricSection}
 DETERMINISTIC LINT REPORT:
@@ -366,7 +369,7 @@ ${JSON.stringify({ errors: lintRes.errors, warns: lintRes.warns })}
 CANDIDATE PACKAGE:
 ${JSON.stringify(candidatePkg)}
 
-Score builder_story_and_empathy (0-25) and platform_fit (0-10). Trigger "VETO-3" if ANY post sounds formal or copies stock template lines from recent posts.
+Score builder_story_and_empathy (0-25) and platform_fit (0-10). Trigger "VETO-3" if ANY sentence exceeds 7 words, lacks straightforward emotion, hides the link outside the body, or copies recent posts.
 Return ONLY JSON: {"builder_story_and_empathy": 0, "platform_fit": 0, "veto": null, "indictments": [{"platform":"...","flaw":"...","requiredFix":"..."}]}`,
         apiKey
       ),
@@ -437,10 +440,14 @@ Return ONLY JSON: {"passed": true, "veto": null, "verdictNote": "1 short sentenc
 
   let audit = await runAuditors(draft);
 
-  const hasVeto4 = audit.vetoes.some((v) => String(v?.code || v).includes("VETO-4"));
-  if (!hasVeto4 && (audit.rawScore < MIN_DEBATE_SCORE || !audit.lintRes.ok || audit.vetoes.length > 0)) {
-    const patchInstructions = `SURGICAL REVISION REQUIRED (Round 2).
-Fix EVERY lint error first, cut ALL formal paragraphs/academic words/bullets, and rewrite into super short, breezy friend-chat lines (3-14 words per line, max 20 words per sentence, 80% about HOW I FEEL today):
+  for (let revRound = 2; revRound <= 3; revRound++) {
+    const hasVeto4 = audit.vetoes.some((v) => String(v?.code || v).includes("VETO-4"));
+    if (hasVeto4 || (audit.rawScore >= MIN_DEBATE_SCORE && audit.lintRes.ok && audit.vetoes.length === 0)) break;
+    const patchInstructions = `SURGICAL REVISION REQUIRED (Round ${revRound}).
+Fix EVERY lint error immediately:
+- Split or trim ANY sentence or line longer than 7 words down to 3-6 words (ONE 3-7 word sentence per line!).
+- Show straightforward human emotion (e.g. "I feel tired of dense papers.", "That's a beautiful solution.", "Such a quiet relief.").
+- Keep ${shareUrl} DIRECTLY inside the main post body on LinkedIn, X, Bluesky (1 single skeet), Threads (1 single post), and Reddit!
 
 DETERMINISTIC LINT ERRORS TO ELIMINATE:
 ${JSON.stringify(audit.lintRes.errors)}
@@ -483,17 +490,26 @@ ${JSON.stringify(draft)}`;
   };
 }
 
+export function ensureShareUrlInBody(text, shareUrl) {
+  const s = String(text || "").trim();
+  if (!shareUrl) return s;
+  if (s.includes(shareUrl)) return s;
+  return s ? `${s}\n\n${shareUrl}` : shareUrl;
+}
+
 export function attachDiscordEmbed(pkg, { domain, ep, shareUrl, primaryUrl, ogUrl, debateScore = null }) {
   const d = pkg?.discord || {};
   const hex = String(domain?.color || "#c96442").replace(/^#/, "");
   const colorInt = Number.parseInt(hex, 16) || 0xc96442;
   const scoreTag = debateScore ? ` · ${debateScore}/100` : "";
+  const rawDesc = String(d.description || ep?.scenes?.[0]?.explain?.oneLine || "").replace(/!/g, "").trim();
+  const descWithLink = ensureShareUrlInBody(rawDesc, shareUrl).slice(0, 400);
   const embed = {
     author: { name: `${domain?.name || domain?.id} · Builder Note · zephyrbrief.com` },
     title: String(d.title || ep?.headline || "").replace(/!/g, "").slice(0, 240),
     url: shareUrl,
     color: colorInt,
-    description: String(d.description || ep?.scenes?.[0]?.explain?.oneLine || "").replace(/!/g, "").slice(0, 400),
+    description: descWithLink,
     fields: [
       {
         name: "What Clicked When I Mapped It",
@@ -592,7 +608,7 @@ async function refreshXOAuth2IfPersistable() {
   return j.access_token;
 }
 
-async function publishToX(pkg, ledger) {
+async function publishToX(pkg, { shareUrl }, ledger) {
   const ck = process.env.X_API_KEY?.trim();
   const cs = process.env.X_API_SECRET?.trim();
   const at = process.env.X_ACCESS_TOKEN?.trim();
@@ -645,33 +661,17 @@ async function publishToX(pkg, ledger) {
       if (r.status === 401 && !hasOAuth1) {
         return { gracefulSkip: { status: "queued_web_intent", httpStatus: 401, reason: "X 2h OAuth2 bearer expired (use 1-click /broadcast.html)" } };
       }
-      if (r.status === 400 && /length|280|long|characters/i.test(errSnippet)) {
-        return { tooLong: true };
-      }
       throw new Error(`X HTTP ${r.status}: ${errSnippet}`);
     }
     return { id: j.data.id };
   };
 
-  const rootRes = await postTweet({ text: pkg.x.root });
+  // Always publish ONE single tweet with the news brief link directly inside the main post body (never in a reply!)
+  const bodyText = ensureShareUrlInBody(pkg.x?.root || pkg.x?.post || "", shareUrl);
+  const rootRes = await postTweet({ text: bodyText });
   if (rootRes.gracefulSkip) return rootRes.gracefulSkip;
-  if (rootRes.tooLong && Array.isArray(pkg.bluesky?.skeets) && pkg.bluesky.skeets.length >= 2) {
-    let parentId = null;
-    let firstId = null;
-    for (const sk of pkg.bluesky.skeets) {
-      const stepRes = await postTweet(parentId ? { text: sk.slice(0, 278), reply: { in_reply_to_tweet_id: parentId } } : { text: sk.slice(0, 278) });
-      if (stepRes.gracefulSkip) return stepRes.gracefulSkip;
-      if (!firstId) firstId = stepRes.id;
-      parentId = stepRes.id;
-      await sleep(1800);
-    }
-    return { status: "sent", rootId: firstId, replyId: parentId, url: `https://x.com/adalucky1234/status/${firstId}` };
-  }
   const rootId = rootRes.id;
-  await sleep(2200);
-  const replyRes = await postTweet({ text: pkg.x.reply, reply: { in_reply_to_tweet_id: rootId } });
-  const replyId = replyRes.id || null;
-  return { status: "sent", rootId, replyId, url: `https://x.com/adalucky1234/status/${rootId}` };
+  return { status: "sent", rootId, linkInBody: true, url: `https://x.com/adalucky1234/status/${rootId}` };
 }
 
 // 2. Official Bluesky AT Protocol (Full-Width Real System Map PNG on Skeet 1 + Interactive Link Card on Final Skeet)
@@ -728,18 +728,12 @@ async function publishToBluesky(pkg, { domain, ep, shareUrl }, ledger, { force =
     }
   } catch {}
 
-  let rootRef = null;
-  let parentRef = null;
-  const skeets = pkg.bluesky.skeets;
-  for (let i = 0; i < skeets.length; i++) {
-    const text = skeets[i];
-    const isFirst = i === 0;
-    const isLast = i === skeets.length - 1;
-    const facets = buildBlueskyUrlFacets(text);
-
-    let embed;
-    if (isFirst && imgBlob) {
-      embed = {
+  // Always publish ONE single Bluesky post with the clickable news brief URL directly in the main body + native Diagram PNG (zero reply skeets!)
+  const rawMain = pkg.bluesky?.skeets?.[0] || pkg.x?.root || "";
+  const text = ensureShareUrlInBody(rawMain, shareUrl);
+  const facets = buildBlueskyUrlFacets(text);
+  const embed = imgBlob
+    ? {
         $type: "app.bsky.embed.images",
         images: [
           {
@@ -748,42 +742,34 @@ async function publishToBluesky(pkg, { domain, ep, shareUrl }, ledger, { force =
             aspectRatio: { width: 1400, height: 735 },
           },
         ],
-      };
-    } else if (isLast) {
-      embed = {
+      }
+    : {
         $type: "app.bsky.embed.external",
         external: {
           uri: shareUrl,
           title: `${ep.headline} · zephyrbrief`,
-          description: "I built an interactive diagram + 2-host audio breakdown (240+ languages) for this paper — feedback welcome.",
+          description: "Interactive diagram + 2-host audio breakdown (240+ languages).",
           ...(thumbBlob ? { thumb: thumbBlob } : {}),
         },
       };
-    }
 
-    const record = {
-      $type: "app.bsky.feed.post",
-      text,
-      createdAt: new Date().toISOString(),
-      ...(facets.length ? { facets } : {}),
-      ...(parentRef && rootRef ? { reply: { root: rootRef, parent: parentRef } } : {}),
-      ...(embed ? { embed } : {}),
-    };
-    const cr = await fetch(`${pds}/xrpc/com.atproto.repo.createRecord`, {
-      method: "POST",
-      headers: { authorization: `Bearer ${sess.accessJwt}`, "content-type": "application/json" },
-      body: JSON.stringify({ repo: sess.did, collection: "app.bsky.feed.post", record }),
-      signal: AbortSignal.timeout(15000),
-    });
-    const cj = await cr.json();
-    if (!cr.ok || !cj.uri) throw new Error(`Bluesky createRecord ${cr.status}: ${JSON.stringify(cj).slice(0, 160)}`);
-    const ref = { uri: cj.uri, cid: cj.cid };
-    if (!rootRef) rootRef = ref;
-    parentRef = ref;
-    if (!isLast) await sleep(1200);
-  }
-  const rkey = rootRef.uri.split("/").pop();
-  return { status: "sent", uri: rootRef.uri, url: `https://bsky.app/profile/${sess.handle || identifier}/post/${rkey}` };
+  const record = {
+    $type: "app.bsky.feed.post",
+    text,
+    createdAt: new Date().toISOString(),
+    ...(facets.length ? { facets } : {}),
+    embed,
+  };
+  const cr = await fetch(`${pds}/xrpc/com.atproto.repo.createRecord`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${sess.accessJwt}`, "content-type": "application/json" },
+    body: JSON.stringify({ repo: sess.did, collection: "app.bsky.feed.post", record }),
+    signal: AbortSignal.timeout(15000),
+  });
+  const cj = await cr.json();
+  if (!cr.ok || !cj.uri) throw new Error(`Bluesky createRecord ${cr.status}: ${JSON.stringify(cj).slice(0, 160)}`);
+  const rkey = cj.uri.split("/").pop();
+  return { status: "sent", uri: cj.uri, linkInBody: true, url: `https://bsky.app/profile/${sess.handle || identifier}/post/${rkey}` };
 }
 
 // 3. Official LinkedIn Posts API + Images API (Uploads Real System Map PNG Natively!)
@@ -818,7 +804,7 @@ async function uploadLinkedInImage({ token, author, pngBuf }) {
   return imageUrn;
 }
 
-async function publishToLinkedIn(pkg, { domain, ep }, ledger, { force = false } = {}) {
+async function publishToLinkedIn(pkg, { domain, ep, shareUrl }, ledger, { force = false } = {}) {
   const token = process.env.LINKEDIN_ACCESS_TOKEN?.trim();
   const author = process.env.LINKEDIN_AUTHOR_URN?.trim();
   if (!token || !author) return { status: "queued_manual_copy", reason: "LINKEDIN_ACCESS_TOKEN not configured" };
@@ -833,9 +819,10 @@ async function publishToLinkedIn(pkg, { domain, ep }, ledger, { force = false } 
     }
   } catch {}
 
+  const commentary = ensureShareUrlInBody(pkg.linkedin?.memo || "", shareUrl);
   const payload = {
     author,
-    commentary: pkg.linkedin.memo,
+    commentary,
     visibility: "PUBLIC",
     distribution: { feedDistribution: "MAIN_FEED", targetEntities: [], thirdPartyDistributionChannels: [] },
     ...(imageUrn
@@ -879,7 +866,7 @@ async function resolvePublicDiagramUrl(domainId, epId) {
   return `${ORIGIN}/api/og?d=${encodeURIComponent(domainId)}&ep=${encodeURIComponent(epId)}&v=real3`;
 }
 
-async function publishToThreads(pkg, { domain, ep }, ledger, { force = false } = {}) {
+async function publishToThreads(pkg, { domain, ep, shareUrl }, ledger, { force = false } = {}) {
   const uid = process.env.THREADS_USER_ID?.trim();
   const token = process.env.THREADS_ACCESS_TOKEN?.trim();
   if (!uid || !token) return { status: "queued_web_intent", reason: "THREADS_ACCESS_TOKEN not configured" };
@@ -902,19 +889,18 @@ async function publishToThreads(pkg, { domain, ep }, ledger, { force = false } =
     return pJson.id;
   };
 
-  const thRoot = pkg.threads?.root || pkg.x.root.slice(0, 480);
-  const thReply = pkg.threads?.reply || pkg.x.reply;
+  // Always publish ONE single Threads post with the news brief link directly inside the main post body (zero self-replies!)
+  const thBody = ensureShareUrlInBody(pkg.threads?.root || pkg.x?.root || "", shareUrl).slice(0, 495);
   const imgUrl = await resolvePublicDiagramUrl(domain.id, ep.id);
 
   let rootId;
   let hasNativeImage = false;
   try {
-    rootId = await publishContainer({ media_type: "IMAGE", image_url: imgUrl, text: thRoot });
+    rootId = await publishContainer({ media_type: "IMAGE", image_url: imgUrl, text: thBody });
     hasNativeImage = true;
   } catch {
-    rootId = await publishContainer({ media_type: "TEXT", text: thRoot });
+    rootId = await publishContainer({ media_type: "TEXT", text: thBody });
   }
-  const replyId = await publishContainer({ media_type: "TEXT", text: thReply, reply_to_id: rootId });
   let url;
   try {
     const pr = await fetch(`https://graph.threads.net/v1.0/${rootId}?fields=permalink&access_token=${encodeURIComponent(token)}`, {
@@ -923,7 +909,7 @@ async function publishToThreads(pkg, { domain, ep }, ledger, { force = false } =
     const pj = await pr.json().catch(() => ({}));
     if (pr.ok && pj?.permalink) url = pj.permalink;
   } catch {}
-  return { status: "sent", rootId, replyId, hasNativeImage, ...(url ? { url } : {}) };
+  return { status: "sent", rootId, linkInBody: true, hasNativeImage, ...(url ? { url } : {}) };
 }
 
 // 5. Official Discord Webhook Rich Briefing Card
@@ -947,13 +933,13 @@ async function publishToDiscord(pkg, ledger) {
 }
 
 // 6. Official Telegram Bot API (Native sendPhoto with Real System Map PNG + Caption!)
-async function publishToTelegram(pkg, { domain, ep }, ledger, { force = false } = {}) {
+async function publishToTelegram(pkg, { domain, ep, shareUrl }, ledger, { force = false } = {}) {
   const token = process.env.TELEGRAM_BOT_TOKEN?.trim();
   const chatId = process.env.TELEGRAM_CHAT_ID?.trim();
   if (!token || !chatId) return { status: "not_configured" };
   if (!force && countRecentDeliveries(ledger, "telegram", 24) >= 6) return { status: "skipped_cap", reason: "24h cap (6) reached" };
 
-  const caption = `${pkg.x.root}\n\n${pkg.x.reply}`.slice(0, 1020);
+  const caption = ensureShareUrlInBody(pkg.threads?.root || pkg.x?.root || "", shareUrl).slice(0, 1020);
   let pngBuf = null;
   try {
     pngBuf = await renderOgPngBuffer(domain.id, ep.id);
@@ -990,28 +976,32 @@ async function publishToTelegram(pkg, { domain, ep }, ledger, { force = false } 
   return { status: "sent", messageId, ...(url ? { url } : {}) };
 }
 
-async function publishToMastodon(pkg) {
+async function publishToMastodon(pkg, { shareUrl }) {
   const inst = process.env.MASTODON_INSTANCE?.trim()?.replace(/\/$/, "");
   const token = process.env.MASTODON_ACCESS_TOKEN?.trim();
   if (!inst || !token) return { status: "not_configured" };
+  const status = ensureShareUrlInBody(pkg.threads?.root || pkg.x?.root || "", shareUrl).slice(0, 490);
   const r = await fetch(`${inst}/api/v1/statuses`, {
     method: "POST",
     headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
-    body: JSON.stringify({ status: `${pkg.x.root.slice(0, 380)}\n\n${pkg.x.reply}`, visibility: "public" }),
+    body: JSON.stringify({ status, visibility: "public" }),
     signal: AbortSignal.timeout(15000),
   });
   if (!r.ok) throw new Error(`Mastodon HTTP ${r.status}`);
-  return { status: "sent" };
+  return { status: "sent", linkInBody: true };
 }
 
 export function buildOneClickIntents(pkg, { shareUrl }) {
+  const xText = ensureShareUrlInBody(pkg.x?.root || "", shareUrl);
+  const bskyText = ensureShareUrlInBody(pkg.bluesky?.skeets?.[0] || xText, shareUrl);
+  const thText = ensureShareUrlInBody(pkg.threads?.root || xText, shareUrl);
+  const rdBody = ensureShareUrlInBody(pkg.reddit?.starterComment || "", shareUrl);
   return {
-    xRootIntent: `https://x.com/intent/tweet?text=${encodeURIComponent(pkg.x.root)}`,
-    xReplyIntent: `https://x.com/intent/tweet?text=${encodeURIComponent(pkg.x.reply)}`,
-    blueskyIntent: `https://bsky.app/intent/compose?text=${encodeURIComponent(pkg.bluesky.skeets[0])}`,
-    threadsIntent: `https://www.threads.net/intent/post?text=${encodeURIComponent(pkg.threads?.root || pkg.x.root.slice(0, 480))}`,
+    xRootIntent: `https://x.com/intent/tweet?text=${encodeURIComponent(xText)}`,
+    blueskyIntent: `https://bsky.app/intent/compose?text=${encodeURIComponent(bskyText)}`,
+    threadsIntent: `https://www.threads.net/intent/post?text=${encodeURIComponent(thText)}`,
     linkedinShare: `https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(shareUrl)}`,
-    redditSubmit: `https://www.reddit.com/r/${encodeURIComponent(pkg.reddit.subreddit)}/submit?url=${encodeURIComponent(pkg.reddit.linkUrl)}&title=${encodeURIComponent(pkg.reddit.title)}`,
+    redditSubmit: `https://www.reddit.com/r/${encodeURIComponent(pkg.reddit?.subreddit || "SideProject")}/submit?selftext=true&title=${encodeURIComponent(pkg.reddit?.title || "")}&text=${encodeURIComponent(rdBody)}`,
   };
 }
 
@@ -1020,7 +1010,7 @@ export async function dispatchClearedRecord(record, { ledger, dryRun = false, fo
   const shareUrl = `${ORIGIN}/share/${domainObj.id}/${ep.id}`;
   await ensureEpisodeDiagramPng(domainObj.id, ep.id).catch(() => null);
   const deliveries = {
-    reddit: { status: "human_only_quarantine", note: "Never auto-post to Reddit; use 1-click submit max 2-3x/week" },
+    reddit: { status: "human_only_quarantine", note: "Never auto-post to Reddit; use 1-click submit with link in post body" },
     hackernews: { status: "human_only_quarantine", note: "Official HN rules forbid automated submissions" },
   };
 
@@ -1028,13 +1018,13 @@ export async function dispatchClearedRecord(record, { ledger, dryRun = false, fo
     deliveries.dryRun = { status: "simulated" };
   } else {
     for (const [name, fn] of [
-      ["x", () => publishToX(pkg, ledger)],
+      ["x", () => publishToX(pkg, { shareUrl }, ledger)],
       ["bluesky", () => publishToBluesky(pkg, { domain: domainObj, ep, shareUrl }, ledger, { force: forceChannels })],
-      ["linkedin", () => publishToLinkedIn(pkg, { domain: domainObj, ep }, ledger, { force: forceChannels })],
-      ["threads", () => publishToThreads(pkg, { domain: domainObj, ep }, ledger, { force: forceChannels })],
+      ["linkedin", () => publishToLinkedIn(pkg, { domain: domainObj, ep, shareUrl }, ledger, { force: forceChannels })],
+      ["threads", () => publishToThreads(pkg, { domain: domainObj, ep, shareUrl }, ledger, { force: forceChannels })],
       ["discord", () => publishToDiscord(pkg, ledger)],
-      ["telegram", () => publishToTelegram(pkg, { domain: domainObj, ep }, ledger, { force: forceChannels })],
-      ["mastodon", () => publishToMastodon(pkg)],
+      ["telegram", () => publishToTelegram(pkg, { domain: domainObj, ep, shareUrl }, ledger, { force: forceChannels })],
+      ["mastodon", () => publishToMastodon(pkg, { shareUrl })],
     ]) {
       try {
         deliveries[name] = await fn();
