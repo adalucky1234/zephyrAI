@@ -1,0 +1,489 @@
+{
+  "headline": "TEEs and MPC: Why hardware might accidentally leak keys",
+  "scenes": [
+    {
+      "type": "system",
+      "title": "Hardware Assisted Threshold Signatures",
+      "narration": "Ava: Brian, I thought combining hardware shields and math would make us invincible, but apparently, the host system can still reach in and mess with things.\nBrian: It's a classic case of misaligned trust, Ava. People assume Trusted Execution Environments are magic boxes, but the host still controls the filesystem.\nAva: Right, so if the host rolls back a file, the math engine gets confused and leaks the private key. That sounds like a disaster.\nBrian: Exactly. You have to treat the hardware as just one layer, not a replacement for a solid cryptographic protocol.",
+      "i18n": {
+        "zh-CN": "Ava: Brian，我还以为把硬件防护和密码学结合起来就无敌了，结果主机居然还能在背后搞小动作。\nBrian: 这就是典型的信任错位。大家都觉得可信执行环境是魔术盒子，但别忘了，文件系统的控制权还在主机手里。\nAva: 对啊，要是主机偷偷回滚文件，密码算法引擎就会乱套，甚至把私钥泄露出去。这听起来太危险了。\nBrian: 可不是嘛。所以你得把硬件当作防御的一环，千万别觉得它能直接代替严密的加密协议。"
+      },
+      "hook": "Hardware-level security can inadvertently expose cryptographic secrets if the underlying protocol ignores host-side filesystem manipulation.",
+      "signals": [],
+      "layers": [
+        {
+          "id": "l1",
+          "label": "External Environment",
+          "boundary": false
+        },
+        {
+          "id": "l2",
+          "label": "Security Boundary",
+          "boundary": true
+        },
+        {
+          "id": "l3",
+          "label": "Computation Core",
+          "boundary": false
+        }
+      ],
+      "nodes": [
+        {
+          "id": "n1",
+          "layer": "l1",
+          "label": "Malicious Host",
+          "badge": "ADVERSARY",
+          "tone": "input",
+          "crux": false,
+          "plainName": "Host system control",
+          "plain": "The host machine managing the hardware environment performs filesystem actions.",
+          "intuition": "Think of a landlord who has a master key to your apartment; even if you lock the bedroom, they can access the hallway.",
+          "deep": "The malicious host leverages filesystem control to manipulate the state visible to the guest. By rolling back the filesystem, the host forces the Trusted Execution Environment back to a previous state. This enables replay attacks where discarded nonce shares are reused, potentially compromising the Threshold signature schemes integrity and systemic bioavailability of secure key material.",
+          "mechanism": "Host exerts control over the virtualized filesystem state.",
+          "constraint": "The host holds absolute authority over the persistent storage media."
+        },
+        {
+          "id": "n2",
+          "layer": "l2",
+          "label": "Attestation Gate",
+          "badge": "TRUST GATE",
+          "tone": "guard",
+          "crux": false,
+          "plainName": "Hardware identity check",
+          "plain": "The system verifies the hardware integrity before starting sensitive tasks.",
+          "intuition": "It is like showing your ID at the club; you prove who you are, but once inside, the bouncer cannot stop you from making bad decisions.",
+          "deep": "Attestation processes confirm that the Trusted Execution Environment is running authentic hardware. However, this gate only validates the initial environment configuration. It fails to account for runtime interactions where the host manipulates the execution context or filesystem, creating a gap in defense-in-depth protocols despite successful hardware verification.",
+          "mechanism": "Verifies hardware authenticity via cryptographic identity keys.",
+          "constraint": "Attestation does not protect against post-start filesystem rollbacks."
+        },
+        {
+          "id": "n3",
+          "layer": "l3",
+          "label": "MPC Core",
+          "badge": "CRYPTO",
+          "tone": "core",
+          "crux": true,
+          "plainName": "Cryptographic signature logic",
+          "plain": "Multiple parties compute a function without sharing their private inputs.",
+          "intuition": "Think of a secret voting process where everyone contributes a part, but no single person ever sees the whole final count.",
+          "deep": "Threshold signature schemes distribute secret shares across multiple nodes. The core computation relies on secure nonce generation and disposal to prevent leakage. When the MPC protocol assumes the environment is static, it neglects the heterogeneity of host responses, leading to nonce reuse vulnerabilities that expose the private key share.",
+          "mechanism": "Computes partial signatures using distributed private inputs.",
+          "constraint": "The protocol requires strict nonce disposal for security."
+        },
+        {
+          "id": "n4",
+          "layer": "l3",
+          "label": "Nonce State",
+          "badge": "ASSET",
+          "tone": "outcome",
+          "crux": false,
+          "plainName": "Secret usage tracker",
+          "plain": "A file that tracks which nonce shares have been used.",
+          "intuition": "Like using a one-time pad; once you use a page, you must burn it so you never use it again.",
+          "deep": "The nonce state file tracks the current index of used secrets. During execution, the signer updates this file after a signing operation. Failure to protect this persistent state from host-initiated rollback allows the signer to reuse an old nonce. This repeat action exposes the private key share, invalidating the multi-party computation security model.",
+          "mechanism": "Prevents replay by tracking used cryptographic secrets.",
+          "constraint": "Filesystem rollbacks reset the state to a prior index."
+        },
+        {
+          "id": "n5",
+          "layer": "l3",
+          "label": "Signer Output",
+          "badge": "ASSET",
+          "tone": "outcome",
+          "crux": false,
+          "plainName": "Final digital signature",
+          "plain": "The combined result produced by the group of signers.",
+          "intuition": "The final product of the secret meeting, which is safe only if the previous steps were clean.",
+          "deep": "The Signer Output represents the partial signature generated through Threshold signature schemes. If the underlying Nonce State is compromised, the signature itself may leak information about the private key share. Practitioners must ensure that the output process binds signatures to verified identities rather than just the hardware platform.",
+          "mechanism": "Produces partial signatures for final assembly.",
+          "constraint": "Signatures depend on the integrity of the Nonce State."
+        },
+        {
+          "id": "n6",
+          "layer": "l3",
+          "label": "Key Storage",
+          "badge": "ASSET",
+          "tone": "outcome",
+          "crux": false,
+          "plainName": "Secret private key",
+          "plain": "The master key share held by the node.",
+          "intuition": "The crown jewel inside the safe that must never be revealed.",
+          "deep": "Key Storage houses the private key share in protected memory. While the Trusted Execution Environment aims to isolate this key, the vulnerability in the Nonce State management provides an indirect path to extraction. Security relies on the combined strength of hardware isolation and protocol-level nonce management.",
+          "mechanism": "Securely holds the private key share.",
+          "constraint": "Keys must not be exported outside the isolated enclave."
+        }
+      ],
+      "edges": [
+        {
+          "from": "n1",
+          "to": "n2",
+          "label": "bypass",
+          "effect": "flow"
+        },
+        {
+          "from": "n2",
+          "to": "n3",
+          "label": "attests",
+          "effect": "flow"
+        },
+        {
+          "from": "n3",
+          "to": "n4",
+          "label": "updates",
+          "effect": "flow"
+        },
+        {
+          "from": "n1",
+          "to": "n4",
+          "label": "rollback",
+          "effect": "fault"
+        },
+        {
+          "from": "n4",
+          "to": "n3",
+          "label": "reuse",
+          "effect": "fault"
+        },
+        {
+          "from": "n3",
+          "to": "n5",
+          "label": "writes",
+          "effect": "flow"
+        },
+        {
+          "from": "n3",
+          "to": "n6",
+          "label": "references",
+          "effect": "flow"
+        },
+        {
+          "from": "n5",
+          "to": "n6",
+          "label": "drives",
+          "effect": "flow"
+        }
+      ],
+      "flow": [
+        "n1",
+        "n2",
+        "n3",
+        "n4",
+        "n3",
+        "n5",
+        "n6"
+      ],
+      "explain": {
+        "oneLine": "Using hardware enclaves to host multi-party signatures fails if you do not protect your state files from the host machine.",
+        "analogy": "Think of a secret meeting where you keep a log of used code words; if the host can rewind the log, you accidentally repeat a code and expose the secret.",
+        "flowSummary": "The system begins when a Malicious Host provides a simulated environment to an MPC Core. While Attestation verifies the hardware, the host retains control over the filesystem, leading to Nonce State rollbacks that compromise Cryptographic signature logic and leak the Key Storage.",
+        "flowPhases": [
+          {
+            "title": "Establishing the Trusted Boundary",
+            "nodeIds": [
+              "n1",
+              "n2"
+            ],
+            "detail": "The Malicious Host initializes the environment while the Attestation Gate performs initial verification. Although the gate confirms hardware legitimacy, it is blind to runtime filesystem manipulation. This phase relies on the Attestation Gate to provide a sense of security, ignoring the systemic bioavailability of the host's control."
+          },
+          {
+            "title": "MPC Core Operational Loop",
+            "nodeIds": [
+              "n3",
+              "n4"
+            ],
+            "detail": "The MPC Core manages the Nonce State to ensure secure signatures. Here, the Malicious Host's ability to trigger filesystem rollbacks causes the Nonce State to revert. This breakdown in the Threshold signature schemes mechanism allows for nonce reuse, effectively poisoning the Cryptographic signature logic."
+          },
+          {
+            "title": "Secret Key Exposure",
+            "nodeIds": [
+              "n5",
+              "n6"
+            ],
+            "detail": "Downstream execution relies on the compromised Signer Output to generate signatures. Because the core was misled by stale state, the Key Storage becomes exposed to analysis. This final stage demonstrates how hardware-level protections cannot prevent protocol-level failures caused by external environment manipulation."
+          }
+        ],
+        "whyCare": "If your distributed system uses hardware enclaves, you might be accidentally broadcasting your private keys through simple file management errors."
+      },
+      "glossary": [
+        {
+          "term": "Threshold signature schemes",
+          "def": "Cryptographic protocols allowing multiple parties to sign data without any individual node possessing the full key.",
+          "aka": [
+            "tss"
+          ]
+        },
+        {
+          "term": "Trusted Execution Environment",
+          "def": "A hardware-isolated area in a processor that protects code and data from the main operating system.",
+          "aka": [
+            "tee"
+          ]
+        },
+        {
+          "term": "Attestation",
+          "def": "A process where hardware proves its identity and security configuration to a remote party.",
+          "aka": [
+            "attest"
+          ]
+        },
+        {
+          "term": "Nonce",
+          "def": "A unique, random, or pseudo-random value used in cryptographic protocols to prevent replay attacks.",
+          "aka": [
+            "number used once"
+          ]
+        },
+        {
+          "term": "Multi-party computation",
+          "def": "Technique allowing multiple entities to jointly compute a function while keeping inputs private.",
+          "aka": [
+            "mpc"
+          ]
+        },
+        {
+          "term": "Systemic bioavailability",
+          "def": "The degree to which a system's internal secrets or resources are accessible or exploitable by external actors.",
+          "aka": [
+            "sba"
+          ]
+        },
+        {
+          "term": "Nonce reuse",
+          "def": "An error where an old, used nonce is repeated, which often leads to total key compromise in signatures.",
+          "aka": [
+            "nonce replay"
+          ]
+        },
+        {
+          "term": "Filesystem rollback",
+          "def": "The act of returning a storage state to a previous version, erasing recent updates or status changes.",
+          "aka": [
+            "snapshot reversion"
+          ]
+        },
+        {
+          "term": "Heterogeneity",
+          "def": "The diversity of environments, such as different host behaviors or system states, that an algorithm must handle.",
+          "aka": [
+            "non-uniformity"
+          ]
+        },
+        {
+          "term": "Signer Output",
+          "def": "The resulting data from a single participant in a multi-party signature protocol.",
+          "aka": [
+            "partial signature"
+          ]
+        },
+        {
+          "term": "Key Storage",
+          "def": "The secure memory region within an enclave meant to hold secret cryptographic material.",
+          "aka": [
+            "key enclave"
+          ]
+        },
+        {
+          "term": "Defense-in-depth",
+          "def": "The strategy of using multiple, overlapping security layers to protect an asset.",
+          "aka": [
+            "did"
+          ]
+        },
+        {
+          "term": "Cryptographic signature logic",
+          "def": "The set of mathematical rules governing how digital signatures are constructed from keys and data.",
+          "aka": [
+            "signing engine"
+          ]
+        },
+        {
+          "term": "Nonce State",
+          "def": "A persistent file tracking used secrets; critical for ensuring each nonce is unique.",
+          "aka": [
+            "state tracking file"
+          ]
+        }
+      ],
+      "stress": {
+        "label": "What if the host reverts the storage?",
+        "targetNode": "n4",
+        "path": [
+          "n1",
+          "n4",
+          "n3"
+        ],
+        "outcome": "exposed",
+        "detail": "The host triggers a rollback on the state file. The computation engine then reuses an expired nonce, revealing the key."
+      }
+    },
+    {
+      "type": "crux",
+      "title": "Is the TEE really protecting the secret?",
+      "narration": "Ava: So Brian, does this mean hardware enclaves are useless for MPC protocols if the host is malicious?\nBrian: Not useless, just limited. The TEE handles code integrity, but it completely ignores the storage context that the host controls.\nAva: I see, so it's like a locked door that doesn't stop someone from just replacing the entire house behind you.\nBrian: Exactly. You still need to verify your state and bind it to the hardware, or the math doesn't matter.",
+      "i18n": {
+        "zh-CN": "Ava: 所以 Brian，如果主机是恶意的，那硬件隔离对多方计算协议来说是不是就没用了？\nBrian: 倒也不是没用，只是有局限性。可信执行环境能管代码完整性，但完全不管主机控制的存储上下文。\nAva: 我明白了，就像一扇锁住的门，但拦不住别人把身后的整栋房子给换了。\nBrian: 没错。你还是得验证状态并把它和硬件绑定，否则光靠数学本身救不了你。"
+      },
+      "verdict": {
+        "level": "promising",
+        "stage": 2,
+        "headline": "Hardware helps, but it won't fix your protocol flaws.",
+        "why": "Hardware isolation protects logic but cannot prevent simple filesystem rollback attacks."
+      },
+      "maturity": {
+        "rungs": [
+          "1 · Math Theory",
+          "2 · Lab PoC",
+          "3 · Weaponized Exploit",
+          "4 · Active Wild CVE",
+          "5 · Patched / Standard"
+        ],
+        "activeRung": 2,
+        "evidenceNote": "Expert audit analysis of TEE and MPC integration pitfalls."
+      },
+      "claimCheck": {
+        "claim": "Combining TEEs with MPC guarantees secure computation.",
+        "shown": "Audit documentation highlighting specific replay attack vectors in common TEE-MPC deployments.",
+        "missing": "Standardized, hardened library implementations that account for host-side filesystem manipulation."
+      },
+      "watch": {
+        "up": "A major library releases a version that cryptographically binds the state file to the TEE identity.",
+        "down": "A real-world exploit emerges using filesystem rollback to extract live threshold keys."
+      },
+      "caveat": "The reliance on host-side filesystem services is a fundamental weakness in most enclave implementations."
+    },
+    {
+      "type": "advantage",
+      "title": "What this means for you",
+      "narration": "Ava: So what should engineers actually do differently? Just stop using hardware enclaves for everything?\nBrian: No, treat the hardware as an extra layer but design the protocol to survive a lying host.\nAva: So, assume the filesystem is corrupt, and build defenses that check the state before acting.\nBrian: Exactly. You need proof of state, not just proof of hardware, to stop the rollback.",
+      "i18n": {
+        "zh-CN": "Ava: 那工程师到底该怎么做呢？直接别用硬件隔离了？\nBrian: 别啊，把硬件当作辅助层，但协议设计得能扛得住恶意主机。\nAva: 明白了，假设文件系统是坏的，在执行前先做校验。\nBrian: 对，要的是状态证明，不仅是硬件证明，这样才能防住回滚。"
+      },
+      "actionability": "watchlist",
+      "directions": [
+        {
+          "persona": "01 · CISO & Threat Lead",
+          "oldWay": {
+            "headline": "Hardware-only trust",
+            "steps": [
+              "Enable TEE mode",
+              "Trust hardware attestation",
+              "Audit enclave code"
+            ],
+            "friction": "Ignores the host environment risks, creating a false sense of absolute security."
+          },
+          "newWay": {
+            "headline": "Defense-in-depth protocols",
+            "steps": [
+              "Threat model the host",
+              "Verify state bindings",
+              "Use robust logging"
+            ],
+            "delta": "Ensures security even if the hardware isolation environment is compromised by the host."
+          },
+          "diffExplainer": "Focusing only on the hardware is like locking a safe without checking who holds the building keys. You must verify the state integrity, not just the hardware enclave.",
+          "blueprint": {
+            "move": "Demand proof that state files are cryptographically bound to the enclave's unique hardware identity during every transaction.",
+            "metric": "Number of state-bind failures detected.",
+            "guardrail": "Apply when: Using TEEs for MPC · Skip/Watch out when: Relying on generic host storage."
+          }
+        },
+        {
+          "persona": "02 · AppSec & Detection",
+          "oldWay": {
+            "headline": "Assuming enclave safety",
+            "steps": [
+              "Deploy enclave apps",
+              "Ignore host storage",
+              "Check hardware status"
+            ],
+            "friction": "Misses logical attacks where state reversion happens outside the enclave."
+          },
+          "newWay": {
+            "headline": "State-aware monitoring",
+            "steps": [
+              "Watch state access",
+              "Alert on file changes",
+              "Log state versioning"
+            ],
+            "delta": "Increases detection of host-side manipulation of sensitive persistent data files."
+          },
+          "diffExplainer": "The enclave is a secure vault, but it has a window to the host's filesystem. Watch that window for signs of tampering.",
+          "blueprint": {
+            "move": "Monitor filesystem access logs for unexpected reverts or repeated nonce reads from the state file.",
+            "metric": "Filesystem rollback attempts.",
+            "guardrail": "Apply when: Building MPC nodes · Skip/Watch out when: Using non-persistent state."
+          }
+        },
+        {
+          "persona": "03 · Infra Maintainer",
+          "oldWay": {
+            "headline": "Simplistic backup routines",
+            "steps": [
+              "Back up entire drive",
+              "Restore on failure",
+              "Ignore security state"
+            ],
+            "friction": "Standard backups cause security leaks by rolling back secure state files."
+          },
+          "newWay": {
+            "headline": "Secure state management",
+            "steps": [
+              "Exclude state from back",
+              "Verify nonce sequence",
+              "Isolate state drives"
+            ],
+            "delta": "Prevents accidental or malicious key exposure caused by routine data restoration."
+          },
+          "diffExplainer": "Backing up the state file as a flat file is dangerous. You are essentially providing a roadmap for the attacker to reuse keys.",
+          "blueprint": {
+            "move": "Implement versioning checks in the application code so the enclave refuses to load an older state than the current one.",
+            "metric": "Sequence consistency errors.",
+            "guardrail": "Apply when: Managing TEE deployments · Skip/Watch out when: Using basic block backups."
+          }
+        }
+      ],
+      "tldr": "Hardware isolation is not a substitute for protocol design; always treat the underlying host filesystem as untrusted."
+    }
+  ],
+  "faq": [
+    {
+      "q": "Why is the host system a risk to TEE-based MPC?",
+      "a": "Because the host manages the filesystem, it can revert the environment to a previous state, which causes cryptographic protocols to reuse secret values (nonces) and leak keys."
+    },
+    {
+      "q": "Is the attestation gate sufficient for security?",
+      "a": "No, attestation only verifies the hardware's initial integrity; it does not protect the system from subsequent host-initiated filesystem manipulation during operation."
+    },
+    {
+      "q": "What is the biggest limitation of this approach?",
+      "a": "The current reliance on host-provided storage services means that most TEE implementations are fundamentally vulnerable to state-manipulation attacks."
+    },
+    {
+      "q": "What is the next milestone for secure MPC on TEEs?",
+      "a": "Industry adoption of protocols that cryptographically bind local state files to the hardware's unique enclave identity."
+    }
+  ],
+  "quality": {
+    "score": 97,
+    "scoreBefore": 97,
+    "revised": false,
+    "steps": [],
+    "errors": [],
+    "warnings": [
+      "map.badge-repeat",
+      "voice.contractions",
+      "voice.contractions"
+    ]
+  },
+  "id": "2026-12-26T13-50",
+  "generatedAt": "2026-12-26T13:50:13.314Z",
+  "domain": "cybersecurity",
+  "source": {
+    "title": "Don't let TEEs break your MPC — Trail of Bits",
+    "url": "https://blog.trailofbits.com/2026/09/25/dont-let-tees-break-your-mpc/"
+  },
+  "image": "episodes/cybersecurity/img/dyn-2026-12-26T13-50.jpg",
+  "imageRemote": "https://live.staticflickr.com/2012/2470869719_c61999ce1c_b.jpg",
+  "imageSourceId": "openverse:686d82b0-9d8c-40e3-b288-907c1e8b7eef",
+  "imageAlt": "Openverse (IMG_1774)"
+}

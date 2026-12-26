@@ -1,39 +1,29 @@
 {
-  "headline": "Attackers Exploit Coinbase Flaw to Steal $85 Million",
+  "headline": "TEEs and MPC: Why hardware might accidentally leak keys",
   "scenes": [
     {
       "type": "system",
-      "title": "Application Logic Bypass Architecture",
-      "narration": "Ava: Most people assume a major exchange doesn't get breached without hyper-complex zero-days or stolen master keys.\nBrian: Right, but this massive incident went down because a surprisingly basic software flaw in their validation pipeline let unauthorized withdrawal requests bypass the core security boundary.\nAva: A subtle flaw in the transaction logic let attackers loop requests <breath> and drain eighty-five million dollars straight into private wallets before defenses tripped.\nBrian: It really proves that even world-class cryptographic defense crumbles if the underlying software logic doesn't lock the front door properly.",
+      "title": "Hardware Assisted Threshold Signatures",
+      "narration": "Ava: Brian, I thought combining hardware shields and math would make us invincible, but apparently, the host system can still reach in and mess with things.\nBrian: It's a classic case of misaligned trust, Ava. People assume Trusted Execution Environments are magic boxes, but the host still controls the filesystem.\nAva: Right, so if the host rolls back a file, the math engine gets confused and leaks the private key. That sounds like a disaster.\nBrian: Exactly. You have to treat the hardware as just one layer, not a replacement for a solid cryptographic protocol.",
       "i18n": {
-        "zh-CN": "Ava: 很多人都觉得，大交易所被黑肯定是因为那种超级复杂的 0-day 漏洞或者偷了主密钥。\nBrian: 对啊，但这次惊天大案其实就是因为验证流程里有个特别基础的软件漏洞，直接让未授权的提现请求绕过了核心安全防线。\nAva: 交易逻辑里一个不起眼的小漏洞，就让黑客能循环发送请求 <short pause>，在防御系统反应过来之前，直接把八千五百万美金卷进自己钱包了。\nBrian: 这真的说明，要是底层软件逻辑连前门都没锁好，再顶级的密码学防御也得崩。"
+        "zh-CN": "Ava: Brian，我还以为把硬件防护和密码学结合起来就无敌了，结果主机居然还能在背后搞小动作。\nBrian: 这就是典型的信任错位。大家都觉得可信执行环境是魔术盒子，但别忘了，文件系统的控制权还在主机手里。\nAva: 对啊，要是主机偷偷回滚文件，密码算法引擎就会乱套，甚至把私钥泄露出去。这听起来太危险了。\nBrian: 可不是嘛。所以你得把硬件当作防御的一环，千万别觉得它能直接代替严密的加密协议。"
       },
-      "hook": "A critical software flaw in transaction logic allowed unauthorized access, resulting in eighty-five million dollars stolen.",
-      "signals": [
-        {
-          "value": "$85 million",
-          "label": "capital stolen in exploit"
-        }
-      ],
+      "hook": "Hardware-level security can inadvertently expose cryptographic secrets if the underlying protocol ignores host-side filesystem manipulation.",
+      "signals": [],
       "layers": [
         {
           "id": "l1",
-          "label": "Adversary & Surface",
+          "label": "External Environment",
           "boundary": false
         },
         {
           "id": "l2",
-          "label": "Trust Boundary Gate",
+          "label": "Security Boundary",
           "boundary": true
         },
         {
           "id": "l3",
-          "label": "Execution / Crypto Core",
-          "boundary": false
-        },
-        {
-          "id": "l4",
-          "label": "Protected Assets",
+          "label": "Computation Core",
           "boundary": false
         }
       ],
@@ -41,124 +31,136 @@
         {
           "id": "n1",
           "layer": "l1",
-          "label": "Malicious Request",
+          "label": "Malicious Host",
           "badge": "ADVERSARY",
           "tone": "input",
           "crux": false,
-          "plainName": "crafted API call",
-          "plain": "Attacker crafts malicious transaction payload designed to target exchange balance checking endpoints.",
-          "intuition": "Think of this like sending a specially formatted envelope through the front mail slot.",
-          "deep": "Attackers systematically probe public API endpoint pathways to identify structural inconsistencies in transaction validation logic. By supplying malformed parameters, untrusted inputs bypass early payload inspection boundaries without alerting network monitoring tools. This lets bad actors reach internal verification handlers undetected.",
-          "mechanism": "Generates malformed transaction parameters to trigger unintended code execution flows.",
-          "constraint": "Requires network accessibility to public API ingestion nodes."
+          "plainName": "Host system control",
+          "plain": "The host machine managing the hardware environment performs filesystem actions.",
+          "intuition": "Think of a landlord who has a master key to your apartment; even if you lock the bedroom, they can access the hallway.",
+          "deep": "The malicious host leverages filesystem control to manipulate the state visible to the guest. By rolling back the filesystem, the host forces the Trusted Execution Environment back to a previous state. This enables replay attacks where discarded nonce shares are reused, potentially compromising the Threshold signature schemes integrity and systemic bioavailability of secure key material.",
+          "mechanism": "Host exerts control over the virtualized filesystem state.",
+          "constraint": "The host holds absolute authority over the persistent storage media."
         },
         {
           "id": "n2",
-          "layer": "l1",
-          "label": "API Endpoint Surface",
-          "badge": "SURFACE",
-          "tone": "core",
+          "layer": "l2",
+          "label": "Attestation Gate",
+          "badge": "TRUST GATE",
+          "tone": "guard",
           "crux": false,
-          "plainName": "exchange gateway",
-          "plain": "The public entrance receiving incoming API withdrawal requests.",
-          "intuition": "Think of this like the front desk of a bank accepting withdrawal slips.",
-          "deep": "The public API endpoint functions as the main gateway receiving client transaction calls. Incoming request bodies are queued and routed directly into internal application modules without pre-filtering. Consequently, unverified transaction payloads pass into deep processing layers where application state decisions occur.",
-          "mechanism": "Routes external network requests to internal business logic handlers.",
-          "constraint": "Must maintain open access for legitimate user transaction traffic."
+          "plainName": "Hardware identity check",
+          "plain": "The system verifies the hardware integrity before starting sensitive tasks.",
+          "intuition": "It is like showing your ID at the club; you prove who you are, but once inside, the bouncer cannot stop you from making bad decisions.",
+          "deep": "Attestation processes confirm that the Trusted Execution Environment is running authentic hardware. However, this gate only validates the initial environment configuration. It fails to account for runtime interactions where the host manipulates the execution context or filesystem, creating a gap in defense-in-depth protocols despite successful hardware verification.",
+          "mechanism": "Verifies hardware authenticity via cryptographic identity keys.",
+          "constraint": "Attestation does not protect against post-start filesystem rollbacks."
         },
         {
           "id": "n3",
-          "layer": "l2",
-          "label": "Validation Bypass",
-          "badge": "TRUST GATE",
-          "tone": "lever",
+          "layer": "l3",
+          "label": "MPC Core",
+          "badge": "CRYPTO",
+          "tone": "core",
           "crux": true,
-          "plainName": "flawed logic gate",
-          "plain": "A flaw in code logic allows unauthorized requests to pass security checks.",
-          "intuition": "Think of a security guard checking tickets who accidentally steps aside for forged badges.",
-          "deep": "A fundamental flaw in application logic fails to validate session state boundaries during incoming requests. When edge cases trigger unhandled execution paths, internal permission checks yield false positive validation signals. This enables unauthenticated operations to breach the core trust boundary effortlessly.",
-          "mechanism": "Evaluates invalid request conditions to true due to unhandled conditional edge cases.",
-          "constraint": "Fails to enforce strict state checks during concurrent call floods."
+          "plainName": "Cryptographic signature logic",
+          "plain": "Multiple parties compute a function without sharing their private inputs.",
+          "intuition": "Think of a secret voting process where everyone contributes a part, but no single person ever sees the whole final count.",
+          "deep": "Threshold signature schemes distribute secret shares across multiple nodes. The core computation relies on secure nonce generation and disposal to prevent leakage. When the MPC protocol assumes the environment is static, it neglects the heterogeneity of host responses, leading to nonce reuse vulnerabilities that expose the private key share.",
+          "mechanism": "Computes partial signatures using distributed private inputs.",
+          "constraint": "The protocol requires strict nonce disposal for security."
         },
         {
           "id": "n4",
-          "layer": "l2",
-          "label": "State Verification",
-          "badge": "DETECTOR",
-          "tone": "guard",
+          "layer": "l3",
+          "label": "Nonce State",
+          "badge": "ASSET",
+          "tone": "outcome",
           "crux": false,
-          "plainName": "balance check guard",
-          "plain": "Guard module meant to verify ledger balances before approval.",
-          "intuition": "Think of an automated ledger clerk that double-checks account balance numbers.",
-          "deep": "The state verification module is designed to confirm account balance reserves prior to payout execution. However, logic flaws and potential race condition timing gaps prevent real-time ledger updates. As a result, the guard fails to halt unauthorized withdrawal attempts before transaction approval.",
-          "mechanism": "Queries user state balances to prevent negative balance execution.",
-          "constraint": "Susceptible to race condition delays during high-volume batch calls."
+          "plainName": "Secret usage tracker",
+          "plain": "A file that tracks which nonce shares have been used.",
+          "intuition": "Like using a one-time pad; once you use a page, you must burn it so you never use it again.",
+          "deep": "The nonce state file tracks the current index of used secrets. During execution, the signer updates this file after a signing operation. Failure to protect this persistent state from host-initiated rollback allows the signer to reuse an old nonce. This repeat action exposes the private key share, invalidating the multi-party computation security model.",
+          "mechanism": "Prevents replay by tracking used cryptographic secrets.",
+          "constraint": "Filesystem rollbacks reset the state to a prior index."
         },
         {
           "id": "n5",
           "layer": "l3",
-          "label": "Transaction Execution",
-          "badge": "CRYPTO",
-          "tone": "core",
-          "crux": false,
-          "plainName": "settlement engine",
-          "plain": "Core module that signs and broadcasts fund transfer transactions.",
-          "intuition": "Think of the automated vault dispenser releasing money to the counter.",
-          "deep": "The settlement engine processes incoming approval signals and issues cryptographic signatures to finalize fund transfers. Because it relies entirely on upstream validation gates, the engine cannot independently detect downstream state corruption. It blindly broadcasts atomic transaction payouts directly to destination addresses.",
-          "mechanism": "Applies cryptographic signatures to approve withdrawal payloads.",
-          "constraint": "Executes blindly once upstream validation gates emit valid approval signals."
-        },
-        {
-          "id": "n6",
-          "layer": "l4",
-          "label": "Hot Wallet Reserve",
+          "label": "Signer Output",
           "badge": "ASSET",
           "tone": "outcome",
           "crux": false,
-          "plainName": "exchange reserves",
-          "plain": "Online cryptocurrency reserves holding active exchange funds.",
-          "intuition": "Think of the cash drawer at the front desk being drained.",
-          "deep": "Online hot wallet reserves store active exchange funds to provide liquidity for rapid withdrawal processing. When improper validation signals reach the settlement pipeline, automated withdrawal loops rapidly drain these reserves. The result is an irreversible asset loss directly from connected exchange funds.",
-          "mechanism": "Stores liquidity required for fast user withdrawal processing.",
-          "constraint": "Maintains connected keys vulnerable to rapid automated draining."
+          "plainName": "Final digital signature",
+          "plain": "The combined result produced by the group of signers.",
+          "intuition": "The final product of the secret meeting, which is safe only if the previous steps were clean.",
+          "deep": "The Signer Output represents the partial signature generated through Threshold signature schemes. If the underlying Nonce State is compromised, the signature itself may leak information about the private key share. Practitioners must ensure that the output process binds signatures to verified identities rather than just the hardware platform.",
+          "mechanism": "Produces partial signatures for final assembly.",
+          "constraint": "Signatures depend on the integrity of the Nonce State."
+        },
+        {
+          "id": "n6",
+          "layer": "l3",
+          "label": "Key Storage",
+          "badge": "ASSET",
+          "tone": "outcome",
+          "crux": false,
+          "plainName": "Secret private key",
+          "plain": "The master key share held by the node.",
+          "intuition": "The crown jewel inside the safe that must never be revealed.",
+          "deep": "Key Storage houses the private key share in protected memory. While the Trusted Execution Environment aims to isolate this key, the vulnerability in the Nonce State management provides an indirect path to extraction. Security relies on the combined strength of hardware isolation and protocol-level nonce management.",
+          "mechanism": "Securely holds the private key share.",
+          "constraint": "Keys must not be exported outside the isolated enclave."
         }
       ],
       "edges": [
         {
           "from": "n1",
           "to": "n2",
-          "label": "submits request",
+          "label": "bypass",
           "effect": "flow"
         },
         {
           "from": "n2",
           "to": "n3",
-          "label": "forwards payload",
+          "label": "attests",
           "effect": "flow"
         },
         {
           "from": "n3",
           "to": "n4",
-          "label": "bypasses check",
+          "label": "updates",
+          "effect": "flow"
+        },
+        {
+          "from": "n1",
+          "to": "n4",
+          "label": "rollback",
           "effect": "fault"
         },
         {
           "from": "n4",
-          "to": "n5",
-          "label": "signals approval",
-          "effect": "flow"
-        },
-        {
-          "from": "n5",
-          "to": "n6",
-          "label": "drains funds",
+          "to": "n3",
+          "label": "reuse",
           "effect": "fault"
         },
         {
           "from": "n3",
           "to": "n5",
-          "label": "cascades",
-          "effect": "fault"
+          "label": "writes",
+          "effect": "flow"
+        },
+        {
+          "from": "n3",
+          "to": "n6",
+          "label": "references",
+          "effect": "flow"
+        },
+        {
+          "from": "n5",
+          "to": "n6",
+          "label": "drives",
+          "effect": "flow"
         }
       ],
       "flow": [
@@ -166,164 +168,166 @@
         "n2",
         "n3",
         "n4",
+        "n3",
         "n5",
         "n6"
       ],
       "explain": {
-        "oneLine": "A software flaw in transaction validation let attackers bypass checks and steal eighty-five million dollars.",
-        "analogy": "Think of it like a bank vault with a digital keypad where typing a specific error code opens the door without checking the master PIN.",
-        "flowSummary": "Attackers submit crafted calls to the exchange API endpoint, exploiting a logic flaw in transaction validation to bypass state verification and trigger an unauthorized withdrawal from hot wallet reserves.",
+        "oneLine": "Using hardware enclaves to host multi-party signatures fails if you do not protect your state files from the host machine.",
+        "analogy": "Think of a secret meeting where you keep a log of used code words; if the host can rewind the log, you accidentally repeat a code and expose the secret.",
+        "flowSummary": "The system begins when a Malicious Host provides a simulated environment to an MPC Core. While Attestation verifies the hardware, the host retains control over the filesystem, leading to Nonce State rollbacks that compromise Cryptographic signature logic and leak the Key Storage.",
         "flowPhases": [
           {
-            "title": "Infiltrating through public API surface",
+            "title": "Establishing the Trusted Boundary",
             "nodeIds": [
               "n1",
               "n2"
             ],
-            "detail": "An attacker crafts a malicious request aimed directly at a public API endpoint. Instead of relying on a zero-day vulnerability, the incoming traffic passes through initial network controls without triggering payload inspection alarms."
+            "detail": "The Malicious Host initializes the environment while the Attestation Gate performs initial verification. Although the gate confirms hardware legitimacy, it is blind to runtime filesystem manipulation. This phase relies on the Attestation Gate to provide a sense of security, ignoring the systemic bioavailability of the host's control."
           },
           {
-            "title": "Bypassing validation trust gate",
+            "title": "MPC Core Operational Loop",
             "nodeIds": [
               "n3",
               "n4"
             ],
-            "detail": "The incoming request hits the central trust boundary where transaction validation should occur. A severe logic flaw in the verification code bypasses the state verification guard, allowing unchecked operations to proceed without proper state checks."
+            "detail": "The MPC Core manages the Nonce State to ensure secure signatures. Here, the Malicious Host's ability to trigger filesystem rollbacks causes the Nonce State to revert. This breakdown in the Threshold signature schemes mechanism allows for nonce reuse, effectively poisoning the Cryptographic signature logic."
           },
           {
-            "title": "Executing drain on hot wallet reserves",
+            "title": "Secret Key Exposure",
             "nodeIds": [
               "n5",
               "n6"
             ],
-            "detail": "Once past the guard, the request reaches the settlement engine which processes the order as legitimate. This triggers an unauthorized withdrawal from the hot wallet, draining funds directly to attacker addresses."
+            "detail": "Downstream execution relies on the compromised Signer Output to generate signatures. Because the core was misled by stale state, the Key Storage becomes exposed to analysis. This final stage demonstrates how hardware-level protections cannot prevent protocol-level failures caused by external environment manipulation."
           }
         ],
-        "whyCare": "Application logic flaws can bypass standard network defenses and instantly drain digital asset reserves."
+        "whyCare": "If your distributed system uses hardware enclaves, you might be accidentally broadcasting your private keys through simple file management errors."
       },
       "glossary": [
         {
-          "term": "API endpoint",
-          "def": "A public programmatic interface point where client applications send data requests to server systems.",
+          "term": "Threshold signature schemes",
+          "def": "Cryptographic protocols allowing multiple parties to sign data without any individual node possessing the full key.",
           "aka": [
-            "API endpoints",
-            "gateway endpoint"
+            "tss"
           ]
         },
         {
-          "term": "transaction validation",
-          "def": "The logical verification process checking if a user request satisfies business rules and account balances.",
+          "term": "Trusted Execution Environment",
+          "def": "A hardware-isolated area in a processor that protects code and data from the main operating system.",
           "aka": [
-            "validation check",
-            "validation logic"
+            "tee"
           ]
         },
         {
-          "term": "logic flaw",
-          "def": "A bug in software design where application logic leads to unintended security bypasses.",
+          "term": "Attestation",
+          "def": "A process where hardware proves its identity and security configuration to a remote party.",
           "aka": [
-            "logical bug",
-            "software flaw"
+            "attest"
           ]
         },
         {
-          "term": "state verification",
-          "def": "The system check ensuring current stored data state matches valid operational pre-conditions.",
+          "term": "Nonce",
+          "def": "A unique, random, or pseudo-random value used in cryptographic protocols to prevent replay attacks.",
           "aka": [
-            "state checks",
-            "atomic state verification"
+            "number used once"
           ]
         },
         {
-          "term": "trust boundary",
-          "def": "The dividing line separating untrusted external inputs from trusted internal processing modules.",
+          "term": "Multi-party computation",
+          "def": "Technique allowing multiple entities to jointly compute a function while keeping inputs private.",
           "aka": [
-            "security boundary"
+            "mpc"
           ]
         },
         {
-          "term": "unauthorized withdrawal",
-          "def": "A payout of funds initiated without authentic ownership permission or sufficient balance.",
+          "term": "Systemic bioavailability",
+          "def": "The degree to which a system's internal secrets or resources are accessible or exploitable by external actors.",
           "aka": [
-            "unauthorized request"
+            "sba"
           ]
         },
         {
-          "term": "hot wallet",
-          "def": "An online connected cryptocurrency wallet maintained by exchanges for immediate payout processing.",
+          "term": "Nonce reuse",
+          "def": "An error where an old, used nonce is repeated, which often leads to total key compromise in signatures.",
           "aka": [
-            "hot wallet reserves",
-            "hot wallet reserve"
+            "nonce replay"
           ]
         },
         {
-          "term": "race condition",
-          "def": "A timing vulnerability where concurrent operations alter shared resources out of intended sequence.",
+          "term": "Filesystem rollback",
+          "def": "The act of returning a storage state to a previous version, erasing recent updates or status changes.",
           "aka": [
-            "concurrency bug"
+            "snapshot reversion"
           ]
         },
         {
-          "term": "settlement engine",
-          "def": "The internal subsystem responsible for finalizing and executing authorized asset transfers.",
+          "term": "Heterogeneity",
+          "def": "The diversity of environments, such as different host behaviors or system states, that an algorithm must handle.",
           "aka": [
-            "execution engine"
+            "non-uniformity"
           ]
         },
         {
-          "term": "atomic transaction",
-          "def": "An all-or-nothing database operation ensuring incomplete actions roll back safely without state corruption.",
+          "term": "Signer Output",
+          "def": "The resulting data from a single participant in a multi-party signature protocol.",
           "aka": [
-            "atomic state"
+            "partial signature"
           ]
         },
         {
-          "term": "payload inspection",
-          "def": "The automated analysis of request message contents to detect malformed or malicious syntax.",
+          "term": "Key Storage",
+          "def": "The secure memory region within an enclave meant to hold secret cryptographic material.",
           "aka": [
-            "request inspection"
+            "key enclave"
           ]
         },
         {
-          "term": "zero-day vulnerability",
-          "def": "A software vulnerability unknown to vendor developers that lacks an existing patch.",
+          "term": "Defense-in-depth",
+          "def": "The strategy of using multiple, overlapping security layers to protect an asset.",
           "aka": [
-            "zero-day"
+            "did"
           ]
         },
         {
-          "term": "cryptographic signature",
-          "def": "A mathematical proof used to verify the authenticity and integrity of digital transactions.",
+          "term": "Cryptographic signature logic",
+          "def": "The set of mathematical rules governing how digital signatures are constructed from keys and data.",
           "aka": [
-            "digital signature"
+            "signing engine"
+          ]
+        },
+        {
+          "term": "Nonce State",
+          "def": "A persistent file tracking used secrets; critical for ensuring each nonce is unique.",
+          "aka": [
+            "state tracking file"
           ]
         }
       ],
       "stress": {
-        "label": "What if high API concurrency hits balance checks?",
-        "targetNode": "n3",
+        "label": "What if the host reverts the storage?",
+        "targetNode": "n4",
         "path": [
-          "n2",
-          "n3",
-          "n5",
-          "n6"
+          "n1",
+          "n4",
+          "n3"
         ],
         "outcome": "exposed",
-        "detail": "High concurrency triggers the logic flaw in validation checks, allowing simultaneous invalid requests to bypass guards and drain hot wallet reserves."
+        "detail": "The host triggers a rollback on the state file. The computation engine then reuses an expired nonce, revealing the key."
       }
     },
     {
       "type": "crux",
-      "title": "Is this a core systemic failure?",
-      "narration": "Ava: Everyone expects an exploit of this magnitude to involve complex nation-state toolkits or compromised internal credentials.\nBrian: But the evidence points directly to a predictable flaw inside the transaction check routine that should've been caught in automated testing.\nAva: So while the headline loss sounds like a sci-fi heist, <short pause> it's really just another painful reminder about software validation debt.\nBrian: Precisely, and unless exchanges enforce strict formal verification across every single endpoint, similar logical bugs'll keep popping up in production systems.",
+      "title": "Is the TEE really protecting the secret?",
+      "narration": "Ava: So Brian, does this mean hardware enclaves are useless for MPC protocols if the host is malicious?\nBrian: Not useless, just limited. The TEE handles code integrity, but it completely ignores the storage context that the host controls.\nAva: I see, so it's like a locked door that doesn't stop someone from just replacing the entire house behind you.\nBrian: Exactly. You still need to verify your state and bind it to the hardware, or the math doesn't matter.",
       "i18n": {
-        "zh-CN": "Ava: 大家总觉得搞出这么大动静的漏洞，背后肯定是什么国家级的黑客武器，或者内部账号被盗了。\nBrian: 但证据直接指向了交易检查程序里的一个低级失误，按理说自动化测试应该能抓出来的。\nAva: 所以说啊，虽然这事听上去跟科幻大片里的惊天劫案似的一样，<short pause> 说到底其实就是技术债没还清，又交了一笔昂贵的学费。\nBrian: 可不嘛，各大交易所要是不在每个接口都严格搞什么形式化验证，这种逻辑漏洞以后还得在生产环境里接着爆雷。"
+        "zh-CN": "Ava: 所以 Brian，如果主机是恶意的，那硬件隔离对多方计算协议来说是不是就没用了？\nBrian: 倒也不是没用，只是有局限性。可信执行环境能管代码完整性，但完全不管主机控制的存储上下文。\nAva: 我明白了，就像一扇锁住的门，但拦不住别人把身后的整栋房子给换了。\nBrian: 没错。你还是得验证状态并把它和硬件绑定，否则光靠数学本身救不了你。"
       },
       "verdict": {
-        "level": "solid",
+        "level": "promising",
         "stage": 2,
-        "headline": "Real and live — software logic flaw drained eighty-five million dollars.",
-        "why": "The theft of eighty-five million dollars from Coinbase was confirmed through public blockchain transactions and exchange operational reports."
+        "headline": "Hardware helps, but it won't fix your protocol flaws.",
+        "why": "Hardware isolation protects logic but cannot prevent simple filesystem rollback attacks."
       },
       "maturity": {
         "rungs": [
@@ -333,155 +337,153 @@
           "4 · Active Wild CVE",
           "5 · Patched / Standard"
         ],
-        "activeRung": 3,
-        "evidenceNote": "Confirmed eighty-five million dollar exploit confirmed on public exchange infrastructure."
+        "activeRung": 2,
+        "evidenceNote": "Expert audit analysis of TEE and MPC integration pitfalls."
       },
       "claimCheck": {
-        "claim": "Attackers exploited a critical software flaw in Coinbase to steal eighty-five million dollars.",
-        "shown": "Security reports confirm an attacker exploited a logic flaw in exchange software to extract eighty-five million dollars.",
-        "missing": "Full post-mortem technical details and patch diffs remain undisclosed by the exchange."
+        "claim": "Combining TEEs with MPC guarantees secure computation.",
+        "shown": "Audit documentation highlighting specific replay attack vectors in common TEE-MPC deployments.",
+        "missing": "Standardized, hardened library implementations that account for host-side filesystem manipulation."
       },
       "watch": {
-        "up": "Coinbase releases a detailed technical post-mortem showing patched validation code.",
-        "down": "Further unpatched logic flaws emerge across other exchange service endpoints."
+        "up": "A major library releases a version that cryptographically binds the state file to the TEE identity.",
+        "down": "A real-world exploit emerges using filesystem rollback to extract live threshold keys."
       },
-      "caveat": "While perimeter controls were intact, application-level business logic flaws can bypass standard network monitoring entirely."
+      "caveat": "The reliance on host-side filesystem services is a fundamental weakness in most enclave implementations."
     },
     {
       "type": "advantage",
       "title": "What this means for you",
-      "narration": "Ava: Security teams usually respond to these headlines by buying more network scanners and piling on redundant firewall layers.\nBrian: That's the old playbook, but adding perimeter tools doesn't help when the bug lives inside your custom application business logic.\nAva: CISOs need to shift focus toward continuous API validation <breath> and strict atomic state checks before approving high-value transaction steps.\nBrian: Exactly, fixing state machine verification early in the development pipeline stops eighty-five million dollar logic drains before attackers ever spot 'em.",
+      "narration": "Ava: So what should engineers actually do differently? Just stop using hardware enclaves for everything?\nBrian: No, treat the hardware as an extra layer but design the protocol to survive a lying host.\nAva: So, assume the filesystem is corrupt, and build defenses that check the state before acting.\nBrian: Exactly. You need proof of state, not just proof of hardware, to stop the rollback.",
       "i18n": {
-        "zh-CN": "Ava: 每次出这种安全新闻，安全团队的本能反应就是疯狂买网络扫描仪，再叠一堆乱七八糟的防火墙。\nBrian: 这都老黄历了。漏洞要是藏在你那些定制的业务逻辑里，你把外围防线堆得再高也没用。\nAva: 现在的 CISO 真得转变思路了，与其搞那些虚的，不如抓抓持续的 API 验证 <breath>，在批准高价值交易前做好严格的原子状态检查。\nBrian: 可不嘛，在开发早期就把状态机的校验做好，就能把那些八千五百万美元级别的逻辑漏洞直接掐死在摇篮里，根本等不到黑客来薅羊毛。"
+        "zh-CN": "Ava: 那工程师到底该怎么做呢？直接别用硬件隔离了？\nBrian: 别啊，把硬件当作辅助层，但协议设计得能扛得住恶意主机。\nAva: 明白了，假设文件系统是坏的，在执行前先做校验。\nBrian: 对，要的是状态证明，不仅是硬件证明，这样才能防住回滚。"
       },
-      "actionability": "protocol",
+      "actionability": "watchlist",
       "directions": [
         {
           "persona": "01 · CISO & Threat Lead",
           "oldWay": {
-            "headline": "Perimeter Network Filtering",
+            "headline": "Hardware-only trust",
             "steps": [
-              "Deploy web firewalls",
-              "Assume internal API trust",
-              "React after funds drain"
+              "Enable TEE mode",
+              "Trust hardware attestation",
+              "Audit enclave code"
             ],
-            "friction": "Lacks visibility into application logic bypasses and internal state machine errors."
+            "friction": "Ignores the host environment risks, creating a false sense of absolute security."
           },
           "newWay": {
-            "headline": "Atomic State Verification",
+            "headline": "Defense-in-depth protocols",
             "steps": [
-              "Audit business logic",
-              "Enforce atomic state locks",
-              "Monitor asset drift"
+              "Threat model the host",
+              "Verify state bindings",
+              "Use robust logging"
             ],
-            "delta": "Eliminates logic bypass vectors before execution."
+            "delta": "Ensures security even if the hardware isolation environment is compromised by the host."
           },
-          "diffExplainer": "Traditional firewalls check packet syntax but miss application logic flaws. Verifying atomic state at every step stops unauthorized fund drains.",
+          "diffExplainer": "Focusing only on the hardware is like locking a safe without checking who holds the building keys. You must verify the state integrity, not just the hardware enclave.",
           "blueprint": {
-            "move": "Enforce mandatory formal verification and atomic balance checks across all withdrawal endpoints.",
-            "metric": "Zero unverified state transitions in production",
-            "guardrail": "Apply when: processing high-value transfers · Skip/Watch out when: read-only telemetry queries"
+            "move": "Demand proof that state files are cryptographically bound to the enclave's unique hardware identity during every transaction.",
+            "metric": "Number of state-bind failures detected.",
+            "guardrail": "Apply when: Using TEEs for MPC · Skip/Watch out when: Relying on generic host storage."
           }
         },
         {
           "persona": "02 · AppSec & Detection",
           "oldWay": {
-            "headline": "Static Code Analysis Only",
+            "headline": "Assuming enclave safety",
             "steps": [
-              "Run scheduled linters",
-              "Ignore race conditions",
-              "Manual PR review"
+              "Deploy enclave apps",
+              "Ignore host storage",
+              "Check hardware status"
             ],
-            "friction": "Fails to catch complex concurrency flaws and state synchronization bugs under high load."
+            "friction": "Misses logical attacks where state reversion happens outside the enclave."
           },
           "newWay": {
-            "headline": "Fuzzing & Invariant Testing",
+            "headline": "State-aware monitoring",
             "steps": [
-              "Define state invariants",
-              "Property-based fuzzing",
-              "Real-time state bounds"
+              "Watch state access",
+              "Alert on file changes",
+              "Log state versioning"
             ],
-            "delta": "Detects race conditions and validation loopholes before production release."
+            "delta": "Increases detection of host-side manipulation of sensitive persistent data files."
           },
-          "diffExplainer": "Static linters cannot predict complex state transitions during parallel API calls. Invariant fuzzing stress-tests logic against race conditions.",
+          "diffExplainer": "The enclave is a secure vault, but it has a window to the host's filesystem. Watch that window for signs of tampering.",
           "blueprint": {
-            "move": "Implement property-based fuzzing for all financial state machines prior to deployment.",
-            "metric": "One hundred percent invariant coverage",
-            "guardrail": "Apply when: altering ledger or payout logic · Skip/Watch out when: updating UI components"
+            "move": "Monitor filesystem access logs for unexpected reverts or repeated nonce reads from the state file.",
+            "metric": "Filesystem rollback attempts.",
+            "guardrail": "Apply when: Building MPC nodes · Skip/Watch out when: Using non-persistent state."
           }
         },
         {
           "persona": "03 · Infra Maintainer",
           "oldWay": {
-            "headline": "Manual Hot Wallet Monitoring",
+            "headline": "Simplistic backup routines",
             "steps": [
-              "Set daily spend caps",
-              "Check logs periodically",
-              "Manual emergency freeze"
+              "Back up entire drive",
+              "Restore on failure",
+              "Ignore security state"
             ],
-            "friction": "Reaction speed is too slow to prevent automated rapid-fire balance draining."
+            "friction": "Standard backups cause security leaks by rolling back secure state files."
           },
           "newWay": {
-            "headline": "Automated Rate & Circuit Breakers",
+            "headline": "Secure state management",
             "steps": [
-              "Set dynamic rate limits",
-              "Automated anomaly trip",
-              "Instant state isolation"
+              "Exclude state from back",
+              "Verify nonce sequence",
+              "Isolate state drives"
             ],
-            "delta": "Automatically pauses ledger execution when abnormal withdrawal velocity is detected."
+            "delta": "Prevents accidental or malicious key exposure caused by routine data restoration."
           },
-          "diffExplainer": "Human intervention is useless against automated exploit scripts. Dynamic circuit breakers isolate hot wallets the second velocity thresholds are breached.",
+          "diffExplainer": "Backing up the state file as a flat file is dangerous. You are essentially providing a roadmap for the attacker to reuse keys.",
           "blueprint": {
-            "move": "Deploy hardware-enforced circuit breakers that freeze fund transfers upon anomalous rate spikes.",
-            "metric": "Sub-second automatic isolation timing",
-            "guardrail": "Apply when: managing automated hot wallets · Skip/Watch out when: executing scheduled batch settlements"
+            "move": "Implement versioning checks in the application code so the enclave refuses to load an older state than the current one.",
+            "metric": "Sequence consistency errors.",
+            "guardrail": "Apply when: Managing TEE deployments · Skip/Watch out when: Using basic block backups."
           }
         }
       ],
-      "tldr": "Securing high-value systems requires continuous atomic state verification rather than relying solely on perimeter defenses."
+      "tldr": "Hardware isolation is not a substitute for protocol design; always treat the underlying host filesystem as untrusted."
     }
   ],
   "faq": [
     {
-      "q": "How did attackers steal eighty-five million dollars from Coinbase?",
-      "a": "Attackers exploited a logic flaw in Coinbase software that allowed unauthorized withdrawal calls to bypass internal balance checks and execute settlement commands directly."
+      "q": "Why is the host system a risk to TEE-based MPC?",
+      "a": "Because the host manages the filesystem, it can revert the environment to a previous state, which causes cryptographic protocols to reuse secret values (nonces) and leak keys."
     },
     {
-      "q": "Why didn't standard perimeter firewalls block the attack?",
-      "a": "Perimeter firewalls filter external traffic for known malicious payloads or syntax errors, but they cannot detect validly formatted API requests that trigger internal application logic flaws."
+      "q": "Is the attestation gate sufficient for security?",
+      "a": "No, attestation only verifies the hardware's initial integrity; it does not protect the system from subsequent host-initiated filesystem manipulation during operation."
     },
     {
-      "q": "What is the biggest vulnerability exposed by this incident?",
-      "a": "The primary flaw is incomplete transaction validation where state checks failed under specific API request sequences, allowing state bypasses before funds transfer approval."
+      "q": "What is the biggest limitation of this approach?",
+      "a": "The current reliance on host-provided storage services means that most TEE implementations are fundamentally vulnerable to state-manipulation attacks."
     },
     {
-      "q": "How can exchanges prevent similar logic exploits in the future?",
-      "a": "Exchanges must implement property-based fuzzing, enforce strict atomic state locks, and deploy automated circuit breakers that halt transfers when anomalous withdrawal patterns occur."
+      "q": "What is the next milestone for secure MPC on TEEs?",
+      "a": "Industry adoption of protocols that cryptographically bind local state files to the hardware's unique enclave identity."
     }
   ],
   "quality": {
-    "score": 91,
-    "scoreBefore": 78,
-    "revised": true,
-    "steps": [
-      "editor1:10"
-    ],
+    "score": 97,
+    "scoreBefore": 97,
+    "revised": false,
+    "steps": [],
     "errors": [],
     "warnings": [
-      "gloss.box-thin",
-      "gloss.box-thin",
-      "gloss.box-thin"
+      "map.badge-repeat",
+      "voice.contractions",
+      "voice.contractions"
     ]
   },
-  "id": "2026-12-26T12-56",
-  "generatedAt": "2026-12-26T12:56:39.493Z",
+  "id": "2026-12-26T13-50",
+  "generatedAt": "2026-12-26T13:50:13.314Z",
   "domain": "cybersecurity",
   "source": {
-    "title": "Attackers Exploit Coinbase Software Flaw to Steal $85 million - Security Affairs — Google News Trending",
-    "url": "https://news.google.com/rss/articles/CBMisgFBVV95cUxNZVZYak5sczRCa0hLdjhoRTBvSzdoZHpGcnNOa09TSWJHbnA3OU5ybXpHbXhWS3pVRkdJcUlZZUNpQlRXSjlPQXVMUEVSRHFvQjRnb3ppT2REcGQ2czJuMjZZcjRFSmhCMkQtYkZVcTN6TUM5cGpzVmktS2FwVE5uaC1ySDZGeW9lSTZvWHNiblhwRkpGMlJkWFczUWdoUkRldEo0X2dneEhfLTZZU1Ryd0tB0gG3AUFVX3lxTFA5aVgySl9fOHh0TkdVdmM5b1FqdEh3QlpRSmdYQ3FTWmRRV3dtQnltT3JCSU1FbHd5Y2ppOXRST1FPeERRVHVYazVhWHlWUnRJVFJKdWJ6RG40aHBSSU4walZNdGhGY1FVUEFGSDJjeUdCWnBVZi1ibmZLc2c1RlRURDNXb21rVksyV0prZnZWSmFmT3ZwMTQ3TGxQeTJRajJPdXZ0TmZkR0JRWGN0bG9CcEI2Z3padw?oc=5&hl=en-US&gl=US&ceid=US:en"
+    "title": "Don't let TEEs break your MPC — Trail of Bits",
+    "url": "https://blog.trailofbits.com/2026/09/25/dont-let-tees-break-your-mpc/"
   },
-  "image": "episodes/cybersecurity/img/dyn-2026-12-26T12-56.jpg",
-  "imageRemote": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/9b/NCipher_nShield_F3_Hardware_Security_Module.jpg/960px-NCipher_nShield_F3_Hardware_Security_Module.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
-  "imageSourceId": "wiki:NCipher_nShield_F3_Hardware_Security_Module.jpg",
-  "imageAlt": "Wikipedia (Hardware security module): Physical computing device"
+  "image": "episodes/cybersecurity/img/dyn-2026-12-26T13-50.jpg",
+  "imageRemote": "https://live.staticflickr.com/2012/2470869719_c61999ce1c_b.jpg",
+  "imageSourceId": "openverse:686d82b0-9d8c-40e3-b288-907c1e8b7eef",
+  "imageAlt": "Openverse (IMG_1774)"
 }
