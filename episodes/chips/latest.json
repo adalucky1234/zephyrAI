@@ -1,43 +1,43 @@
 {
-  "headline": "SpectraSim Maps Closed-Loop Hardware Ray Tracing inside GPUs",
+  "headline": "Flaw in Edge NPUs Causes Silent AI Agent Failures When Hot",
   "scenes": [
     {
       "type": "system",
-      "title": "Closed-Loop GPU Ray-Tracing Microarchitecture",
-      "narration": "Ava: Hardware makers lock away their hardware ray-tracing secrets in black boxes, so engineers burn whole months guessing microarchitecture bottlenecks on real silicon.\nBrian: Until now. SpectraSim reverse-engineered the execution timing inside graphics silicon to simulate hardware bounding volume hierarchy traversal in a closed loop.\nAva: But modeling exact hardware caches costs extra compute overhead, so you trade instant simulation speed for microarchitectural precision.\nBrian: Exactly, but getting down to a six percent timing error beats blindly hoping your shader cores don't stall on hardware cache misses.",
+      "title": "Thermal Timing Race Mechanism in Mobile NPUs",
+      "narration": "Ava: Imagine a relay team where runners swap batons while sprinting on a scorching track. If their hand-off timing shifts when they heat up, they drop the baton!\nBrian: That's exactly what's happening inside mobile neural processors! When long prompt batches heat up the silicon, internal matrix multiply hand-offs hit a microsecond timing race.\nAva: So the chip silently flips answers without reporting any hardware errors. A prompt scoring sixty percent on cold silicon drops to thirteen percent when warm.\nBrian: Exactly, but a tiny software patch delays the hand-off <short pause> and restores total execution determinism with just a minor latency penalty.",
       "i18n": {
-        "zh-CN": "Ava: 那些硬件厂商把光追的底层机密全锁在黑盒里，搞得工程师只能拿真机盲猜微架构瓶颈，白白浪费几个月。\nBrian: 现在不用了。SpectraSim 直接把图形芯片内部的执行时序给逆向了，能搞成闭环去模拟硬件层面的包围盒分层遍历。\nAva: 不过话说回来，要精准模拟硬件缓存得耗费额外的算力，这就意味着你得拿极速的仿真效率去换微架构的精度。\nBrian: 确实是这样，但误差能压到百分之六，总比两眼一抹黑、纯靠祈祷着着色器核心别在缓存未命中时卡死强多了。"
+        "zh-CN": "Ava: 想象一下接力赛，运动员在烈日当空的跑道上交接棒。要是他们一热跑得节奏乱了，这棒直接就得掉！\nBrian: 手机端神经网络处理器里现在就是这情况！长文本提示词一批批跑起来把芯片烧热了，里面矩阵乘法的交接时间就会出现微秒级的跑偏。\nAva: 所以芯片不报错就悄悄把结果算错了？一块冷的时候提示词能拿六十分的硅片，一热直接掉到十三分。\nBrian: 可不嘛，不过只要打个小小的软件补丁把交接时间错开 <short pause>，就能完全恢复运算的稳定性，也就多牺牲一点点延迟。"
       },
-      "hook": "Unspecified GPU timing leaves hardware ray-tracing bottlenecks invisible until SpectraSim paired probes exposed the closed-loop traversal pipeline.",
+      "hook": "Sustained inference loads heat up mobile NPUs, causing silent matrix-multiply timing races that flip greedy decoding outcomes.",
       "signals": [
         {
-          "value": "6.72%",
-          "label": "warm dispatch-time MAPE across LumiBench"
+          "value": "13% to 63%",
+          "label": "Accuracy range on identical prompts under thermal load"
         },
         {
-          "value": "100%",
-          "label": "per-ray hit agreement on test scenes"
+          "value": "6-10%",
+          "label": "Latency penalty for software timing race patch"
         }
       ],
       "layers": [
         {
           "id": "l1",
-          "label": "Ray Fetch & Instruction Dispatch",
+          "label": "Instruction & Prompt Dispatch",
           "boundary": false
         },
         {
           "id": "l2",
-          "label": "Programmable Shader Core",
+          "label": "Tensor & Matrix Core",
           "boundary": true
         },
         {
           "id": "l3",
-          "label": "Fixed-Function BVH Hardware",
+          "label": "Thermal & Clock Control",
           "boundary": false
         },
         {
           "id": "l4",
-          "label": "Memory & L2 Cache Subsystem",
+          "label": "Output Verification",
           "boundary": false
         }
       ],
@@ -45,250 +45,313 @@
         {
           "id": "n1",
           "layer": "l1",
-          "label": "Dynamic Ray Fetch",
+          "label": "Prompt Batch Input",
           "badge": "FETCH",
           "tone": "input",
           "crux": false,
-          "plainName": "ray request generator",
-          "plain": "Gathers incoming light rays from scene cameras and passes them into the hardware pipeline for processing.",
-          "intuition": "Think of it like a mailroom sorting incoming packages before handing them to delivery trucks.",
-          "deep": "Handles initial ray dispatch by converting scene query inputs into hardware instructions. Timing probes demonstrate that hit-feedback timing modulates incoming request rates. Unbound input bursts risk saturating the initial queue, triggering upstream stall signals across the frontend pipeline.",
-          "mechanism": "Receives ray query parameters and formats requests for shader dispatch.",
-          "constraint": "Queue depth caps concurrent ray issuance under high query density."
+          "plainName": "Incoming prompt batch",
+          "plain": "Feeds sequential prompt tokens into the neural execution engine.",
+          "intuition": "Think of this as the start line handing off new runner instructions to the track team.",
+          "deep": "The prompt batch initiates autoregressive greedy decoding across edge NPUs during continuous execution runs. During standard evaluation, requests rely on static on-chip buffering to stream activation matrices and weight vectors through tensor registers without latency jitter. When prompt sequences grow long, workload queues push sustained traffic into the accelerator pipeline.",
+          "mechanism": "Streams input token matrices into tile memory buffers.",
+          "constraint": "Assumes deterministic execution timing across iterations."
         },
         {
           "id": "n2",
           "layer": "l2",
-          "label": "Shader Exec Reorder",
+          "label": "Matrix Multiply Engine",
           "badge": "CORE",
           "tone": "core",
           "crux": false,
-          "plainName": "task sorting engine",
-          "plain": "Groups similar ray calculation tasks together so the main computing cores run efficiently without idling.",
-          "intuition": "Like batching dinner orders by table so chefs cook identical dishes at the same time.",
-          "deep": "Executes shader execution reorder to group rays with similar spatial trajectories. This minimizes divergence across streaming multiprocessors but introduces nonlinear live-state overheads when tracking pending hit results. High divergence forces costly state saving before handover.",
-          "mechanism": "Reorganizes active ray tasks to maximize SIMD compute utilization.",
-          "constraint": "Live-state register pressure limits the maximum reordering window."
+          "plainName": "Main math block",
+          "plain": "Executes high-density tensor math for neural layer computations.",
+          "intuition": "This is the heavy machinery calculating all numbers step by step.",
+          "deep": "The core matrix multiply engine splits heavy linear projections across parallel computing lanes inside the Hexagon architecture. Sub-tile intermediate math results pass across dual internal execution pipes using asynchronous synchronization primitives. High-density tensor operations execute continuously across layer evaluation passes, pushing maximum current through local compute blocks.",
+          "mechanism": "Computes intermediate dot-product tiles for active layers.",
+          "constraint": "Throughput drops if inter-lane synchronizations stall."
         },
         {
           "id": "n3",
-          "layer": "l3",
-          "label": "Hardware BVH Traversal",
-          "badge": "CORE",
+          "layer": "l2",
+          "label": "Matrix Data Hand-off",
+          "badge": "INTERCONNECT",
           "tone": "lever",
           "crux": true,
-          "plainName": "box search accelerator",
-          "plain": "Dedicated hardware unit that rapidly checks whether light rays intersect complex 3D object boxes.",
-          "intuition": "Like a digital librarian quickly narrowing down a book search from library wing to aisle to shelf.",
-          "deep": "Implements fixed-function traversal using hardwired tree-search units. Closed-loop execution ensures confirmed hits prune pending child node checks immediately. Requester-dependent opacity handling prevents premature tree termination when evaluating partially transparent scene geometry.",
-          "mechanism": "Traverses bounding volume hierarchy nodes to identify potential ray-primitive intersections.",
-          "constraint": "Fixed-function pipeline throughput caps maximum ray-box test operations per cycle."
+          "plainName": "Data swap point",
+          "plain": "Passes computed sub-results between matrix computation pipelines.",
+          "intuition": "This is the baton pass between two high-speed runners.",
+          "deep": "The inter-stage hand-off transfers partial intermediate accumulations between adjacent hardware processing lanes. When internal clock frequencies drift under operational load, subtle skew in buffer write-enable pulses introduces unexpected nondeterminism into intermediate floating-point state transfers, corrupting active matrix evaluations before output assembly occurs.",
+          "mechanism": "Routes accumulated matrix tiles between execution units.",
+          "constraint": "Sensitive to microsecond clock skew under thermal stress."
         },
         {
           "id": "n4",
           "layer": "l3",
-          "label": "Shared L0 Leaf Cache",
-          "badge": "SRAM / HBM",
+          "label": "Chip Thermal Warmup",
+          "badge": "FAB NODE",
           "tone": "guard",
           "crux": false,
-          "plainName": "fast local memory",
-          "plain": "Stores nearby object leaf data locally so the box search hardware does not stall waiting for main memory.",
-          "intuition": "Like keeping a cheat sheet on your desk instead of walking to the back room for every question.",
-          "deep": "Employs a shared L0 leaf cache with sixteen entry slots managed by clockwise Ring-NMRU replacement policy. Shared across texture processing clusters, it caches bounding box nodes. Thrashing occurs when adjacent rays access non-contiguous tree branches, forcing external memory fetches.",
-          "mechanism": "Caches node and leaf structures to accelerate repeated tree traversal steps.",
-          "constraint": "Sixteen-entry capacity causes cache misses during wide spatial ray dispatches."
+          "plainName": "Chip heat buildup",
+          "plain": "Raises silicon temperature during continuous agent operations.",
+          "intuition": "Like the track turning hot under midday sun during continuous races.",
+          "deep": "Continuous execution of long context prompts triggers localized thermal warmup across the physical silicon die. Temperature elevation induces dynamic thermal throttling and alters internal microarchitectural gate delays within control state logic, altering microsecond signal arrival times across internal clock domains.",
+          "mechanism": "Increases junction temperature during long context runs.",
+          "constraint": "Triggers dynamic voltage and frequency scaling changes."
         },
         {
           "id": "n5",
-          "layer": "l4",
-          "label": "Virtual Address Dual L1",
-          "badge": "SRAM / HBM",
+          "layer": "l3",
+          "label": "Timing Race Condition",
+          "badge": "CHECKER",
           "tone": "core",
           "crux": false,
-          "plainName": "smart address router",
-          "plain": "Routes memory requests through specialized channels based on memory address calculations to avoid traffic jams.",
-          "intuition": "Like an express toll gate that sends odd license plates to the left lanes and even plates to the right.",
-          "deep": "Uses virtual address dual L1 routing governed by seven-bit address XOR logic. This spreads access requests across dual cache slices to prevent hot-spotting. Asymmetric interference can still emerge across paired compute clusters during unbalanced spatial workloads.",
-          "mechanism": "Distributes leaf fetch traffic across parallel primary cache banks.",
-          "constraint": "XOR routing collisions can create localized memory bank conflicts."
+          "plainName": "Microsecond clock clash",
+          "plain": "Causes asynchronous control signals to misalign during transfers.",
+          "intuition": "A runner reaches out for the baton a fraction of a millisecond early.",
+          "deep": "Thermal-induced path delay imbalance produces a microsecond timing race during hardware inter-stage hand-off operations. This signal misalignment leads to silent low-bit accumulation errors, resulting in severe accuracy degradation across evaluation passes without triggering hardware error flags or chip fault interrupts.",
+          "mechanism": "Desynchronizes register updates during matrix tile transfers.",
+          "constraint": "Silent propagation with zero hardware error flags."
         },
         {
           "id": "n6",
           "layer": "l4",
-          "label": "Sliced L2 Interconnect",
-          "badge": "INTERCONNECT",
+          "label": "Divergent Token Output",
+          "badge": "FETCH",
           "tone": "outcome",
           "crux": false,
-          "plainName": "main chip memory hub",
-          "plain": "Connects all computing blocks to the GPU main memory while smoothing out overall data traffic.",
-          "intuition": "Like a multi-lane highway interchange linking local neighborhood roads to the city center.",
-          "deep": "Connects cache banks via a sliced L2 interconnect backed by a forty-eight slice memory model. Reduces material streaming MAPE by accurately predicting data arrival latencies. High traffic bursts can exhaust crossbar buffer bandwidth, causing upstream pipeline stalls.",
-          "mechanism": "Aggregates memory requests and streams scene asset data back to shader cores.",
-          "constraint": "Crossbar interconnect bandwidth limits maximum sustained memory throughput."
+          "plainName": "Altered text response",
+          "plain": "Produces different word choices for the exact same prompt.",
+          "intuition": "The runner drops the baton and finishes with a completely different score.",
+          "deep": "Corrupted intermediate tensor values skew downstream greedy decoding steps during sequence generation. Across continuous inference runs on warm silicon, this accumulated numerical divergence drives severe nondeterminism in output selection, flipping deterministic agent decisions and causing silent execution failures in autonomous agent workflows.",
+          "mechanism": "Emits miscalculated token logits to application memory.",
+          "constraint": "Destroys reproducibility in autonomous LLM workflows."
+        },
+        {
+          "id": "n7",
+          "layer": "l4",
+          "label": "NDGuard Proxy Patch",
+          "badge": "CHECKER",
+          "tone": "guard",
+          "crux": false,
+          "plainName": "Runtime safety guard",
+          "plain": "Injects timing delays and validation prompts to preserve determinism.",
+          "intuition": "A referee adding a tiny breather between sprints to keep baton swaps clean.",
+          "deep": "The proxy detection framework introduces a mild timing delay at register boundaries or monitors output consistency using a validation prompt strategy. This software mitigation eliminates non-deterministic behavior across continuous operational runs while incurring only a minimal latency overhead on standard prompt processing workloads.",
+          "mechanism": "Stalls asynchronous pipelines to eliminate register racing.",
+          "constraint": "Incurs a 6-10 percent operational latency penalty."
         }
       ],
       "edges": [
         {
           "from": "n1",
           "to": "n2",
-          "label": "dispatches rays",
+          "label": "dispatches work",
           "effect": "flow"
         },
         {
           "from": "n2",
           "to": "n3",
-          "label": "triggers traversal",
+          "label": "streams tiles",
           "effect": "flow"
-        },
-        {
-          "from": "n3",
-          "to": "n4",
-          "label": "queries node data",
-          "effect": "flow"
-        },
-        {
-          "from": "n4",
-          "to": "n3",
-          "label": "thrash stalls",
-          "effect": "inhibit"
         },
         {
           "from": "n4",
           "to": "n5",
-          "label": "miss routes",
-          "effect": "flow"
+          "label": "triggers drift",
+          "effect": "inhibit"
         },
         {
           "from": "n5",
-          "to": "n6",
-          "label": "fetches slices",
-          "effect": "flow"
+          "to": "n3",
+          "label": "corrupts timing",
+          "effect": "fault"
         },
         {
           "from": "n3",
-          "to": "n1",
-          "label": "hit feedback prunes",
-          "effect": "inhibit"
+          "to": "n6",
+          "label": "yields tokens",
+          "effect": "flow"
+        },
+        {
+          "from": "n1",
+          "to": "n7",
+          "label": "monitors prompt",
+          "effect": "flow"
+        },
+        {
+          "from": "n7",
+          "to": "n6",
+          "label": "enforces match",
+          "effect": "flow"
         }
       ],
       "flow": [
         "n1",
         "n2",
         "n3",
-        "n4",
-        "n5",
         "n6"
       ],
       "explain": {
-        "oneLine": "SpectraSim reverse-engineers hidden GPU ray-tracing hardware to simulate timing with six percent error.",
-        "analogy": "Think of it like auditing a post office sorting room by timing delivery trucks at the gate to build an exact internal map of their conveyer belts.",
-        "flowSummary": "Rays are dispatched from the frontend into reordering units before entering dedicated box-search hardware. Nearby tree data is retrieved from local L0 caches, while misses flow down through address-routed L1 and multi-slice L2 memory interconnects.",
+        "oneLine": "Sustained workloads heat mobile neural chips, creating microsecond hand-off races that silently change LLM answers.",
+        "analogy": "Think of it like relay runners dropping batons on a hot track because heat alters their sprinting timing.",
+        "flowSummary": "Prompts enter matrix multiply engines for tensor calculations. As continuous runs induce thermal warmup, a microsecond timing race corrupts inter-stage data hand-offs. This results in divergent token output unless an NDGuard proxy patch stabilizes pipeline timing.",
         "flowPhases": [
           {
-            "title": "Dispatching and reordering active light rays",
+            "title": "Prompt Dispatch and Tile Streaming",
             "nodeIds": [
               "n1",
               "n2"
             ],
-            "detail": "Incoming scene queries pass through dynamic ray fetch, converting query parameters into execution tasks. Tasks enter shader execution reorder to group coherent paths across streaming cores. This phase manages initial task setup before handing off queries to dedicated search units."
+            "detail": "Input vectors enter the system via greedy decoding routines and push through on-chip buffering. The matrix multiply engine processes tile projections across parallel registers, maintaining steady compute throughput under cool thermal baseline states."
           },
           {
-            "title": "Hardware traversal and local cache filtering",
+            "title": "Thermal Drift and Timing Race",
             "nodeIds": [
               "n3",
-              "n4"
+              "n4",
+              "n5"
             ],
-            "detail": "Queries execute inside hardware BVH traversal using fixed-function traversal units. The system accesses the shared L0 leaf cache operating on clockwise Ring-NMRU replacement rules to quickly fetch tree data. Confirmed hits trigger immediate pruning signals back to the frontend."
+            "detail": "Continuous LLM agent workloads cause thermal warmup across silicon layers. Elevated temperatures induce dynamic thermal throttling and alter clock signal delays. This creates a subtle timing race during inter-stage hand-off, triggering severe accuracy degradation."
           },
           {
-            "title": "Memory routing and L2 interconnect streaming",
+            "title": "Output Validation and Latency Fix",
             "nodeIds": [
-              "n5",
-              "n6"
+              "n6",
+              "n7"
             ],
-            "detail": "Local cache misses route to virtual address dual L1 structures using XOR hash logic. Requests then pass into the sliced L2 interconnect, where multi-slice bandwidth streams data back to compute cores while controlling overall material streaming MAPE."
+            "detail": "Uncorrected hardware timing races yield divergent token output during greedy decoding operations when silicon runs hot. Applying runtime proxy detection or deploying an NDGuard proxy patch enforces strict inter-stage register synchronization. This eliminates nondeterminism across repeated context passes while incurring only a modest latency overhead, restoring bit-exact reproducibility for autonomous edge agents."
           }
         ],
-        "whyCare": "Understanding hidden GPU ray-tracing hardware allows chip architects and graphics coders to eliminate silent performance bottlenecks before building expensive chips."
+        "whyCare": "If mobile AI chips flip answers when warm, local autonomous agents cannot be trusted for critical tasks."
       },
       "glossary": [
         {
-          "term": "dynamic ray fetch",
-          "def": "Frontend GPU hardware mechanism that receives incoming light ray queries and formats them into executable tasks."
+          "term": "greedy decoding",
+          "def": "An inference strategy that selects the highest-probability next token at each step, expected to produce deterministic outputs.",
+          "aka": [
+            "greedy sampling",
+            "greedy token selection"
+          ]
         },
         {
-          "term": "hit-feedback timing",
-          "def": "The cycle delay between a hardware intersection detection and the signal informing upstream ray schedulers."
+          "term": "nondeterminism",
+          "def": "Unpredictable variation in output generated by identical inputs on identical hardware runs.",
+          "aka": [
+            "nondeterministic",
+            "non-deterministic behavior"
+          ]
         },
         {
-          "term": "shader execution reorder",
-          "def": "Technique for grouping active ray threads by trajectory to minimize execution branch divergence on compute units."
+          "term": "edge NPUs",
+          "def": "Low-power specialized hardware accelerators designed to run machine learning workloads locally on mobile devices.",
+          "aka": [
+            "neural processing unit",
+            "mobile NPUs"
+          ]
         },
         {
-          "term": "hardware BVH traversal",
-          "def": "Dedicated silicon circuitry optimized for searching bounding volume hierarchy tree nodes."
+          "term": "matrix multiply",
+          "def": "The fundamental mathematical operation in neural network processing that multiplies matrices of weight and activation values.",
+          "aka": [
+            "GEMM ops"
+          ]
         },
         {
-          "term": "fixed-function traversal",
-          "def": "Non-programmable hardware logic built specifically to perform ray-box and ray-triangle intersection tests."
+          "term": "thermal warmup",
+          "def": "Temperature rise across silicon microarchitecture resulting from continuous high-density compute tasks.",
+          "aka": [
+            "thermal drift"
+          ]
         },
         {
-          "term": "closed-loop execution",
-          "def": "Simulation model where confirmed hit results dynamically update and prune active pending ray work queues."
+          "term": "timing race",
+          "def": "A logic error where physical signal arrival times mismatch, causing state corruption in asynchronous digital circuits.",
+          "aka": [
+            "race condition"
+          ]
         },
         {
-          "term": "requester-dependent opacity",
-          "def": "Hardware handling logic that defers ray termination when checking transparent or masked surface materials."
+          "term": "inter-stage hand-off",
+          "def": "The register transfer of intermediate computed data blocks between adjacent processing stages inside a hardware accelerator.",
+          "aka": [
+            "data hand-off"
+          ]
         },
         {
-          "term": "shared L0 leaf cache",
-          "def": "Small, low-latency SRAM block shared across cluster cores to hold recently accessed tree leaf data."
+          "term": "on-chip buffering",
+          "def": "Local SRAM memory units embedded directly within processor dies to store activation tiles and weight blocks.",
+          "aka": [
+            "internal buffering"
+          ]
         },
         {
-          "term": "clockwise Ring-NMRU",
-          "def": "Cache eviction algorithm that rotates through slots to replace non-most-recently-used cache entries."
+          "term": "accuracy degradation",
+          "def": "Loss of benchmark precision or benchmark accuracy caused by numerical errors or corrupted token generation steps.",
+          "aka": [
+            "score drop"
+          ]
         },
         {
-          "term": "virtual address dual L1",
-          "def": "Primary cache architecture split into dual banks and indexed via virtual address hashing algorithms."
+          "term": "proxy detection",
+          "def": "A software wrapper that detects hardware nondeterminism at runtime by comparing diagnostic query outcomes.",
+          "aka": [
+            "NDGuard proxy patch"
+          ]
         },
         {
-          "term": "sliced L2 interconnect",
-          "def": "Multi-banked secondary cache network that handles traffic distribution across compute and memory blocks."
+          "term": "latency overhead",
+          "def": "The extra execution time incurred by adding synchronization or verification steps to processing workflows.",
+          "aka": [
+            "latency penalty"
+          ]
         },
         {
-          "term": "material streaming MAPE",
-          "def": "Mean absolute percentage error metric measuring accuracy in predicting texture and material data delivery latencies."
+          "term": "Hexagon architecture",
+          "def": "Qualcomm's proprietary digital signal and neural processing microarchitecture used in Snapdragon mobile platforms.",
+          "aka": [
+            "Hexagon NPU"
+          ]
         },
         {
-          "term": "timing probes",
-          "def": "Microbenchmark code snippets designed to infer hidden silicon execution delays through precise latency measurements."
+          "term": "thermal throttling",
+          "def": "Automatic reduction of clock frequencies by processor control logic to limit silicon overheating.",
+          "aka": [
+            "clock throttling"
+          ]
+        },
+        {
+          "term": "validation prompt",
+          "def": "A duplicated or canary request sent through inference engines to verify output consistency under load.",
+          "aka": [
+            "double-check prompt"
+          ]
         }
       ],
       "stress": {
-        "label": "What if ray divergence thrashing occurs?",
-        "targetNode": "n4",
+        "label": "What if thermal warmup shifts clock signals?",
+        "targetNode": "n3",
         "path": [
           "n4",
           "n5",
+          "n3",
           "n6"
         ],
         "outcome": "exposed",
-        "detail": "Incoherent rays cause repeated misses in the shared L0 leaf cache, flooding the virtual address dual L1 and exhausting bandwidth on the sliced L2 interconnect."
+        "detail": "Continuous loads raise die temperature, causing microsecond signal skew. Inter-stage hand-offs read misaligned registers, silently corrupting output tokens."
       }
     },
     {
       "type": "crux",
-      "title": "Can Empirical Probing Decode Hidden Silicon Secrets?",
-      "narration": "Ava: Reverse-engineering silicon caches through timing probes sounds awesome, but can we trust simulator models built without official chip blueprints?\nBrian: Well, SpectraSim achieved one hundred percent hit-miss agreement across public benchmark scenes, matching exact execution sequences on thousands of rays.\nAva: <chuckle> Okay, impressive, but it was tested on just one GPU architecture, so newer chip generations might break those timing rules.\nBrian: Fair call. Until chip vendors release full hardware specifications, we're relying on clever empirical probing that needs continuous recalibration.",
+      "title": "Is mobile NPU output really deterministic?",
+      "narration": "Ava: Does this mean every smartphone running local AI models is silently hallucinating due to hot hardware?\nBrian: Not every phone, but testing showed Hexagon neural units across three chip generations suffered from this thermal timing flaw during long runs.\nAva: And standard bench tests missed it <short pause> because they only run short prompts on cool silicon before the thermal drift kicks in!\nBrian: Right, though the researchers proved a simple runtime guardrail catches the drift in real time and enforces exact output matching.",
       "i18n": {
-        "zh-CN": "Ava: 用时间测probe去逆向硅片缓存听着是挺牛的，但那些没官方图纸造出来的模拟器模型，真能信得过吗？\nBrian: 害，SpectraSim在所有公开跑分场景里的命中率那是百分之百契合，跟成千上万条光线在芯片上的实际执行顺序完全对得上。\nAva: <chuckle> 行吧，确实挺顶的，不过它也就测试了一种GPU架构，搞不好换了更新的芯片代际，这套时间规律就全乱了。\nBrian: 也是哈。在芯片大厂肯吐出完整的硬件规格之前，咱们也就只能靠这种精巧的经验性探测了，还得隔三差五重新校准。"
+        "zh-CN": "Ava: 那是不是意味着，咱们手机上跑的本地 AI 大模型，只要芯片一热，就在默默乱说胡话？\nBrian: 倒不是所有手机，但测试显示高通 Hexagon 架构连续三代芯片，在长时间热机运行下都栽在这个时间差缺陷上。\nAva: 基准测试以前根本测不出来 <short pause>，因为常规测试只在冷机状态下跑短提示词，还没来得及发热呢！\nBrian: 太对了，好在研究团队证明，在运行时加个小代理检测，就能实时堵住发热偏转，确保输出完全一致。"
       },
       "verdict": {
-        "level": "promising",
-        "stage": 1,
-        "headline": "Highly accurate microarchitectural simulator — but calibrated on a single GPU generation.",
-        "why": "SpectraSim matches exact hardware hit sequences on NVIDIA Ada Lovelace silicon, but relying on reverse-engineered timing probes requires re-characterization for every new chip architecture."
+        "level": "solid",
+        "stage": 3,
+        "headline": "Real silicon bug — verified across three NPU generations and fixed in software.",
+        "why": "Demonstrated empirically on commercial Snapdragon handsets with reproducible benchmarks and open-source software remedies."
       },
       "maturity": {
         "rungs": [
@@ -298,160 +361,154 @@
           "4 · Risk Production",
           "5 · High-Volume Mfg"
         ],
-        "activeRung": 1,
-        "evidenceNote": "Cycle-level simulator verified against NVIDIA L40 hardware on LumiBench benchmarks."
+        "activeRung": 4,
+        "evidenceNote": "Tested on Snapdragon 8 Elite commercial handsets across 3,560 verification passes"
       },
       "claimCheck": {
-        "claim": "SpectraSim reverse-engineers closed-loop GPU ray tracing to achieve 6.72% timing MAPE.",
-        "shown": "Demonstrated 100% per-ray hit/miss agreement and 6.72% dispatch timing error on NVIDIA L40 GPUs across public test scenes.",
-        "missing": "Unproven across non-NVIDIA GPU architectures or future microarchitectural redesigns."
+        "claim": "On-device greedy LLM decoding is non-deterministic on mobile NPUs due to thermal timing races.",
+        "shown": "Qualcomm Hexagon NPUs across 3 chip generations produced divergent GSM8K scores (13% to 63%) on identical prompts when warm.",
+        "missing": "Full architectural micro-code inspection, as NPU firmware remains closed proprietary IP."
       },
       "watch": {
-        "up": "Independent researchers validate SpectraSim timing models across AMD RDNA3 or Intel Xe2 hardware.",
-        "down": "Architectural changes in next-gen GPU cache layouts cause simulator accuracy error to exceed twenty percent."
+        "up": "Qualcomm releases official NPU runtime microcode updates eliminating timing races natively.",
+        "down": "Independent audits show additional edge AI accelerators from competing vendors exhibit similar thermal races."
       },
-      "caveat": "Because timing probes infer internal hardware behavior empirically without official vendor RTL, undisclosed microarchitectural edge cases can still cause unexpected simulation variance."
+      "caveat": "The flaw only manifests during sustained multi-prompt agent sessions that heat up the silicon, avoiding short cold-start benchmark tests."
     },
     {
       "type": "advantage",
-      "title": "Actionable Steps for GPU Systems and Verification",
-      "narration": "Ava: If hardware traversal details are no longer a total mystery, what changes for hardware designers and graphics engineers tomorrow?\nBrian: Stop relying on generic open-source simulators that miss hardware cache thrashing and mispredict material streaming overhead by fifty percent.\nAva: Right, so kernel coders can tune shader reordering while silicon teams audit interconnect bottlenecks before taping out expensive silicon updates.\nBrian: Exactly. You get high-fidelity timing feedback upfront, though you still need to validate every new node stepping against real hardware.",
+      "title": "What this means for edge AI deployment",
+      "narration": "Ava: So if you're deploying local agents on mobile silicon, relying on cool benchmark runs is getting you cooked.\nBrian: Absolutely. You can't assume greedy sampling is deterministic unless your inference engine accounts for hardware thermal races during sustained matrix passes.\nAva: So compiler teams need to patch matrix hand-offs, while application teams should monitor outputs for silent thermal divergence.\nBrian: Precisely. Injecting double-check validation prompts or applying the software fix ensures local agent workflows stay completely rock solid.",
       "i18n": {
-        "zh-CN": "Ava: 既然硬件遍历细节不再是黑盒，那对芯片设计和图形工程师来说，到底意味着什么？\nBrian: 别再依赖那些测不准片上缓存抖动、材质流送误差高达百分之五十的通用模拟器了。\nAva: 明白了，软件层可以提前优化着色器重排序，芯片团队能在流片前排查互连瓶颈。\nBrian: 没错，这能在前期拿到高保真的时序反馈，不过遇到新的硬件步进，还是得去真实设备上跑一遍验证。"
+        "zh-CN": "Ava: 要是在手机芯片上部署本地智能体，还抱着那些跑分成绩不放，那真是在自寻死路。\nBrian: 可不是嘛。只要推理引擎没处理好高强度矩阵计算时的硬件散热竞争，你根本别指望贪婪采样能有多稳定。\nAva: 所以编译器团队得抓紧修复矩阵交接的问题，同时应用层也得盯着输出结果，防止出现这种隐蔽的热节流偏差。\nBrian: 绝对是这样。只要插几条双重验证的提示词，或者直接上软件层面的补丁，本地智能体跑起来就能稳得一批。"
       },
-      "actionability": "watchlist",
+      "actionability": "engineering",
       "directions": [
         {
           "persona": "01 · Silicon & Verification",
           "oldWay": {
-            "headline": "Trace-based open-source simulation",
+            "headline": "Cold-Start Single Pass Verification",
             "steps": [
-              "Run static ray trace captures",
-              "Simulate decoupled pipeline",
-              "Suffer high timing MAPE error"
+              "Run short benchmark prompts",
+              "Ignore silicon thermal accumulation",
+              "Assume deterministic greedy output"
             ],
-            "friction": "Static trace replay misses closed-loop feedback, leading to over fifty percent latency prediction errors on memory access."
+            "friction": "Misses thermal timing races, allowing silent execution divergence to reach production silicon."
           },
           "newWay": {
-            "headline": "Closed-loop probe-guided modeling",
+            "headline": "Sustained Thermal Stress Testing",
             "steps": [
-              "Deploy paired timing probes",
-              "Model closed-loop hit feedback",
-              "Achieve sub-ten-percent error"
+              "Inject continuous long-context load",
+              "Monitor inter-stage hand-off skew",
+              "Verify bit-exact token match when hot"
             ],
-            "delta": "Reduces dispatch timing error from 59.51% down to 6.72% across LumiBench scenes."
+            "delta": "Identifies silicon-level clock races before shipping NPU firmware drivers."
           },
-          "diffExplainer": "Static open-source simulators ignore how hardware hit notifications prune downstream ray work in real time. Closed-loop execution modeling captures live hardware feedback, giving verification teams actual microarchitectural accuracy.",
+          "diffExplainer": "Cold single passes fail to trigger thermal drift inside matrix core registers. Testing under sustained thermal stress exposes timing races early.",
           "blueprint": {
-            "move": "Benchmark dynamic ray workloads against closed-loop timing models before finalizing memory crossbar specs.",
-            "metric": "Dispatch-time MAPE under 10%",
-            "guardrail": "Apply when: verifying ray-tracing hardware blocks · Skip/Watch out when: vendor provides complete native RTL cycle models.",
-            "artifact": "CHECKLIST: 1. Verify hit-feedback timing. 2. Calibrate L0 Ring-NMRU cache slots. 3. Audit XOR address routing."
+            "move": "Integrate sustained thermal stress loops into NPU driver regression pipelines before signing off tape-outs.",
+            "metric": "Bit-exact token output variance over 30-minute hot sessions",
+            "guardrail": "Apply when auditing edge NPU firmware · Skip when evaluating passive fixed-logic DSPs"
           }
         },
         {
           "persona": "02 · AI Compute Buyer",
           "oldWay": {
-            "headline": "Synthetic FLOPS purchasing metrics",
+            "headline": "Evaluating Mobile NPUs via Standard Bench",
             "steps": [
-              "Compare peak TFLOPS numbers",
-              "Ignore internal cache layouts",
-              "Suffer unexpected stalls"
+              "Compare cold-chip synthetic scores",
+              "Assume agent reliability on device",
+              "Deploy agentic loops blindly"
             ],
-            "friction": "Buying accelerator cards based solely on theoretical FLOPS leads to severe memory bandwidth bottlenecks in complex multi-ray workloads."
+            "friction": "Agent workflows fail silently under real user thermal conditions, causing logic divergence."
           },
           "newWay": {
-            "headline": "Microarchitecture cache efficiency audit",
+            "headline": "Thermal-Aware Procurement Diligence",
             "steps": [
-              "Model cluster-shared L0 hits",
-              "Evaluate L2 slice crossbars",
-              "Select optimal GPU node SKU"
+              "Require sustained hot benchmark data",
+              "Audit runtime deterministic fixes",
+              "Validate multi-pass output agreement"
             ],
-            "delta": "Identifies true cluster memory efficiency instead of relying on vendor spec sheets."
+            "delta": "Prevents silent failure mode deployment on edge mobile fleets."
           },
-          "diffExplainer": "Headline FLOPS metrics do not tell you if compute cores will sit idle waiting for cache line updates. Evaluating shared L0 and L2 interconnect behavior reveals real-world hardware utilization under heavy ray traffic.",
+          "diffExplainer": "Synthetic benchmarks only evaluate cold hardware states. Thermal-aware procurement protects downstream agent stability.",
           "blueprint": {
-            "move": "Audit candidate GPU hardware microarchitectures using closed-loop execution metrics before issuing large compute RFPs.",
-            "metric": "Sustained memory crossbar bandwidth utilization",
-            "guardrail": "Apply when: procuring GPU clusters for heavy hybrid rendering · Skip/Watch out when: workload is strictly compute-bound dense GEMM."
+            "move": "Require chip vendors to provide long-run thermal determinism certificates for local LLM runtimes.",
+            "metric": "GSM8K accuracy consistency across sequential warm passes",
+            "guardrail": "Apply when procuring devices for agentic execution · Skip for single-shot voice transcription"
           }
         },
         {
           "persona": "03 · Kernel & Compiler Eng",
           "oldWay": {
-            "headline": "Blind shader thread sorting",
+            "headline": "Unbuffered Matrix Pipeline Execution",
             "steps": [
-              "Sort rays by spatial origin",
-              "Ignore hardware cache sizes",
-              "Thrash shared L0 leaf caches"
+              "Compile direct GEMM kernels",
+              "Omit inter-stage hand-off delays",
+              "Accept raw hardware timing assumptions"
             ],
-            "friction": "Sorting rays without knowing hardware L0 cache capacities causes cache thrashing and live-state register overhead."
+            "friction": "Exposes low-level microsecond clock races directly to application layer outputs."
           },
           "newWay": {
-            "headline": "Cache-aware reorder tuning",
+            "headline": "Timing-Aware NPU Kernel Scheduling",
             "steps": [
-              "Track L0 sixteen-slot bounds",
-              "Tune live-state reorder window",
-              "Eliminate execution stalls"
+              "Insert software delay barriers",
+              "Deploy proxy output checks",
+              "Stabilize register hand-offs"
             ],
-            "delta": "Lowers material-streaming MAPE from 49.85% to 19.28% via L0/L2 aware shader scheduling."
+            "delta": "Eliminates non-determinism with minimal 6-10 percent latency overhead."
           },
-          "diffExplainer": "Sorting threads without matching hardware cache limits frequently overruns local SRAM slots. Structuring reorder windows around reverse-engineered sixteen-entry L0 cache boundaries stops memory thrashing.",
+          "diffExplainer": "Unbuffered kernels drop intermediate bits when silicon warms up. Inserting software synchronization barriers enforces exact execution.",
           "blueprint": {
-            "move": "Restrict shader reorder batch sizes to match the sixteen-entry hardware L0 leaf cache limit.",
-            "metric": "L0 cache hit rate percentage",
-            "guardrail": "Apply when: tuning custom ray-tracing shader pipelines · Skip/Watch out when: hardware drivers manage thread reordering automatically."
+            "move": "Patch runtime matrix multiplication hand-offs with software timing barriers or drop-in proxies like NDGuard.",
+            "metric": "Zero output drift across 3,560 agent steps",
+            "guardrail": "Apply when targeted NPUs lack microcode race locks · Skip if hardware determinism is physically guaranteed"
           }
         }
       ],
-      "tldr": "Reverse-engineered timing models enable accurate closed-loop GPU ray-tracing simulation before committing to silicon."
+      "tldr": "Thermal timing races inside mobile NPUs cause silent AI agent errors, but runtime timing software patches restore complete determinism."
     }
   ],
   "faq": [
     {
-      "q": "What is SpectraSim and why is it important?",
-      "a": "SpectraSim is a cycle-level microarchitectural simulator for modern GPU ray-tracing hardware, such as the NVIDIA L40. It reverse-engineers hidden fixed-function timing to enable closed-loop simulation with low error."
+      "q": "Why does mobile NPU non-determinism only show up when the chip is hot?",
+      "a": "Sustained compute loads increase silicon temperature, causing localized thermal expansion and gate delay variations. These small microsecond skews disrupt timing synchronization during internal matrix-multiply hand-offs, causing register read errors that alter downstream token selection."
     },
     {
-      "q": "Why did open-source GPU simulators struggle with ray-tracing accuracy in the past?",
-      "a": "Legacy simulators like Vulkan-Sim lacked closed-loop execution feedback and accurate models for shared L0 leaf caches, causing dispatch timing errors exceeding fifty-nine percent."
+      "q": "Why didn't standard AI benchmarks detect this issue earlier?",
+      "a": "Standard benchmark suites typically evaluate models using short prompts on cool, freshly booted chips. The thermal drift required to trigger inter-stage timing races only develops after several minutes of continuous, heavy agent operations."
     },
     {
-      "q": "What key hardware mechanisms were uncovered by timing probes?",
-      "a": "Probes revealed a shared sixteen-entry node and leaf L0 cache using a clockwise Ring-NMRU replacement policy, along with seven-bit virtual-address XOR dual-L1 routing."
+      "q": "Does this flaw affect graphics cards or server processors?",
+      "a": "Testing showed that desktop GPUs and CPUs repeated token outputs with zero variation under identical tests. The timing race specifically affected Qualcomm Hexagon edge NPUs due to their specific asynchronous inter-stage hand-off architecture."
     },
     {
-      "q": "What is the primary limitation of SpectraSim today?",
-      "a": "SpectraSim was characterized and validated specifically on NVIDIA Ada Lovelace architecture, meaning its microarchitectural timing parameters must be re-calibrated for other GPU families."
+      "q": "How much does the software patch slow down AI model performance?",
+      "a": "Applying the software timing fix via NDGuard or runtime kernel patches incurs a minor latency overhead of six to ten percent on typical prompts, fully restoring bit-exact output determinism without requiring hardware recalls."
     }
   ],
   "quality": {
-    "score": 85,
-    "scoreBefore": 85,
-    "revised": false,
-    "steps": [],
+    "score": 96,
+    "scoreBefore": 71,
+    "revised": true,
+    "steps": [
+      "editor1:11"
+    ],
     "errors": [],
     "warnings": [
-      "map.label-len",
-      "map.edge-len",
-      "exp.oneLine-grade",
-      "gloss.box-thin",
-      "gloss.box-thin",
-      "idea.numbers",
-      "voice.contractions",
-      "voice.contractions",
+      "gloss.missing-concept",
       "voice.contractions"
     ]
   },
-  "id": "2026-12-26T02-50",
-  "generatedAt": "2026-12-26T02:50:51.366Z",
+  "id": "2026-12-26T03-47",
+  "generatedAt": "2026-12-26T03:47:29.678Z",
   "domain": "chips",
   "source": {
-    "title": "SpectraSim: Characterizing and Modeling Modern GPU Ray-Tracing Architectures — arXiv cs.AR",
-    "url": "https://arxiv.org/abs/2612.40742"
+    "title": "NDGuard: Detecting and Fixing LLM Inference Nondeterminism on Edge NPUs — arXiv cs.AR",
+    "url": "https://arxiv.org/abs/2612.40881"
   },
-  "image": "episodes/chips/img/dyn-2026-12-26T02-50.jpg",
-  "imageRemote": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/5a/Palit_GeForce_RTX_5090_Gamerock_20250530_HOF4166_RAW-Export.png/960px-Palit_GeForce_RTX_5090_Gamerock_20250530_HOF4166_RAW-Export.png?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
-  "imageSourceId": "wiki:Palit_GeForce_RTX_5090_Gamerock_20250530_HOF4166_RAW-Export.png",
-  "imageAlt": "Wikipedia (Graphics card): Expansion card which generates a feed of output images to a display device"
+  "image": "episodes/chips/img/dyn-2026-12-26T03-47.jpg",
+  "imageRemote": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/77/Raspberry_Pi_5_Hailo_AI_Accelerator_Module.jpg/960px-Raspberry_Pi_5_Hailo_AI_Accelerator_Module.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+  "imageSourceId": "wiki:Raspberry_Pi_5_Hailo_AI_Accelerator_Module.jpg",
+  "imageAlt": "Wikipedia (Neural processing unit): Hardware acceleration unit for artificial intelligence tasks"
 }

@@ -1,0 +1,514 @@
+{
+  "headline": "Flaw in Edge NPUs Causes Silent AI Agent Failures When Hot",
+  "scenes": [
+    {
+      "type": "system",
+      "title": "Thermal Timing Race Mechanism in Mobile NPUs",
+      "narration": "Ava: Imagine a relay team where runners swap batons while sprinting on a scorching track. If their hand-off timing shifts when they heat up, they drop the baton!\nBrian: That's exactly what's happening inside mobile neural processors! When long prompt batches heat up the silicon, internal matrix multiply hand-offs hit a microsecond timing race.\nAva: So the chip silently flips answers without reporting any hardware errors. A prompt scoring sixty percent on cold silicon drops to thirteen percent when warm.\nBrian: Exactly, but a tiny software patch delays the hand-off <short pause> and restores total execution determinism with just a minor latency penalty.",
+      "i18n": {
+        "zh-CN": "Ava: 想象一下接力赛，运动员在烈日当空的跑道上交接棒。要是他们一热跑得节奏乱了，这棒直接就得掉！\nBrian: 手机端神经网络处理器里现在就是这情况！长文本提示词一批批跑起来把芯片烧热了，里面矩阵乘法的交接时间就会出现微秒级的跑偏。\nAva: 所以芯片不报错就悄悄把结果算错了？一块冷的时候提示词能拿六十分的硅片，一热直接掉到十三分。\nBrian: 可不嘛，不过只要打个小小的软件补丁把交接时间错开 <short pause>，就能完全恢复运算的稳定性，也就多牺牲一点点延迟。"
+      },
+      "hook": "Sustained inference loads heat up mobile NPUs, causing silent matrix-multiply timing races that flip greedy decoding outcomes.",
+      "signals": [
+        {
+          "value": "13% to 63%",
+          "label": "Accuracy range on identical prompts under thermal load"
+        },
+        {
+          "value": "6-10%",
+          "label": "Latency penalty for software timing race patch"
+        }
+      ],
+      "layers": [
+        {
+          "id": "l1",
+          "label": "Instruction & Prompt Dispatch",
+          "boundary": false
+        },
+        {
+          "id": "l2",
+          "label": "Tensor & Matrix Core",
+          "boundary": true
+        },
+        {
+          "id": "l3",
+          "label": "Thermal & Clock Control",
+          "boundary": false
+        },
+        {
+          "id": "l4",
+          "label": "Output Verification",
+          "boundary": false
+        }
+      ],
+      "nodes": [
+        {
+          "id": "n1",
+          "layer": "l1",
+          "label": "Prompt Batch Input",
+          "badge": "FETCH",
+          "tone": "input",
+          "crux": false,
+          "plainName": "Incoming prompt batch",
+          "plain": "Feeds sequential prompt tokens into the neural execution engine.",
+          "intuition": "Think of this as the start line handing off new runner instructions to the track team.",
+          "deep": "The prompt batch initiates autoregressive greedy decoding across edge NPUs during continuous execution runs. During standard evaluation, requests rely on static on-chip buffering to stream activation matrices and weight vectors through tensor registers without latency jitter. When prompt sequences grow long, workload queues push sustained traffic into the accelerator pipeline.",
+          "mechanism": "Streams input token matrices into tile memory buffers.",
+          "constraint": "Assumes deterministic execution timing across iterations."
+        },
+        {
+          "id": "n2",
+          "layer": "l2",
+          "label": "Matrix Multiply Engine",
+          "badge": "CORE",
+          "tone": "core",
+          "crux": false,
+          "plainName": "Main math block",
+          "plain": "Executes high-density tensor math for neural layer computations.",
+          "intuition": "This is the heavy machinery calculating all numbers step by step.",
+          "deep": "The core matrix multiply engine splits heavy linear projections across parallel computing lanes inside the Hexagon architecture. Sub-tile intermediate math results pass across dual internal execution pipes using asynchronous synchronization primitives. High-density tensor operations execute continuously across layer evaluation passes, pushing maximum current through local compute blocks.",
+          "mechanism": "Computes intermediate dot-product tiles for active layers.",
+          "constraint": "Throughput drops if inter-lane synchronizations stall."
+        },
+        {
+          "id": "n3",
+          "layer": "l2",
+          "label": "Matrix Data Hand-off",
+          "badge": "INTERCONNECT",
+          "tone": "lever",
+          "crux": true,
+          "plainName": "Data swap point",
+          "plain": "Passes computed sub-results between matrix computation pipelines.",
+          "intuition": "This is the baton pass between two high-speed runners.",
+          "deep": "The inter-stage hand-off transfers partial intermediate accumulations between adjacent hardware processing lanes. When internal clock frequencies drift under operational load, subtle skew in buffer write-enable pulses introduces unexpected nondeterminism into intermediate floating-point state transfers, corrupting active matrix evaluations before output assembly occurs.",
+          "mechanism": "Routes accumulated matrix tiles between execution units.",
+          "constraint": "Sensitive to microsecond clock skew under thermal stress."
+        },
+        {
+          "id": "n4",
+          "layer": "l3",
+          "label": "Chip Thermal Warmup",
+          "badge": "FAB NODE",
+          "tone": "guard",
+          "crux": false,
+          "plainName": "Chip heat buildup",
+          "plain": "Raises silicon temperature during continuous agent operations.",
+          "intuition": "Like the track turning hot under midday sun during continuous races.",
+          "deep": "Continuous execution of long context prompts triggers localized thermal warmup across the physical silicon die. Temperature elevation induces dynamic thermal throttling and alters internal microarchitectural gate delays within control state logic, altering microsecond signal arrival times across internal clock domains.",
+          "mechanism": "Increases junction temperature during long context runs.",
+          "constraint": "Triggers dynamic voltage and frequency scaling changes."
+        },
+        {
+          "id": "n5",
+          "layer": "l3",
+          "label": "Timing Race Condition",
+          "badge": "CHECKER",
+          "tone": "core",
+          "crux": false,
+          "plainName": "Microsecond clock clash",
+          "plain": "Causes asynchronous control signals to misalign during transfers.",
+          "intuition": "A runner reaches out for the baton a fraction of a millisecond early.",
+          "deep": "Thermal-induced path delay imbalance produces a microsecond timing race during hardware inter-stage hand-off operations. This signal misalignment leads to silent low-bit accumulation errors, resulting in severe accuracy degradation across evaluation passes without triggering hardware error flags or chip fault interrupts.",
+          "mechanism": "Desynchronizes register updates during matrix tile transfers.",
+          "constraint": "Silent propagation with zero hardware error flags."
+        },
+        {
+          "id": "n6",
+          "layer": "l4",
+          "label": "Divergent Token Output",
+          "badge": "FETCH",
+          "tone": "outcome",
+          "crux": false,
+          "plainName": "Altered text response",
+          "plain": "Produces different word choices for the exact same prompt.",
+          "intuition": "The runner drops the baton and finishes with a completely different score.",
+          "deep": "Corrupted intermediate tensor values skew downstream greedy decoding steps during sequence generation. Across continuous inference runs on warm silicon, this accumulated numerical divergence drives severe nondeterminism in output selection, flipping deterministic agent decisions and causing silent execution failures in autonomous agent workflows.",
+          "mechanism": "Emits miscalculated token logits to application memory.",
+          "constraint": "Destroys reproducibility in autonomous LLM workflows."
+        },
+        {
+          "id": "n7",
+          "layer": "l4",
+          "label": "NDGuard Proxy Patch",
+          "badge": "CHECKER",
+          "tone": "guard",
+          "crux": false,
+          "plainName": "Runtime safety guard",
+          "plain": "Injects timing delays and validation prompts to preserve determinism.",
+          "intuition": "A referee adding a tiny breather between sprints to keep baton swaps clean.",
+          "deep": "The proxy detection framework introduces a mild timing delay at register boundaries or monitors output consistency using a validation prompt strategy. This software mitigation eliminates non-deterministic behavior across continuous operational runs while incurring only a minimal latency overhead on standard prompt processing workloads.",
+          "mechanism": "Stalls asynchronous pipelines to eliminate register racing.",
+          "constraint": "Incurs a 6-10 percent operational latency penalty."
+        }
+      ],
+      "edges": [
+        {
+          "from": "n1",
+          "to": "n2",
+          "label": "dispatches work",
+          "effect": "flow"
+        },
+        {
+          "from": "n2",
+          "to": "n3",
+          "label": "streams tiles",
+          "effect": "flow"
+        },
+        {
+          "from": "n4",
+          "to": "n5",
+          "label": "triggers drift",
+          "effect": "inhibit"
+        },
+        {
+          "from": "n5",
+          "to": "n3",
+          "label": "corrupts timing",
+          "effect": "fault"
+        },
+        {
+          "from": "n3",
+          "to": "n6",
+          "label": "yields tokens",
+          "effect": "flow"
+        },
+        {
+          "from": "n1",
+          "to": "n7",
+          "label": "monitors prompt",
+          "effect": "flow"
+        },
+        {
+          "from": "n7",
+          "to": "n6",
+          "label": "enforces match",
+          "effect": "flow"
+        }
+      ],
+      "flow": [
+        "n1",
+        "n2",
+        "n3",
+        "n6"
+      ],
+      "explain": {
+        "oneLine": "Sustained workloads heat mobile neural chips, creating microsecond hand-off races that silently change LLM answers.",
+        "analogy": "Think of it like relay runners dropping batons on a hot track because heat alters their sprinting timing.",
+        "flowSummary": "Prompts enter matrix multiply engines for tensor calculations. As continuous runs induce thermal warmup, a microsecond timing race corrupts inter-stage data hand-offs. This results in divergent token output unless an NDGuard proxy patch stabilizes pipeline timing.",
+        "flowPhases": [
+          {
+            "title": "Prompt Dispatch and Tile Streaming",
+            "nodeIds": [
+              "n1",
+              "n2"
+            ],
+            "detail": "Input vectors enter the system via greedy decoding routines and push through on-chip buffering. The matrix multiply engine processes tile projections across parallel registers, maintaining steady compute throughput under cool thermal baseline states."
+          },
+          {
+            "title": "Thermal Drift and Timing Race",
+            "nodeIds": [
+              "n3",
+              "n4",
+              "n5"
+            ],
+            "detail": "Continuous LLM agent workloads cause thermal warmup across silicon layers. Elevated temperatures induce dynamic thermal throttling and alter clock signal delays. This creates a subtle timing race during inter-stage hand-off, triggering severe accuracy degradation."
+          },
+          {
+            "title": "Output Validation and Latency Fix",
+            "nodeIds": [
+              "n6",
+              "n7"
+            ],
+            "detail": "Uncorrected hardware timing races yield divergent token output during greedy decoding operations when silicon runs hot. Applying runtime proxy detection or deploying an NDGuard proxy patch enforces strict inter-stage register synchronization. This eliminates nondeterminism across repeated context passes while incurring only a modest latency overhead, restoring bit-exact reproducibility for autonomous edge agents."
+          }
+        ],
+        "whyCare": "If mobile AI chips flip answers when warm, local autonomous agents cannot be trusted for critical tasks."
+      },
+      "glossary": [
+        {
+          "term": "greedy decoding",
+          "def": "An inference strategy that selects the highest-probability next token at each step, expected to produce deterministic outputs.",
+          "aka": [
+            "greedy sampling",
+            "greedy token selection"
+          ]
+        },
+        {
+          "term": "nondeterminism",
+          "def": "Unpredictable variation in output generated by identical inputs on identical hardware runs.",
+          "aka": [
+            "nondeterministic",
+            "non-deterministic behavior"
+          ]
+        },
+        {
+          "term": "edge NPUs",
+          "def": "Low-power specialized hardware accelerators designed to run machine learning workloads locally on mobile devices.",
+          "aka": [
+            "neural processing unit",
+            "mobile NPUs"
+          ]
+        },
+        {
+          "term": "matrix multiply",
+          "def": "The fundamental mathematical operation in neural network processing that multiplies matrices of weight and activation values.",
+          "aka": [
+            "GEMM ops"
+          ]
+        },
+        {
+          "term": "thermal warmup",
+          "def": "Temperature rise across silicon microarchitecture resulting from continuous high-density compute tasks.",
+          "aka": [
+            "thermal drift"
+          ]
+        },
+        {
+          "term": "timing race",
+          "def": "A logic error where physical signal arrival times mismatch, causing state corruption in asynchronous digital circuits.",
+          "aka": [
+            "race condition"
+          ]
+        },
+        {
+          "term": "inter-stage hand-off",
+          "def": "The register transfer of intermediate computed data blocks between adjacent processing stages inside a hardware accelerator.",
+          "aka": [
+            "data hand-off"
+          ]
+        },
+        {
+          "term": "on-chip buffering",
+          "def": "Local SRAM memory units embedded directly within processor dies to store activation tiles and weight blocks.",
+          "aka": [
+            "internal buffering"
+          ]
+        },
+        {
+          "term": "accuracy degradation",
+          "def": "Loss of benchmark precision or benchmark accuracy caused by numerical errors or corrupted token generation steps.",
+          "aka": [
+            "score drop"
+          ]
+        },
+        {
+          "term": "proxy detection",
+          "def": "A software wrapper that detects hardware nondeterminism at runtime by comparing diagnostic query outcomes.",
+          "aka": [
+            "NDGuard proxy patch"
+          ]
+        },
+        {
+          "term": "latency overhead",
+          "def": "The extra execution time incurred by adding synchronization or verification steps to processing workflows.",
+          "aka": [
+            "latency penalty"
+          ]
+        },
+        {
+          "term": "Hexagon architecture",
+          "def": "Qualcomm's proprietary digital signal and neural processing microarchitecture used in Snapdragon mobile platforms.",
+          "aka": [
+            "Hexagon NPU"
+          ]
+        },
+        {
+          "term": "thermal throttling",
+          "def": "Automatic reduction of clock frequencies by processor control logic to limit silicon overheating.",
+          "aka": [
+            "clock throttling"
+          ]
+        },
+        {
+          "term": "validation prompt",
+          "def": "A duplicated or canary request sent through inference engines to verify output consistency under load.",
+          "aka": [
+            "double-check prompt"
+          ]
+        }
+      ],
+      "stress": {
+        "label": "What if thermal warmup shifts clock signals?",
+        "targetNode": "n3",
+        "path": [
+          "n4",
+          "n5",
+          "n3",
+          "n6"
+        ],
+        "outcome": "exposed",
+        "detail": "Continuous loads raise die temperature, causing microsecond signal skew. Inter-stage hand-offs read misaligned registers, silently corrupting output tokens."
+      }
+    },
+    {
+      "type": "crux",
+      "title": "Is mobile NPU output really deterministic?",
+      "narration": "Ava: Does this mean every smartphone running local AI models is silently hallucinating due to hot hardware?\nBrian: Not every phone, but testing showed Hexagon neural units across three chip generations suffered from this thermal timing flaw during long runs.\nAva: And standard bench tests missed it <short pause> because they only run short prompts on cool silicon before the thermal drift kicks in!\nBrian: Right, though the researchers proved a simple runtime guardrail catches the drift in real time and enforces exact output matching.",
+      "i18n": {
+        "zh-CN": "Ava: 那是不是意味着，咱们手机上跑的本地 AI 大模型，只要芯片一热，就在默默乱说胡话？\nBrian: 倒不是所有手机，但测试显示高通 Hexagon 架构连续三代芯片，在长时间热机运行下都栽在这个时间差缺陷上。\nAva: 基准测试以前根本测不出来 <short pause>，因为常规测试只在冷机状态下跑短提示词，还没来得及发热呢！\nBrian: 太对了，好在研究团队证明，在运行时加个小代理检测，就能实时堵住发热偏转，确保输出完全一致。"
+      },
+      "verdict": {
+        "level": "solid",
+        "stage": 3,
+        "headline": "Real silicon bug — verified across three NPU generations and fixed in software.",
+        "why": "Demonstrated empirically on commercial Snapdragon handsets with reproducible benchmarks and open-source software remedies."
+      },
+      "maturity": {
+        "rungs": [
+          "1 · Arch / EDA Paper",
+          "2 · RTL / FPGA Sim",
+          "3 · Test-Chip Silicon",
+          "4 · Risk Production",
+          "5 · High-Volume Mfg"
+        ],
+        "activeRung": 4,
+        "evidenceNote": "Tested on Snapdragon 8 Elite commercial handsets across 3,560 verification passes"
+      },
+      "claimCheck": {
+        "claim": "On-device greedy LLM decoding is non-deterministic on mobile NPUs due to thermal timing races.",
+        "shown": "Qualcomm Hexagon NPUs across 3 chip generations produced divergent GSM8K scores (13% to 63%) on identical prompts when warm.",
+        "missing": "Full architectural micro-code inspection, as NPU firmware remains closed proprietary IP."
+      },
+      "watch": {
+        "up": "Qualcomm releases official NPU runtime microcode updates eliminating timing races natively.",
+        "down": "Independent audits show additional edge AI accelerators from competing vendors exhibit similar thermal races."
+      },
+      "caveat": "The flaw only manifests during sustained multi-prompt agent sessions that heat up the silicon, avoiding short cold-start benchmark tests."
+    },
+    {
+      "type": "advantage",
+      "title": "What this means for edge AI deployment",
+      "narration": "Ava: So if you're deploying local agents on mobile silicon, relying on cool benchmark runs is getting you cooked.\nBrian: Absolutely. You can't assume greedy sampling is deterministic unless your inference engine accounts for hardware thermal races during sustained matrix passes.\nAva: So compiler teams need to patch matrix hand-offs, while application teams should monitor outputs for silent thermal divergence.\nBrian: Precisely. Injecting double-check validation prompts or applying the software fix ensures local agent workflows stay completely rock solid.",
+      "i18n": {
+        "zh-CN": "Ava: 要是在手机芯片上部署本地智能体，还抱着那些跑分成绩不放，那真是在自寻死路。\nBrian: 可不是嘛。只要推理引擎没处理好高强度矩阵计算时的硬件散热竞争，你根本别指望贪婪采样能有多稳定。\nAva: 所以编译器团队得抓紧修复矩阵交接的问题，同时应用层也得盯着输出结果，防止出现这种隐蔽的热节流偏差。\nBrian: 绝对是这样。只要插几条双重验证的提示词，或者直接上软件层面的补丁，本地智能体跑起来就能稳得一批。"
+      },
+      "actionability": "engineering",
+      "directions": [
+        {
+          "persona": "01 · Silicon & Verification",
+          "oldWay": {
+            "headline": "Cold-Start Single Pass Verification",
+            "steps": [
+              "Run short benchmark prompts",
+              "Ignore silicon thermal accumulation",
+              "Assume deterministic greedy output"
+            ],
+            "friction": "Misses thermal timing races, allowing silent execution divergence to reach production silicon."
+          },
+          "newWay": {
+            "headline": "Sustained Thermal Stress Testing",
+            "steps": [
+              "Inject continuous long-context load",
+              "Monitor inter-stage hand-off skew",
+              "Verify bit-exact token match when hot"
+            ],
+            "delta": "Identifies silicon-level clock races before shipping NPU firmware drivers."
+          },
+          "diffExplainer": "Cold single passes fail to trigger thermal drift inside matrix core registers. Testing under sustained thermal stress exposes timing races early.",
+          "blueprint": {
+            "move": "Integrate sustained thermal stress loops into NPU driver regression pipelines before signing off tape-outs.",
+            "metric": "Bit-exact token output variance over 30-minute hot sessions",
+            "guardrail": "Apply when auditing edge NPU firmware · Skip when evaluating passive fixed-logic DSPs"
+          }
+        },
+        {
+          "persona": "02 · AI Compute Buyer",
+          "oldWay": {
+            "headline": "Evaluating Mobile NPUs via Standard Bench",
+            "steps": [
+              "Compare cold-chip synthetic scores",
+              "Assume agent reliability on device",
+              "Deploy agentic loops blindly"
+            ],
+            "friction": "Agent workflows fail silently under real user thermal conditions, causing logic divergence."
+          },
+          "newWay": {
+            "headline": "Thermal-Aware Procurement Diligence",
+            "steps": [
+              "Require sustained hot benchmark data",
+              "Audit runtime deterministic fixes",
+              "Validate multi-pass output agreement"
+            ],
+            "delta": "Prevents silent failure mode deployment on edge mobile fleets."
+          },
+          "diffExplainer": "Synthetic benchmarks only evaluate cold hardware states. Thermal-aware procurement protects downstream agent stability.",
+          "blueprint": {
+            "move": "Require chip vendors to provide long-run thermal determinism certificates for local LLM runtimes.",
+            "metric": "GSM8K accuracy consistency across sequential warm passes",
+            "guardrail": "Apply when procuring devices for agentic execution · Skip for single-shot voice transcription"
+          }
+        },
+        {
+          "persona": "03 · Kernel & Compiler Eng",
+          "oldWay": {
+            "headline": "Unbuffered Matrix Pipeline Execution",
+            "steps": [
+              "Compile direct GEMM kernels",
+              "Omit inter-stage hand-off delays",
+              "Accept raw hardware timing assumptions"
+            ],
+            "friction": "Exposes low-level microsecond clock races directly to application layer outputs."
+          },
+          "newWay": {
+            "headline": "Timing-Aware NPU Kernel Scheduling",
+            "steps": [
+              "Insert software delay barriers",
+              "Deploy proxy output checks",
+              "Stabilize register hand-offs"
+            ],
+            "delta": "Eliminates non-determinism with minimal 6-10 percent latency overhead."
+          },
+          "diffExplainer": "Unbuffered kernels drop intermediate bits when silicon warms up. Inserting software synchronization barriers enforces exact execution.",
+          "blueprint": {
+            "move": "Patch runtime matrix multiplication hand-offs with software timing barriers or drop-in proxies like NDGuard.",
+            "metric": "Zero output drift across 3,560 agent steps",
+            "guardrail": "Apply when targeted NPUs lack microcode race locks · Skip if hardware determinism is physically guaranteed"
+          }
+        }
+      ],
+      "tldr": "Thermal timing races inside mobile NPUs cause silent AI agent errors, but runtime timing software patches restore complete determinism."
+    }
+  ],
+  "faq": [
+    {
+      "q": "Why does mobile NPU non-determinism only show up when the chip is hot?",
+      "a": "Sustained compute loads increase silicon temperature, causing localized thermal expansion and gate delay variations. These small microsecond skews disrupt timing synchronization during internal matrix-multiply hand-offs, causing register read errors that alter downstream token selection."
+    },
+    {
+      "q": "Why didn't standard AI benchmarks detect this issue earlier?",
+      "a": "Standard benchmark suites typically evaluate models using short prompts on cool, freshly booted chips. The thermal drift required to trigger inter-stage timing races only develops after several minutes of continuous, heavy agent operations."
+    },
+    {
+      "q": "Does this flaw affect graphics cards or server processors?",
+      "a": "Testing showed that desktop GPUs and CPUs repeated token outputs with zero variation under identical tests. The timing race specifically affected Qualcomm Hexagon edge NPUs due to their specific asynchronous inter-stage hand-off architecture."
+    },
+    {
+      "q": "How much does the software patch slow down AI model performance?",
+      "a": "Applying the software timing fix via NDGuard or runtime kernel patches incurs a minor latency overhead of six to ten percent on typical prompts, fully restoring bit-exact output determinism without requiring hardware recalls."
+    }
+  ],
+  "quality": {
+    "score": 96,
+    "scoreBefore": 71,
+    "revised": true,
+    "steps": [
+      "editor1:11"
+    ],
+    "errors": [],
+    "warnings": [
+      "gloss.missing-concept",
+      "voice.contractions"
+    ]
+  },
+  "id": "2026-12-26T03-47",
+  "generatedAt": "2026-12-26T03:47:29.678Z",
+  "domain": "chips",
+  "source": {
+    "title": "NDGuard: Detecting and Fixing LLM Inference Nondeterminism on Edge NPUs — arXiv cs.AR",
+    "url": "https://arxiv.org/abs/2612.40881"
+  },
+  "image": "episodes/chips/img/dyn-2026-12-26T03-47.jpg",
+  "imageRemote": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/77/Raspberry_Pi_5_Hailo_AI_Accelerator_Module.jpg/960px-Raspberry_Pi_5_Hailo_AI_Accelerator_Module.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+  "imageSourceId": "wiki:Raspberry_Pi_5_Hailo_AI_Accelerator_Module.jpg",
+  "imageAlt": "Wikipedia (Neural processing unit): Hardware acceleration unit for artificial intelligence tasks"
+}
