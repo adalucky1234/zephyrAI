@@ -231,7 +231,7 @@ const ALLOWED_CAPS = new Set([
   "SRAM", "DRAM", "EV", "GLP", "GLP-1", "GIP", "RTL", "FPGA", "ASIC", "EDA", "DFT", "BGP", "TLS",
   "TCP", "UDP", "HTTP", "HTTPS", "SNARK", "ZK", "QKD", "NEJM", "JAMA", "BMJ", "BJSM", "BIS",
   "RCT", "CVE", "POC", "SOC", "HPX", "NOCA", "IIT", "LRA", "LUFS", "PCB", "CAD", "DFM", "MFA", "TAP", "SDN",
-  "PDFS", "ARXIV", "TLDR", "FOMO",
+  "PDFS", "ARXIV", "TLDR", "FOMO", "ADHD", "ALS", "OCD", "PTSD", "COPD", "DDR5", "DDR4", "SEC", "RCE", "PMIC", "MOE", "RAG", "CRISPR",
 ]);
 
 function stripUrlsForWordCount(raw) {

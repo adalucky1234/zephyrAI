@@ -319,7 +319,7 @@ Return ONLY valid JSON with this exact shape (COUNT WORDS ON EVERY LINE — MAX 
     "root": "SINGLE THREADS POST <=390 chars INCLUDING ${shareUrl} DIRECTLY IN THIS BODY! 6 to 9 ultra-short '\\n' lines (3-7 words per sentence ONLY!) showing straightforward emotion (${lifeCtx.label}), why my visual diagram + two-minute audio (240+ languages) felt like a relief, 1 simple 4-7 word takeaway + 1 short 4-6 word caveat, ${shareUrl} on its own line, and 1 short 4-6 word question."
   },
   "linkedin": {
-    "memo": "SINGLE LINKEDIN POST (140-430 prose chars excluding URLs). 8 to 13 ultra-short '\\n' / '\\n\\n' lines where EVERY SINGLE SENTENCE AND LINE IS 3 TO 7 WORDS (HARD MAX 7 WORDS!). Show straightforward human emotion (${lifeCtx.label}, ${archetype.title}) -> why building zephyrbrief.com (visual diagrams, two-minute audio, 240+ languages) felt relieving/beautiful -> ${shareUrl} DIRECTLY IN THIS BODY -> 1 simple 4-7 word takeaway + 1 short 4-7 word caveat -> 1 short 4-7 word friend question -> 'Paper: ${primaryUrl}' on its own final line."
+    "memo": "SINGLE LINKEDIN POST (140-410 prose chars excluding URLs). 8 to 12 ultra-short lines grouped into 3-4 airy '\\n\\n' stanzas where EVERY SINGLE SENTENCE AND LINE IS 3 TO 7 WORDS (HARD MAX 7 WORDS!). Show straightforward human emotion (${lifeCtx.label}, ${archetype.title}) -> why building zephyrbrief.com (visual diagrams, two-minute audio, 240+ languages) felt like a beautiful solution / relief -> ${shareUrl} DIRECTLY IN THIS BODY on its own line -> 1 simple 4-7 word takeaway + 1 short 4-7 word caveat -> 1 short 4-7 word friend question. Include ONLY ${shareUrl} (do NOT paste raw ugly primary source URLs in LinkedIn)."
   },
   "reddit": {
     "mode": "human_only",
