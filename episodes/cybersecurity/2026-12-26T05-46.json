@@ -1,0 +1,514 @@
+{
+  "headline": "Zero-Click Pixel 10 Exploit Chain Bypasses Hardware RET PAC",
+  "scenes": [
+    {
+      "type": "system",
+      "title": "Pixel 10 Zero-Click Decoder and Driver Exploit Chain",
+      "narration": "Ava: Exploit chains on modern smartphones usually get killed by stack protections. But when Google upgraded the Pixel to hardware pointer protection, attackers just adapted.\nBrian: Exactly. The old stack check guardrail wasn't usable, so the exploit stopped targeting stack frames entirely.\nAva: Instead, it slipped right into an audio initialization function that only runs once during decoder setup.\nBrian: That single init callback gave them execution before pointer checks even triggered, opening a clean path straight to kernel drivers.",
+      "i18n": {
+        "zh-CN": "Ava: 现在手机系统的栈保护太严了，漏洞利用链动不动就被秒。不过谷歌给 Pixel 升级了硬件指针保护后，黑客这帮人转头就把战术改了。\nBrian: 可不是嘛。老的那套栈检查机制根本没法用了，攻击者索性直接绕过栈帧，不从那里下手了。\nAva: 对，他们直接钻了一个音频初始化函数的空子——这函数在解码器刚启动时只跑一次。\nBrian: 绝就绝在这儿，靠着这么个单次初始化的回调，他们愣是在指针检查生效前就拿到了执行权限，紧接着顺藤摸瓜直接端掉了内核驱动。"
+      },
+      "hook": "Hardware pointer authentication blocked traditional stack frame overwrites, but attackers pivoted to single-use initialization pointers to reach kernel drivers.",
+      "signals": [],
+      "layers": [
+        {
+          "id": "l1",
+          "label": "Adversary & Surface",
+          "boundary": false
+        },
+        {
+          "id": "l2",
+          "label": "Trust Boundary Gate",
+          "boundary": true
+        },
+        {
+          "id": "l3",
+          "label": "Execution Core",
+          "boundary": false
+        },
+        {
+          "id": "l4",
+          "label": "Protected Kernel Assets",
+          "boundary": false
+        }
+      ],
+      "nodes": [
+        {
+          "id": "n1",
+          "layer": "l1",
+          "label": "Media Stream Input",
+          "badge": "SURFACE",
+          "tone": "input",
+          "crux": false,
+          "plainName": "Malicious media input",
+          "plain": "Delivers malicious audio files directly to device media components without any user interaction.",
+          "intuition": "Think of it like a trick letter delivered to a mail room that automatically opens itself.",
+          "deep": "Malicious media stream delivery passes craftily structured syncframe packages into the system audio service without user interaction. The stream leverages a zero-click exploit pathway where untrusted bytes flow into unprivileged parsers.",
+          "mechanism": "Delivers malicious media payloads across boundary limits.",
+          "constraint": "Must match exact container formats accepted by system decoders."
+        },
+        {
+          "id": "n2",
+          "layer": "l2",
+          "label": "Dolby UDC Decoder",
+          "badge": "TRUST GATE",
+          "tone": "core",
+          "crux": false,
+          "plainName": "Audio decoder logic",
+          "plain": "Processes audio stream data in user space where buffer parsing occurs.",
+          "intuition": "Think of it like an eager clerk trying to read a damaged document that confuses their memory.",
+          "deep": "The Dolby UDC component parses uncompressed digital audio streams in user space. Memory corruption within this audio component allows an adversary to achieve arbitrary code execution inside the media process context.",
+          "mechanism": "Parses audio payloads and hosts memory corruption primitives.",
+          "constraint": "Confined within unprivileged user-space media service boundaries."
+        },
+        {
+          "id": "n3",
+          "layer": "l2",
+          "label": "RET PAC Check",
+          "badge": "TRUST GATE",
+          "tone": "guard",
+          "crux": false,
+          "plainName": "Hardware pointer check",
+          "plain": "Cryptographically signs function return addresses to prevent standard stack corruption exploits.",
+          "intuition": "Think of it like a digital seal on return addresses that blocks forged instructions.",
+          "deep": "Hardware RET PAC signing prevents traditional stack protection hijacking by verifying return addresses with cryptographic keys. Because traditional stack protection symbols like __stack_chk_fail are absent, stack frame corruption fails to grant control flow.",
+          "mechanism": "Enforces hardware pointer integrity checks during function returns.",
+          "constraint": "Only protects return instructions, leaving raw initialization pointers unguarded."
+        },
+        {
+          "id": "n4",
+          "layer": "l3",
+          "label": "dap_cpdp_init Pivot",
+          "badge": "CRYPTO",
+          "tone": "lever",
+          "crux": true,
+          "plainName": "Initialization function pivot",
+          "plain": "Overwrites startup function pointers before pointer verification can stop code execution.",
+          "intuition": "Think of it like altering the setup instructions for the morning shift worker before locks engage.",
+          "deep": "Adversaries evade hardware RET PAC on the Pixel 10 by targeting dap_cpdp_init, an initialization code sequence called once during decoder startup. Overwriting this single-use function pointer target grants arbitrary code execution before hardware return address checks execute. This cleanly bypasses stack integrity enforcement without triggering standard stack canary failure routines.",
+          "mechanism": "Serves as the central pivot for hijacking initial decoder execution flow.",
+          "constraint": "Executable only once during initial decoder component initialization."
+        },
+        {
+          "id": "n5",
+          "layer": "l4",
+          "label": "Tensor G5 VPU Driver",
+          "badge": "SANDBOX",
+          "tone": "core",
+          "crux": false,
+          "plainName": "Video unit kernel driver",
+          "plain": "Exposes hardware acceleration commands directly to system process contexts.",
+          "intuition": "Think of it like an internal intercom connecting media handlers to core system controls.",
+          "deep": "Execution transfers to the kernel driver interface exposed at /dev/vpu for the Wave677DV hardware accelerator on the Tensor G5. Unchecked kernel IOCTL requests inside this video processing node open memory access.",
+          "mechanism": "Exposes hardware acceleration boundaries directly to user space.",
+          "constraint": "Requires direct device node file permissions."
+        },
+        {
+          "id": "n6",
+          "layer": "l4",
+          "label": "SELinux Access Control",
+          "badge": "DETECTOR",
+          "tone": "guard",
+          "crux": false,
+          "plainName": "Security access policy",
+          "plain": "Restricts which hardware device drivers can be opened by user processes.",
+          "intuition": "Think of it like a security badge reader regulating entry to hardware control rooms.",
+          "deep": "The mediacodec SELinux context dictates which hardware drivers an unprivileged media process can open on the Pixel 10. Because the /dev/vpu device driver for the Wave677DV video decoder core is exposed within this SELinux domain, an attacker executing code inside the audio process can directly open the driver node to initiate kernel privilege escalation.",
+          "mechanism": "Restricts process access privileges to underlying system hardware nodes.",
+          "constraint": "Can be bypassed if policy grants access to insecure device paths."
+        },
+        {
+          "id": "n7",
+          "layer": "l4",
+          "label": "Root System Privilege",
+          "badge": "ASSET",
+          "tone": "outcome",
+          "crux": false,
+          "plainName": "Full system control",
+          "plain": "Grants complete administrative root rights across the mobile device kernel.",
+          "intuition": "Think of it like obtaining the master key to the entire building.",
+          "deep": "Exploiting memory vulnerabilities within the exposed /dev/vpu driver allows the attacker to break out of user space. This completes the full zero-click exploit chain, granting unconstrained root system privileges across the device kernel. Platform security relies on strict driver context isolation and shrinking the reachable attack surface.",
+          "mechanism": "Grants full control over device resources and kernel subsystems.",
+          "constraint": "Irreversible once kernel-level write primitives execute."
+        }
+      ],
+      "edges": [
+        {
+          "from": "n1",
+          "to": "n2",
+          "label": "delivers syncframe",
+          "effect": "flow"
+        },
+        {
+          "from": "n2",
+          "to": "n3",
+          "label": "hits stack check",
+          "effect": "flow"
+        },
+        {
+          "from": "n3",
+          "to": "n4",
+          "label": "bypasses PAC",
+          "effect": "inhibit"
+        },
+        {
+          "from": "n2",
+          "to": "n4",
+          "label": "overwrites init",
+          "effect": "fault"
+        },
+        {
+          "from": "n4",
+          "to": "n5",
+          "label": "opens VPU device",
+          "effect": "flow"
+        },
+        {
+          "from": "n5",
+          "to": "n6",
+          "label": "checks SELinux",
+          "effect": "flow"
+        },
+        {
+          "from": "n6",
+          "to": "n7",
+          "label": "escalates to root",
+          "effect": "fault"
+        },
+        {
+          "from": "n5",
+          "to": "n7",
+          "label": "cascades",
+          "effect": "fault"
+        }
+      ],
+      "flow": [
+        "n1",
+        "n2",
+        "n3",
+        "n4",
+        "n5",
+        "n6",
+        "n7"
+      ],
+      "explain": {
+        "oneLine": "Attackers bypassed new phone hardware locks by corrupting audio setup code to reach sensitive kernel drivers.",
+        "analogy": "Think of it like a thief who cannot pick the front door lock, so they alter the set-up instructions left for the morning shift worker to sneak into the back office.",
+        "flowSummary": "A zero-click exploit delivers a crafted syncframe into Dolby UDC parsing logic. The exploit evades hardware RET PAC checks by overwriting dap_cpdp_init pointers, then leverages Tensor G5 driver flaws for local privilege escalation.",
+        "flowPhases": [
+          {
+            "title": "Parsing untrusted media streams",
+            "nodeIds": [
+              "n1",
+              "n2"
+            ],
+            "detail": "Untrusted audio files deliver malicious syncframe payloads into the Dolby UDC decoder. Initial parsing occurs without user interaction, triggering memory corruption inside the user space media process before hardware defenses activate."
+          },
+          {
+            "title": "Bypassing hardware pointer authentication",
+            "nodeIds": [
+              "n3",
+              "n4"
+            ],
+            "detail": "Although hardware RET PAC blocks traditional stack protection overwrites on Pixel 10, attackers target the dap_cpdp_init initialization function. Overwriting this single-use setup pointer before return address verification takes place allows arbitrary code execution flow hijacking, effectively bypassing hardware pointer authentication protections entirely without causing functional decoder instability or triggering process crash handlers."
+          },
+          {
+            "title": "Escalating kernel driver access",
+            "nodeIds": [
+              "n5",
+              "n6",
+              "n7"
+            ],
+            "detail": "The hijacked process connects to the Tensor G5 kernel driver interface exposed at /dev/vpu for the Wave677DV video hardware accelerator. Abusing permissions granted within the mediacodec SELinux context allows malicious payloads to interact directly with the kernel interface, completing a local privilege escalation chain to achieve complete root system control."
+          }
+        ],
+        "whyCare": "Hardware security flags like pointer authentication do not make devices immune to memory corruption exploits."
+      },
+      "glossary": [
+        {
+          "term": "audio component",
+          "def": "A software library or module responsible for parsing and processing audio bitstreams.",
+          "aka": [
+            "media component"
+          ]
+        },
+        {
+          "term": "Dolby UDC",
+          "def": "A media library component responsible for decoding uncompressed digital audio streams.",
+          "aka": [
+            "UDC decoder",
+            "Dolby decoder"
+          ]
+        },
+        {
+          "term": "RET PAC",
+          "def": "ARM hardware security mechanism that cryptographically signs return addresses to block stack manipulation.",
+          "aka": [
+            "pointer authentication",
+            "PAC"
+          ]
+        },
+        {
+          "term": "syncframe",
+          "def": "A discrete binary data frame within compressed or uncompressed audio bitstreams used for synchronization.",
+          "aka": [
+            "syncframes"
+          ]
+        },
+        {
+          "term": "dap_cpdp_init",
+          "def": "An initialization routine executed once during decoder startup, targeted to bypass return pointer checks.",
+          "aka": [
+            "init function",
+            "initialization code"
+          ]
+        },
+        {
+          "term": "Tensor G5",
+          "def": "Google custom mobile system-on-chip powering Pixel device processing and hardware acceleration.",
+          "aka": [
+            "Tensor silicon",
+            "G5 chip"
+          ]
+        },
+        {
+          "term": "Wave677DV",
+          "def": "Hardware silicon IP core dedicated to high-efficiency video decoding and processing.",
+          "aka": [
+            "Chips&Media Wave677DV",
+            "VPU hardware"
+          ]
+        },
+        {
+          "term": "mediacodec SELinux context",
+          "def": "Mandatory access control policy restricting media process interactions with system device nodes.",
+          "aka": [
+            "SELinux context",
+            "SELinux policy"
+          ]
+        },
+        {
+          "term": "local privilege escalation",
+          "def": "Technique of abusing system flaws to elevate unprivileged user access to full administrative root rights.",
+          "aka": [
+            "LPE",
+            "privilege escalation"
+          ]
+        },
+        {
+          "term": "zero-click exploit",
+          "def": "An attack vector requiring zero interaction or approval from the device user to compromise the target.",
+          "aka": [
+            "0-click",
+            "zero click"
+          ]
+        },
+        {
+          "term": "stack protection",
+          "def": "Software compiler defenses that insert canary tokens into stack frames to detect buffer overflow attempts.",
+          "aka": [
+            "-fstack-protector",
+            "__stack_chk_fail"
+          ]
+        },
+        {
+          "term": "arbitrary code execution",
+          "def": "The ability of an attacker to execute arbitrary machine instructions on a targeted system processor.",
+          "aka": [
+            "ACE",
+            "code execution"
+          ]
+        },
+        {
+          "term": "kernel driver interface",
+          "def": "A system file path exposing device driver functions to user space applications.",
+          "aka": [
+            "driver node",
+            "/dev/vpu"
+          ]
+        }
+      ],
+      "stress": {
+        "label": "What if RET PAC blocks stack rewrites?",
+        "targetNode": "n3",
+        "path": [
+          "n3",
+          "n4",
+          "n5",
+          "n7"
+        ],
+        "outcome": "exposed",
+        "detail": "Blocking return pointer rewrites fails to stop the exploit because attackers pivot to single-use initialization pointers, reaching kernel drivers."
+      }
+    },
+    {
+      "type": "crux",
+      "title": "Can hardware pointer defense stop zero-click bugs?",
+      "narration": "Ava: Hardware pointer authentication sounds like game over for exploits, but this research proves defense in depth is still essential.\nBrian: Pointer signing blocks standard stack overflows, <short pause> but it doesn't protect raw function pointer tables sitting in writable memory.\nAva: So if an attacker finds an uninitialized function pointer, your hardware security budget gets completely bypassed.\nBrian: That's why mitigation updates need memory layout randomization and strict driver context isolation, not just CPU-level cryptographic flags.",
+      "i18n": {
+        "zh-CN": "Ava: 硬件指针认证听起来好像能彻底封死漏洞利用，但这项研究证明，纵深防御依然不可或缺。\nBrian: 指针签名确实能挡住标准的栈溢出，<short pause>但它保护不了那些放在可写内存里的原始函数指针表。\nAva: 所以只要攻击者找到一个未初始化的函数指针，你砸重金搞的硬件安全防线就直接被绕过了。\nBrian: 这就是为什么安全更新得靠内存布局随机化和严格的驱动隔离，光靠 CPU 级别的加密标志根本不够。"
+      },
+      "verdict": {
+        "level": "solid",
+        "stage": 2,
+        "headline": "Demonstrated exploit chain on Pixel hardware — patched in official updates.",
+        "why": "Google Project Zero verified the complete zero-click exploit flow from audio parsing down to root privilege escalation on real test devices."
+      },
+      "maturity": {
+        "rungs": [
+          "1 · Math Theory",
+          "2 · Lab PoC",
+          "3 · Weaponized Exploit",
+          "4 · Active Wild CVE",
+          "5 · Patched / Standard"
+        ],
+        "activeRung": 5,
+        "evidenceNote": "Verified by Google Project Zero security analysis and patched in platform updates"
+      },
+      "claimCheck": {
+        "claim": "Hardware pointer authentication completely eliminates zero-click media exploit chains on flagship mobile devices.",
+        "shown": "Project Zero proved attackers bypass hardware pointer checks by corrupting initialization function pointers in user space decoders.",
+        "missing": "Whether similar uninitialized pointer targets exist in other hardware vendor audio decoders."
+      },
+      "watch": {
+        "up": "Security researchers publish hardware-enforced pointer validation for initialization structures.",
+        "down": "New zero-click exploit vectors bypass pointer authentication in cellular modem processors."
+      },
+      "caveat": "Fixing initial function pointer targets requires firmware-level compiler updates across third-party media libraries."
+    },
+    {
+      "type": "advantage",
+      "title": "What this means for security teams",
+      "narration": "Ava: Engineering teams relying purely on CPU security features to block memory bugs are sitting on a dangerous false sense of security.\nBrian: Right, because attackers quickly pivot straight from uncompressed audio decoders down to unexamined kernel driver interfaces like the video processing unit.\nAva: That means app isolation rules and media parsing sandboxes must remain top audit priorities before new silicon ships to consumers.\nBrian: Strictly isolating driver nodes in system access policies stops a single media decoder flaw from granting full system privilege on hardware.",
+      "i18n": {
+        "zh-CN": "Ava: 要是工程团队只指望 CPU 安全特性来拦住内存漏洞，那完全是在自我安慰。\nBrian: 对啊，因为攻击者会迅速从解压音频解码器一路渗透到视频处理单元等未被充分审查的内核驱动接口。\nAva: 这意味着在芯片交付给消费者之前，应用隔离规则和媒体解析沙盒必须始终是审计重中之重。\nBrian: 在系统访问策略中严格隔离驱动节点，才能防止单个媒体解码器漏洞直接拿到整个系统的最高权限。"
+      },
+      "actionability": "protocol",
+      "directions": [
+        {
+          "persona": "01 · CISO & Threat Lead",
+          "oldWay": {
+            "headline": "Relying on compiler stack guards",
+            "steps": [
+              "Enable stack protections",
+              "Assume stack frame safety",
+              "Ignore initialization vectors"
+            ],
+            "friction": "Leaves single-use function pointers exposed to memory corruption in third-party media parsers."
+          },
+          "newWay": {
+            "headline": "Mandating defense in depth",
+            "steps": [
+              "Audit initialization callbacks",
+              "Restrict kernel driver access",
+              "Enforce strict sandbox rules"
+            ],
+            "delta": "Eliminates single-point reliance on CPU pointer authentication features."
+          },
+          "diffExplainer": "Relying solely on CPU pointer checks leaves initialization code wide open to memory corruption. Defense in depth locks down driver access so decoder bugs cannot reach kernel authority.",
+          "blueprint": {
+            "move": "Audit all third-party media decoders for writable initialization function pointers before hardware release.",
+            "metric": "Zero unauthenticated driver endpoints in media SELinux policies",
+            "guardrail": "Apply when updating platform BSPs · Skip when drivers lack user-space exposed device nodes"
+          }
+        },
+        {
+          "persona": "02 · AppSec & Detection",
+          "oldWay": {
+            "headline": "Monitoring standard stack crashes",
+            "steps": [
+              "Watch crash dump logs",
+              "Track stack overflow signals",
+              "Filter out startup anomalies"
+            ],
+            "friction": "Fails to detect initialization pointer overwrites that bypass stack crash handlers cleanly."
+          },
+          "newWay": {
+            "headline": "Tracking init-phase memory writes",
+            "steps": [
+              "Monitor startup memory writes",
+              "Validate function table integrity",
+              "Detect driver handle openings"
+            ],
+            "delta": "Catches exploit chains during early setup before privilege escalation completes."
+          },
+          "diffExplainer": "Standard crash watchers miss subtle setup overwrites because the decoder does not crash immediately. Instrumenting startup memory writes catches attackers during initial payload setup.",
+          "blueprint": {
+            "move": "Implement static checks for uninitialized function pointers in media library initialization routines.",
+            "metric": "One hundred percent coverage of media library initialization paths",
+            "guardrail": "Apply during CI static analysis · Skip for pure Rust or memory-safe decoders"
+          }
+        },
+        {
+          "persona": "03 · Infra Maintainer",
+          "oldWay": {
+            "headline": "Permissive SELinux driver access",
+            "steps": [
+              "Grant wide device access",
+              "Group media services together",
+              "Delay driver context isolation"
+            ],
+            "friction": "Allows compromised audio services to directly communicate with video processor kernel drivers."
+          },
+          "newWay": {
+            "headline": "Strict sandbox node isolation",
+            "steps": [
+              "Isolate /dev/vpu device nodes",
+              "Restrict media context rights",
+              "Enforce per-subsystem policy"
+            ],
+            "delta": "Blocks cross-domain pivot from audio decoders to video hardware drivers."
+          },
+          "diffExplainer": "Bundling media services into a single permission bucket lets audio bugs compromise hardware drivers. Narrowing SELinux rules contains the breach inside the audio parsing boundary.",
+          "blueprint": {
+            "move": "Restrict device node access in SELinux policy so audio decoders cannot open video processing nodes.",
+            "metric": "Zero cross-domain driver access paths in mediacodec rules",
+            "guardrail": "Apply on system image builds · Skip on unified single-purpose firmware deployments"
+          }
+        }
+      ],
+      "tldr": "Hardware pointer authentication must be combined with strict driver access policies to prevent zero-click privilege escalation."
+    }
+  ],
+  "faq": [
+    {
+      "q": "What allowed the zero-click exploit to bypass hardware pointer authentication on the Pixel 10?",
+      "a": "The Pixel 10 replaced standard stack protections with hardware pointer authentication (RET PAC), removing traditional stack check symbols. Attackers bypassed this by overwriting dap_cpdp_init, a function pointer called once during audio decoder setup, before pointer verification could prevent execution."
+    },
+    {
+      "q": "Why was the Dolby UDC component the primary entry point for this exploit chain?",
+      "a": "The Dolby UDC component parses uncompressed digital audio without requiring user interaction. Memory corruption in this decoder provided an initial code execution primitive in the media context without triggering user prompts."
+    },
+    {
+      "q": "How did the exploit escalate privileges from the audio decoder to full system root?",
+      "a": "After gaining code execution in the media process, the exploit targeted the /dev/vpu kernel driver for the Wave677DV silicon on the Tensor G5 chip. Exploiting vulnerabilities in this driver allowed the attacker to escape the sandbox and gain root privilege."
+    },
+    {
+      "q": "What patch mitigations were implemented to resolve this vulnerability chain?",
+      "a": "Google patched the Dolby decoder vulnerability (CVE-2025-54957) and updated SELinux policies and kernel driver access controls to block unauthenticated initialization overrides and privilege escalation paths."
+    }
+  ],
+  "quality": {
+    "score": 92,
+    "scoreBefore": 71,
+    "revised": true,
+    "steps": [
+      "editor1:11"
+    ],
+    "errors": [],
+    "warnings": [
+      "means.guardrail",
+      "means.guardrail",
+      "voice.contractions",
+      "voice.contractions"
+    ]
+  },
+  "id": "2026-12-26T05-46",
+  "generatedAt": "2026-12-26T05:46:37.115Z",
+  "domain": "cybersecurity",
+  "source": {
+    "title": "A 0-click exploit chain for the Pixel 10: When a Door Closes, a Window Opens — Project Zero",
+    "url": "https://projectzero.google/2026/05/pixel-10-exploit.html"
+  },
+  "image": "episodes/cybersecurity/img/photo-09-vuln-code.jpg"
+}
