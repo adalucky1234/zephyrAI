@@ -476,20 +476,13 @@ export function lintBroadcastPackage(pkg, { ep, domainId = "", ledger = [], now 
     E("reddit.share-in-body", "reddit post body MUST include zephyrbrief /share/ link directly in the body");
   }
 
-  // 6. Discord Rich Embed: no @everyone/@here, PNG og image (never .svg!)
-  const dc = pkg?.discord || {};
-  const dcJson = JSON.stringify(dc);
-  if (/@everyone|@here/i.test(dcJson)) E("discord.ping", "discord payload contains banned @everyone/@here ping");
-  if (/\.svg(\?|"|$)/i.test(dcJson)) E("discord.svg-image", "discord embed image points to .svg (must use /api/og PNG or .jpg/.png)");
-
-  // 7. 2D PST Schedule & Calendar Compliance Gate (Time-of-Day × Workday / Saturday / Sunday / Holiday)
+  // 6. 2D PST Schedule & Calendar Compliance Gate (Time-of-Day × Workday / Saturday / Sunday / Holiday)
   const combinedSocial = [
     xBody,
     ...(Array.isArray(bsky.skeets) ? bsky.skeets : []),
     li,
     thRoot,
     rdBody,
-    dc.description,
   ]
     .filter(Boolean)
     .join("\n");

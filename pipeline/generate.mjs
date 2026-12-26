@@ -1029,29 +1029,6 @@ async function notifyPhone() {
     } catch (e) { console.warn("web push failed:", e.message); }
   }
 
-  const discordUrl = process.env.DISCORD_WEBHOOK_URL?.trim();
-  if (discordUrl) {
-    try {
-      const desc = published.slice(0, 8).map(({ domain: d, ep }) =>
-        `• **${d.name}** — [${ep.headline}](https://zephyrbrief.com/?d=${d.id})`
-      ).join("\n");
-      const content = published.length === 1
-        ? `**${first.domain.name}:** ${first.ep.headline}`
-        : `**${published.length} new briefings** — ${first.domain.name}: ${first.ep.headline}`;
-      await fetch(discordUrl, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          username: "zephyrbrief",
-          content,
-          embeds: [{ title, url: firstUrl, color: 0xc96442, description: desc }],
-        }),
-        signal: AbortSignal.timeout(15000),
-      });
-      console.log("pushed Discord notification:", title);
-    } catch (e) { console.warn("discord notify failed:", e.message); }
-  }
-
   const topic = process.env.NTFY_TOPIC?.trim();
   if (topic) {
     try {

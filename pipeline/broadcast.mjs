@@ -2,7 +2,7 @@
 // Enforces .agents/skills/broadcast-quality/SKILL.md:
 //   - Picks genuinely fascinating frontier science/AI/tech breakthroughs (rejecting mundane macro/shopping wire news & vendor PR)
 //   - Pits 4 specialist agents in blind debate for vivid human storytelling + irresistible zephyrbrief.com product appeal (zero robot slop)
-//   - Uploads the REAL rendered System Map diagram PNG natively across LinkedIn, Bluesky, Threads, Telegram, and Discord.
+//   - Uploads the REAL rendered System Map diagram PNG natively across LinkedIn, Bluesky, and Threads.
 //
 // Usage:
 //   GEMINI_API_KEY=... node pipeline/broadcast.mjs [--slot=auto|morning|midday|afternoon|evening] [--domain=ai] [--dry-run] [--force-linkedin]
@@ -327,18 +327,10 @@ Return ONLY valid JSON with this exact shape (COUNT WORDS ON EVERY LINE — MAX 
     "linkUrl": "${primaryUrl}",
     "title": "Short 4-7 word honest title (zero ALL-CAPS, zero '!')",
     "starterComment": "SINGLE REDDIT POST BODY with 7 to 11 ultra-short '\\n' lines (EVERY sentence STRICTLY 3-7 words!) showing raw emotion (${lifeCtx.label}), 1 simple 4-7 word takeaway, 1 short 4-7 word caveat, ${shareUrl} DIRECTLY IN THIS BODY, and 1 short 4-6 word feedback question."
-  },
-  "discord": {
-    "title": "<=55 chars short 4-7 word title",
-    "description": "2 ultra-short 3-6 word emotional sentences (${lifeCtx.label})",
-    "cruxField": "1-2 short 4-7 word sentences on the main idea",
-    "hypeField": "1 short 4-7 word sentence on the honest limit",
-    "moveField": "Tap diagram or audio right here"
   }
 }`;
 
   let draft = await callGeminiJson(builderPrompt(), apiKey);
-  draft = attachDiscordEmbed(draft, { domain, ep, shareUrl, primaryUrl, ogUrl });
 
   const runAuditors = async (candidatePkg) => {
     const lintRes = lintBroadcastPackage(candidatePkg, { ep, domainId: domain.id, ledger, now });
@@ -388,7 +380,7 @@ Return ONLY JSON: {"product_benefit_and_feedback_ask": 0, "signal_worthiness": 0
       ),
       callGeminiJson(
         `You are Agent 5 (Dedicated PST Timezone, Time-of-Day & Day-Type Compliance Auditor).
-Your ONLY job is to verify that EVERY post in this candidate package (LinkedIn, X, Bluesky, Threads, Reddit, Discord) matches the EXACT current PST clock time and calendar category:
+Your ONLY job is to verify that EVERY post in this candidate package (LinkedIn, X, Bluesky, Threads, Reddit) matches the EXACT current PST clock time and calendar category:
 - Exact Current PST Timestamp: "${lifeCtx.pstTimestamp}"
 - Calendar Day Type: "${lifeCtx.dayType.toUpperCase()}" (isOffWork=${lifeCtx.isOffWork}, isHolidayBreak=${lifeCtx.isHolidayBreak})
 - Time-of-Day Window: "${lifeCtx.timeSlot.toUpperCase()}" (${lifeCtx.moodSummary})
@@ -458,8 +450,7 @@ ${JSON.stringify({ vetoes: audit.vetoes, indictments: audit.indictments })}
 PREVIOUS DRAFT TO PATCH:
 ${JSON.stringify(draft)}`;
 
-    let revised = await callGeminiJson(builderPrompt({ patchContext: patchInstructions }), apiKey);
-    revised = attachDiscordEmbed(revised, { domain, ep, shareUrl, primaryUrl, ogUrl });
+    const revised = await callGeminiJson(builderPrompt({ patchContext: patchInstructions }), apiKey);
     const revisedAudit = await runAuditors(revised);
     if (
       revisedAudit.lintRes.errors.length <= audit.lintRes.errors.length &&
@@ -495,43 +486,6 @@ export function ensureShareUrlInBody(text, shareUrl) {
   if (!shareUrl) return s;
   if (s.includes(shareUrl)) return s;
   return s ? `${s}\n\n${shareUrl}` : shareUrl;
-}
-
-export function attachDiscordEmbed(pkg, { domain, ep, shareUrl, primaryUrl, ogUrl, debateScore = null }) {
-  const d = pkg?.discord || {};
-  const hex = String(domain?.color || "#c96442").replace(/^#/, "");
-  const colorInt = Number.parseInt(hex, 16) || 0xc96442;
-  const scoreTag = debateScore ? ` · ${debateScore}/100` : "";
-  const rawDesc = String(d.description || ep?.scenes?.[0]?.explain?.oneLine || "").replace(/!/g, "").trim();
-  const descWithLink = ensureShareUrlInBody(rawDesc, shareUrl).slice(0, 400);
-  const embed = {
-    author: { name: `${domain?.name || domain?.id} · Builder Note · zephyrbrief.com` },
-    title: String(d.title || ep?.headline || "").replace(/!/g, "").slice(0, 240),
-    url: shareUrl,
-    color: colorInt,
-    description: descWithLink,
-    fields: [
-      {
-        name: "What Clicked When I Mapped It",
-        value: String(d.cruxField || ep?.scenes?.[0]?.hook || "").slice(0, 950),
-        inline: false,
-      },
-      {
-        name: "One Honest Caveat in the Data",
-        value: String(d.hypeField || ep?.scenes?.[1]?.caveat || "").slice(0, 950),
-        inline: false,
-      },
-      {
-        name: "Try It & Tell Me What to Improve",
-        value: `[Clickable Diagram + 2-Host Audio in 240+ Languages](${shareUrl}) · [Primary Source](${primaryUrl})`,
-        inline: false,
-      },
-    ],
-    image: { url: ogUrl },
-    footer: { text: `zephyrbrief.com — Frontier Research, Explained Visually${scoreTag}` },
-    timestamp: ep?.generatedAt || new Date().toISOString(),
-  };
-  return { ...pkg, discord: { ...d, embed } };
 }
 
 // ---------------- Official API Publishers (Native Real Diagram Image Uploads!) ----------------
@@ -912,70 +866,6 @@ async function publishToThreads(pkg, { domain, ep, shareUrl }, ledger, { force =
   return { status: "sent", rootId, linkInBody: true, hasNativeImage, ...(url ? { url } : {}) };
 }
 
-// 5. Official Discord Webhook Rich Briefing Card
-async function publishToDiscord(pkg, ledger) {
-  const url = process.env.DISCORD_BROADCAST_WEBHOOK_URL?.trim() || process.env.DISCORD_WEBHOOK_URL?.trim();
-  if (!url) return { status: "skipped", reason: "DISCORD_WEBHOOK_URL not configured" };
-  if (countRecentDeliveries(ledger, "discord", 24) >= 6) return { status: "skipped_cap", reason: "24h cap (6) reached" };
-
-  const r = await fetch(url, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({
-      username: "zephyrbrief · Visual Frontier Briefings",
-      allowed_mentions: { parse: [] },
-      embeds: [pkg.discord.embed],
-    }),
-    signal: AbortSignal.timeout(15000),
-  });
-  if (!r.ok) throw new Error(`Discord HTTP ${r.status}`);
-  return { status: "sent" };
-}
-
-// 6. Official Telegram Bot API (Native sendPhoto with Real System Map PNG + Caption!)
-async function publishToTelegram(pkg, { domain, ep, shareUrl }, ledger, { force = false } = {}) {
-  const token = process.env.TELEGRAM_BOT_TOKEN?.trim();
-  const chatId = process.env.TELEGRAM_CHAT_ID?.trim();
-  if (!token || !chatId) return { status: "not_configured" };
-  if (!force && countRecentDeliveries(ledger, "telegram", 24) >= 6) return { status: "skipped_cap", reason: "24h cap (6) reached" };
-
-  const caption = ensureShareUrlInBody(pkg.threads?.root || pkg.x?.root || "", shareUrl).slice(0, 1020);
-  let pngBuf = null;
-  try {
-    pngBuf = await renderOgPngBuffer(domain.id, ep.id);
-  } catch {}
-
-  if (pngBuf && pngBuf.length > 4000) {
-    const fd = new FormData();
-    fd.append("chat_id", chatId);
-    fd.append("caption", caption);
-    fd.append("photo", new Blob([pngBuf], { type: "image/png" }), `${domain.id}-${ep.id}-diagram.png`);
-    const r = await fetch(`https://api.telegram.org/bot${token}/sendPhoto`, {
-      method: "POST",
-      body: fd,
-      signal: AbortSignal.timeout(25000),
-    });
-    const j = await r.json().catch(() => ({}));
-    if (r.ok) {
-      const messageId = j?.result?.message_id;
-      const url = chatId.startsWith("@") && messageId ? `https://t.me/${chatId.slice(1)}/${messageId}` : undefined;
-      return { status: "sent", messageId, hasNativeImage: true, ...(url ? { url } : {}) };
-    }
-  }
-
-  const r = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ chat_id: chatId, text: caption, disable_web_page_preview: false }),
-    signal: AbortSignal.timeout(15000),
-  });
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(`Telegram HTTP ${r.status}: ${JSON.stringify(j).slice(0, 180)}`);
-  const messageId = j?.result?.message_id;
-  const url = chatId.startsWith("@") && messageId ? `https://t.me/${chatId.slice(1)}/${messageId}` : undefined;
-  return { status: "sent", messageId, ...(url ? { url } : {}) };
-}
-
 async function publishToMastodon(pkg, { shareUrl }) {
   const inst = process.env.MASTODON_INSTANCE?.trim()?.replace(/\/$/, "");
   const token = process.env.MASTODON_ACCESS_TOKEN?.trim();
@@ -1022,8 +912,6 @@ export async function dispatchClearedRecord(record, { ledger, dryRun = false, fo
       ["bluesky", () => publishToBluesky(pkg, { domain: domainObj, ep, shareUrl }, ledger, { force: forceChannels })],
       ["linkedin", () => publishToLinkedIn(pkg, { domain: domainObj, ep, shareUrl }, ledger, { force: forceChannels })],
       ["threads", () => publishToThreads(pkg, { domain: domainObj, ep, shareUrl }, ledger, { force: forceChannels })],
-      ["discord", () => publishToDiscord(pkg, ledger)],
-      ["telegram", () => publishToTelegram(pkg, { domain: domainObj, ep, shareUrl }, ledger, { force: forceChannels })],
       ["mastodon", () => publishToMastodon(pkg, { shareUrl })],
     ]) {
       try {
@@ -1066,14 +954,7 @@ async function main() {
       const shareUrl = `${ORIGIN}/share/${domainObj.id}/${ep.id}`;
       const ogUrl = `${ORIGIN}/api/og?d=${encodeURIComponent(domainObj.id)}&ep=${encodeURIComponent(ep.id)}&v=real3`;
       const primaryUrl = String(ep.source?.url || "").trim();
-      const pkg = attachDiscordEmbed(entry.package, {
-        domain: domainObj,
-        ep,
-        shareUrl,
-        primaryUrl,
-        ogUrl,
-        debateScore: entry.debateScore || 96,
-      });
+      const pkg = entry.package;
       const lint = lintBroadcastPackage(pkg, { ep, domainId: domainObj.id, ledger: [] });
       if (!lint.ok) {
         console.error(`[REJECTED BY STAGE-0 LINT] ${domainObj.id}/${ep.id}:`, lint.errors);
@@ -1169,14 +1050,7 @@ async function main() {
       const shareUrl = `${ORIGIN}/share/${cand.domain.id}/${cand.ep.id}`;
       const ogUrl = `${ORIGIN}/api/og?d=${encodeURIComponent(cand.domain.id)}&ep=${encodeURIComponent(cand.ep.id)}&v=real3`;
       const primaryUrl = String(cand.ep.source?.url || "").trim();
-      const pkg = attachDiscordEmbed(res.package, {
-        domain: cand.domain,
-        ep: cand.ep,
-        shareUrl,
-        primaryUrl,
-        ogUrl,
-        debateScore: res.effectiveScore,
-      });
+      const pkg = res.package;
       const deliveries = await dispatchClearedRecord(
         { domainObj: cand.domain, ep: cand.ep, package: pkg },
         { ledger, dryRun, forceChannels }

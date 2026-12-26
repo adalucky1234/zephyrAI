@@ -1,12 +1,12 @@
 ---
 name: broadcast-quality
-description: Use when selecting stories, drafting, debating, linting, scheduling, or broadcasting outbound social, community, or syndication posts for zephyrbrief.com across X, Bluesky, Threads, LinkedIn, Reddit, Hacker News, Discord, RSS, or IndexNow.
+description: Use when selecting stories, drafting, debating, linting, scheduling, or broadcasting outbound social, community, or syndication posts for zephyrbrief.com across X, Bluesky, Threads, LinkedIn, Reddit, Hacker News, RSS, or IndexNow.
 ---
 
 # Broadcast Quality: 3–7 Word Emotional Micro-Lines & Link-In-Body Constitution
 
-`zephyrbrief.com` publishes 18 frontier domains every hour. **Every outbound post across LinkedIn, Bluesky, Threads, X, Telegram, Discord, and Reddit MUST follow three iron laws:**
-1. **LINK DIRECTLY IN THE POST BODY (NEVER IN COMMENTS/REPLIES):** Put the news brief link (`https://zephyrbrief.com/share/<domain>/<episodeId>`) **directly inside the main post body** on every single platform (LinkedIn, X, Bluesky, Threads, Telegram, Discord, Reddit). **NEVER** put the brief link in a comment or self-reply.
+`zephyrbrief.com` publishes 18 frontier domains every hour. **Never push broadcasts or notifications to Discord or Telegram (`0` posts — do not spam empty channels).** **Every outbound post across LinkedIn, Bluesky, Threads, X, and Reddit MUST follow three iron laws:**
+1. **LINK DIRECTLY IN THE POST BODY (NEVER IN COMMENTS/REPLIES):** Put the news brief link (`https://zephyrbrief.com/share/<domain>/<episodeId>`) **directly inside the main post body** on every single platform (LinkedIn, X, Bluesky, Threads, Reddit). **NEVER** put the brief link in a comment or self-reply.
 2. **3 TO 7 WORDS PER SENTENCE / PART (HARD MAX `7` WORDS):** Every sentence, every line, and every clause part MUST be **3 to 7 words** (`3–5` words, `5–6` words, `6–7` words — **NEVER exceed 7 words in a sentence**). Do NOT stack clauses or pile words together. One short thought per line.
 3. **STRAIGHTFORWARD HUMAN EMOTIONS FIRST:** People connect with real feelings, not dry summaries. Show raw, honest, straightforward emotions (`"I feel tired of dense papers."`, `"My brain feels completely drained."`, `"Honestly, I felt so frustrated."`, `"That's a beautiful solution."`, `"Such a quiet relief."`, `"This made me genuinely happy."`). Match the real PST clock & calendar (`Dec 24 – Jan 3` holiday break, weekends, or workdays), and rotate fresh angles every post.
 
@@ -114,10 +114,9 @@ Every post is generated and audited against the **exact `America/Los_Angeles` (P
 | **LinkedIn** | Official Posts API (`/rest/posts` + `/rest/images` native PNG) | **Max 2/day** (`>= 6h` gap, 7 days/week) | **Single Post + Native Diagram PNG (`140–480` prose chars):** 8–14 lines, **3–7 words per sentence**, raw emotion, `/share/` link **directly in body**, `0` comments. | `8:15 AM`, `12:15 PM`, `4:30 PM`, `8:00 PM` PST |
 | **Bluesky** | Official AT Proto (`uploadBlob` + `createRecord`) | **4–5/day max** (`>= 2.2h` gap) | **1 Single Skeet (`<= 292` chars):** 5–7 emotional 3–7 word lines + `/share/` link **directly in body** + native Diagram PNG. `0` reply skeets. | 4x/day PST windows |
 | **Threads** | Official Graph API (`/{id}/threads` `IMAGE`) | **3–4/day max** (`<= 420` chars) | **1 Single Post (`<= 420` chars):** 6–9 emotional 3–7 word lines + `/share/` link **directly in body** + native Diagram PNG. `0` self-replies. | 4x/day PST windows |
-| **Telegram** | Official Bot API (`sendPhoto`) | **4–6/day max** | **Single Photo Post:** 3–7 word emotional lines + `/share/` link **directly in caption body**. | 4x/day PST windows |
 | **X (Twitter)** | Official X v2 API / 1-Click `/broadcast.html` | **1–4/day** | **1 Single Post (`<= 275` X-weighted chars):** 4–7 emotional 3–7 word lines + `/share/` link **directly in body**. `0` reply tweets. | 4x/day PST windows |
 | **Reddit & HN** | **HUMAN-ONLY (`0` bot posts)** | Reddit `2–3/week`; HN `1 Show HN` | Short 3–7 word emotional lines with `/share/` link **directly in post body**. | Manual only |
-| **Discord, RSS & IndexNow** | Autonomous (`broadcast.mjs` + `syndicate.mjs`) | Hourly RSS/IndexNow; `4–5/day` Discord | Short emotional builder note card with `/share/` link in description body + Diagram PNG. | Every publish |
+| **RSS & IndexNow** | Autonomous (`syndicate.mjs`) | Hourly RSS/IndexNow | RSS 2.0 + Atom + `llms.txt` + IndexNow search indexing. (**Discord & Telegram disabled: `0` pushes.**) | Every publish |
 
 ## Generation checklist
 
