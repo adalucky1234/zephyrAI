@@ -1,39 +1,43 @@
 {
-  "headline": "DeRTL: Decoupling Design Reasoning from Implementation for Agentic RTL Generation",
+  "headline": "SpectraSim Maps Closed-Loop Hardware Ray Tracing inside GPUs",
   "scenes": [
     {
       "type": "system",
-      "title": "DeRTL Agentic RTL Generation Architecture",
-      "narration": "Ava: Come on, Brian! People think AI models can just bake a chip in one big step, but then integration totally falls apart.\nBrian: That's the sneaky part—DeRTL doesn't generate raw hardware code right away. It splits design reasoning into structural and protocol contracts first.\nAva: Oh, so it lints those formal contracts early across representations, then checks the generated RTL cycle by cycle?\nBrian: Exactly! And when an integration bug pops up, it replays inputs to pinpoint the exact broken wire or module logic.",
+      "title": "Closed-Loop GPU Ray-Tracing Microarchitecture",
+      "narration": "Ava: Hardware makers lock away their hardware ray-tracing secrets in black boxes, so engineers burn whole months guessing microarchitecture bottlenecks on real silicon.\nBrian: Until now. SpectraSim reverse-engineered the execution timing inside graphics silicon to simulate hardware bounding volume hierarchy traversal in a closed loop.\nAva: But modeling exact hardware caches costs extra compute overhead, so you trade instant simulation speed for microarchitectural precision.\nBrian: Exactly, but getting down to a six percent timing error beats blindly hoping your shader cores don't stall on hardware cache misses.",
       "i18n": {
-        "zh-CN": "Ava: 拜托，Brian！大家都觉得 AI 模型做芯片能一步到位，结果一到整合阶段直接抓瞎。\nBrian: 坑就坑在这儿啊——DeRTL 可不会一上来就给你搓底层硬件代码，它先把设计思路拆成结构和协议契约。\nAva: 噢！意思是它先在各种表征里把这些形式化契约给检查了，然后再逐周期盯着生成的 RTL 吗？\nBrian: 绝对是这样！而且一旦哪儿出了整合 Bug，它直接回放输入，精准定位到到底是哪根线或者哪个模块逻辑崩了。"
+        "zh-CN": "Ava: 那些硬件厂商把光追的底层机密全锁在黑盒里，搞得工程师只能拿真机盲猜微架构瓶颈，白白浪费几个月。\nBrian: 现在不用了。SpectraSim 直接把图形芯片内部的执行时序给逆向了，能搞成闭环去模拟硬件层面的包围盒分层遍历。\nAva: 不过话说回来，要精准模拟硬件缓存得耗费额外的算力，这就意味着你得拿极速的仿真效率去换微架构的精度。\nBrian: 确实是这样，但误差能压到百分之六，总比两眼一抹黑、纯靠祈祷着着色器核心别在缓存未命中时卡死强多了。"
       },
-      "hook": "DeRTL breaks agentic chip design by splitting natural-language specifications into explicit structural, protocol, and functional contracts before code generation.",
+      "hook": "Unspecified GPU timing leaves hardware ray-tracing bottlenecks invisible until SpectraSim paired probes exposed the closed-loop traversal pipeline.",
       "signals": [
         {
-          "value": "52.94%--58.82%",
-          "label": "pass@5 on multi-module tasks"
+          "value": "6.72%",
+          "label": "warm dispatch-time MAPE across LumiBench"
+        },
+        {
+          "value": "100%",
+          "label": "per-ray hit agreement on test scenes"
         }
       ],
       "layers": [
         {
           "id": "l1",
-          "label": "Spec & Contract Derivation",
+          "label": "Ray Fetch & Instruction Dispatch",
           "boundary": false
         },
         {
           "id": "l2",
-          "label": "Reference Model Compilation",
+          "label": "Programmable Shader Core",
           "boundary": true
         },
         {
           "id": "l3",
-          "label": "Cycle-by-Cycle Verification",
+          "label": "Fixed-Function BVH Hardware",
           "boundary": false
         },
         {
           "id": "l4",
-          "label": "Localized Fault Repair",
+          "label": "Memory & L2 Cache Subsystem",
           "boundary": false
         }
       ],
@@ -41,124 +45,130 @@
         {
           "id": "n1",
           "layer": "l1",
-          "label": "Natural Spec Ingestion",
-          "badge": "RTL SPEC",
+          "label": "Dynamic Ray Fetch",
+          "badge": "FETCH",
           "tone": "input",
           "crux": false,
-          "plainName": "Reading prompt text",
-          "plain": "The framework takes a plain natural-language hardware specification and reads its requirements.",
-          "intuition": "Think of this like reading the blueprint text before anyone touches a single brick.",
-          "deep": "Natural-language specification input serves as the root text for contract extraction. The system parses structural cues and port definitions without generating code directly, avoiding premature entanglement of interface protocol rules with internal module logic.",
-          "mechanism": "Parses initial prose into structured metadata.",
-          "constraint": "Ambiguous specifications directly cause downstream extraction errors."
+          "plainName": "ray request generator",
+          "plain": "Gathers incoming light rays from scene cameras and passes them into the hardware pipeline for processing.",
+          "intuition": "Think of it like a mailroom sorting incoming packages before handing them to delivery trucks.",
+          "deep": "Handles initial ray dispatch by converting scene query inputs into hardware instructions. Timing probes demonstrate that hit-feedback timing modulates incoming request rates. Unbound input bursts risk saturating the initial queue, triggering upstream stall signals across the frontend pipeline.",
+          "mechanism": "Receives ray query parameters and formats requests for shader dispatch.",
+          "constraint": "Queue depth caps concurrent ray issuance under high query density."
         },
         {
           "id": "n2",
-          "layer": "l1",
-          "label": "Contract Extraction",
-          "badge": "FETCH",
-          "tone": "core",
-          "crux": false,
-          "plainName": "Extracting formal rules",
-          "plain": "It derives structural, protocol, and functional contracts to make module interfaces explicit.",
-          "intuition": "Think of this like drawing strict border lines between rooms before building walls.",
-          "deep": "Extraction engine performs contract extraction to establish distinct module boundary rules and state transformation expectations. By separating interface definition from RTL implementation, each module receives a focused generation context during prompting passes.",
-          "mechanism": "Derives formal behavioral constraints from prose.",
-          "constraint": "Incomplete protocol definitions leave handshake corner cases exposed."
-        },
-        {
-          "id": "n3",
           "layer": "l2",
-          "label": "Multi-IR Linting",
-          "badge": "CHECKER",
-          "tone": "lever",
-          "crux": true,
-          "plainName": "Checking rules early",
-          "plain": "Static linting checks contract consistency across multiple intermediate representations.",
-          "intuition": "Think of this like an inspector checking if all plumbing and electrical blueprints match up.",
-          "deep": "Multi-intermediate representation static linting validates that connected module boundary ports share identical signal parameters. Utilizing structured intermediate representation checks prevents integration failures from silently propagating across modules during assembly.",
-          "mechanism": "Validates static interface consistency across modules.",
-          "constraint": "Stale intermediate representations cause false positive lint rejections."
-        },
-        {
-          "id": "n4",
-          "layer": "l2",
-          "label": "Model Compilation",
+          "label": "Shader Exec Reorder",
           "badge": "CORE",
           "tone": "core",
           "crux": false,
-          "plainName": "Building reference model",
-          "plain": "Validated contracts are compiled into an executable intermediate representation reference model.",
-          "intuition": "Think of this like building a working mini-simulation to test rules against.",
-          "deep": "Compilation transforms validated contracts into an executable intermediate representation that serves as the functional ground truth. Satisfiability modulo theories-based bounded reachability analysis generates targeted test vectors under strict protocol constraints.",
-          "mechanism": "Compiles contracts into a runnable reference simulator.",
-          "constraint": "Complex protocol state spaces increase reachability solving time."
+          "plainName": "task sorting engine",
+          "plain": "Groups similar ray calculation tasks together so the main computing cores run efficiently without idling.",
+          "intuition": "Like batching dinner orders by table so chefs cook identical dishes at the same time.",
+          "deep": "Executes shader execution reorder to group rays with similar spatial trajectories. This minimizes divergence across streaming multiprocessors but introduces nonlinear live-state overheads when tracking pending hit results. High divergence forces costly state saving before handover.",
+          "mechanism": "Reorganizes active ray tasks to maximize SIMD compute utilization.",
+          "constraint": "Live-state register pressure limits the maximum reordering window."
+        },
+        {
+          "id": "n3",
+          "layer": "l3",
+          "label": "Hardware BVH Traversal",
+          "badge": "CORE",
+          "tone": "lever",
+          "crux": true,
+          "plainName": "box search accelerator",
+          "plain": "Dedicated hardware unit that rapidly checks whether light rays intersect complex 3D object boxes.",
+          "intuition": "Like a digital librarian quickly narrowing down a book search from library wing to aisle to shelf.",
+          "deep": "Implements fixed-function traversal using hardwired tree-search units. Closed-loop execution ensures confirmed hits prune pending child node checks immediately. Requester-dependent opacity handling prevents premature tree termination when evaluating partially transparent scene geometry.",
+          "mechanism": "Traverses bounding volume hierarchy nodes to identify potential ray-primitive intersections.",
+          "constraint": "Fixed-function pipeline throughput caps maximum ray-box test operations per cycle."
+        },
+        {
+          "id": "n4",
+          "layer": "l3",
+          "label": "Shared L0 Leaf Cache",
+          "badge": "SRAM / HBM",
+          "tone": "guard",
+          "crux": false,
+          "plainName": "fast local memory",
+          "plain": "Stores nearby object leaf data locally so the box search hardware does not stall waiting for main memory.",
+          "intuition": "Like keeping a cheat sheet on your desk instead of walking to the back room for every question.",
+          "deep": "Employs a shared L0 leaf cache with sixteen entry slots managed by clockwise Ring-NMRU replacement policy. Shared across texture processing clusters, it caches bounding box nodes. Thrashing occurs when adjacent rays access non-contiguous tree branches, forcing external memory fetches.",
+          "mechanism": "Caches node and leaf structures to accelerate repeated tree traversal steps.",
+          "constraint": "Sixteen-entry capacity causes cache misses during wide spatial ray dispatches."
         },
         {
           "id": "n5",
-          "layer": "l3",
-          "label": "Cycle-by-Cycle Check",
-          "badge": "CHECKER",
-          "tone": "guard",
+          "layer": "l4",
+          "label": "Virtual Address Dual L1",
+          "badge": "SRAM / HBM",
+          "tone": "core",
           "crux": false,
-          "plainName": "Running cycle checks",
-          "plain": "Generated RTL outputs are compared against the executable reference model cycle by cycle.",
-          "intuition": "Think of this like comparing the actual machine run against the official rulebook tick by tick.",
-          "deep": "Execution-driven verification compares RTL outputs directly against the reference model cycle by cycle. Running targeted test vectors under protocol constraints allows signal values to be verified at every clock edge.",
-          "mechanism": "Compares RTL execution against reference model states.",
-          "constraint": "Clock-cycle misalignment masks deeper handshake synchronization bugs."
+          "plainName": "smart address router",
+          "plain": "Routes memory requests through specialized channels based on memory address calculations to avoid traffic jams.",
+          "intuition": "Like an express toll gate that sends odd license plates to the left lanes and even plates to the right.",
+          "deep": "Uses virtual address dual L1 routing governed by seven-bit address XOR logic. This spreads access requests across dual cache slices to prevent hot-spotting. Asymmetric interference can still emerge across paired compute clusters during unbalanced spatial workloads.",
+          "mechanism": "Distributes leaf fetch traffic across parallel primary cache banks.",
+          "constraint": "XOR routing collisions can create localized memory bank conflicts."
         },
         {
           "id": "n6",
           "layer": "l4",
-          "label": "Localized Fault Repair",
+          "label": "Sliced L2 Interconnect",
           "badge": "INTERCONNECT",
           "tone": "outcome",
           "crux": false,
-          "plainName": "Fixing local errors",
-          "plain": "Fault replay localizes errors to specific module logic or instance connections for repair.",
-          "intuition": "Think of this like tracing a blown fuse straight to the exact faulty wire.",
-          "deep": "When failures occur, automated fault replay uses recorded inputs to isolate whether bugs reside in internal logic or instance connection wiring. This localized debugging context allows targeted repairs without re-prompting unaffected modules.",
-          "mechanism": "Isolates failures to specific instances or wires.",
-          "constraint": "Distributed feedback loops require careful rollback orchestration."
+          "plainName": "main chip memory hub",
+          "plain": "Connects all computing blocks to the GPU main memory while smoothing out overall data traffic.",
+          "intuition": "Like a multi-lane highway interchange linking local neighborhood roads to the city center.",
+          "deep": "Connects cache banks via a sliced L2 interconnect backed by a forty-eight slice memory model. Reduces material streaming MAPE by accurately predicting data arrival latencies. High traffic bursts can exhaust crossbar buffer bandwidth, causing upstream pipeline stalls.",
+          "mechanism": "Aggregates memory requests and streams scene asset data back to shader cores.",
+          "constraint": "Crossbar interconnect bandwidth limits maximum sustained memory throughput."
         }
       ],
       "edges": [
         {
           "from": "n1",
           "to": "n2",
-          "label": "flow",
+          "label": "dispatches rays",
           "effect": "flow"
         },
         {
           "from": "n2",
           "to": "n3",
-          "label": "flow",
+          "label": "triggers traversal",
           "effect": "flow"
         },
         {
           "from": "n3",
           "to": "n4",
-          "label": "compiles",
+          "label": "queries node data",
           "effect": "flow"
         },
         {
           "from": "n4",
+          "to": "n3",
+          "label": "thrash stalls",
+          "effect": "inhibit"
+        },
+        {
+          "from": "n4",
           "to": "n5",
-          "label": "generates tests",
+          "label": "miss routes",
           "effect": "flow"
         },
         {
           "from": "n5",
           "to": "n6",
-          "label": "faults",
-          "effect": "fault"
+          "label": "fetches slices",
+          "effect": "flow"
         },
         {
           "from": "n3",
-          "to": "n5",
-          "label": "cascades",
-          "effect": "fault"
+          "to": "n1",
+          "label": "hit feedback prunes",
+          "effect": "inhibit"
         }
       ],
       "flow": [
@@ -170,140 +180,115 @@
         "n6"
       ],
       "explain": {
-        "oneLine": "DeRTL splits chip design reasoning from hardware code to stop multi-module integration bugs.",
-        "analogy": "Think of it like drafting a strict architectural blueprint before letting builders put up drywall and wiring.",
-        "flowSummary": "The framework ingests natural language specs, derives structural and protocol contracts, lints them across intermediate representations, and verifies generated RTL cycle by cycle.",
+        "oneLine": "SpectraSim reverse-engineers hidden GPU ray-tracing hardware to simulate timing with six percent error.",
+        "analogy": "Think of it like auditing a post office sorting room by timing delivery trucks at the gate to build an exact internal map of their conveyer belts.",
+        "flowSummary": "Rays are dispatched from the frontend into reordering units before entering dedicated box-search hardware. Nearby tree data is retrieved from local L0 caches, while misses flow down through address-routed L1 and multi-slice L2 memory interconnects.",
         "flowPhases": [
           {
-            "title": "Deriving explicit interface and protocol contracts",
+            "title": "Dispatching and reordering active light rays",
             "nodeIds": [
               "n1",
               "n2"
             ],
-            "detail": "Natural specification text is parsed into explicit structural, protocol, and functional contracts via automated contract extraction. This initial separation ensures interface rules, module boundary definitions, and interaction timing under strict protocol constraints remain clear before code generation starts, giving each submodule its own focused generation context to eliminate early integration ambiguity."
+            "detail": "Incoming scene queries pass through dynamic ray fetch, converting query parameters into execution tasks. Tasks enter shader execution reorder to group coherent paths across streaming cores. This phase manages initial task setup before handing off queries to dedicated search units."
           },
           {
-            "title": "Linting and compiling executable reference models",
+            "title": "Hardware traversal and local cache filtering",
             "nodeIds": [
               "n3",
               "n4"
             ],
-            "detail": "Multi-intermediate representation static linting validates structural consistency across module boundary targets without needing full simulation. Once verified, these formal contracts compile into an executable intermediate representation reference model that executes bounded reachability analysis to automatically synthesize rigorous test vectors under explicit protocol rules."
+            "detail": "Queries execute inside hardware BVH traversal using fixed-function traversal units. The system accesses the shared L0 leaf cache operating on clockwise Ring-NMRU replacement rules to quickly fetch tree data. Confirmed hits trigger immediate pruning signals back to the frontend."
           },
           {
-            "title": "Verifying cycles and localizing integration faults",
+            "title": "Memory routing and L2 interconnect streaming",
             "nodeIds": [
               "n5",
               "n6"
             ],
-            "detail": "Generated hardware RTL outputs are evaluated against the executable reference model cycle by cycle to catch behavioral state mismatches instantly. Whenever integration failures occur downstream, automated fault replay leverages recorded inputs to pinpoint root-cause defects directly within internal module logic or explicit instance connection netlist wiring."
+            "detail": "Local cache misses route to virtual address dual L1 structures using XOR hash logic. Requests then pass into the sliced L2 interconnect, where multi-slice bandwidth streams data back to compute cores while controlling overall material streaming MAPE."
           }
         ],
-        "whyCare": "Reliable AI chip generation means faster hardware prototyping without painful manual debugging."
+        "whyCare": "Understanding hidden GPU ray-tracing hardware allows chip architects and graphics coders to eliminate silent performance bottlenecks before building expensive chips."
       },
       "glossary": [
         {
-          "term": "localized debugging context",
-          "def": "A focused diagnostic scope that isolates failures directly to a specific module instance or netlist connection.",
-          "aka": [
-            "localized debugging"
-          ]
+          "term": "dynamic ray fetch",
+          "def": "Frontend GPU hardware mechanism that receives incoming light ray queries and formats them into executable tasks."
         },
         {
-          "term": "contract extraction",
-          "def": "The automated process of deriving structural, protocol, and functional rules from natural language specifications.",
-          "aka": [
-            "contract derivations"
-          ]
+          "term": "hit-feedback timing",
+          "def": "The cycle delay between a hardware intersection detection and the signal informing upstream ray schedulers."
         },
         {
-          "term": "intermediate representation",
-          "def": "A structured code format positioned between high-level specifications and low-level hardware implementations.",
-          "aka": [
-            "IR"
-          ]
+          "term": "shader execution reorder",
+          "def": "Technique for grouping active ray threads by trajectory to minimize execution branch divergence on compute units."
         },
         {
-          "term": "static linting",
-          "def": "Automated code analysis checking structural and protocol consistency without executing simulation.",
-          "aka": [
-            "multi-IR static linting"
-          ]
+          "term": "hardware BVH traversal",
+          "def": "Dedicated silicon circuitry optimized for searching bounding volume hierarchy tree nodes."
         },
         {
-          "term": "bounded reachability analysis",
-          "def": "Formal verification technique using satisfiability solvers to explore state spaces within cycle limits.",
-          "aka": [
-            "reachability analysis"
-          ]
+          "term": "fixed-function traversal",
+          "def": "Non-programmable hardware logic built specifically to perform ray-box and ray-triangle intersection tests."
         },
         {
-          "term": "reference model",
-          "def": "An authoritative executable simulation model used as the ground truth for behavioral verification.",
-          "aka": [
-            "executable intermediate representation"
-          ]
+          "term": "closed-loop execution",
+          "def": "Simulation model where confirmed hit results dynamically update and prune active pending ray work queues."
         },
         {
-          "term": "protocol constraints",
-          "def": "Formal rules governing valid handshaking sequences and timing interactions across module boundaries.",
-          "aka": [
-            "protocol rules"
-          ]
+          "term": "requester-dependent opacity",
+          "def": "Hardware handling logic that defers ray termination when checking transparent or masked surface materials."
         },
         {
-          "term": "fault replay",
-          "def": "The debugging mechanism of replaying recorded stimulus vectors to isolate failing module logic.",
-          "aka": [
-            "recorded inputs replay"
-          ]
+          "term": "shared L0 leaf cache",
+          "def": "Small, low-latency SRAM block shared across cluster cores to hold recently accessed tree leaf data."
         },
         {
-          "term": "module boundary",
-          "def": "The designated interconnection points where separate hardware modules exchange signals and data.",
-          "aka": [
-            "module interfaces"
-          ]
+          "term": "clockwise Ring-NMRU",
+          "def": "Cache eviction algorithm that rotates through slots to replace non-most-recently-used cache entries."
         },
         {
-          "term": "generation context",
-          "def": "The scoped prompt information provided to language models to keep code generation bounded.",
-          "aka": [
-            "focused generation context"
-          ]
+          "term": "virtual address dual L1",
+          "def": "Primary cache architecture split into dual banks and indexed via virtual address hashing algorithms."
         },
         {
-          "term": "instance connection",
-          "def": "The netlist ties and wire assignments linking instantiated submodules together in a design.",
-          "aka": [
-            "wiring connections"
-          ]
+          "term": "sliced L2 interconnect",
+          "def": "Multi-banked secondary cache network that handles traffic distribution across compute and memory blocks."
+        },
+        {
+          "term": "material streaming MAPE",
+          "def": "Mean absolute percentage error metric measuring accuracy in predicting texture and material data delivery latencies."
+        },
+        {
+          "term": "timing probes",
+          "def": "Microbenchmark code snippets designed to infer hidden silicon execution delays through precise latency measurements."
         }
       ],
       "stress": {
-        "label": "What if contract extraction misses protocol edge cases?",
-        "targetNode": "n2",
+        "label": "What if ray divergence thrashing occurs?",
+        "targetNode": "n4",
         "path": [
-          "n2",
-          "n3",
-          "n5"
+          "n4",
+          "n5",
+          "n6"
         ],
         "outcome": "exposed",
-        "detail": "Missed protocol edge cases slip past static linting and cause silent cycle mismatches during reference model verification."
+        "detail": "Incoherent rays cause repeated misses in the shared L0 leaf cache, flooding the virtual address dual L1 and exhausting bandwidth on the sliced L2 interconnect."
       }
     },
     {
       "type": "crux",
-      "title": "Is contract-driven generation actually better than direct LLM coding?",
-      "narration": "Ava: Okay Brian, drop the pitch deck. Does separating design reasoning from code actually beat standard LLM generation, or are we just rearranging chairs?\nBrian: It really does! On complex multi-module benchmarks where direct coding completely hits zero, this decoupling achieves fifty-two to fifty-eight percent pass rates.\nAva: Fair point, but academic benchmarks aren't sprawling commercial silicon. <breath> If your initial prose spec is garbage, downstream contracts just automate that exact mess!\nBrian: Spot on. Real-world commercial silicon tape-outs are still totally unproven. <short pause> We need to watch if engineering teams actually land successful FPGA deployments with it.",
+      "title": "Can Empirical Probing Decode Hidden Silicon Secrets?",
+      "narration": "Ava: Reverse-engineering silicon caches through timing probes sounds awesome, but can we trust simulator models built without official chip blueprints?\nBrian: Well, SpectraSim achieved one hundred percent hit-miss agreement across public benchmark scenes, matching exact execution sequences on thousands of rays.\nAva: <chuckle> Okay, impressive, but it was tested on just one GPU architecture, so newer chip generations might break those timing rules.\nBrian: Fair call. Until chip vendors release full hardware specifications, we're relying on clever empirical probing that needs continuous recalibration.",
       "i18n": {
-        "zh-CN": "Ava: 行啦 Brian，别整你那一套PPT说辞了。把设计逻辑和代码生成拆开，真能比直接用大模型强，还是说大家只是在瞎折腾？\nBrian: 还真不是瞎折腾！在那些直接写代码完全扑街的复杂多模块测试集里，这么一拆开，通过率直接飙到五十二到五十八个点。\nAva: 话是这么说，可学术测试集跟动辄上百万行的商用芯片不是一码事。要是你一开始写的产品文档就不靠谱，下游的自动化接口也只是在机械化地放大这些错误罢了！\nBrian: 说得太对了。这种方法能不能搞定现实里商用的芯片流片，现在还真说不准。<short pause> 接下来就得看工程团队能不能靠这套东西真把 FPGA 给跑通了。"
+        "zh-CN": "Ava: 用时间测probe去逆向硅片缓存听着是挺牛的，但那些没官方图纸造出来的模拟器模型，真能信得过吗？\nBrian: 害，SpectraSim在所有公开跑分场景里的命中率那是百分之百契合，跟成千上万条光线在芯片上的实际执行顺序完全对得上。\nAva: <chuckle> 行吧，确实挺顶的，不过它也就测试了一种GPU架构，搞不好换了更新的芯片代际，这套时间规律就全乱了。\nBrian: 也是哈。在芯片大厂肯吐出完整的硬件规格之前，咱们也就只能靠这种精巧的经验性探测了，还得隔三差五重新校准。"
       },
       "verdict": {
         "level": "promising",
         "stage": 1,
-        "headline": "Proven on benchmark suites — but relies heavily on clear initial specifications.",
-        "why": "The framework demonstrates robust improvements on multi-module tasks, but depends on the quality of initial natural-language specifications."
+        "headline": "Highly accurate microarchitectural simulator — but calibrated on a single GPU generation.",
+        "why": "SpectraSim matches exact hardware hit sequences on NVIDIA Ada Lovelace silicon, but relying on reverse-engineered timing probes requires re-characterization for every new chip architecture."
       },
       "maturity": {
         "rungs": [
@@ -314,153 +299,159 @@
           "5 · High-Volume Mfg"
         ],
         "activeRung": 1,
-        "evidenceNote": "Evaluated on ChipVerilog multi-module benchmarks across multiple large language models."
+        "evidenceNote": "Cycle-level simulator verified against NVIDIA L40 hardware on LumiBench benchmarks."
       },
       "claimCheck": {
-        "claim": "DeRTL solves multi-module RTL generation bottlenecks by decoupling design reasoning from implementation.",
-        "shown": "Achieves fifty-two to fifty-eight percent pass rates on complex multi-module benchmarks where direct generation hits zero.",
-        "missing": "Real-world tape-out validation on industrial commercial silicon tapeouts."
+        "claim": "SpectraSim reverse-engineers closed-loop GPU ray tracing to achieve 6.72% timing MAPE.",
+        "shown": "Demonstrated 100% per-ray hit/miss agreement and 6.72% dispatch timing error on NVIDIA L40 GPUs across public test scenes.",
+        "missing": "Unproven across non-NVIDIA GPU architectures or future microarchitectural redesigns."
       },
       "watch": {
-        "up": "Independent engineering teams publish successful FPGA deployments using DeRTL generated modules.",
-        "down": "Complex custom protocols expose fundamental limitations in automated contract extraction engines."
+        "up": "Independent researchers validate SpectraSim timing models across AMD RDNA3 or Intel Xe2 hardware.",
+        "down": "Architectural changes in next-gen GPU cache layouts cause simulator accuracy error to exceed twenty percent."
       },
-      "caveat": "Benchmark success on academic suites does not guarantee flawless execution on sprawling proprietary commercial chip architectures."
+      "caveat": "Because timing probes infer internal hardware behavior empirically without official vendor RTL, undisclosed microarchitectural edge cases can still cause unexpected simulation variance."
     },
     {
       "type": "advantage",
-      "title": "What this means for your workflow",
-      "narration": "Ava: So, no more rolling the dice on agentic generation. Silicon teams need formal protocol and structural contracts for every module. Set those before writing synthesis code.\nBrian: Exactly! Decoupling design reasoning from implementation turns a gamble into verifiable engineering. <short pause> Compute buyers should add formal intermediate representation checks into hardware evaluation pipelines.\nAva: Oh please, you just love fancy pipelines! Kernel and compiler engineers get a huge win too. They must implement recorded input replay mechanisms to isolate failing instances instantly.\nBrian: Here's the sneaky part-- instant isolation is huge. <breath> Formal contracts transform agentic RTL generation from a gamble into a verifiable discipline!",
+      "title": "Actionable Steps for GPU Systems and Verification",
+      "narration": "Ava: If hardware traversal details are no longer a total mystery, what changes for hardware designers and graphics engineers tomorrow?\nBrian: Stop relying on generic open-source simulators that miss hardware cache thrashing and mispredict material streaming overhead by fifty percent.\nAva: Right, so kernel coders can tune shader reordering while silicon teams audit interconnect bottlenecks before taping out expensive silicon updates.\nBrian: Exactly. You get high-fidelity timing feedback upfront, though you still need to validate every new node stepping against real hardware.",
       "i18n": {
-        "zh-CN": "Ava: 所以说，智能体生成代码不能再碰运气了。硅片团队得给每个模块搞定形式化协议和结构契约，写综合代码前必须先把这些定下来。\nBrian: 可不是嘛！把设计推理和具体实现解耦，才把瞎猫碰死耗子变成了可验证的工程。 <short pause> 买算力的那些大佬，真该把形式化中间表示检查加到硬件评估流程里去。\nAva: 得了吧，你就是纯粹喜欢搞那些花里胡哨的流程！不过内核和编译器工程师这回也赚大了，他们必须实现录制输入回放机制，这样才能秒级定位翻车案例。\nBrian: 最绝的就在这儿——瞬间隔离问题简直太爽了。 <short pause> 形式化契约直接把智能体RTL生成从玄学变成了一门稳稳当当的工程科学！"
+        "zh-CN": "Ava: 既然硬件遍历细节不再是黑盒，那对芯片设计和图形工程师来说，到底意味着什么？\nBrian: 别再依赖那些测不准片上缓存抖动、材质流送误差高达百分之五十的通用模拟器了。\nAva: 明白了，软件层可以提前优化着色器重排序，芯片团队能在流片前排查互连瓶颈。\nBrian: 没错，这能在前期拿到高保真的时序反馈，不过遇到新的硬件步进，还是得去真实设备上跑一遍验证。"
       },
       "actionability": "watchlist",
       "directions": [
         {
           "persona": "01 · Silicon & Verification",
           "oldWay": {
-            "headline": "Monolithic prompt generation",
+            "headline": "Trace-based open-source simulation",
             "steps": [
-              "Write massive prompt",
-              "Generate full RTL blob",
-              "Hunt integration bugs"
+              "Run static ray trace captures",
+              "Simulate decoupled pipeline",
+              "Suffer high timing MAPE error"
             ],
-            "friction": "Hours wasted debugging silent boundary mismatches across generated submodules."
+            "friction": "Static trace replay misses closed-loop feedback, leading to over fifty percent latency prediction errors on memory access."
           },
           "newWay": {
-            "headline": "Contract-first decoupling",
+            "headline": "Closed-loop probe-guided modeling",
             "steps": [
-              "Extract formal contracts",
-              "Lint intermediate reps",
-              "Verify cycle matching"
+              "Deploy paired timing probes",
+              "Model closed-loop hit feedback",
+              "Achieve sub-ten-percent error"
             ],
-            "delta": "Formal contracts isolate interface bugs before code generation starts."
+            "delta": "Reduces dispatch timing error from 59.51% down to 6.72% across LumiBench scenes."
           },
-          "diffExplainer": "Monolithic generation gets cooked because cross-module dependencies cause invisible cascading failures. Decoupling reasoning into explicit contracts stops bugs at the boundary.",
+          "diffExplainer": "Static open-source simulators ignore how hardware hit notifications prune downstream ray work in real time. Closed-loop execution modeling captures live hardware feedback, giving verification teams actual microarchitectural accuracy.",
           "blueprint": {
-            "move": "Establish formal protocol and structural contracts for every module before writing synthesis code.",
-            "metric": "Multi-module pass rate percentage",
-            "guardrail": "Apply when: building multi-module FPGA or ASIC blocks · Skip/Watch out when: dealing with single-file trivial designs."
+            "move": "Benchmark dynamic ray workloads against closed-loop timing models before finalizing memory crossbar specs.",
+            "metric": "Dispatch-time MAPE under 10%",
+            "guardrail": "Apply when: verifying ray-tracing hardware blocks · Skip/Watch out when: vendor provides complete native RTL cycle models.",
+            "artifact": "CHECKLIST: 1. Verify hit-feedback timing. 2. Calibrate L0 Ring-NMRU cache slots. 3. Audit XOR address routing."
           }
         },
         {
           "persona": "02 · AI Compute Buyer",
           "oldWay": {
-            "headline": "Blind model adoption",
+            "headline": "Synthetic FLOPS purchasing metrics",
             "steps": [
-              "Deploy raw coder LLMs",
-              "Run black-box sims",
-              "Encounter protocol stalls"
+              "Compare peak TFLOPS numbers",
+              "Ignore internal cache layouts",
+              "Suffer unexpected stalls"
             ],
-            "friction": "Wasted compute cycles on invalid hardware designs failing basic linting checks."
+            "friction": "Buying accelerator cards based solely on theoretical FLOPS leads to severe memory bandwidth bottlenecks in complex multi-ray workloads."
           },
           "newWay": {
-            "headline": "Model-guided verification",
+            "headline": "Microarchitecture cache efficiency audit",
             "steps": [
-              "Adopt IR simulators",
-              "Check protocol bounds",
-              "Replay fault traces"
+              "Model cluster-shared L0 hits",
+              "Evaluate L2 slice crossbars",
+              "Select optimal GPU node SKU"
             ],
-            "delta": "Executable reference models catch hardware logic errors early."
+            "delta": "Identifies true cluster memory efficiency instead of relying on vendor spec sheets."
           },
-          "diffExplainer": "Blind generation drains compute budgets on broken iterations. Using executable reference models ensures generated hardware meets protocol standards immediately.",
+          "diffExplainer": "Headline FLOPS metrics do not tell you if compute cores will sit idle waiting for cache line updates. Evaluating shared L0 and L2 interconnect behavior reveals real-world hardware utilization under heavy ray traffic.",
           "blueprint": {
-            "move": "Incorporate formal intermediate representation checks into your hardware evaluation pipeline.",
-            "metric": "Warm dispatch time and simulation accuracy",
-            "guardrail": "Apply when: scaling automated IP generation pipelines · Skip/Watch out when: working with closed proprietary toolchains."
+            "move": "Audit candidate GPU hardware microarchitectures using closed-loop execution metrics before issuing large compute RFPs.",
+            "metric": "Sustained memory crossbar bandwidth utilization",
+            "guardrail": "Apply when: procuring GPU clusters for heavy hybrid rendering · Skip/Watch out when: workload is strictly compute-bound dense GEMM."
           }
         },
         {
           "persona": "03 · Kernel & Compiler Eng",
           "oldWay": {
-            "headline": "Manual interface debugging",
+            "headline": "Blind shader thread sorting",
             "steps": [
-              "Trace waveform dumps",
-              "Guess handshake cause",
-              "Rewrite custom logic"
+              "Sort rays by spatial origin",
+              "Ignore hardware cache sizes",
+              "Thrash shared L0 leaf caches"
             ],
-            "friction": "Days lost tracing obscured handshake failures across complex hardware modules."
+            "friction": "Sorting rays without knowing hardware L0 cache capacities causes cache thrashing and live-state register overhead."
           },
           "newWay": {
-            "headline": "Localized fault replay",
+            "headline": "Cache-aware reorder tuning",
             "steps": [
-              "Isolate test inputs",
-              "Replay failure instance",
-              "Patch targeted logic"
+              "Track L0 sixteen-slot bounds",
+              "Tune live-state reorder window",
+              "Eliminate execution stalls"
             ],
-            "delta": "Instance-level fault replay pinpoints exact wiring and logic defects."
+            "delta": "Lowers material-streaming MAPE from 49.85% to 19.28% via L0/L2 aware shader scheduling."
           },
-          "diffExplainer": "Manual waveform wading burns engineering hours. Replaying recorded inputs isolates bugs straight to the offending module or wire connection.",
+          "diffExplainer": "Sorting threads without matching hardware cache limits frequently overruns local SRAM slots. Structuring reorder windows around reverse-engineered sixteen-entry L0 cache boundaries stops memory thrashing.",
           "blueprint": {
-            "move": "Implement recorded input replay mechanisms to isolate failing instances instantly.",
-            "metric": "Fault localization speed",
-            "guardrail": "Apply when: debugging complex asynchronous communication channels · Skip/Watch out when: logs lack recorded stimulus vectors."
+            "move": "Restrict shader reorder batch sizes to match the sixteen-entry hardware L0 leaf cache limit.",
+            "metric": "L0 cache hit rate percentage",
+            "guardrail": "Apply when: tuning custom ray-tracing shader pipelines · Skip/Watch out when: hardware drivers manage thread reordering automatically."
           }
         }
       ],
-      "tldr": "Decoupling design reasoning from implementation through formal contracts transforms agentic RTL generation from a gamble into a verifiable engineering discipline."
+      "tldr": "Reverse-engineered timing models enable accurate closed-loop GPU ray-tracing simulation before committing to silicon."
     }
   ],
   "faq": [
     {
-      "q": "What core problem does DeRTL solve in agentic RTL generation?",
-      "a": "DeRTL solves the problem of integration failures and reasoning entanglement where large language models try to generate multi-module RTL designs in a single step."
+      "q": "What is SpectraSim and why is it important?",
+      "a": "SpectraSim is a cycle-level microarchitectural simulator for modern GPU ray-tracing hardware, such as the NVIDIA L40. It reverse-engineers hidden fixed-function timing to enable closed-loop simulation with low error."
     },
     {
-      "q": "How do contracts help prevent integration failures across modules?",
-      "a": "Contracts make module interfaces, interaction timing, and functional behaviors explicit, allowing multi-IR static linting to catch boundary mismatches early."
+      "q": "Why did open-source GPU simulators struggle with ray-tracing accuracy in the past?",
+      "a": "Legacy simulators like Vulkan-Sim lacked closed-loop execution feedback and accurate models for shared L0 leaf caches, causing dispatch timing errors exceeding fifty-nine percent."
     },
     {
-      "q": "What is the role of the executable intermediate representation?",
-      "a": "The executable intermediate representation serves as a functional reference model that generates constraint-based test vectors for cycle-by-cycle RTL comparison."
+      "q": "What key hardware mechanisms were uncovered by timing probes?",
+      "a": "Probes revealed a shared sixteen-entry node and leaf L0 cache using a clockwise Ring-NMRU replacement policy, along with seven-bit virtual-address XOR dual-L1 routing."
     },
     {
-      "q": "How does localized fault repair work when an integration failure occurs?",
-      "a": "DeRTL replays recorded inputs for each instance to isolate whether the root cause lies within internal module logic or interconnecting wires."
+      "q": "What is the primary limitation of SpectraSim today?",
+      "a": "SpectraSim was characterized and validated specifically on NVIDIA Ada Lovelace architecture, meaning its microarchitectural timing parameters must be re-calibrated for other GPU families."
     }
   ],
   "quality": {
-    "score": 94,
-    "scoreBefore": 59,
-    "revised": true,
-    "steps": [
-      "narration×3",
-      "editor1:13"
-    ],
+    "score": 85,
+    "scoreBefore": 85,
+    "revised": false,
+    "steps": [],
     "errors": [],
     "warnings": [
-      "exp.deep-thin",
-      "exp.grade",
+      "map.label-len",
+      "map.edge-len",
+      "exp.oneLine-grade",
+      "gloss.box-thin",
+      "gloss.box-thin",
+      "idea.numbers",
+      "voice.contractions",
       "voice.contractions",
       "voice.contractions"
     ]
   },
-  "id": "2026-12-26T02-01",
-  "generatedAt": "2026-12-26T02:01:22.408Z",
+  "id": "2026-12-26T02-50",
+  "generatedAt": "2026-12-26T02:50:51.366Z",
   "domain": "chips",
   "source": {
-    "title": "DeRTL: Decoupling Design Reasoning from Implementation for Agentic RTL Generation — arXiv cs.AR",
-    "url": "https://arxiv.org/abs/2612.40697"
+    "title": "SpectraSim: Characterizing and Modeling Modern GPU Ray-Tracing Architectures — arXiv cs.AR",
+    "url": "https://arxiv.org/abs/2612.40742"
   },
-  "image": "episodes/chips/img/photo-22-gpu-cpu-die.jpg"
+  "image": "episodes/chips/img/dyn-2026-12-26T02-50.jpg",
+  "imageRemote": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/5a/Palit_GeForce_RTX_5090_Gamerock_20250530_HOF4166_RAW-Export.png/960px-Palit_GeForce_RTX_5090_Gamerock_20250530_HOF4166_RAW-Export.png?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+  "imageSourceId": "wiki:Palit_GeForce_RTX_5090_Gamerock_20250530_HOF4166_RAW-Export.png",
+  "imageAlt": "Wikipedia (Graphics card): Expansion card which generates a feed of output images to a display device"
 }
