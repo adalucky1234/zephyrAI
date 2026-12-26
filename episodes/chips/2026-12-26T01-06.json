@@ -1,0 +1,466 @@
+{
+  "headline": "eTorch-QNN Runs Low-Bit LLMs Fast on Qualcomm NPUs",
+  "scenes": [
+    {
+      "type": "system",
+      "title": "eTorch-QNN On-Device LLM Execution Pipeline",
+      "narration": "Ava: Brian, everyone assumes running large language models on mobile chips requires waiting for official, locked-down software stacks.\nBrian: That's the old bottleneck! eTorch-QNN breaks that wall by letting developers drop external quantized formats directly onto hardware paths.\nAva: So instead of a massive memory roadblock, we get compressed weights running straight on mobile tensor units without breaking a sweat.\nBrian: Exactly. By separating weight loading from kernel execution, it unlocks custom decoding speeds that traditional toolchains just can't touch.",
+      "i18n": {
+        "zh-CN": "Ava: Brian，大家总觉得在手机芯片上跑大模型，必须得等那些官方锁死的软件栈。\nBrian: 害，那都是老黄历了！现在有了 eTorch-QNN，直接把外部量化模型塞进硬件底层，这堵墙就被它给砸穿了。\nAva: 所以说，咱们不仅避开了内存爆满的死胡同，还能让压缩权重直接在手机 NPU 上轻松飞奔。\nBrian: 稳得很。它把权重加载和算子执行彻底解耦了，直接干出了传统工具链根本比不了的自定义解码速度。"
+      },
+      "hook": "eTorch-QNN bypasses rigid mobile toolchains to execute external low-bit weights directly on Qualcomm NPUs.",
+      "signals": [
+        {
+          "value": "55.32 tokens/s",
+          "label": "Single-process peak decoding speed"
+        },
+        {
+          "value": "197.88 tokens/s",
+          "label": "Four-process peak throughput"
+        }
+      ],
+      "layers": [
+        {
+          "id": "l1",
+          "label": "Spec & Weight Ingestion",
+          "boundary": false
+        },
+        {
+          "id": "l2",
+          "label": "Graph Compilation",
+          "boundary": true
+        },
+        {
+          "id": "l3",
+          "label": "Quantized Execution",
+          "boundary": false
+        },
+        {
+          "id": "l4",
+          "label": "Multi-Process Runtime",
+          "boundary": false
+        }
+      ],
+      "nodes": [
+        {
+          "id": "n1",
+          "layer": "l1",
+          "label": "External Weight Ingest",
+          "badge": "RTL SPEC",
+          "tone": "input",
+          "crux": false,
+          "plainName": "External Weight Ingestion",
+          "plain": "External model weights enter the framework without requiring vendor-locked conversion steps.",
+          "intuition": "Think of it like accepting raw ingredients straight from the market instead of waiting for a pre-packaged meal kit.",
+          "deep": "The framework ingests raw external weight formats like GPTQ W4 and GGUF FP8 directly through reusable weight-loading interfaces, bypassing proprietary conversion bottlenecks. This flexible ingestion prevents memory bloat and keeps compilation pipelines open to diverse model architectures without vendor lock-in.",
+          "mechanism": "Accepts external quantized weights into a unified memory buffer.",
+          "constraint": "Requires compatible external quantization structures."
+        },
+        {
+          "id": "n2",
+          "layer": "l1",
+          "label": "Graph Interface Setup",
+          "badge": "FETCH",
+          "tone": "core",
+          "crux": false,
+          "plainName": "Graph Interface Setup",
+          "plain": "Custom graph interfaces parse the incoming model structure and prepare it for execution.",
+          "intuition": "It is like sorting incoming packages into clearly labeled delivery bins before dispatching them.",
+          "deep": "Custom-operator interfaces bridge frontend model structures with low-level runtimes by mapping tensor operations. This stage prepares external weight-loading graphs so that diverse multimodal backbones integrate smoothly into the compilation pipeline.",
+          "mechanism": "Maps graph nodes and operator definitions to execution targets.",
+          "constraint": "Complex custom operators may require manual interface mapping."
+        },
+        {
+          "id": "n3",
+          "layer": "l2",
+          "label": "Static Graph Alignment",
+          "badge": "CORE",
+          "tone": "lever",
+          "crux": true,
+          "plainName": "Static Graph Optimization",
+          "plain": "Long-context graphs use projection fusion and attention rewrites to lower delay.",
+          "intuition": "Think of cleaning up a busy line by taking out extra steps and joining work hubs.",
+          "deep": "For static context configurations, the compiler applies projection fusion and aligned key-value attention rewrites to cut redundant memory roundtrips. This structural optimization acts as the main performance pivot, ensuring that long-context token generation avoids the memory wall that typically slows down mobile processors.",
+          "mechanism": "Performs projection fusion and aligned key-value attention rewrites.",
+          "constraint": "Static graphs require predetermined context window limits."
+        },
+        {
+          "id": "n4",
+          "layer": "l2",
+          "label": "Multi-Capacity Switch",
+          "badge": "CHECKER",
+          "tone": "guard",
+          "crux": false,
+          "plainName": "Multi-Capacity Switching",
+          "plain": "Runtime switching manages weight-sharing candidate graphs across varying workload demands.",
+          "intuition": "It is like an adaptive gear system that shifts gears automatically depending on the road slope.",
+          "deep": "Runtime switching logic coordinates weight-sharing across multi-capacity candidate graphs to balance memory footprint and processing speed dynamically. This guardrail prevents out-of-memory errors when shifting between short and long context tasks on resource-constrained mobile hardware.",
+          "mechanism": "Dynamically selects candidate graphs based on runtime load.",
+          "constraint": "Candidate graphs must share underlying weight structures."
+        },
+        {
+          "id": "n5",
+          "layer": "l3",
+          "label": "Hardware Kernels",
+          "badge": "SRAM / HBM",
+          "tone": "core",
+          "crux": false,
+          "plainName": "Hardware-Matched Kernels",
+          "plain": "Compressed weights run directly on specialized vector and tensor processing hardware.",
+          "intuition": "Think of using custom tools designed specifically to fit exact nuts and bolts on an engine.",
+          "deep": "Execution relies on hardware-matched kernels, including an HVX W4 lookup path with integer groupwise restoration and a hybrid HVX/HMX FP8 path with continuous accumulation. These specialized kernels process compressed weights natively without decompressing them into memory, fully exploiting hardware vector units.",
+          "mechanism": "Executes compressed low-bit operations via native hardware kernels.",
+          "constraint": "Kernel performance depends on hardware instruction set support."
+        },
+        {
+          "id": "n6",
+          "layer": "l4",
+          "label": "Multi-Process Runtime",
+          "badge": "INTERCONNECT",
+          "outcome": true,
+          "crux": false,
+          "plainName": "Multi-Process Runtime",
+          "plain": "Running tasks on multiple cores at once delivers high token speeds across processes.",
+          "intuition": "Think of opening extra check lanes to serve many buyers at once without long waits.",
+          "deep": "Isolated multi-core concurrency coordinates execution streams across cores, leveraging runtime switching to sustain peak decoding speeds. The final output achieves high token throughput while maintaining accuracy across diverse workloads.",
+          "mechanism": "Coordinates concurrent task execution across hardware cores.",
+          "constraint": "Thermal and power limits constrain sustained multi-process intensity.",
+          "tone": "core"
+        }
+      ],
+      "edges": [
+        {
+          "from": "n1",
+          "to": "n2",
+          "label": "ingests",
+          "effect": "flow"
+        },
+        {
+          "from": "n2",
+          "to": "n3",
+          "label": "compiles",
+          "effect": "flow"
+        },
+        {
+          "from": "n3",
+          "to": "n4",
+          "label": "optimizes",
+          "effect": "flow"
+        },
+        {
+          "from": "n4",
+          "to": "n5",
+          "label": "dispatches",
+          "effect": "flow"
+        },
+        {
+          "from": "n5",
+          "to": "n6",
+          "label": "executes",
+          "effect": "flow"
+        },
+        {
+          "from": "n3",
+          "to": "n5",
+          "label": "cascades",
+          "effect": "inhibit"
+        }
+      ],
+      "flow": [
+        "n1",
+        "n2",
+        "n3",
+        "n4",
+        "n5",
+        "n6"
+      ],
+      "explain": {
+        "oneLine": "eTorch-QNN bypasses rigid mobile tools to run compressed low-bit AI models directly on target hardware.",
+        "analogy": "Think of it like a modular workshop where raw materials are quickly sorted, optimized on a streamlined assembly line, and processed by specialized tools to deliver finished goods efficiently.",
+        "flowSummary": "The pipeline begins by ingesting external weights and mapping graph interfaces. It then optimizes static graphs with projection fusion before dispatching execution to hardware-matched kernels and multi-core runtimes.",
+        "flowPhases": [
+          {
+            "title": "Ingesting and parsing external weights",
+            "nodeIds": [
+              "n1",
+              "n2"
+            ],
+            "detail": "External model weights enter the framework through reusable weight-loading interfaces that bypass proprietary conversion blocks. Custom graph interfaces parse these weights using custom-operator mappings to prepare them for compilation without vendor lock-in. This flexible ingestion prevents memory bloat and keeps execution paths open for diverse model architectures across mobile hardware."
+          },
+          {
+            "title": "Optimizing graphs and switching contexts",
+            "nodeIds": [
+              "n3",
+              "n4"
+            ],
+            "detail": "For static context configurations, long-context graphs undergo structural optimization using projection fusion and attention rewrites to eliminate memory bottlenecks. Runtime switching logic then coordinates multi-capacity candidate graphs dynamically, reusing underlying weight-sharing parameters to handle varying context lengths safely without running out of memory."
+          },
+          {
+            "title": "Executing kernels and scaling concurrency",
+            "nodeIds": [
+              "n5",
+              "n6"
+            ],
+            "detail": "Execution relies on hardware-matched vector and tensor kernels with continuous accumulation to process compressed weights directly without full decompression overhead. Isolated multi-core concurrency then coordinates execution streams across available hardware cores, boosting aggregate decoding throughput and scaling token generation across single-process and multi-process workloads."
+          }
+        ],
+        "whyCare": "This framework lets smartphones and automotive devices run advanced AI models smoothly and quickly without relying on cloud servers."
+      },
+      "glossary": [
+        {
+          "term": "structural optimization",
+          "def": "Compiler transformations like projection fusion and graph rewrites that streamline tensor layout and reduce latency."
+        },
+        {
+          "term": "flexible ingestion",
+          "def": "Directly importing external low-bit model weights into unified memory buffers without vendor software format conversion."
+        },
+        {
+          "term": "weight-loading",
+          "def": "The process of bringing pre-trained model weights from storage into active memory for computation.",
+          "aka": [
+            "weight loading"
+          ]
+        },
+        {
+          "term": "custom-operator",
+          "def": "Specialized computational blocks designed to handle non-standard model layers efficiently.",
+          "aka": [
+            "custom operator",
+            "custom operators"
+          ]
+        },
+        {
+          "term": "weight-sharing",
+          "def": "Reusing underlying parameter weights across different model configurations to save memory.",
+          "aka": [
+            "weight sharing"
+          ]
+        },
+        {
+          "term": "candidate graphs",
+          "def": "Alternative compiled graph structures tailored for different context lengths or workload sizes.",
+          "aka": [
+            "candidate graph"
+          ]
+        },
+        {
+          "term": "multi-capacity",
+          "def": "The ability to handle varying context window sizes and memory requirements dynamically."
+        },
+        {
+          "term": "projection fusion",
+          "def": "Combining separate linear projection operations into a single kernel to reduce memory roundtrips."
+        },
+        {
+          "term": "attention rewrites",
+          "def": "Optimizing key-value attention calculations to reduce memory overhead during token generation.",
+          "aka": [
+            "attention rewrite"
+          ]
+        },
+        {
+          "term": "runtime switching",
+          "def": "Dynamically changing active execution graphs or parameters while the model is running."
+        },
+        {
+          "term": "multi-core concurrency",
+          "def": "Executing multiple tasks simultaneously across different processor cores to boost throughput.",
+          "aka": [
+            "multi core concurrency"
+          ]
+        },
+        {
+          "term": "groupwise restoration",
+          "def": "Reconstructing quantized values in groups during low-bit vector calculations."
+        },
+        {
+          "term": "continuous accumulation",
+          "def": "Accumulating calculation results continuously across vector lanes without intermediate rounding."
+        }
+      ],
+      "stress": {
+        "label": "What if context length exceeds hardware memory limits?",
+        "targetNode": "n4",
+        "path": [
+          "n4",
+          "n3",
+          "n5"
+        ],
+        "outcome": "contained",
+        "detail": "The multi-capacity switching mechanism detects the memory pressure and shifts to a lighter candidate graph. This containment prevents crashes and maintains stable token generation rates."
+      }
+    },
+    {
+      "type": "crux",
+      "title": "Does this framework actually deliver on real hardware?",
+      "narration": "Ava: Brian, is this framework genuinely faster, or is it just another academic paper that only works on paper?<short pause>\nBrian: The benchmark numbers on Qualcomm hardware are real, showing clear token speedups over standard toolchains.\nAva: Okay, but does it hold up when you throw messy multimodal tasks at it, or does accuracy take a hit?\nBrian: That's the catch; while throughput jumps nicely, keeping precision stable across every device variant requires careful tuning.",
+      "i18n": {
+        "zh-CN": "Ava: 哎不是，这框架在真机上到底有多快，还是说只是实验室里的纸面数据？<short pause>\nBrian: 高通芯片上的实测跑分相当扎实，解码速度确实比老工具链快出一截。\nAva: 行吧，那碰上复杂的图文多模态任务时，精度不会直接翻车吧？\nBrian: 这就是关键所在了，吞吐量虽然上去了，但在各种设备上保持精度稳定还得仔细调校。"
+      },
+      "verdict": {
+        "level": "promising",
+        "stage": 2,
+        "headline": "Real hardware speedups demonstrated — but device fragmentation requires careful tuning.",
+        "why": "The framework shows verified performance gains on Qualcomm silicon, though multi-device generalization needs ongoing validation."
+      },
+      "maturity": {
+        "rungs": [
+          "1 · Arch / EDA Paper",
+          "2 · RTL / FPGA Sim",
+          "3 · Test-Chip Silicon",
+          "4 · Risk Production",
+          "5 · High-Volume Mfg"
+        ],
+        "activeRung": 3,
+        "evidenceNote": "Tested on Qualcomm SA8797 hardware across static context configurations."
+      },
+      "claimCheck": {
+        "claim": "eTorch-QNN executes external low-bit models on mobile NPUs with superior decoding throughput.",
+        "shown": "Demonstrated on Qualcomm SA8797 achieving higher token rates for W4 and FP8 models compared to default toolchains.",
+        "missing": "Long-term reliability across diverse consumer smartphone chip variants remains to be seen."
+      },
+      "watch": {
+        "up": "Independent developers deploy the framework successfully in commercial mobile applications.",
+        "down": "Hardware updates introduce proprietary constraints that break external weight execution paths."
+      },
+      "caveat": "Benchmark results are demonstrated on specific target hardware configurations and may vary across other mobile processors."
+    },
+    {
+      "type": "advantage",
+      "title": "What this means for your workflow",
+      "narration": "Ava: So silicon teams and compiler engineers finally get to stop fighting rigid vendor compilers.<short pause>\nBrian: Exactly, you drop the waiting game and start running compressed models directly on the metal.\nAva: Just watch out for device-specific quirks before you roll this out across your entire mobile fleet.\nBrian: Spot on; treat it as your fast-track ticket to on-device efficiency without the corporate software tax.",
+      "i18n": {
+        "zh-CN": "Ava: 所以搞芯片和编译器的终于不用跟那些死板的官方工具链较劲了。<short pause>\nBrian: 对啊，直接把压缩模型往硬件上推，省得天天看别人脸色。\nAva: 不过在大规模推向移动端设备之前，还得防着点各家芯片的奇奇怪怪的小脾气。\nBrian: 没毛病，这绝对是摆脱大厂软件束缚、实现端侧高效运行的捷径。"
+      },
+      "actionability": "protocol",
+      "directions": [
+        {
+          "persona": "01 · Silicon & Verification",
+          "oldWay": {
+            "headline": "Waiting on official toolchain updates",
+            "steps": [
+              "Model release",
+              "Vendor translation lag",
+              "Deployment delay"
+            ],
+            "friction": "Teams waste weeks waiting for official compiler support whenever a new quantization format drops."
+          },
+          "newWay": {
+            "headline": "Direct low-bit graph deployment",
+            "steps": [
+              "External weight ingest",
+              "Custom operator mapping",
+              "Hardware execution"
+            ],
+            "delta": "Bypasses conversion delays to run external weights directly on target hardware."
+          },
+          "diffExplainer": "Getting stuck behind slow vendor updates gets your projects cooked. Direct custom integration lets you ship optimized models instantly.",
+          "blueprint": {
+            "move": "Audit your current model deployment pipeline for rigid vendor translation bottlenecks.",
+            "metric": "Model integration lead time",
+            "guardrail": "Apply when deploying open formats · Skip when relying exclusively on proprietary SDKs."
+          }
+        },
+        {
+          "persona": "02 · AI Compute Buyer",
+          "oldWay": {
+            "headline": "Overpaying for cloud compute",
+            "steps": [
+              "Cloud-only inference",
+              "High bandwidth cost",
+              "Latency penalties"
+            ],
+            "friction": "Relying entirely on cloud data centers drives up operational costs and introduces frustrating user latency."
+          },
+          "newWay": {
+            "headline": "Edge-native hardware acceleration",
+            "steps": [
+              "On-device quantization",
+              "NPU kernel execution",
+              "Multi-process throughput"
+            ],
+            "delta": "Maximizes local hardware utilization to lower inference costs and improve response times."
+          },
+          "diffExplainer": "Leaning solely on cloud servers bleeds your budget dry. Pushing inference to local NPUs keeps costs down and speeds things up.",
+          "blueprint": {
+            "move": "Evaluate on-device NPU capacity before scaling cloud infrastructure for routine AI workloads.",
+            "metric": "Inference cost per token",
+            "guardrail": "Apply when targeting mobile form factors · Skip when handling massive multi-billion parameter clusters."
+          }
+        },
+        {
+          "persona": "03 · Kernel & Compiler Eng",
+          "oldWay": {
+            "headline": "Writing monolithic conversion scripts",
+            "steps": [
+              "Rigid graph parsers",
+              "Manual weight reformatting",
+              "Frequent compilation errors"
+            ],
+            "friction": "Engineers spend precious hours debugging fragile conversion scripts that break with every upstream update."
+          },
+          "newWay": {
+            "headline": "Modular operator and kernel design",
+            "steps": [
+              "Reusable weight loading",
+              "Hardware-matched kernels",
+              "Isolated concurrency"
+            ],
+            "delta": "Uses modular interfaces to execute low-bit formats efficiently across processing cores."
+          },
+          "diffExplainer": "Fighting monolithic compilers burns out your best engineers. Modular kernel design keeps your build pipeline clean and fast.",
+          "blueprint": {
+            "move": "Implement reusable weight-loading interfaces to decouple frontend models from low-level runtimes.",
+            "metric": "Decoding throughput tokens per second",
+            "guardrail": "Apply when optimizing custom low-bit paths · Skip when working with standard uncompressed baselines."
+          }
+        }
+      ],
+      "tldr": "Decoupling model ingestion from low-level execution unlocks efficient, high-speed AI inference directly on mobile hardware."
+    }
+  ],
+  "faq": [
+    {
+      "q": "What core problem does eTorch-QNN solve for on-device AI deployment?",
+      "a": "It eliminates the rigidity of traditional Qualcomm toolchains by decoupling frontend model integration from low-bit kernel execution, allowing external GPTQ W4 and GGUF FP8 weights to run directly on device."
+    },
+    {
+      "q": "How do hardware-matched kernels improve decoding performance?",
+      "a": "They execute compressed weights natively using specialized paths like the HVX W4 lookup and hybrid FP8 routines, avoiding full decompression overhead and maximizing vector unit efficiency."
+    },
+    {
+      "q": "What is the main limitation of static graph optimizations in this framework?",
+      "a": "Static graphs rely on predetermined context window limits, requiring runtime switching mechanisms to manage memory safely across varying workload demands."
+    },
+    {
+      "q": "What performance gains were demonstrated on Qualcomm hardware?",
+      "a": "On the Qualcomm SA8797 processor, W4A16 Qwen3 models reached up to fifty-five tokens per second in single-process mode and nearly two hundred tokens per second in four-process mode."
+    }
+  ],
+  "quality": {
+    "score": 95,
+    "scoreBefore": 64,
+    "revised": true,
+    "steps": [
+      "editor1:13"
+    ],
+    "errors": [],
+    "warnings": [
+      "exp.deep-thin",
+      "voice.contractions",
+      "voice.contractions"
+    ]
+  },
+  "id": "2026-12-26T01-06",
+  "generatedAt": "2026-12-26T01:06:23.068Z",
+  "domain": "chips",
+  "source": {
+    "title": "eTorch-QNN: An Open and Extendable Low-Bit LLM Deployment Framework with ExecuTorch and QNN on Qualcomm NPUs — arXiv cs.AR",
+    "url": "https://arxiv.org/abs/2612.40642"
+  },
+  "image": "episodes/chips/img/dyn-2026-12-26T01-06.jpg",
+  "imageRemote": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a4/SEG_DVD_430_-_Printed_circuit_board-4276.jpg/960px-SEG_DVD_430_-_Printed_circuit_board-4276.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+  "imageSourceId": "wiki:SEG_DVD_430_-_Printed_circuit_board-4276.jpg",
+  "imageAlt": "Wikipedia (Printed circuit board): Board to support and connect electronic components"
+}
