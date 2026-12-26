@@ -1,0 +1,542 @@
+{
+  "headline": "Opus 5.6 Skill Glitches Point to API Routing Leaks",
+  "scenes": [
+    {
+      "type": "system",
+      "title": "Provider Prompt Assembly and Tool Execution Pipeline",
+      "narration": "Ava: Developers are noticing strange bugs when running project skills on new models. <breath> It turns out the provider context routing is silently dropping tool signatures.\nBrian: Right! When the prompt compiler wraps your system instructions, subtle provider differences can trigger sudden output drift during multi-turn generation.\nAva: So your shiny new assistant isn't actually dumber. <short pause> It's just getting half its skill package sliced off before inference even starts.\nBrian: Exactly. Without a tight verifier loop doing schema validation, malformed tool calls slip right through into your production code.",
+      "i18n": {
+        "zh-CN": "Ava: 开发者最近用新模型跑项目技能时，发现结果总是怪怪的。<breath> 说白了就是不同服务商的上下文路由，悄悄把工具函数给丢了。\nBrian: 对啊！提示词编译器在组装系统指令时，包装方式稍微变一下，多轮对话中就会产生明显的输出偏移。\nAva: 所以你的智能助手根本不是变傻了。<short pause> 纯粹是在推理前，就被硬生生给阉割掉了一半技能包。\nBrian: 太对了。要是没有严格的验证器做模式校验，那些格式错乱的工具调用就直接溜进生产环境了。"
+      },
+      "hook": "Reported capability drops in flagship models often stem from silent prompt truncation in cloud routing layers rather than model weight regressions.",
+      "signals": [],
+      "layers": [
+        {
+          "id": "l1",
+          "label": "Context & Input",
+          "boundary": false
+        },
+        {
+          "id": "l2",
+          "label": "Router & Compiler",
+          "boundary": true
+        },
+        {
+          "id": "l3",
+          "label": "Model & Memory",
+          "boundary": false
+        },
+        {
+          "id": "l4",
+          "label": "Verifier & Runtime",
+          "boundary": false
+        }
+      ],
+      "nodes": [
+        {
+          "id": "n1",
+          "layer": "l1",
+          "label": "User Project Spec",
+          "badge": "INPUT",
+          "tone": "input",
+          "crux": false,
+          "plainName": "User Task Instructions",
+          "plain": "Feeds high-level user code instructions into the initial system pipeline.",
+          "intuition": "Think of it like dumping your recipe ingredients onto the counter before cooking begins.",
+          "deep": "The initial stage formats developer instructions into structured context payload packages. Without clean separation of skill metadata, raw task specifications can bloat the prompt compiler layer. Teams must verify that large payloads do not cause early context window decay before model processing.",
+          "mechanism": "Ingests raw user project requirements into the initial context payload for processing.",
+          "constraint": "Large initial inputs consume valuable context window headroom before tools load."
+        },
+        {
+          "id": "n2",
+          "layer": "l1",
+          "label": "Skill Definition Pack",
+          "badge": "INPUT",
+          "tone": "core",
+          "crux": false,
+          "plainName": "Skill Function Library",
+          "plain": "Loads API definitions and helper scripts for model execution.",
+          "intuition": "Like handing the chef a specific set of knives needed for the menu.",
+          "deep": "This component injects functional capabilities and skill metadata into the execution environment. If individual tool signature definitions are improperly formatted, token compression can drop vital schema constraints. Developers should monitor tool signature accuracy across different provider endpoints.",
+          "mechanism": "Loads external functions and skill metadata into the context window.",
+          "constraint": "Malformed definitions trigger immediate fallback to unguided text generation."
+        },
+        {
+          "id": "n3",
+          "layer": "l2",
+          "label": "Provider Context Router",
+          "badge": "ROUTER",
+          "tone": "lever",
+          "crux": true,
+          "plainName": "API Provider Router",
+          "plain": "Routes instructions through provider-specific prompt wrappers and middleware layers.",
+          "intuition": "Like sending a letter through different postal hubs that might repackage your envelope.",
+          "deep": "The router selects model endpoints and applies provider context payload transformations. Variations across cloud providers can alter system prompt assembly and cause subtle systemic regression during reasoning. A robust routing abstraction ensures model alignment settings remain consistent.",
+          "mechanism": "Directs context payload objects through specific routing abstraction layers.",
+          "constraint": "Inconsistent provider implementations silently alter system prompt ordering."
+        },
+        {
+          "id": "n4",
+          "layer": "l2",
+          "label": "System Prompt Compiler",
+          "badge": "COMPILER",
+          "tone": "guard",
+          "crux": false,
+          "plainName": "Prompt Formatting Engine",
+          "plain": "Combines system prompts, tools, and user instructions into a single token stream.",
+          "intuition": "Like compiling multiple code modules into a single executable file.",
+          "deep": "The compiler merges skill metadata with baseline system prompts into a unified payload. Improper handling leads to payload truncation and unexpected output drift during multi-turn generation. Verifying prompt compiler outputs prevents silent failure modes in tool execution.",
+          "mechanism": "Assembles prompt components and formats system instructions.",
+          "constraint": "Strict token limits can force hidden truncation of tool signatures."
+        },
+        {
+          "id": "n5",
+          "layer": "l3",
+          "label": "Opus Reasoning Engine",
+          "badge": "MODEL",
+          "tone": "core",
+          "crux": false,
+          "plainName": "Core Intelligence Engine",
+          "plain": "Processes instructions and plans necessary tool actions.",
+          "intuition": "Like the head chef thinking through each step of the recipe.",
+          "deep": "The frontier neural model processes structured instructions and resolves complex dependencies. When model alignment shifts or context length expands, latent reasoning steps can drift from the expected tool signature requirements. Evaluating output drift requires a continuous verifier loop.",
+          "mechanism": "Executes high-level reasoning across context payload inputs.",
+          "constraint": "Reasoning quality degrades rapidly if prompt compiler truncates system context."
+        },
+        {
+          "id": "n6",
+          "layer": "l3",
+          "label": "Tool Call Transformer",
+          "badge": "KV MEMORY",
+          "tone": "core",
+          "crux": false,
+          "plainName": "Action Format Converter",
+          "plain": "Converts reasoning decisions into standard API function parameters.",
+          "intuition": "Like writing down precise orders on ticket slips for the kitchen crew.",
+          "deep": "This module converts model outputs into precise function calls subject to schema validation. If inference boundary conditions fail, malformed tool requests are dispatched to downstream systems. Comprehensive schema validation prevents systemic regression in external workflows.",
+          "mechanism": "Transforms reasoning outputs into executable tool execution payloads.",
+          "constraint": "Missing parameter fields cause immediate execution failures."
+        },
+        {
+          "id": "n7",
+          "layer": "l4",
+          "label": "Runtime Output Audit",
+          "badge": "VERIFIER",
+          "tone": "outcome",
+          "crux": false,
+          "plainName": "Safety & Output Validator",
+          "plain": "Verifies that generated tool calls match strict technical rules before running.",
+          "intuition": "Like a quality inspector inspecting dishes before they leave the kitchen.",
+          "deep": "The final safety filter runs schema validation on generated code or actions before deployment. Operating a real-time verifier loop catches output drift and enforces deterministic evaluation standards. If validation fails, the inference boundary rejects the generated response.",
+          "mechanism": "Validates execution outputs against deterministic evaluation criteria.",
+          "constraint": "Strict validation rejects malformed calls but increases end-to-end latency."
+        }
+      ],
+      "edges": [
+        {
+          "from": "n1",
+          "to": "n2",
+          "label": "packs instructions",
+          "effect": "flow"
+        },
+        {
+          "from": "n2",
+          "to": "n3",
+          "label": "forwards metadata",
+          "effect": "flow"
+        },
+        {
+          "from": "n3",
+          "to": "n4",
+          "label": "applies rules",
+          "effect": "flow"
+        },
+        {
+          "from": "n4",
+          "to": "n5",
+          "label": "feeds token stream",
+          "effect": "flow"
+        },
+        {
+          "from": "n5",
+          "to": "n6",
+          "label": "generates intent",
+          "effect": "flow"
+        },
+        {
+          "from": "n6",
+          "to": "n7",
+          "label": "emits payload",
+          "effect": "flow"
+        },
+        {
+          "from": "n3",
+          "to": "n6",
+          "label": "bypasses schema",
+          "effect": "inhibit"
+        },
+        {
+          "from": "n4",
+          "to": "n7",
+          "label": "leaks bad format",
+          "effect": "fault"
+        }
+      ],
+      "flow": [
+        "n1",
+        "n2",
+        "n3",
+        "n4",
+        "n5",
+        "n6",
+        "n7"
+      ],
+      "explain": {
+        "oneLine": "Unexpected drops in AI coding skills are often caused by API providers silently truncating skill definitions rather than degraded model weights.",
+        "analogy": "Think of it like ordering a meal through a delivery app that accidentally drops half the ingredients off the order receipt before handing it to the kitchen.",
+        "flowSummary": "System inputs and skill metadata pass through a routing abstraction into the prompt compiler, triggering model inference that outputs structured tool execution requests verified by deterministic evaluation before release.",
+        "flowPhases": [
+          {
+            "title": "Input Ingestion & Skill Packaging",
+            "nodeIds": [
+              "n1",
+              "n2"
+            ],
+            "detail": "Developer project specs and skill metadata are bundled into an initial context payload. This phase ensures all necessary domain functions and task requirements are formatted before hitting the prompt compiler."
+          },
+          {
+            "title": "Provider Routing & Prompt Assembly",
+            "nodeIds": [
+              "n3",
+              "n4"
+            ],
+            "detail": "The routing abstraction directs context payload streams through provider context rules while the prompt compiler builds final instructions. Inconsistent provider wrappers can introduce subtle payload truncation or output drift."
+          },
+          {
+            "title": "Model Reasoning & Tool Transformation",
+            "nodeIds": [
+              "n5",
+              "n6"
+            ],
+            "detail": "The core engine runs inference against assembled instructions and translates latent plans into structured tool signature formats. Changes in model alignment can lead to malformed tool execution patterns."
+          },
+          {
+            "title": "Output Verification & Safety Gate",
+            "nodeIds": [
+              "n7"
+            ],
+            "detail": "A final verifier loop subjects model responses to strict schema validation and deterministic evaluation. If outputs breach the inference boundary, execution is halted to prevent systemic regression."
+          }
+        ],
+        "whyCare": "Understanding API provider routing prevents developers from wasting weeks rewriting working prompts when third-party wrappers fail."
+      },
+      "glossary": [
+        {
+          "term": "context payload",
+          "def": "The combined stream of user input, system instructions, and tool schemas sent to the model.",
+          "aka": [
+            "prompt payload",
+            "context stream"
+          ]
+        },
+        {
+          "term": "skill metadata",
+          "def": "Structured definitions outlining external function names, parameter constraints, and capabilities.",
+          "aka": [
+            "tool metadata",
+            "skill definitions"
+          ]
+        },
+        {
+          "term": "prompt compiler",
+          "def": "The software layer that merges user prompts, system rules, and tool functions into a formatted token sequence.",
+          "aka": [
+            "system prompt compiler",
+            "prompt assembly layer"
+          ]
+        },
+        {
+          "term": "routing abstraction",
+          "def": "Middleware that directs API requests across different model hosts or provider endpoints.",
+          "aka": [
+            "provider router",
+            "API abstraction layer"
+          ]
+        },
+        {
+          "term": "context window decay",
+          "def": "Loss of model recall or instruction adherence as the total token length increases.",
+          "aka": [
+            "context degradation"
+          ]
+        },
+        {
+          "term": "tool signature",
+          "def": "The precise JSON or schema format required to invoke an external software tool.",
+          "aka": [
+            "function signature",
+            "tool definition"
+          ]
+        },
+        {
+          "term": "token compression",
+          "def": "Techniques used by providers to trim or shorten prompt tokens to fit within bandwidth or token limits.",
+          "aka": [
+            "prompt compression"
+          ]
+        },
+        {
+          "term": "model alignment",
+          "def": "Safety and behavioral tuning applied to model weights to shape task adherence.",
+          "aka": [
+            "alignment tuning"
+          ]
+        },
+        {
+          "term": "tool execution",
+          "def": "The automated calling of external APIs or code based on structured model responses.",
+          "aka": [
+            "function invocation"
+          ]
+        },
+        {
+          "term": "schema validation",
+          "def": "Verifying that generated tool parameters match exact programmatic type specifications.",
+          "aka": [
+            "JSON validation",
+            "type checking"
+          ]
+        },
+        {
+          "term": "systemic regression",
+          "def": "An unexpected decline in model capability across automated benchmark or application runs.",
+          "aka": [
+            "model regression",
+            "performance drop"
+          ]
+        },
+        {
+          "term": "output drift",
+          "def": "Gradual variance in generated outputs relative to expected system behavior.",
+          "aka": [
+            "response drift"
+          ]
+        },
+        {
+          "term": "verifier loop",
+          "def": "A validation pipeline that checks output correctness before allowing downstream execution.",
+          "aka": [
+            "runtime verifier"
+          ]
+        },
+        {
+          "term": "deterministic evaluation",
+          "def": "Testing model outputs against fixed, rule-based test suites to measure exact precision.",
+          "aka": [
+            "deterministic benchmarks"
+          ]
+        },
+        {
+          "term": "payload truncation",
+          "def": "The unintended clipping of prompt instructions or tool schemas by intermediate proxy layers.",
+          "aka": [
+            "prompt truncation"
+          ]
+        },
+        {
+          "term": "inference boundary",
+          "def": "The security and validation perimeter surrounding raw model output before client consumption.",
+          "aka": [
+            "runtime boundary"
+          ]
+        }
+      ],
+      "stress": {
+        "label": "What if provider proxy silently drops tool schemas?",
+        "targetNode": "n3",
+        "path": [
+          "n3",
+          "n4",
+          "n7"
+        ],
+        "outcome": "exposed",
+        "detail": "If the provider context router strips skill metadata, the prompt compiler emits incomplete instructions. Unvalidated tool calls breach the inference boundary and trigger runtime errors."
+      }
+    },
+    {
+      "type": "crux",
+      "title": "Is the flagship AI actually getting dumber?",
+      "narration": "Ava: Everyone blamed the raw model for breaking code. But the real caveat is how intermediate API layers handle tool definitions.\nBrian: Yeah, community benchmarks show that third party wrappers often truncate prompt payloads <breath> long before the primary engine gets to think.\nAva: So before you rewrite your whole prompt library, <short pause> check whether your provider is actually passing full metadata.\nBrian: Spot on. Don't dump your primary model until you verify where the context chain is actually leaking.",
+      "i18n": {
+        "zh-CN": "Ava: 大家都在抱怨新模型把代码写烂了。其实根本原因在中间层的接口传输上，工具定义被悄悄截断了。\nBrian: 没错，社区测试表明很多第三方包装层在处理提示词时，<breath> 还没送到核心推理引擎那里，就把关键数据丢掉了。\nAva: 所以在你准备重写整个提示词库之前，<short pause> 先检查下服务商到底有没有把完整的元数据传过去。\nBrian: 说到点子上了。在彻底排查上下文传输链条之前，先别急着给模型扣帽子。"
+      },
+      "verdict": {
+        "level": "promising",
+        "stage": 2,
+        "headline": "Real routing issues reported by devs — but root causes vary by provider.",
+        "why": "Developer community reports confirm skill execution degradation, but issues trace to context payload truncation in third-party API wrappers rather than core model weights."
+      },
+      "maturity": {
+        "rungs": [
+          "1 · Theory / Preprint",
+          "2 · Synthetic Benchmark",
+          "3 · Open Code / Weights",
+          "4 · Production API",
+          "5 · Industry Standard"
+        ],
+        "activeRung": 3,
+        "evidenceNote": "Community reports across multiple provider endpoints and developer skill setups"
+      },
+      "claimCheck": {
+        "claim": "Opus 5.6 skill execution fails due to degraded internal model reasoning",
+        "shown": "Multiple developers documented tool call dropping and schema failures across API wrappers",
+        "missing": "Controlled side-by-side verification isolating model weight degradation from API context truncation"
+      },
+      "watch": {
+        "up": "Anthropic or cloud providers publish detailed context assembly fix logs",
+        "down": "Widespread reproduction confirms regression originates inside central model weights"
+      },
+      "caveat": "Third-party API wrappers often modify prompt structures without notice, confusing context truncation with internal model quality loss."
+    },
+    {
+      "type": "advantage",
+      "title": "How to Protect Your AI Workflows from API Drops",
+      "narration": "Ava: If you're building app tools on top of flagship LLMs, relying on default provider endpoints is a trap. <chuckle>\nBrian: Seriously! The old habit of trusting raw provider outputs without local schema checks leaves your workflows completely exposed.\nAva: Instead, app teams need a strict local verifier layer that validates tool signatures before firing downstream actions.\nBrian: <breath> And infra leads must audit provider routing wrappers to ensure prompt compilers preserve full context windows across every turn.",
+      "i18n": {
+        "zh-CN": "Ava: 要是用大模型搭应用，直接硬套默认服务商接口可就踩坑了。<chuckle>\nBrian: 可不是嘛！以前那种不做本地模式校验就直接信任接口输出的老习惯，会让你的工作流破绽百出。\nAva: 聪明做法是在前端加个本地验证器层，在触发下游动作之前，必须先校验工具签名的合法性。\nBrian: <breath> 架构师们也得抓紧排查服务商路由，确保编译器在每一轮对话里都能把上下文完整传过去。"
+      },
+      "actionability": "engineering",
+      "directions": [
+        {
+          "persona": "01 · AI App Builder",
+          "oldWay": {
+            "headline": "Blind Provider Passthrough",
+            "steps": [
+              "API Trigger",
+              "Direct Prompt Call",
+              "Unhandled Tool Output"
+            ],
+            "friction": "Raw output failures slip into live code, causing unhandled runtime errors in user workflows."
+          },
+          "newWay": {
+            "headline": "Local Schema Guard",
+            "steps": [
+              "Validated Request",
+              "Client Verifier",
+              "Safe Tool Execution"
+            ],
+            "delta": "Catches malformed tool calls before execution, eliminating silent production errors."
+          },
+          "diffExplainer": "Direct provider calls crumble when API wrappers truncate skill metadata unexpectedly. A local client verifier intercepts malformed tool calls before they break downstream production systems.",
+          "blueprint": {
+            "move": "Enforce strict JSON schema validation on all tool outputs before passing responses to execution nodes.",
+            "metric": "Zero unhandled runtime tool schema errors",
+            "guardrail": "Apply when building multi-turn tool calling workflows. Skip/Watch out when running pure text generation without tool bindings."
+          }
+        },
+        {
+          "persona": "02 · Infra & Cost Owner",
+          "oldWay": {
+            "headline": "Unchecked Provider Routing",
+            "steps": [
+              "Multi-Cloud Setup",
+              "Opaque Wrapper Routing",
+              "Payload Truncation Leak"
+            ],
+            "friction": "Silent token compression cuts skill context, wasting API spend on degraded responses."
+          },
+          "newWay": {
+            "headline": "Context-Preserving Proxy",
+            "steps": [
+              "Proxy Ingestion",
+              "Raw Context Audit",
+              "Verified Provider Pass"
+            ],
+            "delta": "Guarantees full context preservation across provider endpoints."
+          },
+          "diffExplainer": "Opaque cloud wrappers burn budget by silently clipping context windows before inference. Running an audited proxy layer guarantees prompt integrity and stops paying for crippled model outputs.",
+          "blueprint": {
+            "move": "Audit provider HTTP wrappers to verify that system prompt assembly preserves full token payloads.",
+            "metric": "100 percent prompt payload integrity across turns",
+            "guardrail": "Apply when using multi-provider middleware. Skip/Watch out when using direct single-region SDK endpoints."
+          }
+        },
+        {
+          "persona": "03 · Eval & Arch Lead",
+          "oldWay": {
+            "headline": "Single-Endpoint Evals",
+            "steps": [
+              "Model Switch",
+              "Standard Benchmark Run",
+              "Blame Model Architecture"
+            ],
+            "friction": "Confounding provider pipeline bugs with actual model reasoning regressions."
+          },
+          "newWay": {
+            "headline": "Isolated Provider Auditing",
+            "steps": [
+              "Direct API Baseline",
+              "Wrapper Delta Check",
+              "Pinpoint Root Cause"
+            ],
+            "delta": "Isolates provider wrapper artifacts from actual neural model capabilities."
+          },
+          "diffExplainer": "Testing models solely through cloud middleware leaves evals vulnerable to hidden wrapper bugs. Isolating direct API calls from middle-tier routing pinpoints whether issues belong to weights or wrappers.",
+          "blueprint": {
+            "move": "Run parallel evaluation suites on raw API endpoints to isolate model regressions from provider proxy errors.",
+            "metric": "100 percent isolation of wrapper vs model defects",
+            "guardrail": "Apply during model upgrade diligence. Skip/Watch out when no proxy abstraction layer is in use."
+          }
+        }
+      ],
+      "tldr": "Verify API provider context routing before blaming core model weights for unexpected skill degradations."
+    }
+  ],
+  "faq": [
+    {
+      "q": "Why are developers reporting that Opus 5.6 skill execution suddenly fails?",
+      "a": "Developer reports indicate that certain API provider wrappers silently modify or truncate system prompt context and tool definitions before passing payload data to the core inference engine."
+    },
+    {
+      "q": "How does API provider routing cause model tool output to degrade?",
+      "a": "When middleware layers trim token sequences or alter prompt assembly, key function schemas are omitted. Without these schemas, the model defaults to standard text instead of emitting valid tool calls."
+    },
+    {
+      "q": "Is this issue caused by a fundamental regression in Anthropic's model weights?",
+      "a": "Evidence suggests middle-tier proxy truncation is responsible for many failures. However, side-by-side comparative evaluations across direct endpoints are still underway to rule out model weight shifts."
+    },
+    {
+      "q": "What immediate steps should engineering teams take to mitigate skill failures?",
+      "a": "Teams should implement client-side schema validation on all tool outputs and audit third-party API proxies to ensure complete context payloads are transmitted intact on every turn."
+    }
+  ],
+  "quality": {
+    "score": 87,
+    "scoreBefore": 87,
+    "revised": false,
+    "steps": [],
+    "errors": [],
+    "warnings": [
+      "map.phase-detail",
+      "map.phase-detail",
+      "map.phase-detail",
+      "map.label-len",
+      "exp.oneLine-grade",
+      "idea.numbers",
+      "means.guardrail",
+      "voice.contractions",
+      "voice.contractions"
+    ]
+  },
+  "id": "2026-12-26T17-33",
+  "generatedAt": "2026-12-26T17:33:32.090Z",
+  "domain": "ai",
+  "source": {
+    "title": "Using Opus 5.6? Check your projects/skills with another provider immediately — Hacker News",
+    "url": "https://www.reddit.com/r/claude/comments/1ytw0ew/warning_if_you_have_been_using_opus_56_check_your/"
+  },
+  "image": "episodes/ai/img/dyn-2026-12-26T17-33.jpg",
+  "imageRemote": "https://upload.wikimedia.org/wikipedia/commons/3/3e/Liveaudioequip.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail_unscaled",
+  "imageSourceId": "wiki:Liveaudioequip.jpg",
+  "imageAlt": "Wikipedia (19-inch rack): Standard-width frame for electronic equipment"
+}
