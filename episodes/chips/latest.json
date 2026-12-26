@@ -1,34 +1,43 @@
 {
-  "headline": "Analog Chips Hit Data Centers to Slash LLM Power",
+  "headline": "Arm C2-Ultra: Microarchitecture & IPC Trade-offs",
   "scenes": [
     {
       "type": "system",
-      "title": "In-Memory Analog Matrix Compute",
-      "narration": "Ava: Shuttle whole memory blocks back and forth across tiny wires, and your server rack's turning into a toaster. <breath> That memory wall's killed chip efficiency for years.\nBrian: Exactly. But Mythic and EnCharge are turning memory cells into miniature calculators that'll do math right on the spot.\nAva: So instead of dragging numbers across the board, the board does the multiplying itself? <chuckle>\nBrian: Right! Input voltages meet stored conductances, running instant dot products before converting back to digital for layer normalization.",
+      "title": "C2-Ultra Pipeline & Execution Architecture",
+      "narration": "Ava: Most headlines focused on that flashy top line boost, but the actual magic is buried inside the front end branch logic.\nBrian: Exactly! Arm kept the same ten wide decode width and eight simple alus, but they massively expanded the execution window to prevent stalls.\nAva: So instead of throwing wider hardware at the problem, they just got smarter about keeping the pipeline full <breath> without wasting energy.\nBrian: Right, by sharpening the branch predictor and enlarging out of order buffers, instructions spend less time waiting for data.",
       "i18n": {
-        "zh-CN": "Ava: 把整块内存搬来搬去，服务器直接变烤面包机，这“内存墙”卡芯片性能都多少年了。\nBrian: 可不是嘛，现在 Mythic 和 EnCharge 这两家直接把存储单元变成了微型计算器，能当场算数了。\nAva: 也就是说，不用把数据传来传去，电路板自己就能做乘法了？\nBrian: 对啊！输入电压直接撞上存好的电导率，瞬间就把点积给算完了，最后再转回数字信号去做层归一化。"
+        "zh-CN": "Ava: 大多数头条新闻都在夸大整体性能提升，但真正的门道其实藏在前端分支逻辑里。\nBrian: 没错！Arm 保持了相同的十指令解码宽度和八个简单算术逻辑单元，但大幅扩大了执行窗口以防止停顿。\nBrian: 也就是说，他们没有盲目增加硬件宽度，而是通过更聪明的调度保持流水线满载 <breath> 同时不浪费功耗。\nBrian: 对的，通过优化分支预测器并扩大乱序缓冲区，指令等待数据的时间被大幅缩短了。"
       },
-      "hook": "Shuttling billions of model weight parameters between memory and logic gates consumes most data center power, so new analog chips perform math directly inside memory cells.",
-      "signals": [],
+      "hook": "Arm achieves core IPC uplift by widening out-of-order buffers rather than expanding decoder width.",
+      "signals": [
+        {
+          "value": "7%",
+          "label": "Max core IPC uplift over C1-Ultra"
+        },
+        {
+          "value": "10-wide",
+          "label": "Front-end decode width"
+        }
+      ],
       "layers": [
         {
           "id": "l1",
-          "label": "Spec & Instruction Fetch",
+          "label": "Fetch & Predict",
           "boundary": false
         },
         {
           "id": "l2",
-          "label": "Compute & Tensor Core",
+          "label": "Dispatch & Execution",
           "boundary": true
         },
         {
           "id": "l3",
-          "label": "SRAM & HBM Hierarchy",
+          "label": "Cache Hierarchy",
           "boundary": false
         },
         {
           "id": "l4",
-          "label": "Interconnect & Signoff",
+          "label": "Output & Commit",
           "boundary": false
         }
       ],
@@ -36,128 +45,148 @@
         {
           "id": "n1",
           "layer": "l1",
-          "label": "LLM Weights Storage",
-          "badge": "SRAM / HBM",
+          "label": "Instruction Fetch",
+          "badge": "FETCH",
           "tone": "input",
           "crux": false,
-          "plainName": "stored AI weights",
-          "plain": "Holds model parameters directly inside memory array cells.",
-          "intuition": "Think of this like keeping recipes pinned directly on the kitchen counter instead of fetching books.",
-          "deep": "Weight matrices are written directly into memory cells as fixed electrical conductances. This static in-memory parameter storage eliminates repeated transfers from high bandwidth memory during large language model inference. By keeping weights stationary inside the memory array, the system avoids saturating internal chip buses while reducing dynamic data movement power across matrix multiplication steps.",
-          "mechanism": "Stores neural weights directly within memory element conductances.",
-          "constraint": "Cell density limits maximum model parameters stored per physical tile."
+          "plainName": "Instruction Stream Fetcher",
+          "plain": "Pulls upcoming program instructions from memory into the microarchitecture pipeline.",
+          "intuition": "Think of it like a mailroom worker grabbing envelopes off a truck to prep them for sorting.",
+          "deep": "The instruction fetch module pulls raw bytes from memory, relying on a branch target buffer to guess control flow early. It minimizes instruction throughput drops caused by taken branches. If the prediction misses, the whole pipeline latency spikes while recovery occurs. Engineers verify instruction cache fetch efficiency under complex code branches.",
+          "mechanism": "Fetches raw instructions from cache into the decode pipeline.",
+          "constraint": "Fetch stalls occur when branch targets miss in cache."
         },
         {
           "id": "n2",
           "layer": "l1",
-          "label": "Vector Input Voltage",
-          "badge": "FETCH",
+          "label": "Branch Predictor",
+          "badge": "CHECKER",
           "tone": "core",
           "crux": false,
-          "plainName": "input signal converter",
-          "plain": "Converts digital token vectors into physical voltage levels.",
-          "intuition": "Think of it like adjusting water pressure valves to signal how much ingredient to add.",
-          "deep": "Digital activation tokens pass through digital to analog converters to drive proportional voltage signals across memory wordlines. Precise activation resolution control maintains dynamic range as signals move through transformer layers. This voltage step translates incoming feature vectors into continuous physical signals that interact directly with stored memory conductances.",
-          "mechanism": "Drives wordlines with analog voltage proportional to input activations.",
-          "constraint": "Digital to analog converter precision adds area and power overhead."
+          "plainName": "Code Direction Guesser",
+          "plain": "Predicts which path code will take before conditions finish computing.",
+          "intuition": "Think of a GPS mapping app predicting which exit you will take before you turn the steering wheel.",
+          "deep": "The branch predictor uses pattern tables and a return stack to forecast jump targets with low error. It feeds the speculation engine so execution continues before conditions resolve. Mispredictions force flush penalties that hurt performance. Verification teams audit branch target buffer prediction accuracy across heavy loop patterns.",
+          "mechanism": "Speculatively guides instruction fetch across conditional branches.",
+          "constraint": "Mispredictions purge speculatively fetched pipeline instructions."
         },
         {
           "id": "n3",
           "layer": "l2",
-          "label": "In-Memory Ohm Math",
-          "badge": "CORE",
-          "tone": "lever",
-          "crux": true,
-          "plainName": "analog multiply block",
-          "plain": "Multiplies inputs and weights using physical electrical current inside memory.",
-          "intuition": "Think of it like letting water flow through tuned valves so total outflow automatically equals the sum.",
-          "deep": "Electrical current flowing through physical cell conductances executes instant vector matrix multiplication according to Kirchhoff current law and Ohm law. This compute in memory technique bypasses conventional digital tensor cores entirely. Summing currents along memory array bitlines completes the primary linear math operations with minimal energy overhead.",
-          "mechanism": "Executes dot products simultaneously across memory array bitlines using current summation.",
-          "constraint": "Analog signal noise and drift restrict math precision compared to digital units."
+          "label": "Decode & Rename",
+          "badge": "RTL SPEC",
+          "tone": "core",
+          "crux": false,
+          "plainName": "Instruction Decoder",
+          "plain": "Translates complex code into simple internal operations and assigns fresh registers.",
+          "intuition": "Think of a translator breaking down long complex sentences into simple distinct task cards.",
+          "deep": "The decode unit decodes wide instruction bundles while register renaming eliminates false data dependencies. It operates at a fixed decode width across generations to balance power and silicon area. Bottlenecks occur when instruction throughput outpaces backend reservation stations. Verification focuses on hazard detection during complex renames.",
+          "mechanism": "Converts instructions to micro-operations and resolves register dependencies.",
+          "constraint": "Fixed front-end decode width caps raw instruction ingestion."
         },
         {
           "id": "n4",
           "layer": "l2",
-          "label": "ADC Quantizer",
-          "badge": "CHECKER",
-          "tone": "guard",
-          "crux": false,
-          "plainName": "analog to digital reader",
-          "plain": "Converts analog current sums back into digital numbers.",
-          "intuition": "Think of it like reading a liquid measuring cup to get an exact number back.",
-          "deep": "Accumulated bitline currents flow into analog to digital converters to digitize intermediate layer partial sums. Quantization calibration mitigates continuous circuit noise and thermal variations before passing signals downstream. This conversion step restores digital stability, allowing noisy analog compute arrays to interface smoothly with transformer attention blocks.",
-          "mechanism": "Transforms accumulated bitline current sums into digitized fixed point tensors.",
-          "constraint": "High speed analog to digital converters consume substantial silicon die area."
+          "label": "Out of Order Buffer",
+          "badge": "CORE",
+          "tone": "lever",
+          "crux": true,
+          "plainName": "Task Buffer Queue",
+          "plain": "Holds operations so independent tasks can run out of sequence while waiting on data.",
+          "intuition": "Think of a chef cooking side dishes while waiting for water to boil for the main entree.",
+          "deep": "The out-of-order buffer holds inflight micro-operations to widen the active execution window during stall cycles. Expanding this structure lets the core find parallel work despite memory latency spikes. However, oversized structures increase power consumption and timing pressure. Designers test queue occupancy and allocation stalls under heavy cache misses.",
+          "mechanism": "Reorders execution dynamically to hide memory latency.",
+          "constraint": "Queue depth expansion increases dynamic power and die area."
         },
         {
           "id": "n5",
-          "layer": "l3",
-          "label": "Hybrid Digital Tile",
+          "layer": "l2",
+          "label": "Execution Engines",
           "badge": "CORE",
-          "tone": "core",
+          "tone": "guard",
           "crux": false,
-          "plainName": "digital fusion unit",
-          "plain": "Handles complex non linear AI operations in digital logic.",
-          "intuition": "Think of it like a supervisor checking measuring cup readings and applying custom spices.",
-          "deep": "Digitized partial sums enter hybrid digital tiles to calculate complex nonlinear operations like softmax activation and layer normalization. Combining analog dot product acceleration with digital precision logic preserves transformer model accuracy. This hybrid structure prevents signal degradation across deep networks while keeping heavy matrix multiplication inside energy-efficient analog arrays.",
-          "mechanism": "Processes nonlinear transformer operations and normalization inside specialized digital units.",
-          "constraint": "Digital processing stages introduce thermal throttling risks if unoptimized."
+          "plainName": "Math & Logic Units",
+          "plain": "Executes arithmetic, floating point, and memory operations in parallel.",
+          "intuition": "Think of a team of specialized workers solving math problems and moving items on separate desks.",
+          "deep": "The core packs eight simple alu blocks alongside a floating point lane and load store pipeline for parallel execution. Resource contention happens if instruction scheduling favors one execution port heavily. Over-subscribing the floating point lane causes structural stalls. Engineers run synthetic stress kernels to verify port binding efficiency.",
+          "mechanism": "Computes arithmetic, vector, and memory address operations across parallel ports.",
+          "constraint": "Port contention limits simultaneous instruction execution."
         },
         {
           "id": "n6",
+          "layer": "l3",
+          "label": "Cache Hierarchy",
+          "badge": "SRAM / HBM",
+          "tone": "core",
+          "crux": false,
+          "plainName": "Memory Cache System",
+          "plain": "Stores active data close to the core to speed up memory access.",
+          "intuition": "Think of keeping active paperwork on your desk instead of walking to the filing cabinet downstairs.",
+          "deep": "The cache hierarchy balances speed and capacity, cushioning the core against external memory bandwidth constraints. When data misses in high-speed local SRAM, memory latency stalls downstream execution pipelines. Designers analyze miss penalties to prevent pipeline starvation. Verification checks latency bounds under random memory accesses.",
+          "mechanism": "Buffers frequently accessed code and data near computational units.",
+          "constraint": "Cache misses force high-latency main memory fetches."
+        },
+        {
+          "id": "n7",
           "layer": "l4",
-          "label": "Low Power Inference",
-          "badge": "FAB NODE",
+          "label": "Retire Queue",
+          "badge": "INTERCONNECT",
           "tone": "outcome",
           "crux": false,
-          "plainName": "efficient chip output",
-          "plain": "Delivers fast language model outputs using a fraction of data center power.",
-          "intuition": "Think of it like running a giant factory on solar power because nobody moves heavy crates.",
-          "deep": "The hybrid analog compute engine delivers massive energy reduction during demanding AI inference workloads. Bypassing the traditional von Neumann memory bottleneck enables compact data center accelerators to host large language models efficiently. The resulting chip handles heavy server workloads at a fraction of standard GPU power consumption.",
-          "mechanism": "Outputs completed inference tokens with minimized joules per token.",
-          "constraint": "Requires customized compilation tools to convert standard model formats."
+          "plainName": "Commit Station",
+          "plain": "Finalizes computed results in original order to maintain accurate software state.",
+          "intuition": "Think of an inspector stamping final approval on finished goods in chronological order.",
+          "deep": "The retire queue commits completed operations in original program order, preserving state consistency. It releases entries from the out-of-order buffer once instructions safely complete. If exceptions occur, speculative state is discarded without corrupting architectural state. Engineers check commit throughput under rapid exception recovery routines.",
+          "mechanism": "Commits speculative results to architectural state in original program sequence.",
+          "constraint": "Retire stalls back up upstream reservation queues."
         }
       ],
       "edges": [
         {
           "from": "n1",
-          "to": "n3",
-          "label": "sets conductances",
+          "to": "n2",
+          "label": "feeds predictions",
           "effect": "flow"
         },
         {
           "from": "n2",
           "to": "n3",
-          "label": "drives wordlines",
+          "label": "directs stream",
           "effect": "flow"
         },
         {
           "from": "n3",
           "to": "n4",
-          "label": "sums bitlines",
+          "label": "populates entries",
           "effect": "flow"
         },
         {
           "from": "n4",
           "to": "n5",
-          "label": "feeds digital tensor",
+          "label": "schedules ops",
           "effect": "flow"
         },
         {
           "from": "n5",
           "to": "n6",
-          "label": "feeds digital",
-          "effect": "flow"
-        },
-        {
-          "from": "n4",
-          "to": "n3",
-          "label": "calibrates noise",
+          "label": "stalls on miss",
           "effect": "inhibit"
         },
         {
-          "from": "n1",
-          "to": "n2",
+          "from": "n6",
+          "to": "n4",
+          "label": "resolves latency",
+          "effect": "flow"
+        },
+        {
+          "from": "n5",
+          "to": "n7",
+          "label": "commits results",
+          "effect": "flow"
+        },
+        {
+          "from": "n6",
+          "to": "n7",
           "label": "drives",
           "effect": "flow"
         }
@@ -168,163 +197,188 @@
         "n3",
         "n4",
         "n5",
-        "n6"
+        "n6",
+        "n7"
       ],
       "explain": {
-        "oneLine": "Analog chips do math inside memory cells using electric current, saving power by not moving data.",
-        "analogy": "Think of it like letting water flow through a network of pre-set valves so the total output water volume automatically equals your recipe answer, instead of manually measuring each cup.",
-        "flowSummary": "Model weights stay pinned in memory cells while activation signals drive analog voltages across array wordlines. Electrical currents sum up instantly to perform matrix multiplication, which gets digitized for layer normalization to deliver low power inference while overcoming the von Neumann memory bottleneck.",
+        "oneLine": "Arm expanded out-of-order execution buffers to gain seven percent core IPC without widening front-end decoders.",
+        "analogy": "Think of it like widening a restaurant waiting room so chefs keep cooking side tasks during main course delivery delays.",
+        "flowSummary": "Instructions pass from the front end fetch module into an enlarged out-of-order buffer that keeps computational units busy during memory stalls before cleanly committing. The central pivot relies on speculative buffering rather than widening front end execution units.",
         "flowPhases": [
           {
-            "title": "Static Weight Loading and Voltage Setup",
+            "title": "Front End Instruction Retrieval",
             "nodeIds": [
               "n1",
               "n2"
             ],
-            "detail": "Neural weights stay stored inside memory cells as electrical conductances, avoiding repeated high bandwidth memory accesses. Token inputs pass into digital to analog converters, driving proportional voltage signals onto memory wordlines while maintaining static storage across the matrix."
+            "detail": "The front end engine drives instruction retrieval using a high speed branch predictor to estimate jump destinations before instructions are parsed. A dedicated branch target buffer prevents fetch stalls, but incorrect branch paths consume power and create flush penalties that degrade overall instruction throughput."
           },
           {
-            "title": "In-Memory Analog Math and Digitization",
+            "title": "Out of Order Execution Loop",
             "nodeIds": [
               "n3",
-              "n4"
+              "n4",
+              "n5"
             ],
-            "detail": "Physical current flows through cell conductances to execute compute in memory dot products based on Kirchhoff current law. Accumulated bitline currents are sampled by analog to digital converters, converting raw analog sums back into clean digital representations."
+            "detail": "Instructions enter the issue phase constrained by a fixed decode width, where register renaming resolves temporary resource bottlenecks. The core relies on an enlarged out-of-order buffer to stretch the execution window and keep every simple alu and floating point lane active while waiting on delayed memory requests."
           },
           {
-            "title": "Hybrid Digital Signoff and Token Output",
+            "title": "Memory Resolution and Commit",
             "nodeIds": [
-              "n5",
-              "n6"
+              "n6",
+              "n7"
             ],
-            "detail": "Digitized outputs pass into a hybrid digital tile for non-linear processing like layer normalization. This combination achieves massive energy reduction, defeating the traditional von Neumann memory bottleneck in large AI inference clusters."
+            "detail": "When data requests hit the cache hierarchy, execution proceeds cleanly toward the retire queue without stalling out-of-order resources. However, if external memory bandwidth saturates, high memory latency backs up the core buffers and limits overall instruction throughput."
           }
         ],
-        "whyCare": "Analog compute-in-memory chips can slash data center electricity consumption for large language model workloads by running math directly inside memory cells."
+        "whyCare": "Understanding whether CPU gains come from core logic or memory speed helps hardware architects buy and optimize the right chips."
       },
       "glossary": [
         {
-          "term": "conductances",
-          "def": "Electrical conductivity values in memory cells representing stored AI model weight parameters.",
+          "term": "decode width",
+          "def": "The maximum number of raw instructions a CPU front end can decode into micro-operations per clock cycle.",
           "aka": [
-            "conductance"
+            "decoders"
           ]
         },
         {
-          "term": "high bandwidth memory",
-          "def": "Stacked high-speed DRAM providing dense parameter storage for digital accelerators.",
+          "term": "branch predictor",
+          "def": "A logic circuit that guesses the direction of conditional instructions to keep the execution pipeline full.",
           "aka": [
-            "HBM"
+            "branch prediction"
           ]
         },
         {
-          "term": "static storage",
-          "def": "Memory state retention without requiring continuous data fetching from external RAM."
-        },
-        {
-          "term": "matrix multiplication",
-          "def": "Core mathematical operation computing weighted sums across neural network layer inputs."
-        },
-        {
-          "term": "digital to analog converters",
-          "def": "Circuits converting digital binary numbers into proportional analog voltage signals.",
+          "term": "out-of-order buffer",
+          "def": "A hardware queue that holds pending operations, allowing non-dependent tasks to execute out of program order.",
           "aka": [
-            "digital to analog converter",
-            "DAC"
+            "ROB",
+            "reorder buffer"
           ]
         },
         {
-          "term": "activation resolution",
-          "def": "Precision level of input vector voltages fed into memory array wordlines."
-        },
-        {
-          "term": "wordlines",
-          "def": "Physical control lines driving input voltages across rows of memory cells.",
+          "term": "execution window",
+          "def": "The number of inflight micro-operations a processor can track and reorder simultaneously.",
           "aka": [
-            "wordline"
+            "instruction window"
           ]
         },
         {
-          "term": "Kirchhoff current law",
-          "def": "Physical law stating total electrical current entering a junction equals total current leaving."
-        },
-        {
-          "term": "compute in memory",
-          "def": "Architecture executing mathematical operations directly inside memory arrays without shuttling data."
-        },
-        {
-          "term": "tensor cores",
-          "def": "Dedicated digital hardware units optimized for matrix multiplication operations.",
+          "term": "memory bandwidth",
+          "def": "The rate at which data can be read from or written to memory by the processor cores.",
           "aka": [
-            "tensor core"
+            "bandwidth"
           ]
         },
         {
-          "term": "bitlines",
-          "def": "Conductive lines summing electrical currents generated along memory array columns.",
+          "term": "speculation engine",
+          "def": "The core logic executing path predictions before conditional branch instructions officially resolve.",
           "aka": [
-            "bitline"
+            "speculative execution"
           ]
         },
         {
-          "term": "analog to digital converters",
-          "def": "Circuits translating continuous analog signals into discrete digital numbers.",
+          "term": "simple alu",
+          "def": "An arithmetic logic unit designed to execute basic integer and logical math operations in one cycle.",
           "aka": [
-            "analog to digital converter",
-            "ADC"
+            "ALU"
           ]
         },
         {
-          "term": "quantization calibration",
-          "def": "Procedure adjusting digital thresholds to compensate for analog circuit noise variations."
-        },
-        {
-          "term": "hybrid digital tile",
-          "def": "Combined processing unit using analog dot products alongside digital logic.",
+          "term": "load store pipeline",
+          "def": "Execution ports dedicated to calculating memory addresses and handling read and write data requests.",
           "aka": [
-            "hybrid digital tiles"
+            "LSU"
           ]
         },
         {
-          "term": "layer normalization",
-          "def": "Transformer operation scaling intermediate tensor activations across feature dimensions."
-        },
-        {
-          "term": "energy reduction",
-          "def": "Decrease in total electrical power consumed per computed inference token."
-        },
-        {
-          "term": "von Neumann memory bottleneck",
-          "def": "Efficiency limit caused by continuously moving data between separate memory and compute units.",
+          "term": "branch target buffer",
+          "def": "A high-speed cache that stores destination addresses for branch instructions to avoid fetch stalls.",
           "aka": [
-            "memory bottleneck"
+            "BTB"
+          ]
+        },
+        {
+          "term": "return stack",
+          "def": "A specialized hardware stack that predicts return addresses for function calls.",
+          "aka": [
+            "RSB"
+          ]
+        },
+        {
+          "term": "instruction throughput",
+          "def": "The average number of executed software instructions completed by the processor per clock cycle.",
+          "aka": [
+            "IPC"
+          ]
+        },
+        {
+          "term": "floating point lane",
+          "def": "A hardware execution path optimized for complex floating point arithmetic and vector calculations.",
+          "aka": [
+            "FPU"
+          ]
+        },
+        {
+          "term": "pipeline latency",
+          "def": "The clock cycle delay required for an instruction to travel through the processor execution stages.",
+          "aka": [
+            "latency"
+          ]
+        },
+        {
+          "term": "cache hierarchy",
+          "def": "The layered memory structure placing fast SRAM near the core and larger DRAM further away.",
+          "aka": [
+            "L1 L2 cache"
+          ]
+        },
+        {
+          "term": "register renaming",
+          "def": "A technique mapping architectural registers to physical registers to remove false data dependencies.",
+          "aka": [
+            "renaming unit"
+          ]
+        },
+        {
+          "term": "retire queue",
+          "def": "The stage where finished speculative instructions permanently update architectural state in order.",
+          "aka": [
+            "commit unit"
+          ]
+        },
+        {
+          "term": "memory latency",
+          "def": "The clock cycles spent waiting for requested data to arrive from system memory into registers.",
+          "aka": [
+            "DRAM delay"
           ]
         }
       ],
       "stress": {
-        "label": "What if thermal noise degrades analog precision?",
-        "targetNode": "n3",
+        "label": "What if high-speed cache miss rates double?",
+        "targetNode": "n6",
         "path": [
-          "n3",
+          "n6",
           "n4",
-          "n5"
+          "n3"
         ],
         "outcome": "contained",
-        "detail": "Thermal variance causes slight drift in memory cell currents during matrix multiplication. The ADC quantizer applies dynamic calibration to restore clean digital values before sending tensors to the hybrid digital tile."
+        "detail": "High cache miss rates force execution stalls, but the expanded out-of-order buffer absorbs inflight operations without stalling front-end decoders immediately."
       }
     },
     {
       "type": "crux",
-      "title": "Can Analog AI Chips Tackle Real-World LLMs?",
-      "narration": "Ava: Analog math sounds amazing for power bills, but can it actually keep up with strict sixty four bit precision requirements?\nBrian: That's the trade off. <breath> Noise and thermal drift cause analog arithmetic to drift, so they use high speed analog converters to digitize intermediate partial sums.\nAva: So it's essentially a high speed hybrid trick, balancing analog energy savings with digital error bounds.\nBrian: Spot on. The architecture sacrifices pure continuous simplicity to guarantee stable large language model token outputs without output hallucinations.",
+      "title": "Is the raw performance leap coming from core microarchitecture?",
+      "narration": "Ava: The benchmark charts claim a fifteen percent peak gain, but the microarchitecture data tells a much quieter story.\nBrian: Yeah, when you strip out memory bandwidth improvements, the raw core instructions per cycle boost actually tops out at seven percent.\nAva: That's a pretty modest jump for a whole generation step, <short pause> especially if you were expecting major pipeline widening.\nBrian: Fair point, but tuning out of order buffers without ballooning thermal budgets is still a solid engineering win for mobile silicon.",
       "i18n": {
-        "zh-CN": "Ava: 模拟数学听着是挺省电的，但真能达到那种严苛的 64 位精度要求吗？\nBrian: 害，这不就是权衡嘛。<short pause> 噪音和热漂移容易让模拟运算跑偏，所以它们得用高速模数转换器把中间算出来的那部分结果给数字化。\nAva: 也就是说，这本质上就是个高速混血的花招，既想吃透模拟电路省电的红利，又得死守数字电路的误差底线呗。\nBrian: 妥妥的，完全说到点子上了。这架构为了保证大模型吐出来的 token 既稳又准、不瞎编乱造，只能牺牲掉那种纯粹连续的极简美学了。"
+        "zh-CN": "Ava: 跑分图纸上吹得天花乱坠，说什么峰值性能飙了百分之十五，结果微架构底层数据安静如鸡。\nBrian: 对啊，要是把内存带宽提升的红利扣掉，核心指令周期的实际涨幅撑死也就百分之七。\nAva: 这代升级好歹也是个大版本迭代，<short pause> 挤这点牙膏未免也太寒酸了，本来还指望乱序执行管线能再宽点呢。\nBrian: 倒也不能这么说，在不让移动芯片功耗原地爆炸的前提下，把乱序执行缓冲区调优到这份上，已经算是一次相当扎实的工程突破了。"
       },
       "verdict": {
         "level": "promising",
         "stage": 2,
-        "headline": "Significant power reduction in test silicon — but data center deployment awaits 2027.",
-        "why": "Mythic and EnCharge demonstrated functional analog compute-in-memory chips for AI, but scaling to multi-billion parameter LLMs requires hybrid digital framing and non-standard compiler support."
+        "headline": "Iterative win — but reported IPC gains stem partly from memory bandwidth.",
+        "why": "Arm demonstrated solid microarchitectural efficiency in IP simulation, but independent retail silicon metrics are needed to isolate core IPC from system memory tweaks."
       },
       "maturity": {
         "rungs": [
@@ -334,154 +388,153 @@
           "4 · Risk Production",
           "5 · High-Volume Mfg"
         ],
-        "activeRung": 3,
-        "evidenceNote": "Proven in edge test-chips with commercial commercial launch targeted for 2027"
+        "activeRung": 2,
+        "evidenceNote": "7% core IPC boost clarified by Arm after initial 15% claims"
       },
       "claimCheck": {
-        "claim": "Analog compute-in-memory chips slash data center power consumption for large language model workloads.",
-        "shown": "Mythic AI and researchers demonstrated functional in-memory compute silicon that bypasses external memory bandwidth bottlenecks.",
-        "missing": "Large-scale commercial data center benchmarks running trillion-parameter models under continuous real-world thermal stress."
+        "claim": "Claims a 15% generation uplift over previous core architectures",
+        "shown": "Arm clarified maximum core IPC uplift is 7%, with remaining gains coming from system memory optimizations",
+        "missing": "Independent third-party silicon verification across real-world smartphone workloads"
       },
       "watch": {
-        "up": "Independent cloud providers publish side-by-side power efficiency benchmarks running full Llama models on Vanguard silicon in 2027.",
-        "down": "Early commercial chips report uncorrectable signal drift or high ADC power overhead that negates analog savings."
+        "up": "Independent silicon benchmarks confirm core IPC scaling without heavy memory dependence",
+        "down": "Real silicon tests show thermal throttling or zero IPC gain in non-cached code"
       },
-      "caveat": "Analog circuits suffer from thermal noise and manufacturing variations that digital chips avoid, forcing chips to rely on power-hungry converters and specialized calibration loops."
+      "caveat": "First-party benchmark claims often mix core microarchitecture micro-gains with memory controller bandwidth upgrades."
     },
     {
       "type": "advantage",
       "title": "What this means for you",
-      "narration": "Ava: If you're designing silicon systems or buying massive server racks, don't throw out your digital compilation toolchains just yet.\nBrian: Right. <breath> Legacy compilers expect monolithic tensor core layouts, so early adopters need custom abstraction layers for hybrid analog tile mapping.\nAva: So verification teams should carefully test signal drift tolerance before swapping out standard accelerators in live production clusters.\nBrian: Exactly. Benchmark your heavy matrix multiplication layers on test chips first, while keeping precision sensitive attention routines strictly inside digital bounds.",
+      "narration": "Ava: So if you're designing silicon or writing performance code, where does this leave your build strategy for next year?\nBrian: Silicon teams should focus on cache efficiency rather than expecting massive core IPC gains, because execution resources are staying fixed.\nAva: And compiler developers need to optimize instruction scheduling so branch target buffers don't get overwhelmed by predictable control flow loops.\nBrian: Spot on! Maximizing hit rates in the return stack will yield far bigger wins than assuming the hardware will brute force it.",
       "i18n": {
-        "zh-CN": "Ava: 要是你在搞芯片架构或者买那种巨型服务器集群，千万别急着把现有的数字编译工具链给扔了。\nBrian: 没错。<short pause> 那些老派编译器都是按单体张量核的结构设计的，所以第一波吃螃蟹的人得搞专属的抽象层，才能把混合模拟区块给映射好。\nAva: 所以验证团队在生产集群里替换标准加速器之前，最好先把信号漂移的容忍度给测仔细了。\nBrian: 妥妥的。先在测试芯片上跑跑那些重度矩阵乘法，同时把对精度要求极高的注意力模块老老实实留在数字地盘里。"
+        "zh-CN": "Ava: 所以说，不管是做芯片设计还是写底层性能代码，那你们明年的技术方案到底该怎么定？\nBrian: 芯片团队得把精力放在提高缓存命中率上，别老指望单核性能还能有啥大突破，毕竟硬件执行单元就摆在那儿了。\nAva: 编译器开发这边也是，指令调度得再精细点，别让那些常规循环把分支目标缓冲区给挤爆了。\nBrian: 简直说到点子上了！与其指望硬件去硬扛，不如把返回栈的命中率榨干，这招管用得多。"
       },
       "actionability": "watchlist",
       "directions": [
         {
           "persona": "01 · Silicon & Verification",
           "oldWay": {
-            "headline": "Full Digital Memory Shuttling",
+            "headline": "Expecting Double-Digit Core Upgrades",
             "steps": [
-              "Fetch weights from HBM DRAM",
-              "Saturate digital memory bus",
-              "Burn power moving data to ALU"
+              "Assume major front-end expansion",
+              "Ignore memory controller decoupling",
+              "Overbudget raw core area gains"
             ],
-            "friction": "Data movement between memory and compute units consumes over seventy percent of total chip energy."
+            "friction": "Engineers waste time planning around wide core leaps that turn out to be memory bandwidth dependent."
           },
           "newWay": {
-            "headline": "In-Memory Current Summation",
+            "headline": "Targeting Buffer Efficiency",
             "steps": [
-              "Write weights to array cell",
-              "Compute math via Ohm law",
-              "Digitize converted outputs"
+              "Audit branch predictor hit rates",
+              "Optimize out-of-order depth",
+              "Isolate core IPC from RAM traffic"
             ],
-            "delta": "Eliminates von Neumann data movement, cutting inference energy per token dramatically."
+            "delta": "Accurately predicts 7% microarchitecture limits and avoids overestimating core gains."
           },
-          "diffExplainer": "The old approach spends most of its energy moving numbers across wires instead of calculating them. The in-memory analog approach solves matrix multiplication where the data lives, saving substantial power.",
+          "diffExplainer": "Relying on marketing numbers gets team planning cooked when raw core IPC hits a ceiling. Focus on buffer optimization to keep performance projections grounded.",
           "blueprint": {
-            "move": "Evaluate thermal calibration routines and ADC quantizer precision limits on analog test arrays before freezing full tapeout specs.",
-            "metric": "Energy reduction in picojoules per multiply-accumulate operation.",
-            "guardrail": "Apply when: Mapping dense, weight-heavy linear layers · Skip when: Verifying ultra-high precision floating point logic."
+            "move": "Audit core RTL simulations using memory-constrained workloads to isolate true architectural instructions-per-cycle uplift.",
+            "metric": "Core-only Instructions Per Cycle (IPC)",
+            "guardrail": "Apply when: evaluating IP core upgrades · Skip/Watch out when: overall SoC memory architecture changes simultaneously"
           }
         },
         {
           "persona": "02 · AI Compute Buyer",
           "oldWay": {
-            "headline": "Monolithic GPU Cluster Expansion",
+            "headline": "Buying Off Unchecked Topline Figures",
             "steps": [
-              "Buy standard high-wattage GPUs",
-              "Upgrade facility power lines",
-              "Overcool server rack chassis"
+              "Read headline performance claim",
+              "Assume linear compute speedups",
+              "Overpay for minor micro-gains"
             ],
-            "friction": "Data centers hit hard electrical power limits, forcing expensive utility upgrades."
+            "friction": "Procurement teams overspend on next-gen IP expecting broad compute gains that only apply to memory-bound tasks."
           },
           "newWay": {
-            "headline": "Hybrid Analog Co-Processor Offload",
+            "headline": "Workload Memory Sensitivity Audits",
             "steps": [
-              "Identify static weight layers",
-              "Offload matrix math to analog",
-              "Reduce rack thermal footprint"
+              "Categorize compute vs memory ops",
+              "Benchmark micro-buffer impact",
+              "Negotiate license tiers"
             ],
-            "delta": "Fits larger model inference capacity into existing data center power envelopes."
+            "delta": "Prevents overpaying for IP when internal workloads do not leverage expanded memory channels."
           },
-          "diffExplainer": "Standard GPUs hit thermal walls that require custom cooling and massive power feeds. Hybrid analog accelerators fit into existing racks while handling heavy inference loads at lower wattage.",
+          "diffExplainer": "Assuming headline metrics automatically speed up all software leads to poor silicon purchasing decisions. Evaluate whether your code is core-bound or memory-bound first.",
           "blueprint": {
-            "move": "Audit data center power density limits and request 2027 test samples from analog accelerator vendors for inference offloading.",
-            "metric": "Inference tokens per second per watt.",
-            "guardrail": "Apply when: Standard rack power limits cap GPU scaling · Skip when: Workloads require constant retraining."
+            "move": "Benchmark client workloads on hardware emulators to verify whether performance scales with core logic or memory bandwidth.",
+            "metric": "Cost per Realized Benchmark Speedup",
+            "guardrail": "Apply when: negotiating mobile IP licensing agreements · Skip/Watch out when: vendor benchmarks use synthetic cache hits"
           }
         },
         {
           "persona": "03 · Kernel & Compiler Eng",
           "oldWay": {
-            "headline": "Pure Digital Tensor Compilation",
+            "headline": "Assuming Hardware Brute Forces Loops",
             "steps": [
-              "Assume exact bitwise math",
-              "Schedule static core buffers",
-              "Ignore physical signal noise"
+              "Unroll loops aggressively",
+              "Ignore branch predictor limits",
+              "Overfill instruction cache"
             ],
-            "friction": "Compilers assume zero hardware variance, failing when deployed onto noisy analog arrays."
+            "friction": "Compilers generate bloated binaries that strain branch prediction target buffers and cause pipeline flushes."
           },
           "newWay": {
-            "headline": "Noise-Aware Quantized Mapping",
+            "headline": "Predictor-Aware Loop Layouts",
             "steps": [
-              "Map weights to conductance",
-              "Inject noise tolerance ops",
-              "Delegate nonlinear ops to digital"
+              "Structure compact branch paths",
+              "Align code for 10-wide fetch",
+              "Minimize return stack misses"
             ],
-            "delta": "Protects output accuracy by pairing analog matrix multiplication with digital activation layers."
+            "delta": "Improves code throughput by aligning binary layouts with front-end decode structures."
           },
-          "diffExplainer": "Standard AI compilers break when numbers deviate by a tiny fraction. Noise-aware compilers partition the model, letting analog handle bulk math while digital logic cleans up edge cases.",
+          "diffExplainer": "Writing code without considering front-end fetch widths leads to instruction cache misses. Compact, predictable branch layouts keep the execution window full.",
           "blueprint": {
-            "move": "Build compilation layers that automatically route matrix multiplication to analog arrays and attention normalization to digital cores.",
-            "metric": "Perplexity retention on noise-calibrated transformer models.",
-            "guardrail": "Apply when: Compiling fixed-weight LLM inference pipelines · Skip when: Running dynamic graph architectures with fine-grained branching."
+            "move": "Configure compiler optimization flags to keep loop bodies within branch predictor alignment boundaries.",
+            "metric": "Branch Misprediction Rate per Thousand Ops",
+            "guardrail": "Apply when: compiling performance-critical kernel loops · Skip/Watch out when: optimizing non-critical administrative code"
           }
         }
       ],
-      "tldr": "Analog compute-in-memory turns memory arrays into math engines, offering a path out of the data center power crisis."
+      "tldr": "Arm's C2-Ultra delivers a modest seven percent core IPC boost through enlarged execution buffers rather than wide pipeline changes."
     }
   ],
   "faq": [
     {
-      "q": "How do analog AI chips execute mathematical calculations without standard digital logic gates?",
-      "a": "Analog chips store weight parameters as physical electrical conductances inside memory cells. When input activation voltages pass through the memory array, electrical currents naturally multiply and sum according to Ohm's law and Kirchhoff's current law."
+      "q": "What is the true instructions-per-cycle (IPC) uplift of the Arm C2-Ultra core?",
+      "a": "Arm clarified that the raw core IPC uplift from C1-Ultra to C2-Ultra tops out at seven percent. Higher headline figures like fifteen percent include performance gains from system memory bandwidth improvements rather than core logic changes."
     },
     {
-      "q": "Why have standard digital chips hit a power efficiency wall in AI data centers?",
-      "a": "Standard chips suffer from the von Neumann bottleneck, where shuttling billions of model weights continuously between separate memory chips and processing cores consumes up to eighty percent of total system energy."
+      "q": "Why didn't Arm increase the front-end decode width in this generation?",
+      "a": "Arm retained the ten-wide decode width to balance power consumption and silicon die area. Expanding decoders increases dynamic power significantly, so engineers focused on enlarging out-of-order buffers instead."
     },
     {
-      "q": "What is the biggest technical limitation of analog compute-in-memory chips?",
-      "a": "Analog signals are vulnerable to environmental noise, voltage fluctuations, and thermal drift, which can degrade calculation precision unless paired with analog-to-digital converters and digital cleanup logic."
+      "q": "How does expanding the out-of-order buffer improve CPU performance?",
+      "a": "An enlarged out-of-order buffer increases the execution window. This allows the core to find independent operations to execute while waiting for memory latency stalls, keeping hardware math units busy."
     },
     {
-      "q": "When are analog chips expected to enter commercial data centers for large language models?",
-      "a": "Commercial chipmakers like Mythic AI target 2027 for commercial data center deployment of hybrid analog accelerators designed specifically for large language model inference."
+      "q": "What should software and hardware teams track before upgrading to C2-Ultra IP?",
+      "a": "Teams should audit whether their specific workloads are core-bound or memory-bound. Software developers should optimize loop layouts for branch prediction hit rates, while hardware teams should verify performance on real silicon."
     }
   ],
   "quality": {
-    "score": 96,
-    "scoreBefore": 79,
-    "revised": true,
-    "steps": [
-      "editor1:10"
-    ],
+    "score": 97,
+    "scoreBefore": 97,
+    "revised": false,
+    "steps": [],
     "errors": [],
     "warnings": [
-      "map.edge-len",
-      "gloss.missing-concept"
+      "exp.oneLine-grade",
+      "voice.contractions",
+      "voice.contractions"
     ]
   },
-  "id": "2026-12-26T15-36",
-  "generatedAt": "2026-12-26T15:36:30.885Z",
+  "id": "2026-12-26T16-45",
+  "generatedAt": "2026-12-26T16:45:36.825Z",
   "domain": "chips",
   "source": {
-    "title": "Power-Hungry Data Centers Welcome Analog Chips in 2027 — IEEE Spectrum",
-    "url": "https://spectrum.ieee.org/analog-ai-chips"
+    "title": "Arm’s C2-Ultra, G2-Ultra NX, and CSS N4 IP — Chips and Cheese",
+    "url": "https://chipsandcheese.com/p/arms-c2-ultra-g2-ultra-nx-and-css"
   },
-  "image": "episodes/chips/img/dyn-2026-12-26T15-36.jpg",
-  "imageRemote": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/ee/EPROM_Microchip_SuperMacro.jpg/960px-EPROM_Microchip_SuperMacro.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
-  "imageSourceId": "wiki:EPROM_Microchip_SuperMacro.jpg",
-  "imageAlt": "Wikipedia (Integrated circuit): Electronic circuit formed on a small, flat piece of semiconductor material"
+  "image": "episodes/chips/img/dyn-2026-12-26T16-45.jpg",
+  "imageRemote": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/89/ARM-Cambridge.jpg/960px-ARM-Cambridge.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+  "imageSourceId": "wiki:ARM-Cambridge.jpg",
+  "imageAlt": "Wikipedia (Arm Holdings): British semiconductor and software design company"
 }
