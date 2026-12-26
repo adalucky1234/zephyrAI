@@ -1,0 +1,484 @@
+{
+  "headline": "OCaml Engine Runs Untrusted Elm Code in Server Sandbox",
+  "scenes": [
+    {
+      "type": "system",
+      "title": "Compiler Mechanism and Sandboxed Runtime",
+      "narration": "Ava: Three years of solo building turned a quiet side project into an OCaml compiler powering a live development environment.\nBrian: Writing an Elm compiler in OCaml allowed complete structural type checks <short pause> before sending untrusted user code to the server interpreter.\nAva: So instead of letting random web scripts crash your host machine, you trap them inside a lightweight memory sandbox.\nBrian: Exactly, teagent steps in as a sandboxed interpreter <breath> guaranteeing complete memory isolation without the huge overhead of virtual machines.",
+      "i18n": {
+        "zh-CN": "Ava: 谁能想到作者一个人写了整整三年，就把一个兴趣项目练成了支撑 IDE 的编译器。\nBrian: 他用 OCaml 写的 Elm 编译器，能在代码送去服务器前 <short pause> 搞定语法树校验。\nAva: 所以比起让未经检测的脚本毁掉整个服务器，你直接把它关进沙盒里。\nBrian: 没错，叫 teagent 的解释器会手撕野代码 <breath> 既能做到绝对的内存隔离，又用不着昂贵的虚拟机。"
+      },
+      "hook": "Executing arbitrary user code on a server usually requires heavy containers, but custom AST parsing enables lightweight in-process sandboxing.",
+      "signals": [
+        {
+          "value": "3 yr",
+          "label": "Development timeframe to IDE runtime"
+        }
+      ],
+      "layers": [
+        {
+          "id": "l1",
+          "label": "Problem / Source Code",
+          "boundary": false
+        },
+        {
+          "id": "l2",
+          "label": "Compiler / Formal Pass",
+          "boundary": true
+        },
+        {
+          "id": "l3",
+          "label": "Kernel / Quantum Engine",
+          "boundary": false
+        },
+        {
+          "id": "l4",
+          "label": "Verified Guarantee",
+          "boundary": false
+        }
+      ],
+      "nodes": [
+        {
+          "id": "n1",
+          "layer": "l1",
+          "label": "Untrusted Elm AST",
+          "badge": "SOURCE",
+          "tone": "input",
+          "crux": false,
+          "plainName": "Raw Elm Syntax Tree",
+          "plain": "Ingests untrusted client code as a structured syntax tree before evaluation.",
+          "intuition": "Think of it like checking incoming airport luggage for unauthorized items before loading it on the plane.",
+          "deep": "Raw code enters as an untrusted Elm AST after client parsing. The framework inspects nodes represented as an algebraic data type before evaluation. This prevents malicious syntax constructs from reaching host memory directly. Verification checks ensure structure conforms to pure functional AST rules before passing downstream.",
+          "mechanism": "Parses client code into an untrusted Elm AST using pure algebraic data type structures.",
+          "constraint": "Malformed input trees are discarded before reaching memory allocators."
+        },
+        {
+          "id": "n2",
+          "layer": "l1",
+          "label": "Static Type Checker",
+          "badge": "TYPE / IR",
+          "tone": "core",
+          "crux": false,
+          "plainName": "Type Inference Pass",
+          "plain": "Verifies program types and exhaustiveness to eliminate runtime null crashes.",
+          "intuition": "It acts like a passport inspector verifying that every data field matches official credentials.",
+          "deep": "The static type checker runs strict Hindley-Milner inference across the tree. It verifies pattern matching pass completeness and eliminates null references before execution starts. Any illegal state transition or type mismatch is caught immediately, halting processing before reaching the evaluation engine.",
+          "mechanism": "Applies static type checker validation and Hindley-Milner inference to prevent unsafe type conversions.",
+          "constraint": "Type check failures abort the process before memory allocation."
+        },
+        {
+          "id": "n3",
+          "layer": "l2",
+          "label": "OCaml Dartea Compiler",
+          "badge": "COMPILER",
+          "tone": "lever",
+          "crux": true,
+          "plainName": "Functional IR Compiler",
+          "plain": "Translates typed code into safe instruction trees without native binaries.",
+          "intuition": "It translates international passport details into a standardized internal boarding pass format.",
+          "deep": "The OCaml Dartea compiler transforms valid Elm trees into a high-level functional intermediate representation. It applies a pattern matching pass to rewrite dynamic calls into deterministic instruction nodes. This stage eliminates foreign function calls, ensuring the code cannot trigger native system routines.",
+          "mechanism": "The OCaml Dartea compiler compiles validated code into a secure functional intermediate representation.",
+          "constraint": "Bypasses machine codegen to enforce language-level sandboxing."
+        },
+        {
+          "id": "n4",
+          "layer": "l2",
+          "label": "Dynamic Memory Sandbox",
+          "badge": "KERNEL",
+          "tone": "guard",
+          "crux": false,
+          "plainName": "Memory Allocation Guard",
+          "plain": "Enforces strict limits on recursion depth and total dynamic heap memory.",
+          "intuition": "It acts like a strict weight limit scale preventing overweight luggage from overloading the aircraft.",
+          "deep": "A dedicated dynamic memory sandbox bounds allocation sizes and recursion levels. It enforces a hard heap ceiling limit and monitors call stack expansion during runtime. If code attempts infinite recursion or excessive heap consumption, the sandbox aborts execution without impacting the host process.",
+          "mechanism": "Imposes a dynamic memory sandbox with strict heap ceiling limit rules on memory allocation.",
+          "constraint": "Exceeding memory boundaries triggers immediate thread termination."
+        },
+        {
+          "id": "n5",
+          "layer": "l3",
+          "label": "Teagent Interpreter",
+          "badge": "KERNEL",
+          "tone": "core",
+          "crux": false,
+          "plainName": "In-Process Interpreter",
+          "plain": "Executes logic in OCaml through isolated step-by-step tree evaluation.",
+          "intuition": "Think of it as a guarded room where passengers perform actions under constant supervisor watch.",
+          "deep": "The Teagent interpreter executes functional instructions using small-step evaluation inside OCaml. It enforces a strict tail-call guarantee to keep stack depth constant during long-running iterations. Because execution avoids compiling to native machine code, memory isolation remains rock solid.",
+          "mechanism": "The Teagent interpreter steps through instructions via small-step evaluation without binary JIT compilation.",
+          "constraint": "Tree traversal introduces overhead compared to native binary execution."
+        },
+        {
+          "id": "n6",
+          "layer": "l4",
+          "label": "Safe Server Execution",
+          "badge": "GUARANTEE",
+          "tone": "outcome",
+          "crux": false,
+          "plainName": "Isolated Host State",
+          "plain": "Delivers deterministic execution without exposing server memory to host crashes.",
+          "intuition": "The airport operation completes smoothly with zero risk of terminal disruptions or security breaches.",
+          "deep": "The final output achieves safe server execution within an isolated runtime environment. Server hosts run untrusted client logic with complete deterministic safety and zero chance of host memory corruption. If guest code panics, the system resets state safely within milliseconds.",
+          "mechanism": "Delivers safe server execution inside an isolated runtime environment.",
+          "constraint": "Restricts direct access to host file system resources."
+        }
+      ],
+      "edges": [
+        {
+          "from": "n1",
+          "to": "n2",
+          "label": "parses AST",
+          "effect": "flow"
+        },
+        {
+          "from": "n2",
+          "to": "n3",
+          "label": "validates types",
+          "effect": "flow"
+        },
+        {
+          "from": "n3",
+          "to": "n4",
+          "label": "binds memory limit",
+          "effect": "flow"
+        },
+        {
+          "from": "n4",
+          "to": "n5",
+          "label": "guards runtime",
+          "effect": "flow"
+        },
+        {
+          "from": "n3",
+          "to": "n5",
+          "label": "emits functional IR",
+          "effect": "flow"
+        },
+        {
+          "from": "n5",
+          "to": "n6",
+          "label": "executes safely",
+          "effect": "flow"
+        }
+      ],
+      "flow": [
+        "n1",
+        "n2",
+        "n3",
+        "n4",
+        "n5",
+        "n6"
+      ],
+      "explain": {
+        "oneLine": "OCaml parses and interprets untrusted Elm code inside a memory sandbox to run user logic safely without containers.",
+        "analogy": "Think of it like a strict airport security line for computer code. The parser inspects the luggage, the type checker checks passports, the compiler translates boarding passes, and the sandboxed interpreter keeps passenger actions locked inside a secure transit lounge.",
+        "flowSummary": "Untrusted code is parsed into an untrusted Elm AST, validated by a static type checker, compiled into intermediate instructions, and executed inside the Teagent interpreter with sandboxed memory bounds.",
+        "flowPhases": [
+          {
+            "title": "Ingesting and Type Checking Elm AST",
+            "nodeIds": [
+              "n1",
+              "n2"
+            ],
+            "detail": "Incoming user scripts are ingested as an untrusted Elm AST where structure is validated via an algebraic data type schema. Once structural integrity is verified, a static type checker enforces strict Hindley-Milner inference to reject unsafe operations. This early pass guarantees that invalid or malformed trees are halted long before reaching execution."
+          },
+          {
+            "title": "Compiling IR and Setting Memory Bounds",
+            "nodeIds": [
+              "n3",
+              "n4"
+            ],
+            "detail": "The core transformation happens inside the OCaml Dartea compiler which maps functional trees to a functional intermediate representation. At the boundary, a dynamic memory sandbox actively enforces a strict heap ceiling limit. This dual setup ensures that arbitrary recursive functions cannot exhaust memory or escape sandbox boundaries."
+          },
+          {
+            "title": "Interpreting Logic in Isolated Engine",
+            "nodeIds": [
+              "n5",
+              "n6"
+            ],
+            "detail": "The safe execution core runs inside the Teagent interpreter using small-step evaluation. By enforcing a tail-call guarantee, stack depth remains fully bounded throughout execution. This produces safe server execution in an isolated runtime environment without overhead from full virtual machines."
+          }
+        ],
+        "whyCare": "Running untrusted user extensions safely on servers usually requires slow, costly virtual machines that this lightweight compiler setup eliminates."
+      },
+      "glossary": [
+        {
+          "term": "untrusted Elm AST",
+          "def": "An abstract syntax tree parsed from untrusted client code prior to server-side static analysis.",
+          "aka": [
+            "untrusted Elm ASTs",
+            "AST"
+          ]
+        },
+        {
+          "term": "algebraic data type",
+          "def": "A composable functional data structure used to represent program nodes as tagged unions and tuples.",
+          "aka": [
+            "algebraic data types"
+          ]
+        },
+        {
+          "term": "static type checker",
+          "def": "A compiler pass that verifies type constraints and pattern completeness at compile time.",
+          "aka": [
+            "static type checking"
+          ]
+        },
+        {
+          "term": "Hindley-Milner inference",
+          "def": "A classical type inference algorithm that determines pure functional program types without explicit annotations."
+        },
+        {
+          "term": "OCaml Dartea compiler",
+          "def": "An Elm compiler written in OCaml that targets interactive development tools and functional intermediate representations.",
+          "aka": [
+            "Dartea compiler",
+            "Dartea"
+          ]
+        },
+        {
+          "term": "functional intermediate representation",
+          "def": "A simplified functional tree format optimized for interpretation and static program verification.",
+          "aka": [
+            "functional IR"
+          ]
+        },
+        {
+          "term": "dynamic memory sandbox",
+          "def": "A runtime boundary that tracks heap allocations and limits recursion depth for untrusted code execution.",
+          "aka": [
+            "memory sandbox",
+            "sandboxing"
+          ]
+        },
+        {
+          "term": "heap ceiling limit",
+          "def": "A maximum allowable memory allocation threshold enforced by the runtime sandbox.",
+          "aka": [
+            "heap ceiling"
+          ]
+        },
+        {
+          "term": "Teagent interpreter",
+          "def": "A sandboxed Elm interpreter implemented in OCaml designed to run untrusted code safely on host servers.",
+          "aka": [
+            "Teagent",
+            "interpreter engine"
+          ]
+        },
+        {
+          "term": "small-step evaluation",
+          "def": "An execution strategy that evaluates expressions one atomic transition step at a time for precise control.",
+          "aka": [
+            "small-step semantics"
+          ]
+        },
+        {
+          "term": "tail-call guarantee",
+          "def": "A compiler feature that reuses stack frames during tail recursive function calls to prevent stack overflows.",
+          "aka": [
+            "tail-call optimization"
+          ]
+        },
+        {
+          "term": "safe server execution",
+          "def": "The guaranteed running of untrusted guest logic without risk of crashing or compromising host server memory.",
+          "aka": [
+            "isolated execution"
+          ]
+        },
+        {
+          "term": "isolated runtime environment",
+          "def": "An execution space completely decoupled from host operating system syscalls and physical hardware."
+        },
+        {
+          "term": "pattern matching pass",
+          "def": "A structural inspection check ensuring all conditional data variants are explicitly handled.",
+          "aka": [
+            "pattern matching"
+          ]
+        }
+      ],
+      "stress": {
+        "label": "What if code enters an infinite recursive loop?",
+        "targetNode": "n4",
+        "path": [
+          "n3",
+          "n4",
+          "n5"
+        ],
+        "outcome": "contained",
+        "detail": "The sandbox detects excessive stack frame depth at the memory boundary and aborts execution instantly. Downstream interpreter threads remain unaffected and the host machine process suffers zero memory corruption."
+      }
+    },
+    {
+      "type": "crux",
+      "title": "Is an OCaml Elm Interpreter Fast Enough?",
+      "narration": "Ava: Is running untrusted Elm code inside an OCaml interpreter actually fast enough for real production tools?\nBrian: It's surprisingly crisp for interactive user interfaces <short pause> because functional tree interpretation avoids expensive compilation overhead entirely.\nAva: But what happens when someone submits an infinite loop or tries to dump gigabytes into server memory?\nBrian: That's the big trade off <breath> the sandbox strictly caps stack depth and memory allocations, terminating rogue tasks almost instantly.",
+      "i18n": {
+        "zh-CN": "Ava: 用 OCaml 解释器直接跑不信任的 Elm 代码，做成生产力工具真的够快吗？\nBrian: 做交互界面其实挺利索的，<short pause> 因为纯函数树解释完全省掉了很重的编译开销。\nAva: 但要是有人丢进来个死循环，或者往服务器内存里猛灌几个G的数据怎么办？\nBrian: 这就是最主要的权衡了，沙盒对栈深度和内存分配卡得死死的，不正常的任务秒秒钟就被掐断了。"
+      },
+      "verdict": {
+        "level": "promising",
+        "stage": 2,
+        "headline": "Functional sandboxing works well for tools, but raw throughput lags native code.",
+        "why": "The author successfully compiles and executes a live IDE interface using Dartea and Teagent, demonstrating practical utility despite interpretation latency."
+      },
+      "maturity": {
+        "rungs": [
+          "1 · Formal Proof / Theory",
+          "2 · Reference Prototype",
+          "3 · Artifact Verified",
+          "4 · Mainline Compiler/OS",
+          "5 · Production Standard"
+        ],
+        "activeRung": 3,
+        "evidenceNote": "Compiles author IDE interface and runs untrusted Elm code in OCaml teagent"
+      },
+      "claimCheck": {
+        "claim": "An Elm compiler and sandboxed interpreter in OCaml can run untrusted user code safely on a server.",
+        "shown": "Demonstrated by author over three years, actively compiling custom IDE user interfaces in production OCaml workloads.",
+        "missing": "Large scale industry benchmarks across thousands of concurrent tenant streams are not yet published."
+      },
+      "watch": {
+        "up": "Independent developers adopt Teagent for multi-tenant plugin architectures in production IDEs.",
+        "down": "High garbage collection pause times under dense workloads force a redesign back to WebAssembly containers."
+      },
+      "caveat": "Tree interpretation is inherently slower than JIT-compiled binaries, limiting this pattern to lightweight UI extensions and script evaluation."
+    },
+    {
+      "type": "advantage",
+      "title": "What This Means for Systems and Language Teams",
+      "narration": "Ava: So if you're a systems programmer working on web tools, do you throw out your heavy container setups for this?\nBrian: Not for everything, but for running untrusted client extensions <short pause> sandboxed functional interpreters offer instant startup times with zero crash risk.\nAva: Plus language architects get to write clean domain logic without wrestling complex native machine target code generation.\nBrian: Exactly, keeping execution inside OCaml makes cross platform safety simple <breath> while guaranteeing that your host process memory stays completely pristine.",
+      "i18n": {
+        "zh-CN": "Ava: 所以说，要是你是那种搞网页工具的系统程序员，会为了这个直接把那些笨重的容器配置全扔了啊？\nBrian: 倒也不是所有场景都换，但要是跑那些信不过的客户端扩展嘛 <short pause> 用沙盒化的函数解释器，启动那是秒开，还完全不用担心把系统搞崩。\nAva: 再说对语言架构师来说，终于能安安心心写干净的业务逻辑了，不用再跟那些复杂得要命的原生机器码生成较劲。\nBrian: 可不是嘛，把执行过程全关在 OCaml 里，跨平台安全搞起来简直不要太轻松 <breath> 还能顺便保证宿主进程的内存干净得一匹。"
+      },
+      "actionability": "engineering",
+      "directions": [
+        {
+          "persona": "01 · Systems Programmer",
+          "oldWay": {
+            "headline": "Heavy VM Container Isolation",
+            "steps": [
+              "Spin up guest micro-VM",
+              "Suffer multi-second cold boot",
+              "Pay heavy idle RAM tax"
+            ],
+            "friction": "Running untrusted user code in full virtual machines drains gigabytes of memory and introduces high latency startup penalties."
+          },
+          "newWay": {
+            "headline": "In-Process Functional Sandbox",
+            "steps": [
+              "Parse AST in host runtime",
+              "Enforce static memory cap",
+              "Execute in safe interpreter"
+            ],
+            "delta": "Achieves sub-millisecond execution start with zero container overhead while retaining total isolation."
+          },
+          "diffExplainer": "Traditional container setups waste massive memory overhead booting entire operating systems just to run minor user scripts. In-process functional interpreters evaluate code nodes directly inside host memory bounds.",
+          "blueprint": {
+            "move": "Replace heavy guest container instances with an in-process AST interpreter when running short-lived user domain scripts.",
+            "metric": "Memory footprint per tenant instance",
+            "guardrail": "Apply when: Executing lightweight user scripts · Skip/Watch out when: Code requires high performance CPU intensive vector calculations."
+          }
+        },
+        {
+          "persona": "02 · Formal / PL Architect",
+          "oldWay": {
+            "headline": "Native Machine Code Transpilation",
+            "steps": [
+              "Target native instructions",
+              "Wrestle architecture backends",
+              "Expose unsafe system syscalls"
+            ],
+            "friction": "Emitting native binaries forces continuous maintenance across hardware platforms and exposes dangerous host syscall surfaces."
+          },
+          "newWay": {
+            "headline": "OCaml Dynamic AST Interpreter",
+            "steps": [
+              "Represent logic as ADT nodes",
+              "Apply small-step evaluation",
+              "Enforce tail-call bounds"
+            ],
+            "delta": "Eliminates backend architecture complexity while maintaining mathematical stack limits."
+          },
+          "diffExplainer": "Compiling directly to low-level assembly creates huge attack vectors and platform dependencies. Keeping execution in an OCaml algebraic tree ensures total formal safety.",
+          "blueprint": {
+            "move": "Design internal language IRs around immutable algebraic data types to enforce memory safety by construction.",
+            "metric": "Backend compiler complexity and bug rate",
+            "guardrail": "Apply when: Building domain specific languages for internal tooling · Skip/Watch out when: Target requires direct low-level GPU acceleration."
+          }
+        },
+        {
+          "persona": "03 · R&D Tech Lead",
+          "oldWay": {
+            "headline": "Client-Side Untrusted Scripting",
+            "steps": [
+              "Ship execution to browser",
+              "Risk state desynchronization",
+              "Expose internal API keys"
+            ],
+            "friction": "Offloading sensitive domain calculations to untrusted client browsers leaks proprietary logic and risks tampered state responses."
+          },
+          "newWay": {
+            "headline": "Sandboxed Server Teagent Engine",
+            "steps": [
+              "Ingest client AST safely",
+              "Verify types before running",
+              "Return verified output state"
+            ],
+            "delta": "Enables secure server-side execution of untrusted client logic without exposing infrastructure vulnerability."
+          },
+          "diffExplainer": "Running plugin calculations in client browsers exposes secrets and invites data tampering. Moving untrusted AST evaluation into a server-side OCaml sandbox keeps state fully trustworthy.",
+          "blueprint": {
+            "move": "Audit multi-tenant plugin systems to separate AST verification from binary code execution paths.",
+            "metric": "Tenant isolation crash frequency",
+            "guardrail": "Apply when: Building customizable SaaS workflow tools · Skip/Watch out when: Third party plugins require full filesystem disk access."
+          }
+        }
+      ],
+      "tldr": "Building a custom compiler and sandboxed interpreter in OCaml allows hosting untrusted user logic with total memory safety."
+    }
+  ],
+  "faq": [
+    {
+      "q": "What are Dartea and Teagent?",
+      "a": "Dartea is an Elm compiler written in OCaml, while Teagent is an accompanying Elm interpreter that runs untrusted Elm code inside a safe OCaml memory sandbox."
+    },
+    {
+      "q": "Why build an Elm compiler in OCaml instead of targeting JavaScript or WebAssembly?",
+      "a": "OCaml features strong algebraic data types and pattern matching, making it uniquely suited for building verified AST parsers and interpreters that guarantee total host process memory isolation."
+    },
+    {
+      "q": "How does Teagent prevent untrusted Elm code from crashing the server?",
+      "a": "Teagent executes code through small-step tree evaluation inside OCaml while enforcing dynamic heap ceiling limits and tail-call depth checks to terminate infinite loops and excessive memory allocations."
+    },
+    {
+      "q": "What is the main trade-off of using an interpreter over native machine code?",
+      "a": "Tree interpretation incurs higher execution latency and CPU overhead than JIT-compiled binaries, making it best suited for interactive user tools and plugin logic rather than heavy numerical computing."
+    }
+  ],
+  "quality": {
+    "score": 92,
+    "scoreBefore": 92,
+    "revised": false,
+    "steps": [],
+    "errors": [],
+    "warnings": [
+      "map.edge-len",
+      "map.no-limits",
+      "exp.grade",
+      "exp.oneLine-grade",
+      "voice.contractions",
+      "voice.contractions"
+    ]
+  },
+  "id": "2026-12-26T10-36",
+  "generatedAt": "2026-12-26T10:36:13.305Z",
+  "domain": "computer",
+  "source": {
+    "title": "Dartea and teagent: an Elm compiler and a sandboxed Elm interpreter in OCaml — Hacker News",
+    "url": "https://discuss.ocaml.org/t/ann-dartea-and-teagent-an-elm-compiler-and-a-sandboxed-elm-interpreter-in-ocaml/19061"
+  },
+  "image": "episodes/computer/img/photo-17-systems-code.jpg"
+}
