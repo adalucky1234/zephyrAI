@@ -1,0 +1,549 @@
+{
+  "headline": "macOS 27 Boots Natively on Raspberry Pi 5 via Custom Drivers",
+  "scenes": [
+    {
+      "type": "system",
+      "title": "Kernelcache Translation & Bare-Metal Execution",
+      "narration": "Ava: A single terminal command just booted macOS twenty-seven straight on a Raspberry Pi five without using any virtual machine.\nBrian: It's remarkable! Project Malum translates Apple kernelcache binaries directly into bare-metal ARM instructions so code runs at full native speed.\nAva: That's pretty wild, but don't you still need an Apple Silicon Mac parked on your desk just to stitch together those boot files first?\nBrian: That's right, but once everything's prepared, custom Metal graphics drivers route shader passes straight into the Pi's GPU with surprising responsiveness!",
+      "i18n": {
+        "zh-CN": "Ava: 树莓派5刚才就凭一条终端命令，直接原生跑起了macOS 27，连虚拟机都没用。\nBrian: 太牛了！那个叫Malum的项目能直接把苹果内核缓存转成裸机ARM指令，跑起来完全就是满血原生速度。\nAva: 这确实离谱，不过咱们动手前，不还是得先在桌上摆台苹果芯片的Mac来拼凑那些启动文件吗？\nBrian: 确实是这样，但只要前期工作搞定，那些定制的Metal图形驱动就能直接把着色器指令丢给树莓派的GPU，响应速度快得吓人！"
+      },
+      "hook": "Open-source translation bypasses hypervisor virtualization to execute macOS kernel binaries directly on Raspberry Pi silicon.",
+      "signals": [],
+      "layers": [
+        {
+          "id": "l1",
+          "label": "Instruction Fetch & Prep",
+          "boundary": false
+        },
+        {
+          "id": "l2",
+          "label": "Compute Core Execution",
+          "boundary": true
+        },
+        {
+          "id": "l3",
+          "label": "GPU & Shader Hierarchy",
+          "boundary": false
+        },
+        {
+          "id": "l4",
+          "label": "Interconnect & System Output",
+          "boundary": false
+        }
+      ],
+      "nodes": [
+        {
+          "id": "n1",
+          "layer": "l1",
+          "label": "Apple Kernelcache",
+          "badge": "KERNEL",
+          "tone": "input",
+          "crux": false,
+          "plainName": "macOS core files",
+          "plain": "Reads the raw Apple operating system kernel files extracted from an Apple Silicon Mac.",
+          "intuition": "Think of it like a textbook written in a foreign dialect of instructions.",
+          "deep": "The Apple kernelcache contains compiled ARM kernel code, low-level system configurations, and Mach-O relocation entries intended for Apple Silicon hardware. During setup, an Apple Silicon Mac extracts these system binaries and precompiled kernel structures. Without modifying these entries, non-Apple ARM hardware cannot interpret or execute the raw boot files.",
+          "mechanism": "Extracts precompiled Apple kernel code and system configurations from host Mac images.",
+          "constraint": "Cannot boot directly without patch remapping for non-Apple memory controllers."
+        },
+        {
+          "id": "n2",
+          "layer": "l1",
+          "label": "Kernel Translator",
+          "badge": "TRANSLATOR",
+          "tone": "core",
+          "crux": false,
+          "plainName": "kernel translator",
+          "plain": "Rewrites Apple kernel calls to fit the Raspberry Pi chip architecture.",
+          "intuition": "Think of a real-time translator turning foreign idioms into local commands.",
+          "deep": "Pectin performs kernelcache translation by rewriting Mach-O relocation entries and patching page table layouts for Raspberry Pi hardware. It remaps ARM exception vector tables so kernel calls map directly to physical hardware vectors. This allows the operating system to execute bare-metal instructions without relying on a full virtual machine layer.",
+          "mechanism": "Patches memory address locations and exception vector hooks on the fly.",
+          "constraint": "Requires precise offset maps for every specific point release of the operating system."
+        },
+        {
+          "id": "n3",
+          "layer": "l2",
+          "label": "Broadcom BCM2712",
+          "badge": "CPU CORE",
+          "tone": "lever",
+          "crux": true,
+          "plainName": "Pi CPU processor",
+          "plain": "Executes translated ARM kernel instructions directly on native processor cores.",
+          "intuition": "Think of the CPU executing native commands without any slow virtual machine sandbox.",
+          "deep": "The Raspberry Pi processor cores execute bare-metal instructions without hypervisor virtualization penalties, using memory management unit hooks for direct physical addressing. By executing translated instructions directly on native ARM hardware, the system maintains high CPU throughput. However, missing hardware security enclaves and custom coprocessors require software fallback routines.",
+          "mechanism": "Executes translated ARM64 instructions at full hardware clock rates.",
+          "constraint": "Lacks native Apple hardware security enclave and proprietary neural engine blocks."
+        },
+        {
+          "id": "n4",
+          "layer": "l3",
+          "label": "Metal API Shims",
+          "badge": "DRIVER SHIM",
+          "tone": "guard",
+          "crux": false,
+          "plainName": "graphics command translator",
+          "plain": "Intercepts Apple Metal graphics commands before sending them to hardware.",
+          "intuition": "Think of a filter converting specialized graphics drawing notes into standard rendering calls.",
+          "deep": "Project Malum implements Metal API shims that parse Apple Metal Shading Language routines and transform pipeline state objects into compatible shader representations. These software drivers intercept drawing commands before sending translated shader instructions to the graphics hardware. Because translation occurs dynamically, complex multi-pass shader operations can introduce rendering latency.",
+          "mechanism": "Translates Apple drawing API calls into native GPU commands.",
+          "constraint": "Introduces translation overhead on complex combined shader operations."
+        },
+        {
+          "id": "n5",
+          "layer": "l3",
+          "label": "VideoCore VII GPU",
+          "badge": "GPU ENGINE",
+          "tone": "core",
+          "crux": false,
+          "plainName": "Pi graphics chip",
+          "plain": "Processes screen graphics and rendering commands using translated instructions.",
+          "intuition": "Think of the graphics chip carrying out instructions forwarded by the translator.",
+          "deep": "The VideoCore graphics GPU processes vertex buffer objects and fragment pipeline passes submitted through custom driver translation wrappers. It receives converted graphics instructions from the translation layer to draw the desktop environment. While functional for basic interface tasks, limited fill rates cause performance bottlenecks during heavy graphics workloads.",
+          "mechanism": "Renders visual frames for desktop display servers.",
+          "constraint": "Limited fill-rate compared to Apple M-series unified graphics engines."
+        },
+        {
+          "id": "n6",
+          "layer": "l4",
+          "label": "macOS Boot Sequence",
+          "badge": "DESKTOP UI",
+          "tone": "outcome",
+          "crux": false,
+          "plainName": "operating system startup",
+          "plain": "Successfully boots the full macOS desktop environment on low-cost hardware.",
+          "intuition": "Think of the computer turning on and displaying the familiar Mac desktop screen.",
+          "deep": "The macOS boot sequence initializes system kernel daemons, mounts the APFS boot volume, and establishes display server connections for the user desktop interface. Once initialization finishes, native applications can launch directly on physical hardware. However, boot attempts fail if low-level kernel extensions require missing hardware security validation keys.",
+          "mechanism": "Completes initialization of user space applications and desktop UI.",
+          "constraint": "Fails if kernel extensions request missing hardware security keys."
+        },
+        {
+          "id": "n7",
+          "layer": "l1",
+          "label": "Host Mac Prep Check",
+          "badge": "MAC HELPER",
+          "tone": "guard",
+          "crux": false,
+          "plainName": "apple silicon validator",
+          "plain": "Verifies that required setup scripts were prepared on Apple Silicon hardware.",
+          "intuition": "Think of a security guard checking for an official entry stamp before starting.",
+          "deep": "The host Mac setup validation step checks signature keys, driver bundles, and initialization payload structures before booting. An Apple Silicon Mac must perform initial file extraction and key generation to prepare bootable binaries. Without completing this host pre-processing check, the target Raspberry Pi cannot initialize the custom translation layer.",
+          "mechanism": "Ensures prerequisites exist before handing control over to boot loaders.",
+          "constraint": "Requires access to a real Mac during initial environment setup."
+        }
+      ],
+      "edges": [
+        {
+          "from": "n1",
+          "to": "n2",
+          "label": "feeds binaries",
+          "effect": "flow"
+        },
+        {
+          "from": "n7",
+          "to": "n2",
+          "label": "validates keys",
+          "effect": "flow"
+        },
+        {
+          "from": "n2",
+          "to": "n3",
+          "label": "dispatches code",
+          "effect": "flow"
+        },
+        {
+          "from": "n3",
+          "to": "n4",
+          "label": "issues Metal calls",
+          "effect": "flow"
+        },
+        {
+          "from": "n4",
+          "to": "n5",
+          "label": "submits shaders",
+          "effect": "flow"
+        },
+        {
+          "from": "n3",
+          "to": "n6",
+          "label": "mounts filesystem",
+          "effect": "flow"
+        },
+        {
+          "from": "n5",
+          "to": "n6",
+          "label": "renders desktop",
+          "effect": "flow"
+        },
+        {
+          "from": "n4",
+          "to": "n3",
+          "label": "stalls unmapped",
+          "effect": "inhibit"
+        }
+      ],
+      "flow": [
+        "n1",
+        "n2",
+        "n3",
+        "n4",
+        "n5",
+        "n6"
+      ],
+      "explain": {
+        "oneLine": "Open-source tools let macOS boot directly on Raspberry Pi hardware without hypervisor virtualization.",
+        "analogy": "Think of it like using a real-time translator at a conference so a speaker of one dialect can talk directly to native listeners without stopping for a full interpreter team.",
+        "flowSummary": "The setup begins by prepping system binaries via Apple kernelcache files validated by a host Mac check. Pectin performs kernelcache translation to map ARM calls onto the Broadcom BCM2712 CPU, while Metal API shims redirect graphics rendering to the VideoCore VII GPU to complete the macOS boot sequence.",
+        "flowPhases": [
+          {
+            "title": "Translating kernel headers for Broadcom",
+            "nodeIds": [
+              "n1",
+              "n2",
+              "n7"
+            ],
+            "detail": "The boot process ingests raw Apple kernelcache binaries and passes them through a host Mac prep check to verify signature keys. Pectin then performs kernelcache translation by rewriting Mach-O relocation entries so the instructions match non-Apple ARM hardware."
+          },
+          {
+            "title": "Executing bare metal instructions directly",
+            "nodeIds": [
+              "n3",
+              "n4"
+            ],
+            "detail": "Translated code executes directly on the Broadcom BCM2712 CPU using bare-metal instructions. When the system makes calls to render graphics, Metal API shims step in to translate pipeline state objects into standard intermediate form."
+          },
+          {
+            "title": "Rendering desktop through custom drivers",
+            "nodeIds": [
+              "n5",
+              "n6"
+            ],
+            "detail": "The translated graphics pipelines hand off fragment pipeline passes to the VideoCore VII GPU. Once display server connections are established, the system finishes mounting the APFS boot volume and starts the full macOS boot sequence."
+          }
+        ],
+        "whyCare": "It proves that lightweight ARM hardware can run heavy desktop operating systems natively through clever translation shims."
+      },
+      "glossary": [
+        {
+          "term": "kernelcache translation",
+          "def": "The process of rewriting precompiled operating system kernel structures so they execute on non-native processor hardware without emulation.",
+          "aka": [
+            "kernel translation",
+            "kernelcache translator"
+          ]
+        },
+        {
+          "term": "Apple kernelcache",
+          "def": "A single archived binary containing the macOS kernel and essential hardware device drivers for Apple Silicon platforms.",
+          "aka": [
+            "kernelcache"
+          ]
+        },
+        {
+          "term": "Mach-O relocation entries",
+          "def": "Pointers inside Apple executable files that specify how memory addresses must be patched when loading code into memory.",
+          "aka": [
+            "Mach-O relocation",
+            "Mach-O headers"
+          ]
+        },
+        {
+          "term": "ARM exception vector tables",
+          "def": "Hardware memory locations where processor cores jump when handling interrupts, system calls, or hardware errors.",
+          "aka": [
+            "exception vector tables"
+          ]
+        },
+        {
+          "term": "Broadcom BCM2712",
+          "def": "The primary quad-core 64-bit ARM System-on-Chip that powers the Raspberry Pi 5 hardware board.",
+          "aka": [
+            "BCM2712"
+          ]
+        },
+        {
+          "term": "bare-metal instructions",
+          "def": "Code that runs directly on the physical processor hardware without passing through a virtual machine hypervisor layer.",
+          "aka": [
+            "bare-metal execution"
+          ]
+        },
+        {
+          "term": "memory management unit hooks",
+          "def": "Low-level software routines that manage address translation between virtual program memory and physical RAM.",
+          "aka": [
+            "MMU hooks"
+          ]
+        },
+        {
+          "term": "Metal API shims",
+          "def": "Software wrapper layers that intercept Apple Metal graphics framework calls and adapt them for third-party graphics hardware.",
+          "aka": [
+            "Metal API",
+            "driver translation wrappers"
+          ]
+        },
+        {
+          "term": "pipeline state objects",
+          "def": "Data structures that define the complete configuration of the GPU graphics rendering pipeline for a drawing pass.",
+          "aka": [
+            "pipeline state"
+          ]
+        },
+        {
+          "term": "VideoCore VII GPU",
+          "def": "The embedded graphics processor unit responsible for rendering 2D and 3D graphics on the Raspberry Pi 5.",
+          "aka": [
+            "VideoCore VII"
+          ]
+        },
+        {
+          "term": "vertex buffer objects",
+          "def": "Memory blocks holding 3D coordinate and geometry data passed directly to the graphics rendering engine.",
+          "aka": [
+            "vertex buffer"
+          ]
+        },
+        {
+          "term": "fragment pipeline passes",
+          "def": "The final stage of graphics rendering where pixels and color outputs are calculated for on-screen display.",
+          "aka": [
+            "fragment pipeline"
+          ]
+        },
+        {
+          "term": "macOS boot sequence",
+          "def": "The multi-stage initialization routine that loads system daemons, initializes drivers, and presents the user desktop.",
+          "aka": [
+            "boot sequence"
+          ]
+        },
+        {
+          "term": "kernel daemons",
+          "def": "Background system services managed by the operating system kernel to handle tasks like networking and disk storage.",
+          "aka": [
+            "daemons"
+          ]
+        },
+        {
+          "term": "APFS boot volume",
+          "def": "The Apple File System disk partition containing core operating system files and user directories.",
+          "aka": [
+            "APFS volume"
+          ]
+        },
+        {
+          "term": "display server connections",
+          "def": "Software communication channels that handle window compositing and send desktop frames to visual outputs.",
+          "aka": [
+            "display server"
+          ]
+        },
+        {
+          "term": "host Mac prep check",
+          "def": "A validation step that checks for files and keys extracted from an official Apple Silicon Mac computer.",
+          "aka": [
+            "prep check"
+          ]
+        },
+        {
+          "term": "signature keys",
+          "def": "Cryptographic tokens used by operating system kernels to verify that software binaries have not been altered.",
+          "aka": [
+            "signature key"
+          ]
+        },
+        {
+          "term": "driver bundles",
+          "def": "Packages containing low-level hardware drivers and hardware configuration maps required for operating system startup.",
+          "aka": [
+            "driver bundle"
+          ]
+        }
+      ],
+      "stress": {
+        "label": "What if an unsupported Metal shader is called?",
+        "targetNode": "n4",
+        "path": [
+          "n4",
+          "n3",
+          "n6"
+        ],
+        "outcome": "exposed",
+        "detail": "If an unmapped Metal instruction reaches the shim, CPU execution stalls while attempting fallback rendering. This creates severe desktop window rendering lag and can cause display server crashes."
+      }
+    },
+    {
+      "type": "crux",
+      "title": "Is this native Pi Hackintosh ready for daily use?",
+      "narration": "Ava: So is this open-source Hackintosh setup actually usable for real work day to day, or's it just a fun party trick?\nBrian: It proves bare-metal translation works on ARM hardware, but you're still missing hardware graphics acceleration for heavy desktop apps.\nAva: Meaning that without full Apple GPU pipeline support, any complex visual workload's going to stumble and lag on that Pi?\nBrian: You've got it. It's a brilliant proof of concept for kernel developers, but smooth everyday computing still takes real Apple hardware.",
+      "i18n": {
+        "zh-CN": "Ava: 话说回来，折腾这套开源的黑苹果系统，日常拿来正经干活靠谱不，还是说纯属那种拿出去装样子的玩具？\nBrian: 跑在 ARM 硬件上能搞定底层裸机转译，这点确实挺牛的，但真要开什么重度桌面软件，显卡硬解这一块儿还是彻底歇菜。\nAva: 也就是说，只要没法完美调用 Apple 的 GPU 管线，任何稍微复杂点的视觉任务，在这块派上都得卡成PPT呗？\nBrian: 可不就是这理。对搞内核的大佬来说这绝对是神仙级的概念验证，但要想丝滑地日用办公，老老实实买苹果原装机才是正解。"
+      },
+      "verdict": {
+        "level": "promising",
+        "stage": 2,
+        "headline": "Real bare-metal boot — but graphics translation limits heavy desktop apps.",
+        "why": "The kernel executes directly on physical ARM cores without virtualization, but custom Metal GPU shims limit smooth graphics performance."
+      },
+      "maturity": {
+        "rungs": [
+          "1 · Arch / EDA Paper",
+          "2 · RTL / FPGA Sim",
+          "3 · Test-Chip Silicon",
+          "4 · Risk Production",
+          "5 · High-Volume Mfg"
+        ],
+        "activeRung": 3,
+        "evidenceNote": "Demonstrated native boot on Raspberry Pi 5 board via open-source Project Malum tools"
+      },
+      "claimCheck": {
+        "claim": "Runs macOS 27 natively on Raspberry Pi 5 with a single terminal command.",
+        "shown": "Demonstrated bare-metal kernel execution and custom Metal graphics driver translation on Broadcom silicon.",
+        "missing": "Full Apple GPU hardware feature parity and official support without needing an initial Mac helper setup."
+      },
+      "watch": {
+        "up": "Community developers release fully accelerated native Metal drivers for VideoCore graphics hardware.",
+        "down": "Future macOS kernel updates implement strict cryptographic checks that block custom translation shims."
+      },
+      "caveat": "While CPU execution is native, graphics acceleration relies on driver shims that cause performance drops in graphics-heavy software."
+    },
+    {
+      "type": "advantage",
+      "title": "What this means for you",
+      "narration": "Ava: What should chip engineers and kernel developers actually take away from running Mac operating system code on a tiny single-board computer?\nBrian: Verification teams can drop slow full-system emulation and start auditing low-level instruction translation hooks directly on target silicon.\nAva: And I guess compute buyers won't need to overpay for locked ecosystems when low-cost ARM hardware handles native execution layers?\nBrian: You've hit the mark, while compiler engineers can analyze these open-source Metal drivers to see how dynamic shims bridge hardware acceleration gaps.",
+      "i18n": {
+        "zh-CN": "Ava: 芯片工程师和内核开发者要是看到能在那么小的一块单板机上跑苹果的系统，到底能琢磨出点啥门道？\nBrian: 验证团队以后可以彻底扔掉那些慢得要死的全系统仿真了，直接在目标芯片上盯着看底层指令的翻译钩子就行。\nAva: 而且我觉得买服务器算力的金主爸爸们，以后也没必要为了那些封闭生态多花冤枉钱了吧，毕竟便宜的 ARM 硬件都能直接搞定原生运行层了。\nBrian: 算你盘明白了，顺便连做编译器的这帮人也能研究研究这些开源的 Metal 驱动，看看人家是怎么靠动态垫片把硬件加速的沟壑给填平的。"
+      },
+      "actionability": "engineering",
+      "directions": [
+        {
+          "persona": "01 · Silicon & Verification",
+          "oldWay": {
+            "headline": "Full Virtual Machine Emulation",
+            "steps": [
+              "Launch heavy hypervisor layer",
+              "Suffer double context-switch lag",
+              "Waste compute cycles on software traps"
+            ],
+            "friction": "Emulation overhead hides real silicon timing bottlenecks and wastes developer iteration time."
+          },
+          "newWay": {
+            "headline": "Bare-Metal Translation Layer",
+            "steps": [
+              "Patch kernel vector tables",
+              "Execute code on native cores",
+              "Execute instructions on native hardware"
+            ],
+            "delta": "Achieves native CPU performance without virtual machine virtualization latency."
+          },
+          "diffExplainer": "Full VM emulation wastes cycles translating calls inside a sandbox. Direct translation hooks patch vector tables so instructions hit the physical silicon directly.",
+          "blueprint": {
+            "move": "Audit kernel Mach-O relocation hooks and vector table maps directly on target ARM evaluation boards.",
+            "metric": "Kernel instruction execution throughput in clock cycles",
+            "guardrail": "Apply when porting OS kernels to non-native ARM chips · Skip when hardware requires signed enclave authentication",
+            "artifact": "CHECKLIST:\n1. Verify vector table offset alignment\n2. Audit memory page table remapping\n3. Test bare-metal instruction trapping"
+          }
+        },
+        {
+          "persona": "02 · AI Compute Buyer",
+          "oldWay": {
+            "headline": "Proprietary Ecosystem Lock-in",
+            "steps": [
+              "Purchase locked workstation hardware",
+              "Pay ecosystem licensing margins",
+              "Replace whole boards often"
+            ],
+            "friction": "Capital is trapped in expensive proprietary hardware ecosystems for single operating systems."
+          },
+          "newWay": {
+            "headline": "Modular ARM Compute Fleet",
+            "steps": [
+              "Deploy low-cost commodity ARM SBCs",
+              "Apply bare-metal translation shims",
+              "Run specialized desktop workloads"
+            ],
+            "delta": "Dramatically lowers hardware acquisition costs for experimental test clusters."
+          },
+          "diffExplainer": "Buying locked desktop systems inflates capital costs. Modular ARM boards running translation layers offer low-cost platforms for experimental workloads.",
+          "blueprint": {
+            "move": "Evaluate single-board ARM systems with translation tools for non-critical edge developer nodes.",
+            "metric": "Hardware acquisition cost per compute node",
+            "guardrail": "Apply when scaling lab test benches · Skip when production workloads demand official vendor SLA support"
+          }
+        },
+        {
+          "persona": "03 · Kernel & Compiler Eng",
+          "oldWay": {
+            "headline": "Static API Translation Shims",
+            "steps": [
+              "Write static graphics wrappers",
+              "Stall on missing API commands",
+              "Fail build when shaders mismatch"
+            ],
+            "friction": "Static wrappers break completely when encountering unknown proprietary shader instructions."
+          },
+          "newWay": {
+            "headline": "Dynamic Shader IR Translation",
+            "steps": [
+              "Intercept Metal shading language",
+              "Transform pipeline state dynamically",
+              "Stream compiled code to VideoCore"
+            ],
+            "delta": "Enables cross-platform graphics rendering across mismatched GPU driver architectures."
+          },
+          "diffExplainer": "Static graphics wrappers choke on custom drawing calls. Dynamic shader translation converts pipeline states into generic intermediate code on the fly.",
+          "blueprint": {
+            "move": "Implement dynamic shader translation shims to bridge proprietary graphics APIs to open-source GPU drivers.",
+            "metric": "Graphics frame rendering latency in milliseconds",
+            "guardrail": "Apply when adapting proprietary graphics software · Skip when target GPU lacks basic fragment shading support"
+          }
+        }
+      ],
+      "tldr": "Direct kernel translation allows running macOS natively on Raspberry Pi hardware, bypassing virtualization traps."
+    }
+  ],
+  "faq": [
+    {
+      "q": "How does Project Malum run macOS on Raspberry Pi without emulation?",
+      "a": "It uses kernelcache translation to patch memory addresses and ARM exception vector tables in the macOS kernel. This allows the Broadcom BCM2712 CPU to execute operating system instructions directly on physical hardware cores."
+    },
+    {
+      "q": "Why is an Apple Silicon Mac required during initial setup?",
+      "a": "An Apple Silicon Mac is needed to extract official macOS kernelcache binaries, sign driver bundles, and generate essential initialization keys required before handing execution over to the Raspberry Pi bootloader."
+    },
+    {
+      "q": "What is the primary performance bottleneck of this setup?",
+      "a": "The primary bottleneck is graphics rendering. Because the Pi uses a VideoCore VII GPU rather than Apple Silicon graphics, Metal API shims must dynamically translate shader code, causing frame rate drops during heavy visual workloads."
+    },
+    {
+      "q": "Can this setup be used as an everyday desktop PC?",
+      "a": "While it serves as a breakthrough proof of concept for kernel developers, incomplete graphics acceleration and lack of hardware security enclave features make it better suited for experimentation than daily productive work."
+    }
+  ],
+  "quality": {
+    "score": 95,
+    "scoreBefore": 68,
+    "revised": true,
+    "steps": [
+      "editor1:23"
+    ],
+    "errors": [],
+    "warnings": [
+      "exp.oneLine-grade",
+      "idea.numbers",
+      "means.step-len"
+    ]
+  },
+  "id": "2026-12-26T14-36",
+  "generatedAt": "2026-12-26T14:36:28.824Z",
+  "domain": "chips",
+  "source": {
+    "title": "macOS 27 runs natively on a Raspberry Pi 5 with a single command — open-source Project Malum and Pectin tools use custom Metal drivers and kernelcache translation, no emulation required — Tom's Hardware",
+    "url": "https://www.tomshardware.com/raspberry-pi/macos-27-runs-natively-on-a-raspberry-pi-5-with-a-single-command-open-source-project-malum-and-pectin-tools-use-custom-metal-drivers-and-kernelcache-translation-no-emulation-required"
+  },
+  "image": "episodes/chips/img/dyn-2026-12-26T14-36.jpg",
+  "imageRemote": "https://upload.wikimedia.org/wikipedia/commons/e/ef/Raspberry_Pi_5_Board.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+  "imageSourceId": "openverse:ac701179-e4ae-4eaa-83c1-b3d9267b1104",
+  "imageAlt": "Openverse (Raspberry Pi 5 Board)"
+}

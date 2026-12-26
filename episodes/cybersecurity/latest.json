@@ -1,29 +1,34 @@
 {
-  "headline": "TEEs and MPC: Why hardware might accidentally leak keys",
+  "headline": "Blizzard Freezes StarCraft 2 Arcade Over Cache Malware Threat",
   "scenes": [
     {
       "type": "system",
-      "title": "Hardware Assisted Threshold Signatures",
-      "narration": "Ava: Brian, I thought combining hardware shields and math would make us invincible, but apparently, the host system can still reach in and mess with things.\nBrian: It's a classic case of misaligned trust, Ava. People assume Trusted Execution Environments are magic boxes, but the host still controls the filesystem.\nAva: Right, so if the host rolls back a file, the math engine gets confused and leaks the private key. That sounds like a disaster.\nBrian: Exactly. You have to treat the hardware as just one layer, not a replacement for a solid cryptographic protocol.",
+      "title": "Arcade Content Delivery & Cache Exploit Chain",
+      "narration": "Ava: Blizzard just halted all custom map publishing in StarCraft two after discovering that attackers smuggled suspicious cached files onto player machines using custom Arcade maps.\nBrian: The attackers bypassed standard boundary controls by masking arbitrary file write payloads as routine game assets inside the background content delivery stream.\nAva: But game engineers activated an emergency publishing lock <short pause> right before any of those hidden binaries achieved real host system execution.\nBrian: Now security teams are overhauling the client cache directory using binary signature verification alongside a mandatory map validation pipeline.",
       "i18n": {
-        "zh-CN": "Ava: Brian，我还以为把硬件防护和密码学结合起来就无敌了，结果主机居然还能在背后搞小动作。\nBrian: 这就是典型的信任错位。大家都觉得可信执行环境是魔术盒子，但别忘了，文件系统的控制权还在主机手里。\nAva: 对啊，要是主机偷偷回滚文件，密码算法引擎就会乱套，甚至把私钥泄露出去。这听起来太危险了。\nBrian: 可不是嘛。所以你得把硬件当作防御的一环，千万别觉得它能直接代替严密的加密协议。"
+        "zh-CN": "Ava: 暴雪刚刚紧急冻结了《星际争霸二》的所有自定义地图发布，因为黑客利用游戏大厅把可疑缓存文件悄悄塞进了玩家电脑。\nBrian: 攻击者绕过了基础边界控制，把任意文件写入载荷伪装成普通的地图资源，通过后台内容分发机制静默下发。\nAva: 幸好暴雪及时启动了紧急发布锁，<short pause> 在那些隐藏的二进制文件真正触发宿主系统执行之前拦截住了风险。\nBrian: 现在安全团队正在全面重构客户端缓存目录，强制加入二进制签名验证和地图审核流水线。"
       },
-      "hook": "Hardware-level security can inadvertently expose cryptographic secrets if the underlying protocol ignores host-side filesystem manipulation.",
+      "hook": "Custom Arcade maps injected unverified cached files directly onto player systems before Blizzard suspended map publishing.",
       "signals": [],
       "layers": [
         {
           "id": "l1",
-          "label": "External Environment",
+          "label": "Adversary & Surface",
           "boundary": false
         },
         {
           "id": "l2",
-          "label": "Security Boundary",
+          "label": "Trust Boundary Gate",
           "boundary": true
         },
         {
           "id": "l3",
-          "label": "Computation Core",
+          "label": "Execution Core",
+          "boundary": false
+        },
+        {
+          "id": "l4",
+          "label": "Protected Assets",
           "boundary": false
         }
       ],
@@ -31,129 +36,135 @@
         {
           "id": "n1",
           "layer": "l1",
-          "label": "Malicious Host",
+          "label": "Malicious Map Upload",
           "badge": "ADVERSARY",
           "tone": "input",
           "crux": false,
-          "plainName": "Host system control",
-          "plain": "The host machine managing the hardware environment performs filesystem actions.",
-          "intuition": "Think of a landlord who has a master key to your apartment; even if you lock the bedroom, they can access the hallway.",
-          "deep": "The malicious host leverages filesystem control to manipulate the state visible to the guest. By rolling back the filesystem, the host forces the Trusted Execution Environment back to a previous state. This enables replay attacks where discarded nonce shares are reused, potentially compromising the Threshold signature schemes integrity and systemic bioavailability of secure key material.",
-          "mechanism": "Host exerts control over the virtualized filesystem state.",
-          "constraint": "The host holds absolute authority over the persistent storage media."
+          "plainName": "Rogue Map Packaging",
+          "plain": "Attackers upload customized game maps embedded with hidden file payloads.",
+          "intuition": "Think of it like dropping a Trojan horse package into a public library shelf.",
+          "deep": "Attackers craft specialized Arcade maps that inject malicious files into the download bundle. By leveraging peer content delivery, these custom maps attempt an arbitrary file write into the player's local directory during automatic sync. Defenders must inspect every incoming map asset payload before distributing it across the arcade distribution network.",
+          "mechanism": "Smuggles unverified file payloads inside custom game map archives.",
+          "constraint": "Requires an active publisher account to upload maps."
         },
         {
           "id": "n2",
-          "layer": "l2",
-          "label": "Attestation Gate",
-          "badge": "TRUST GATE",
-          "tone": "guard",
+          "layer": "l1",
+          "label": "Arcade Distribution",
+          "badge": "SURFACE",
+          "tone": "core",
           "crux": false,
-          "plainName": "Hardware identity check",
-          "plain": "The system verifies the hardware integrity before starting sensitive tasks.",
-          "intuition": "It is like showing your ID at the club; you prove who you are, but once inside, the bouncer cannot stop you from making bad decisions.",
-          "deep": "Attestation processes confirm that the Trusted Execution Environment is running authentic hardware. However, this gate only validates the initial environment configuration. It fails to account for runtime interactions where the host manipulates the execution context or filesystem, creating a gap in defense-in-depth protocols despite successful hardware verification.",
-          "mechanism": "Verifies hardware authenticity via cryptographic identity keys.",
-          "constraint": "Attestation does not protect against post-start filesystem rollbacks."
+          "plainName": "Automatic Map Sync",
+          "plain": "The Arcade system automatically streams map assets to connecting lobby players.",
+          "intuition": "Like a digital bookstore automatically downloading free samples to your tablet.",
+          "deep": "The game backend streams custom map data automatically when players enter Arcade lobbies. Without strict map validation pipeline checks, the arcade distribution network blindly delivers untrusted asset parsing tasks to connected clients. This automated streaming bypasses traditional file download prompts, allowing hidden files to settle quietly in the client cache directory.",
+          "mechanism": "Distributes custom map archives across all joined lobby clients.",
+          "constraint": "Bandwidth speed prioritizes quick map loading over deep binary checks."
         },
         {
           "id": "n3",
-          "layer": "l3",
-          "label": "MPC Core",
-          "badge": "CRYPTO",
-          "tone": "core",
+          "layer": "l2",
+          "label": "Local Cache Storage",
+          "badge": "TRUST GATE",
+          "tone": "lever",
           "crux": true,
-          "plainName": "Cryptographic signature logic",
-          "plain": "Multiple parties compute a function without sharing their private inputs.",
-          "intuition": "Think of a secret voting process where everyone contributes a part, but no single person ever sees the whole final count.",
-          "deep": "Threshold signature schemes distribute secret shares across multiple nodes. The core computation relies on secure nonce generation and disposal to prevent leakage. When the MPC protocol assumes the environment is static, it neglects the heterogeneity of host responses, leading to nonce reuse vulnerabilities that expose the private key share.",
-          "mechanism": "Computes partial signatures using distributed private inputs.",
-          "constraint": "The protocol requires strict nonce disposal for security."
+          "plainName": "Local Game Cache",
+          "plain": "Downloaded map assets are stored locally on the player's computer for fast load times.",
+          "intuition": "Like saving temporary internet files on your hard drive after visiting a site.",
+          "deep": "High-speed asset caching stores custom map files in a local directory to minimize lobby load times. However, if the client cache directory lacks an active payload execution barrier, cached binaries can sit undetected. Because this step creates an arbitrary file write risk on the host file system, it serves as the critical turning point in the attack chain.",
+          "mechanism": "Writes streaming map data into the player local cache directory.",
+          "constraint": "Storage access permits file writes without explicit admin approval."
         },
         {
           "id": "n4",
-          "layer": "l3",
-          "label": "Nonce State",
-          "badge": "ASSET",
-          "tone": "outcome",
+          "layer": "l2",
+          "label": "Publishing Freeze",
+          "badge": "DETECTOR",
+          "tone": "guard",
           "crux": false,
-          "plainName": "Secret usage tracker",
-          "plain": "A file that tracks which nonce shares have been used.",
-          "intuition": "Like using a one-time pad; once you use a page, you must burn it so you never use it again.",
-          "deep": "The nonce state file tracks the current index of used secrets. During execution, the signer updates this file after a signing operation. Failure to protect this persistent state from host-initiated rollback allows the signer to reuse an old nonce. This repeat action exposes the private key share, invalidating the multi-party computation security model.",
-          "mechanism": "Prevents replay by tracking used cryptographic secrets.",
-          "constraint": "Filesystem rollbacks reset the state to a prior index."
+          "plainName": "Emergency Kill Switch",
+          "plain": "Blizzard temporarily locked map publishing to stop further malicious file drops.",
+          "intuition": "Like shutting down the mail room when suspicious packages are reported.",
+          "deep": "Upon detecting malicious files in player caches, game operations enforced an emergency publishing lock. This intervention temporarily stops all new content uploads across the arcade distribution network, neutralizing further distribution. Halting uploads buys time to deploy automated file inspection and clean existing client cache entries.",
+          "mechanism": "Blocks all map publication requests at the trust boundary.",
+          "constraint": "Disables legitimate community map updates while active."
         },
         {
           "id": "n5",
           "layer": "l3",
-          "label": "Signer Output",
-          "badge": "ASSET",
-          "tone": "outcome",
+          "label": "Cache Integrity Scan",
+          "badge": "CRYPTO",
+          "tone": "core",
           "crux": false,
-          "plainName": "Final digital signature",
-          "plain": "The combined result produced by the group of signers.",
-          "intuition": "The final product of the secret meeting, which is safe only if the previous steps were clean.",
-          "deep": "The Signer Output represents the partial signature generated through Threshold signature schemes. If the underlying Nonce State is compromised, the signature itself may leak information about the private key share. Practitioners must ensure that the output process binds signatures to verified identities rather than just the hardware platform.",
-          "mechanism": "Produces partial signatures for final assembly.",
-          "constraint": "Signatures depend on the integrity of the Nonce State."
+          "plainName": "Cache Sanitization",
+          "plain": "Security tools scan and purge unverified binary files from local storage.",
+          "intuition": "Like a security guard scanning every stored box for hidden contraband.",
+          "deep": "System engineers initiate deep scanning of local game storage to identify and purge suspicious file artifacts. The scanning mechanism applies binary signature verification against cached content to isolate unverified payloads. Executing cached blob eviction prevents dangerous binaries from reaching memory protection checks.",
+          "mechanism": "Validates cached files against cryptographic signatures and deletes unverified binaries.",
+          "constraint": "Cannot protect machines if malicious files were already executed manually."
         },
         {
           "id": "n6",
-          "layer": "l3",
-          "label": "Key Storage",
+          "layer": "l4",
+          "label": "Host Execution Shield",
           "badge": "ASSET",
           "tone": "outcome",
           "crux": false,
-          "plainName": "Secret private key",
-          "plain": "The master key share held by the node.",
-          "intuition": "The crown jewel inside the safe that must never be revealed.",
-          "deep": "Key Storage houses the private key share in protected memory. While the Trusted Execution Environment aims to isolate this key, the vulnerability in the Nonce State management provides an indirect path to extraction. Security relies on the combined strength of hardware isolation and protocol-level nonce management.",
-          "mechanism": "Securely holds the private key share.",
-          "constraint": "Keys must not be exported outside the isolated enclave."
+          "plainName": "Host System Safety",
+          "plain": "The host system remains safe as long as cached binaries are never executed.",
+          "intuition": "Like keeping locked boxes sealed so dangerous contents never touch the house.",
+          "deep": "The final threat vector involves executing rogue binaries directly on the player machine outside the client memory sandbox. If an untrusted payload escapes the game process, it threatens full host file system compromise. Maintaining a strict payload execution barrier ensures rogue files remain inert even if stored locally.",
+          "mechanism": "Prevents cached files from launching OS-level administrative processes.",
+          "constraint": "Fails if secondary exploits trigger auto-execution of cached binaries."
         }
       ],
       "edges": [
         {
           "from": "n1",
           "to": "n2",
-          "label": "bypass",
+          "label": "publishes map",
           "effect": "flow"
         },
         {
           "from": "n2",
           "to": "n3",
-          "label": "attests",
-          "effect": "flow"
-        },
-        {
-          "from": "n3",
-          "to": "n4",
-          "label": "updates",
-          "effect": "flow"
-        },
-        {
-          "from": "n1",
-          "to": "n4",
-          "label": "rollback",
-          "effect": "fault"
-        },
-        {
-          "from": "n4",
-          "to": "n3",
-          "label": "reuse",
-          "effect": "fault"
-        },
-        {
-          "from": "n3",
-          "to": "n5",
-          "label": "writes",
+          "label": "streams payload",
           "effect": "flow"
         },
         {
           "from": "n3",
           "to": "n6",
-          "label": "references",
+          "label": "caches file",
+          "effect": "fault"
+        },
+        {
+          "from": "n2",
+          "to": "n4",
+          "label": "triggers flag",
+          "effect": "inhibit"
+        },
+        {
+          "from": "n4",
+          "to": "n2",
+          "label": "locks uploads",
+          "effect": "inhibit"
+        },
+        {
+          "from": "n4",
+          "to": "n5",
+          "label": "initiates scan",
+          "effect": "flow"
+        },
+        {
+          "from": "n5",
+          "to": "n3",
+          "label": "purges cache",
+          "effect": "inhibit"
+        },
+        {
+          "from": "n3",
+          "to": "n4",
+          "label": "drives",
           "effect": "flow"
         },
         {
@@ -168,166 +179,179 @@
         "n2",
         "n3",
         "n4",
-        "n3",
         "n5",
         "n6"
       ],
       "explain": {
-        "oneLine": "Using hardware enclaves to host multi-party signatures fails if you do not protect your state files from the host machine.",
-        "analogy": "Think of a secret meeting where you keep a log of used code words; if the host can rewind the log, you accidentally repeat a code and expose the secret.",
-        "flowSummary": "The system begins when a Malicious Host provides a simulated environment to an MPC Core. While Attestation verifies the hardware, the host retains control over the filesystem, leading to Nonce State rollbacks that compromise Cryptographic signature logic and leak the Key Storage.",
+        "oneLine": "Blizzard disabled StarCraft 2 Arcade map publishing after malicious custom maps secretly wrote suspicious files into player local game caches.",
+        "analogy": "Think of it like a public library closing its submission desk because a contributor snuck unwanted files into the local borrowing folder.",
+        "flowSummary": "Attackers upload malicious Arcade maps that automatically stream payloads into player local cache directories. Blizzard triggered an emergency publishing halt and launched cache cleanup to block host file system execution.",
         "flowPhases": [
           {
-            "title": "Establishing the Trusted Boundary",
+            "title": "Loading and Distribution",
             "nodeIds": [
               "n1",
               "n2"
             ],
-            "detail": "The Malicious Host initializes the environment while the Attestation Gate performs initial verification. Although the gate confirms hardware legitimacy, it is blind to runtime filesystem manipulation. This phase relies on the Attestation Gate to provide a sense of security, ignoring the systemic bioavailability of the host's control."
+            "detail": "Attackers upload weaponized map files into the Arcade directory. As players join lobbies, the arcade distribution network automatically streams the map asset payload without prior validation, passing untrusted asset parsing directly to connected client devices."
           },
           {
-            "title": "MPC Core Operational Loop",
+            "title": "Caching and Containment",
             "nodeIds": [
               "n3",
               "n4"
             ],
-            "detail": "The MPC Core manages the Nonce State to ensure secure signatures. Here, the Malicious Host's ability to trigger filesystem rollbacks causes the Nonce State to revert. This breakdown in the Threshold signature schemes mechanism allows for nonce reuse, effectively poisoning the Cryptographic signature logic."
+            "detail": "Streamed files settle into the client cache directory on local disk. Detecting an arbitrary file write risk, game operators activated an emergency publishing lock to sever the content delivery channel and block further map distribution across the network."
           },
           {
-            "title": "Secret Key Exposure",
+            "title": "Sanitization and Sandbox Defense",
             "nodeIds": [
               "n5",
               "n6"
             ],
-            "detail": "Downstream execution relies on the compromised Signer Output to generate signatures. Because the core was misled by stale state, the Key Storage becomes exposed to analysis. This final stage demonstrates how hardware-level protections cannot prevent protocol-level failures caused by external environment manipulation."
+            "detail": "Engineers deploy automated file inspection utilizing binary signature verification to isolate unapproved files. Performing cached blob eviction ensures unverified files are purged before breaking through the payload execution barrier."
           }
         ],
-        "whyCare": "If your distributed system uses hardware enclaves, you might be accidentally broadcasting your private keys through simple file management errors."
+        "whyCare": "Unchecked peer content delivery in popular online games can transform temporary asset caches into local malware drop sites."
       },
       "glossary": [
         {
-          "term": "Threshold signature schemes",
-          "def": "Cryptographic protocols allowing multiple parties to sign data without any individual node possessing the full key.",
+          "term": "map asset payload",
+          "def": "Arbitrary data files or executable code embedded within custom game map archives.",
           "aka": [
-            "tss"
+            "map asset payloads",
+            "malicious payload"
           ]
         },
         {
-          "term": "Trusted Execution Environment",
-          "def": "A hardware-isolated area in a processor that protects code and data from the main operating system.",
+          "term": "arcade distribution network",
+          "def": "The infrastructure delivering player-created game maps dynamically across game lobbies.",
           "aka": [
-            "tee"
+            "arcade network"
           ]
         },
         {
-          "term": "Attestation",
-          "def": "A process where hardware proves its identity and security configuration to a remote party.",
+          "term": "client cache directory",
+          "def": "The local storage folder where temporary downloaded game assets reside on a player's machine.",
           "aka": [
-            "attest"
+            "client cache",
+            "cached files"
           ]
         },
         {
-          "term": "Nonce",
-          "def": "A unique, random, or pseudo-random value used in cryptographic protocols to prevent replay attacks.",
+          "term": "arbitrary file write",
+          "def": "A security vulnerability allowing attackers to save files outside designated sandbox folders.",
           "aka": [
-            "number used once"
+            "arbitrary file writing"
           ]
         },
         {
-          "term": "Multi-party computation",
-          "def": "Technique allowing multiple entities to jointly compute a function while keeping inputs private.",
+          "term": "publishing lock",
+          "def": "An administrative kill switch preventing users from uploading new custom content to a service.",
           "aka": [
-            "mpc"
+            "publishing freeze",
+            "publishing lockouts"
           ]
         },
         {
-          "term": "Systemic bioavailability",
-          "def": "The degree to which a system's internal secrets or resources are accessible or exploitable by external actors.",
+          "term": "memory protection checks",
+          "def": "Runtime security rules restricting process memory access and code execution boundaries.",
           "aka": [
-            "sba"
+            "memory protection check"
           ]
         },
         {
-          "term": "Nonce reuse",
-          "def": "An error where an old, used nonce is repeated, which often leads to total key compromise in signatures.",
+          "term": "payload execution barrier",
+          "def": "Defensive controls that prevent stored data files from being run as executable system code.",
           "aka": [
-            "nonce replay"
+            "execution barrier"
           ]
         },
         {
-          "term": "Filesystem rollback",
-          "def": "The act of returning a storage state to a previous version, erasing recent updates or status changes.",
+          "term": "automated file inspection",
+          "def": "Systemic background scanning of uploaded or cached files to detect unauthorized signatures.",
           "aka": [
-            "snapshot reversion"
+            "automated scanning",
+            "file inspection"
           ]
         },
         {
-          "term": "Heterogeneity",
-          "def": "The diversity of environments, such as different host behaviors or system states, that an algorithm must handle.",
+          "term": "binary signature verification",
+          "def": "Cryptographic checks verifying that executable files originate from a trusted software author.",
           "aka": [
-            "non-uniformity"
+            "digital signatures",
+            "signature verification"
           ]
         },
         {
-          "term": "Signer Output",
-          "def": "The resulting data from a single participant in a multi-party signature protocol.",
+          "term": "client memory sandbox",
+          "def": "An isolated execution environment preventing game code from interacting with operating system files.",
           "aka": [
-            "partial signature"
+            "memory sandbox"
           ]
         },
         {
-          "term": "Key Storage",
-          "def": "The secure memory region within an enclave meant to hold secret cryptographic material.",
+          "term": "untrusted asset parsing",
+          "def": "The process of opening and processing user-generated map files without prior security verification.",
           "aka": [
-            "key enclave"
+            "untrusted asset parser"
           ]
         },
         {
-          "term": "Defense-in-depth",
-          "def": "The strategy of using multiple, overlapping security layers to protect an asset.",
+          "term": "host file system",
+          "def": "The underlying operating system file storage on a user's personal computer.",
           "aka": [
-            "did"
+            "host directory"
           ]
         },
         {
-          "term": "Cryptographic signature logic",
-          "def": "The set of mathematical rules governing how digital signatures are constructed from keys and data.",
+          "term": "cached blob eviction",
+          "def": "The automated removal or purging of unverified binary data files from local disk storage.",
           "aka": [
-            "signing engine"
+            "cache eviction",
+            "blob eviction"
           ]
         },
         {
-          "term": "Nonce State",
-          "def": "A persistent file tracking used secrets; critical for ensuring each nonce is unique.",
+          "term": "peer content delivery",
+          "def": "Systems that distribute user-generated content across client nodes during multiplayer sessions.",
           "aka": [
-            "state tracking file"
+            "content delivery"
+          ]
+        },
+        {
+          "term": "map validation pipeline",
+          "def": "Automated security checks that scan uploaded maps for vulnerabilities before public publishing.",
+          "aka": [
+            "validation pipeline"
           ]
         }
       ],
       "stress": {
-        "label": "What if the host reverts the storage?",
-        "targetNode": "n4",
+        "label": "What if attackers bypass initial map checks?",
+        "targetNode": "n3",
         "path": [
-          "n1",
+          "n2",
+          "n3",
           "n4",
-          "n3"
+          "n5"
         ],
-        "outcome": "exposed",
-        "detail": "The host triggers a rollback on the state file. The computation engine then reuses an expired nonce, revealing the key."
+        "outcome": "contained",
+        "detail": "If a malicious map slips through initial checks and writes cached files, the publishing lock halts further spread while signature scanning purges suspicious binaries from client disks."
       }
     },
     {
       "type": "crux",
-      "title": "Is the TEE really protecting the secret?",
-      "narration": "Ava: So Brian, does this mean hardware enclaves are useless for MPC protocols if the host is malicious?\nBrian: Not useless, just limited. The TEE handles code integrity, but it completely ignores the storage context that the host controls.\nAva: I see, so it's like a locked door that doesn't stop someone from just replacing the entire house behind you.\nBrian: Exactly. You still need to verify your state and bind it to the hardware, or the math doesn't matter.",
+      "title": "Did the suspicious Arcade files execute on computers?",
+      "narration": "Ava: The StarCraft two client successfully downloaded suspicious cached files to local drives, but Blizzard insists no malicious code actually executed on player systems.\nBrian: That distinction is the crucial security story because staging a map asset payload is simple, but achieving arbitrary execution demands a secondary exploit chain.\nAva: So disabling Arcade map publishing buys critical triage time <short pause> while engineers purge suspicious cached files and ban offending user accounts.\nBrian: But unless Blizzard institutes mandatory binary signature verification, attackers using automated fresh accounts will reupload malicious binaries the moment publishing reopens.",
       "i18n": {
-        "zh-CN": "Ava: 所以 Brian，如果主机是恶意的，那硬件隔离对多方计算协议来说是不是就没用了？\nBrian: 倒也不是没用，只是有局限性。可信执行环境能管代码完整性，但完全不管主机控制的存储上下文。\nAva: 我明白了，就像一扇锁住的门，但拦不住别人把身后的整栋房子给换了。\nBrian: 没错。你还是得验证状态并把它和硬件绑定，否则光靠数学本身救不了你。"
+        "zh-CN": "Ava: 《星际争霸二》客户端确实把可疑缓存文件下载到了本地硬盘，但暴雪强调目前没有任何恶意代码被成功执行。\nBrian: 关键细节就在这里，静默释放地图资源载荷虽然容易，但想要真正突破沙箱触发执行，还需要第二条漏洞利用链。\nAva: 所以暂停大厅地图发布买到了关键的排查时间，<short pause> 让工程师能全面清理客户端缓存目录并封禁涉案账号。\nBrian: 但如果暴雪不引入强制的二进制签名验证，攻击者换个新账号就能在发布重启时再次尝试打包投毒。"
       },
       "verdict": {
         "level": "promising",
         "stage": 2,
-        "headline": "Hardware helps, but it won't fix your protocol flaws.",
-        "why": "Hardware isolation protects logic but cannot prevent simple filesystem rollback attacks."
+        "headline": "Real exposure on disk — but no evidence of code execution yet.",
+        "why": "Blizzard confirmed malicious files were written to player cache folders, but ongoing investigations show zero instances of binary execution."
       },
       "maturity": {
         "rungs": [
@@ -337,153 +361,158 @@
           "4 · Active Wild CVE",
           "5 · Patched / Standard"
         ],
-        "activeRung": 2,
-        "evidenceNote": "Expert audit analysis of TEE and MPC integration pitfalls."
+        "activeRung": 3,
+        "evidenceNote": "Blizzard active Arcade publishing shutdown and account ban post."
       },
       "claimCheck": {
-        "claim": "Combining TEEs with MPC guarantees secure computation.",
-        "shown": "Audit documentation highlighting specific replay attack vectors in common TEE-MPC deployments.",
-        "missing": "Standardized, hardened library implementations that account for host-side filesystem manipulation."
+        "claim": "Attacker-created StarCraft 2 Arcade maps planted malicious files on player computers.",
+        "shown": "Blizzard identified suspicious cached files, deleted offending maps, banned associated accounts, and froze Arcade publishing.",
+        "missing": "No evidence confirming that the dropped cached files were successfully launched or executed by the operating system."
       },
       "watch": {
-        "up": "A major library releases a version that cryptographically binds the state file to the TEE identity.",
-        "down": "A real-world exploit emerges using filesystem rollback to extract live threshold keys."
+        "up": "Blizzard launches automated security scanning and cryptographic signatures for custom map uploads.",
+        "down": "Security researchers demonstrate active arbitrary code execution triggered purely by loading an Arcade map."
       },
-      "caveat": "The reliance on host-side filesystem services is a fundamental weakness in most enclave implementations."
+      "caveat": "Even though files did not execute, automated content streaming without pre-publish validation leaves end-user storage exposed to arbitrary file drop risks."
     },
     {
       "type": "advantage",
-      "title": "What this means for you",
-      "narration": "Ava: So what should engineers actually do differently? Just stop using hardware enclaves for everything?\nBrian: No, treat the hardware as an extra layer but design the protocol to survive a lying host.\nAva: So, assume the filesystem is corrupt, and build defenses that check the state before acting.\nBrian: Exactly. You need proof of state, not just proof of hardware, to stop the rollback.",
+      "title": "What this means for software and gaming security",
+      "narration": "Ava: Security leads need to audit how untrusted peer downloads write to local directories before an attacker turns cache folders into staging grounds.\nBrian: Application teams must treat game assets as unverified user input by enforcing memory protection checks and binary signature verification at runtime.\nAva: And platform engineers should isolate client storage <short pause> so background cache sync can never write directly into executable path locations.\nBrian: Skipping asset validation for high speed content delivery is an old habit that always cooks your trust boundary when malicious payloads slip through.",
       "i18n": {
-        "zh-CN": "Ava: 那工程师到底该怎么做呢？直接别用硬件隔离了？\nBrian: 别啊，把硬件当作辅助层，但协议设计得能扛得住恶意主机。\nAva: 明白了，假设文件系统是坏的，在执行前先做校验。\nBrian: 对，要的是状态证明，不仅是硬件证明，这样才能防住回滚。"
+        "zh-CN": "Ava: 安全负责人必须立刻排查所有非信任点对点下载写入本地目录的逻辑，防止恶意载荷把缓存文件夹变成潜伏大本营。\nBrian: 应用开发团队要把所有游戏地图资源当作不可信输入处理，在运行时强制实施内存保护检查和二进制签名验证。\nAva: 架构维护者则要彻底隔离客户端存储空间，<short pause> 保证后台缓存同步绝对无法直接向可执行文件路径写数据。\nBrian: 为了追求极速分发而牺牲资源校验完全是老掉牙的旧习惯，一旦恶意文件偷渡成功，整个信任边界就会瞬间崩塌。"
       },
-      "actionability": "watchlist",
+      "actionability": "protocol",
       "directions": [
         {
           "persona": "01 · CISO & Threat Lead",
           "oldWay": {
-            "headline": "Hardware-only trust",
+            "headline": "Implicit Trust for User Content",
             "steps": [
-              "Enable TEE mode",
-              "Trust hardware attestation",
-              "Audit enclave code"
+              "Allow direct file delivery",
+              "Rely on post-incident bans",
+              "Silo cache auditing"
             ],
-            "friction": "Ignores the host environment risks, creating a false sense of absolute security."
+            "friction": "Attackers continuously generate throwaway accounts to distribute malicious payloads before bans occur."
           },
           "newWay": {
-            "headline": "Defense-in-depth protocols",
+            "headline": "Pre-Publish Validation & Freeze Rules",
             "steps": [
-              "Threat model the host",
-              "Verify state bindings",
-              "Use robust logging"
+              "Mandate pre-flight scanning",
+              "Automate quarantine kill switches",
+              "Enforce identity checks"
             ],
-            "delta": "Ensures security even if the hardware isolation environment is compromised by the host."
+            "delta": "Eliminates unvetted asset dissemination across player networks."
           },
-          "diffExplainer": "Focusing only on the hardware is like locking a safe without checking who holds the building keys. You must verify the state integrity, not just the hardware enclave.",
+          "diffExplainer": "The old approach relies on reactive account bans while malicious files sit on user hard drives. The new protocol halts content delivery instantly and mandates pre-publish validation.",
           "blueprint": {
-            "move": "Demand proof that state files are cryptographically bound to the enclave's unique hardware identity during every transaction.",
-            "metric": "Number of state-bind failures detected.",
-            "guardrail": "Apply when: Using TEEs for MPC · Skip/Watch out when: Relying on generic host storage."
+            "move": "Enforce mandatory automated file inspection for all dynamic user-generated content pipelines prior to global distribution.",
+            "metric": "Zero unverified binary drops per million asset downloads",
+            "guardrail": "Apply when operating dynamic content delivery networks · Skip when assets are strictly static and read-only."
           }
         },
         {
           "persona": "02 · AppSec & Detection",
           "oldWay": {
-            "headline": "Assuming enclave safety",
+            "headline": "Unsanitized Archive Parsing",
             "steps": [
-              "Deploy enclave apps",
-              "Ignore host storage",
-              "Check hardware status"
+              "Unpack maps directly",
+              "Write files to working dir",
+              "Skip signature checks"
             ],
-            "friction": "Misses logical attacks where state reversion happens outside the enclave."
+            "friction": "Arbitrary file write flaws allow attackers to drop payloads outside sandboxed directories."
           },
           "newWay": {
-            "headline": "State-aware monitoring",
+            "headline": "Cryptographic Asset Verification",
             "steps": [
-              "Watch state access",
-              "Alert on file changes",
-              "Log state versioning"
+              "Verify file hashes",
+              "Enforce digital signatures",
+              "Strict sandbox isolation"
             ],
-            "delta": "Increases detection of host-side manipulation of sensitive persistent data files."
+            "delta": "Blocks untrusted binary execution at the application boundary."
           },
-          "diffExplainer": "The enclave is a secure vault, but it has a window to the host's filesystem. Watch that window for signs of tampering.",
+          "diffExplainer": "Parsing complex map formats without cryptographic verification invites arbitrary file writing. Verifying signatures before writing to disk shuts down payload drop vectors.",
           "blueprint": {
-            "move": "Monitor filesystem access logs for unexpected reverts or repeated nonce reads from the state file.",
-            "metric": "Filesystem rollback attempts.",
-            "guardrail": "Apply when: Building MPC nodes · Skip/Watch out when: Using non-persistent state."
+            "move": "Implement strict binary signature verification and file path sanitization for all unpack actions.",
+            "metric": "One hundred percent asset signature coverage",
+            "guardrail": "Apply when applications download and parse third-party binary blobs · Skip for plain-text verified assets."
           }
         },
         {
           "persona": "03 · Infra Maintainer",
           "oldWay": {
-            "headline": "Simplistic backup routines",
+            "headline": "Shared Cache Permissions",
             "steps": [
-              "Back up entire drive",
-              "Restore on failure",
-              "Ignore security state"
+              "Store cache in user root",
+              "Allow write privileges",
+              "Ignore path traversal"
             ],
-            "friction": "Standard backups cause security leaks by rolling back secure state files."
+            "friction": "Cache directories become staging zones for executable payloads."
           },
           "newWay": {
-            "headline": "Secure state management",
+            "headline": "Isolated Cache Sandboxing",
             "steps": [
-              "Exclude state from back",
-              "Verify nonce sequence",
-              "Isolate state drives"
+              "Isolate storage paths",
+              "Set non-executable ACLs",
+              "Automate eviction"
             ],
-            "delta": "Prevents accidental or malicious key exposure caused by routine data restoration."
+            "delta": "Prevents cached files from launching OS-level processes."
           },
-          "diffExplainer": "Backing up the state file as a flat file is dangerous. You are essentially providing a roadmap for the attacker to reuse keys.",
+          "diffExplainer": "Leaving cache directories writable and executable invites arbitrary code execution. Restricting cache folders to non-executable permissions neutralizes dropped payloads.",
           "blueprint": {
-            "move": "Implement versioning checks in the application code so the enclave refuses to load an older state than the current one.",
-            "metric": "Sequence consistency errors.",
-            "guardrail": "Apply when: Managing TEE deployments · Skip/Watch out when: Using basic block backups."
+            "move": "Configure local storage directories with no-exec access control lists and automated integrity sweeps.",
+            "metric": "Zero executable permissions in cache directories",
+            "guardrail": "Apply to all desktop client local storage folders · Skip for dedicated executable bin paths."
           }
         }
       ],
-      "tldr": "Hardware isolation is not a substitute for protocol design; always treat the underlying host filesystem as untrusted."
+      "tldr": "Online platforms streaming user-generated content must enforce automated pre-publish inspection and client-side sandbox controls to prevent asset distribution channels from becoming malware drop vectors."
     }
   ],
   "faq": [
     {
-      "q": "Why is the host system a risk to TEE-based MPC?",
-      "a": "Because the host manages the filesystem, it can revert the environment to a previous state, which causes cryptographic protocols to reuse secret values (nonces) and leak keys."
+      "q": "Why did Blizzard temporarily disable map publishing in StarCraft 2 Arcade?",
+      "a": "Blizzard disabled Arcade map publishing after discovering that specific player-created maps were delivering suspicious cached files to players' computers during map downloads. Suspending publishing stops further propagation while engineers investigate and clean up the Arcade ecosystem."
     },
     {
-      "q": "Is the attestation gate sufficient for security?",
-      "a": "No, attestation only verifies the hardware's initial integrity; it does not protect the system from subsequent host-initiated filesystem manipulation during operation."
+      "q": "Were StarCraft 2 players actually infected with malware or WannaCry?",
+      "a": "Blizzard stated that while suspicious files were written to local game cache directories on a small number of player systems, their ongoing investigation found no evidence that any of these files were executed or run on host machines."
     },
     {
-      "q": "What is the biggest limitation of this approach?",
-      "a": "The current reliance on host-provided storage services means that most TEE implementations are fundamentally vulnerable to state-manipulation attacks."
+      "q": "How did the malicious files end up on players' computers?",
+      "a": "The Arcade content delivery system automatically downloads custom map assets when players join lobbies. Attackers exploited this background sync mechanism to smuggle extraneous cached file payloads alongside legitimate map graphics and scripts."
     },
     {
-      "q": "What is the next milestone for secure MPC on TEEs?",
-      "a": "Industry adoption of protocols that cryptographically bind local state files to the hardware's unique enclave identity."
+      "q": "What security changes are needed to prevent similar game map exploits in the future?",
+      "a": "Platforms delivering user-generated content need automated pre-publish security scanning, mandatory digital signatures for map uploads, strict local path sanitization to prevent arbitrary file writes, and non-executable permissions on client cache directories."
     }
   ],
   "quality": {
-    "score": 97,
-    "scoreBefore": 97,
+    "score": 90,
+    "scoreBefore": 90,
     "revised": false,
     "steps": [],
     "errors": [],
     "warnings": [
-      "map.badge-repeat",
+      "map.phase-detail",
+      "exp.oneLine-grade",
+      "means.guardrail",
       "voice.contractions",
+      "voice.grade",
+      "voice.contractions",
+      "voice.grade",
       "voice.contractions"
     ]
   },
-  "id": "2026-12-26T13-50",
-  "generatedAt": "2026-12-26T13:50:13.314Z",
+  "id": "2026-12-26T14-37",
+  "generatedAt": "2026-12-26T14:37:35.923Z",
   "domain": "cybersecurity",
   "source": {
-    "title": "Don't let TEEs break your MPC — Trail of Bits",
-    "url": "https://blog.trailofbits.com/2026/09/25/dont-let-tees-break-your-mpc/"
+    "title": "StarCraft 2 WannaCry Malware: Map Publishing Disabled — Hacker News",
+    "url": "https://us.forums.blizzard.com/en/sc2/t/map-publishing-disabled/33305"
   },
-  "image": "episodes/cybersecurity/img/dyn-2026-12-26T13-50.jpg",
-  "imageRemote": "https://live.staticflickr.com/2012/2470869719_c61999ce1c_b.jpg",
-  "imageSourceId": "openverse:686d82b0-9d8c-40e3-b288-907c1e8b7eef",
-  "imageAlt": "Openverse (IMG_1774)"
+  "image": "episodes/cybersecurity/img/dyn-2026-12-26T14-37.jpg",
+  "imageRemote": "https://media.sketchfab.com/models/9f0a3283cbca4454bf04c8d43494247a/thumbnails/26c60a0582374fcd9181179381764d11/c39a53f6a5464395b1973251e3918a69.jpeg",
+  "imageSourceId": "openverse:67df1424-eba1-4638-84ad-fa46946e104c",
+  "imageAlt": "Openverse (Razer Mouse)"
 }
