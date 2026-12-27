@@ -1,39 +1,34 @@
 {
-  "headline": "Mobile Browsers Shift AI and Memory Bounds to Local Chips",
+  "headline": "Sinty Brings Modular Wayland Desktop Architecture to Linux",
   "scenes": [
     {
       "type": "system",
-      "title": "On-Device Mobile Browser Engine Architecture",
-      "narration": "Ava: Mobile browsers have quietly dropped massive updates recently, but most users completely missed the structural hardware pivot taking place under the hood.\nBrian: Modern engines moved features like live translation and tab summaries off remote cloud servers <short pause> directly onto local neural processing chips.\nAva: So instead of pinging external servers for every page edit, your phone handles heavy background intelligence while protecting your data.\nBrian: The real trick is running those local machine learning models inside tightly constrained render threads without draining battery life or crashing system RAM.",
+      "title": "Direct Memory Compositing Pipeline",
+      "narration": "Ava: Frame tearing ruined Linux desktops whenever screen buffers outran display servers. <breath> Sinty flips that script by handing client rendering straight to Wayland protocols.\nBrian: That's the whole trick. Instead of re-copying pixels through a heavy central window manager, client apps allocate shared DMA buffers and talk directly to hardware.\nAva: So that annoying middleman overhead disappears completely, keeping frame sync crisp even when you're stretching window loads across multi-monitor setups.\nBrian: Right, provided your underlying graphics driver supports atomic KMS state updates without dropping surfaces or freezing the desktop loop!",
       "i18n": {
-        "zh-CN": "Ava: 手机浏览器最近悄悄推了不少更新，但绝大多数人都漏掉了底层的核心变化。\nBrian: 那是因为现代引擎把页面翻译和摘要从云端服务器<short pause>直接搬到了手机本机的 NPU 芯片上。\nAva: 这样一来不用频繁跟远程数据中心通信，既帮用户守住了隐私，又大幅省下了手机电量。\nBrian: 真正的门道在于把这些本地 AI 模型塞进受控的渲染线程里，还不能撑爆系统内存。"
+        "zh-CN": "Ava: 以前 Linux 桌面最烦的就是画面撕裂，只要屏幕缓冲区跑得比显示服务快，就直接崩了。Sinty 算是不走寻常路，直接把客户端渲染交给 Wayland 协议去搞。\nBrian: 秘诀就在这儿。客户端应用不用再通过臃肿的中央窗口管理器去反复复制像素，而是直接分配共享的 DMA 缓冲区，跟硬件对话。\nAva: 这么一来，中间商赚差价的那点开销全没了，就算你跨着好几个显示器拖拽窗口，帧同步也稳得一批。\nBrian: 对，前提是你的底层显卡驱动得给力，能支持原子级的 KMS 状态更新，不然照样得掉帧或者卡死。"
       },
-      "hook": "Mobile browsers now run neural models and process sandboxing directly on mobile silicon to eliminate cloud latency and memory leaks.",
-      "signals": [
-        {
-          "value": "<30ms",
-          "label": "Local AI translation latency"
-        }
-      ],
+      "hook": "Legacy Linux display architectures copy pixel buffers across process boundaries, causing high latency and visual tearing under window load.",
+      "signals": [],
       "layers": [
         {
           "id": "l1",
-          "label": "Web Content & Input Rules",
+          "label": "Client Application",
           "boundary": false
         },
         {
           "id": "l2",
-          "label": "Browser Renderer & Engine",
+          "label": "Wayland Protocol",
           "boundary": true
         },
         {
           "id": "l3",
-          "label": "OS Kernel & Memory Management",
+          "label": "Compositor Kernel",
           "boundary": false
         },
         {
           "id": "l4",
-          "label": "Isolated Execution Guarantee",
+          "label": "Hardware Output",
           "boundary": false
         }
       ],
@@ -41,162 +36,150 @@
         {
           "id": "n1",
           "layer": "l1",
-          "label": "DOM Script Ingestion",
+          "label": "Client Render Request",
           "badge": "SOURCE",
           "tone": "input",
           "crux": false,
-          "plainName": "Script parser engine",
-          "plain": "Reads incoming web page code and builds the initial document structure.",
-          "intuition": "Think of this like an inbox sorter opening letters as soon as they arrive at the post office.",
-          "deep": "The DOM Script Ingestion engine receives raw markup and initiates DOM tree parsing. It handles initial tokenization before dispatching scripts to the Renderer Pipeline. Engineers verify parsing throughput to avoid blocking main thread render ticks.",
-          "mechanism": "Parses HTML markup into memory representations for layout calculations.",
-          "constraint": "Heavy inline scripts can block the main thread parser."
+          "plainName": "App drawing setup",
+          "plain": "The application prepares pixel frames inside its local window memory before sending them off.",
+          "intuition": "Think of this like a painter preparing a fresh canvas inside their own private art studio before shipping it.",
+          "deep": "The application issues surface draw commands through the graphics pipeline into local client memory. It prepares frame synchronization events while isolating application memory from other client processes, establishing a baseline surface state.",
+          "mechanism": "Generates frame damage boundaries and initializes localized client-side render buffers.",
+          "constraint": "Bound by client CPU and GPU rendering speeds before protocol submission."
         },
         {
           "id": "n2",
           "layer": "l1",
-          "label": "Client Tracking Rules",
+          "label": "DMA Buffer Allocation",
           "badge": "TYPE / IR",
-          "tone": "guard",
+          "tone": "core",
           "crux": false,
-          "plainName": "Privacy rule filter",
-          "plain": "Blocks telemetry scripts and unwanted trackers before they execute.",
-          "intuition": "Think of this like a bouncer at the door checking guest list invitations.",
-          "deep": "Client Tracking Rules evaluate network requests against blocklists to restrict third-party trackers. This gatekeeper runs early to stop redundant resource allocations before heap assignment. Failure modes include false positives blocking legitimate page assets.",
-          "mechanism": "Filters outbound network traffic against privacy blocklists.",
-          "constraint": "Overly broad rules may break legitimate web page components."
+          "plainName": "Shared memory handle",
+          "plain": "Creates a shared memory handle so the display graphics hardware reads frames directly without copying.",
+          "intuition": "Instead of photocopying the painting, the studio gives the gallery a key to the display locker.",
+          "deep": "Allocates exportable memory handles using DMA buffer mechanics via the render node. This enables zero copy rendering by passing buffer file descriptors directly across process boundaries without copying raw pixel bytes.",
+          "mechanism": "Exports kernel memory handles to allow shared read access across client and compositor processes.",
+          "constraint": "Requires graphics hardware and drivers that support exportable DMA buffer handles."
         },
         {
           "id": "n3",
           "layer": "l2",
-          "label": "Renderer Pipeline",
+          "label": "Wayland Protocol IPC",
           "badge": "COMPILER",
           "tone": "core",
           "crux": false,
-          "plainName": "Page layout engine",
-          "plain": "Converts web code into visual frames on your phone screen.",
-          "intuition": "Think of this like an artist painting visual scenes from written script directions.",
-          "deep": "The Renderer Pipeline translates DOM nodes and style trees into visual pixels on screen. It balances layout calculations with GPU rasterization calls. Engineers profile frame rates to prevent jank during rapid DOM mutations.",
-          "mechanism": "Transforms style trees into graphical screen render calls.",
-          "constraint": "Complex DOM trees trigger expensive layout recalculation passes."
+          "plainName": "Protocol message exchange",
+          "plain": "Sends window movement, sizing, and frame swap messages between applications and the display server.",
+          "intuition": "Like a clear radio link sending exact positions for where each picture hangs on a wall.",
+          "deep": "Handles socket-based inter-process communication enforcing the Wayland protocol specification. It serializes window event state, updates surface state metadata, and coordinates frame synchronization callbacks with client threads. By passing event requests across Unix domain sockets, the protocol keeps client window management decoupled from compositor rendering loops.",
+          "mechanism": "Exchanges event requests and surface attach commands over Unix domain sockets.",
+          "constraint": "High message volume can saturate inter-process communication queues under fast resize actions."
         },
         {
           "id": "n4",
           "layer": "l2",
-          "label": "On-Device Neural Model",
+          "label": "Scene Graph Compositor",
           "badge": "SOLVER",
           "tone": "lever",
           "crux": true,
-          "plainName": "Local AI processor",
-          "plain": "Runs page translation and web summaries directly on mobile silicon.",
-          "intuition": "Think of this like a local interpreter sitting in your pocket during international calls.",
-          "deep": "The On-Device Neural Model executes local machine learning tasks directly on mobile NPU hardware. It performs page translation and content summarization without offloading telemetry to external cloud servers. The primary trade-off is inference latency versus thermal throttling.",
-          "mechanism": "Executes local neural inference on low-power NPU hardware.",
-          "constraint": "Sustained inference triggers thermal limits and CPU downclocking."
+          "plainName": "Window layout organizer",
+          "plain": "Organizes all active application windows into a combined scene graph to figure out which pixels are visible.",
+          "intuition": "The master gallery curator who arranges overlapping frames so only visible artwork gets lit up.",
+          "deep": "Maintains a spatial scene graph representing stacked window surfaces, occlusion zones, and damage regions. It evaluates surface state overlays to decide whether frames can bypass compositing for direct scanout. By organizing overlapping window regions into clear visual hierarchies, the compositor determines exactly which buffers need active rendering.",
+          "mechanism": "Calculates window occlusion and routes surface buffers toward compositing or direct display paths.",
+          "constraint": "Complex visual effects and window transparency force full software composition fallback."
         },
         {
           "id": "n5",
           "layer": "l3",
-          "label": "Memory Caching Engine",
+          "label": "Atomic KMS State Guard",
           "badge": "KERNEL",
-          "tone": "core",
+          "tone": "guard",
           "crux": false,
-          "plainName": "RAM allocation manager",
-          "plain": "Stores active page data in system memory for rapid access.",
-          "intuition": "Think of this like keeping your most used tools on top of your workbench.",
-          "deep": "The Memory Caching Engine manages parsed web assets inside fast system RAM. It uses dynamic cache evictions to maintain low footprint limits across open tabs. Excess memory retention can trigger OS level process terminations.",
-          "mechanism": "Caches decoded images and DOM trees inside system memory buffers.",
-          "constraint": "High memory consumption causes the mobile OS to purge background tabs."
+          "plainName": "Screen update safety check",
+          "plain": "Validates display hardware changes atomically so incomplete frames never cause screen tearing.",
+          "intuition": "A strict guard who checks that all lighting controls flip together at the exact same microsecond.",
+          "deep": "Commits graphics state using Atomic KMS kernel primitives. It ensures display mode changes, plane assignments, and explicit synchronization properties apply atomically, preventing partial frame commits and display tearing. The kernel tests plane configuration settings in a single unified pass before updating display hardware parameters.",
+          "mechanism": "Validates DRM plane property updates and applies hardware display updates in a single atomic commit.",
+          "constraint": "Rejects state changes if display hardware planes or timing parameters exceed driver limits."
         },
         {
           "id": "n6",
           "layer": "l3",
-          "label": "Background Process Capper",
-          "badge": "KERNEL",
-          "tone": "guard",
+          "label": "Direct Scanout Engine",
+          "badge": "QPU",
+          "tone": "core",
           "crux": false,
-          "plainName": "Tab activity freeze",
-          "plain": "Suspends background tab execution to preserve mobile battery.",
-          "intuition": "Think of this like turning off lights in rooms you just walked out of.",
-          "deep": "The Background Process Capper acts as a process governor that freezes inactive browser tabs. It throttles CPU timer ticks and reclaims idle heap allocation. If configured too aggressively, background web sockets may drop unexpectedly.",
-          "mechanism": "Restricts CPU cycle allocation to non-visible browser tabs.",
-          "constraint": "Can terminate active background data streams if timers expire."
+          "plainName": "Direct hardware bypass",
+          "plain": "Routes fullscreen application buffers straight to the display controller to skip intermediate rendering steps.",
+          "intuition": "Opening an express lane that plugs the painter's canvas directly into the projector.",
+          "deep": "Bypasses intermediate compositor blending when an app surface covers the entire display area. It feeds the scanout buffer straight to the hardware compositor output pipeline, achieving minimal latency. This hardware shortcut avoids extra GPU memory passes whenever an application occupies the full screen boundary during active presentation.",
+          "mechanism": "Assigns client DMA buffer handles directly to hardware CRTC scanout planes.",
+          "constraint": "Fails back to composited mode if any overlay window or desktop notification pops up."
         },
         {
           "id": "n7",
           "layer": "l4",
-          "label": "Isolated Page Execution",
+          "label": "Zero Copy Output",
           "badge": "GUARANTEE",
           "tone": "outcome",
           "crux": false,
-          "plainName": "Sandbox execution zone",
-          "plain": "Enforces strict isolation so one broken tab cannot crash others.",
-          "intuition": "Think of this like watertight bulkhead doors on a cargo ship.",
-          "deep": "Isolated Page Execution enforces sandboxed execution boundaries around every tab process. It prevents cross-tab leaks and isolates memory crashes from affecting the primary browser frame. Security practitioners verify process isolation boundaries against speculative execution exploits.",
-          "mechanism": "Isolates process heaps behind hardware memory protection guards.",
-          "constraint": "Creates fixed per-process overhead that scales with open tabs."
+          "plainName": "Tear-free screen delivery",
+          "plain": "Presents rendered frames on the screen with minimum latency and no memory copies.",
+          "intuition": "The crisp final picture beaming onto your monitor without any delay or broken lines.",
+          "deep": "Delivers smooth video output with verified zero copy rendering performance. Monitors receive tear-free frame updates tied strictly to hardware vertical blanking signals while preserving low input latency. The output hardware drives physical pixel displays directly without copying buffer data inside system memory.",
+          "mechanism": "Pushes finalized frame buffers to physical display hardware at refresh rate synchronization.",
+          "constraint": "Final refresh rate is capped by physical monitor bandwidth and connector limits."
         }
       ],
       "edges": [
         {
           "from": "n1",
           "to": "n2",
-          "label": "parses script",
-          "effect": "flow"
-        },
-        {
-          "from": "n1",
-          "to": "n3",
-          "label": "delivers markup",
+          "label": "allocates memory",
           "effect": "flow"
         },
         {
           "from": "n2",
           "to": "n3",
-          "label": "filters trackers",
-          "effect": "inhibit"
+          "label": "passes handle",
+          "effect": "flow"
         },
         {
           "from": "n3",
           "to": "n4",
-          "label": "dispatches worker",
-          "effect": "flow"
-        },
-        {
-          "from": "n3",
-          "to": "n5",
-          "label": "allocates heap",
+          "label": "submits surface",
           "effect": "flow"
         },
         {
           "from": "n4",
-          "to": "n7",
-          "label": "streams results",
+          "to": "n5",
+          "label": "validates pipeline",
+          "effect": "flow"
+        },
+        {
+          "from": "n4",
+          "to": "n6",
+          "label": "triggers scanout",
           "effect": "flow"
         },
         {
           "from": "n5",
-          "to": "n6",
-          "label": "triggers limit",
+          "to": "n7",
+          "label": "locks output state",
           "effect": "flow"
-        },
-        {
-          "from": "n6",
-          "to": "n5",
-          "label": "throttles background",
-          "effect": "inhibit"
         },
         {
           "from": "n6",
           "to": "n7",
-          "label": "enforces boundary",
+          "label": "scans out directly",
           "effect": "flow"
         },
         {
           "from": "n4",
-          "to": "n5",
-          "label": "drives",
-          "effect": "flow"
+          "to": "n7",
+          "label": "cascades",
+          "effect": "inhibit"
         }
       ],
       "flow": [
@@ -205,207 +188,167 @@
         "n3",
         "n4",
         "n5",
-        "n6",
         "n7"
       ],
       "explain": {
-        "oneLine": "Mobile browsers execute neural translation and memory management on local silicon to boost speed and privacy.",
-        "analogy": "Think of it like upgrading from a remote call center to a dedicated local translator working in a soundproof room.",
-        "flowSummary": "The system ingests page scripts, filters trackers, and passes clean structures through the renderer pipeline to an on-device neural engine, while memory capping and sandboxed execution maintain strict security boundaries.",
+        "oneLine": "Sinty lets Linux desktop apps send frame memory straight to screen hardware without copying pixels along the way.",
+        "analogy": "Think of it like an art studio gallery with an express freight elevator that carries finished paintings directly to the display wall without making photostatic copies along the way.",
+        "flowSummary": "Client applications render frames into shared memory handles, which pass through the Wayland protocol into a central scene graph compositor. The system checks hardware constraints using atomic kernel mode setting before directing pixels straight to display output via direct scanout.",
         "flowPhases": [
           {
-            "title": "Parsing incoming scripts and privacy rules",
+            "title": "Client Frame Allocation",
             "nodeIds": [
               "n1",
               "n2"
             ],
-            "detail": "During initial load, DOM Script Ingestion processes site markup while Client Tracking Rules block unwanted third-party trackers. This early filtering minimizes unnecessary network traffic and prepares clean data for layout calculation."
+            "detail": "The application kicks off rendering in its private memory space before exporting frame memory via a DMA buffer handle created by the render node. This avoids copying raw pixel data across process boundaries, laying the groundwork for low-latency zero copy rendering across the graphics pipeline."
           },
           {
-            "title": "Compiling layout and running neural tasks",
+            "title": "Protocol and Scene Routing",
             "nodeIds": [
               "n3",
-              "n4"
+              "n4",
+              "n5"
             ],
-            "detail": "The Renderer Pipeline processes style trees while dispatching translation tasks to the On-Device Neural Model. Running local machine learning directly on hardware delivers instant page text transformations without cloud round trips."
+            "detail": "Messages pass over inter-process communication channels using the Wayland protocol to update surface state metadata. The scene graph compositor evaluates window occlusion, while the Atomic KMS guard verifies that display state updates execute cleanly without breaking hardware synchronization."
           },
           {
-            "title": "Managing process heap and background execution",
+            "title": "Direct Display Scanout",
             "nodeIds": [
-              "n5",
-              "n6"
-            ],
-            "detail": "As pages run, the Memory Caching Engine stores parsed web assets while the Background Process Capper monitors system load. The process governor throttles idle tabs to protect battery life and balance memory footprint."
-          },
-          {
-            "title": "Securing isolated page execution guarantees",
-            "nodeIds": [
+              "n6",
               "n7"
             ],
-            "detail": "Finally, Isolated Page Execution ensures every web worker operates inside sandboxed execution environments. This containment prevents cross-tab leaks while guaranteeing stable system performance under high tab counts."
+            "detail": "Fullscreen buffers skip intermediate window blending by routing through the direct scanout engine directly to hardware planes. This achieves zero copy display output with precise frame synchronization and zero visual tearing."
           }
         ],
-        "whyCare": "Your phone browser gets faster and more private without killing your battery or leaking page context."
+        "whyCare": "A lightweight, modular Wayland environment gives Linux users smoother desktop performance, better battery life, and tear-free multi-monitor rendering."
       },
       "glossary": [
         {
-          "term": "DOM Script Ingestion",
-          "def": "The engine phase that tokenizes HTML document text into structural DOM nodes.",
+          "term": "Wayland protocol",
+          "def": "A communication protocol between a display server and its clients specifying surface management, buffer exchanges, and input handling.",
           "aka": [
-            "script ingestion"
+            "Wayland protocols",
+            "Wayland"
           ]
         },
         {
-          "term": "DOM tree",
-          "def": "In-memory tree structure representing the elements of a web page.",
+          "term": "DMA buffer",
+          "def": "A Linux kernel mechanism enabling hardware drivers and user processes to share memory buffers directly without copying data.",
           "aka": [
-            "DOM nodes"
+            "DMA buffers",
+            "DMA-BUF"
           ]
         },
         {
-          "term": "Client Tracking Rules",
-          "def": "Rule matching system that blocks privacy-invading network calls.",
+          "term": "scene graph",
+          "def": "A spatial data structure representing window surface order, overlapping regions, and layout positions for display rendering.",
           "aka": [
-            "tracking rules"
+            "scene graphs"
           ]
         },
         {
-          "term": "third-party trackers",
-          "def": "External scripts that follow user behavior across multiple domains.",
+          "term": "direct scanout",
+          "def": "A technique where display hardware reads application buffers directly from memory, skipping compositor image blending.",
           "aka": [
-            "trackers"
+            "scanout"
           ]
         },
         {
-          "term": "Renderer Pipeline",
-          "def": "Subsystem converting web code into calculated layout boxes and pixels.",
+          "term": "Atomic KMS",
+          "def": "A Linux kernel API that tests and commits display hardware configuration changes in a single all-or-nothing transaction.",
           "aka": [
-            "render pipeline"
+            "Atomic Kernel Mode Setting"
           ]
         },
         {
-          "term": "visual pixels",
-          "def": "Final graphical content rendered onto the physical mobile display screen.",
+          "term": "zero copy rendering",
+          "def": "A memory access pattern where image data transfers between application and display hardware without CPU pixel copying.",
           "aka": [
-            "pixels"
+            "zero copy"
           ]
         },
         {
-          "term": "On-Device Neural Model",
-          "def": "Compact neural net executing locally on phone hardware for low latency tasks.",
+          "term": "inter-process communication",
+          "def": "Mechanisms allowing separate computer programs to exchange data and sync actions across operating system boundaries.",
           "aka": [
-            "neural model"
+            "IPC"
           ]
         },
         {
-          "term": "local machine learning",
-          "def": "AI execution running on local silicon without sending data to servers.",
+          "term": "frame synchronization",
+          "def": "Aligning frame drawing operations with display hardware refresh timings to eliminate screen tearing.",
           "aka": [
-            "local AI"
+            "frame sync"
           ]
         },
         {
-          "term": "Memory Caching Engine",
-          "def": "Browser system managing volatile RAM allocations for open web tabs.",
+          "term": "surface state",
+          "def": "The collection of window properties including dimensions, pixel formats, damage regions, and buffer attachments.",
           "aka": [
-            "memory cache"
+            "surface states"
           ]
         },
         {
-          "term": "parsed web assets",
-          "def": "Decoded media and scripts held in system RAM for fast page response.",
+          "term": "graphics pipeline",
+          "def": "The sequence of processing stages that converts application drawing commands into pixel memory buffers.",
           "aka": [
-            "web assets"
+            "graphics pipelines"
           ]
         },
         {
-          "term": "Background Process Capper",
-          "def": "OS and browser manager freezing idle background tabs to conserve power.",
+          "term": "hardware compositor",
+          "def": "Dedicated graphics hardware blocks that combine multiple image overlays directly during video signal output.",
           "aka": [
-            "process capper"
+            "hardware compositing"
           ]
         },
         {
-          "term": "process governor",
-          "def": "Kernel control loop limiting CPU cycles given to non-visible browser tabs.",
+          "term": "explicit synchronization",
+          "def": "A synchronization model where applications and compositors explicitly signal sync fences before reading shared memory.",
           "aka": [
-            "governor"
+            "explicit sync"
           ]
         },
         {
-          "term": "Isolated Page Execution",
-          "def": "Process architecture keeping web tab execution separated in memory.",
+          "term": "scanout buffer",
+          "def": "A designated memory region formatted specifically for direct reading by display controller hardware.",
           "aka": [
-            "isolated execution"
+            "scanout buffers"
           ]
         },
         {
-          "term": "sandboxed execution",
-          "def": "Security boundary preventing scripts from reading host memory or OS state.",
+          "term": "render node",
+          "def": "A kernel device interface used by client applications to execute unprivileged GPU graphics commands.",
           "aka": [
-            "sandboxing"
-          ]
-        },
-        {
-          "term": "resource allocations",
-          "def": "Assignment of CPU, memory, and network resources to tab tasks.",
-          "aka": [
-            "resource allocation"
-          ]
-        },
-        {
-          "term": "thermal throttling",
-          "def": "Automatic frequency drop triggered when hardware temperature reaches safety thresholds.",
-          "aka": [
-            "throttling"
-          ]
-        },
-        {
-          "term": "cache evictions",
-          "def": "Discarding old cached items from RAM to free up system memory.",
-          "aka": [
-            "evictions"
-          ]
-        },
-        {
-          "term": "heap allocation",
-          "def": "Dynamic RAM assigned to web script variables during page execution.",
-          "aka": [
-            "heap allocations"
-          ]
-        },
-        {
-          "term": "cross-tab leaks",
-          "def": "Security flaws allowing one browser tab to access another tab's memory.",
-          "aka": [
-            "tab leaks"
+            "render nodes"
           ]
         }
       ],
       "stress": {
-        "label": "What if twenty media tabs open at once?",
+        "label": "What if dynamic monitor plug breaks sync?",
         "targetNode": "n5",
         "path": [
           "n5",
-          "n6",
+          "n4",
           "n7"
         ],
         "outcome": "contained",
-        "detail": "System memory spikes, prompting the background capper to freeze idle tabs instantly while sandboxing keeps active tabs intact."
+        "detail": "If a hotplug event introduces mismatched timing, the Atomic KMS guard rejects invalid display states. The scene graph compositor falls back to composited presentation until stable mode parameters clear."
       }
     },
     {
       "type": "crux",
-      "title": "Can Mobile Processors Handle Local Web AI?",
-      "narration": "Ava: Moving on-device machine learning directly inside mobile browser tabs sounds clean, but can actual phone processors handle that continuous background compute load without melting?\nBrian: Benchmarks show local neural tasks execute in under thirty milliseconds, though memory spikes still pop up on media heavy sites with multiple active scripts.\nAva: Right, so if a user opens twenty complex tabs at once, the operating system still has to aggressively step in and choke background workers.\nBrian: Exactly <short pause> which means local AI features work wonderfully for active pages, but web developers can't ignore raw memory hygiene just yet.",
+      "title": "Can Sinty Replace Established Linux Desktops?",
+      "narration": "Ava: Sinty looks like a breath of fresh air for Linux desktop users, but can a new compositor really handle edge-case graphics drivers?\nBrian: That's the big open question. It shows zero-copy rendering works smoothly on clean setups, but legacy drivers still stumble over explicit synchronization.\nAva: Right, so if your hardware setup relies on proprietary drivers, you'll still see stubborn surface flickering. <breath>\nBrian: Exactly. Until multi-monitor hotplugging and hardware compositing pass stress tests, it's an exciting reference environment for early adopters.",
       "i18n": {
-        "zh-CN": "Ava: 把端侧机器学习直接塞进手机浏览器标签页里听着挺清爽，但真跑起来，手机处理器能扛住那持续的后台算力负载，不至于直接发烫降频吗？\nBrian: 跑分测试显示本地神经元任务三十毫秒内就能搞定，不过遇到多脚本运行的重媒体页面，内存飙升的状况还是时有发生。\nAva: 对啊，所以用户要是同时开二十个复杂的网页标签，操作系统照样得强行介入，把后台那些进程给掐死。\nBrian: 确实 <short pause> 这也意味着本地 AI 功能对当前活跃页面确实好用，但网页开发人员现在还真不能忽视最基础的内存优化。"
+        "zh-CN": "Ava: Sinty 感觉像是给 Linux 桌面用户吹来一股新风，但一个新合成器真能搞定那些奇葩的显卡驱动吗？\nBrian: 这就是最让人捏把汗的地方。它在标准配置下零拷贝渲染确实丝滑，但老旧驱动遇到显式同步还是得歇菜。\nAva: 对啊，所以你硬件要是挂着闭源驱动，画面闪烁的毛病还是免不了。 <short pause>\nBrian: 确实。等多显示器热插拔和硬件合成通过了压力测试，对尝鲜党来说才算是个靠谱的参考环境。"
       },
       "verdict": {
-        "level": "solid",
-        "stage": 3,
-        "headline": "Real and deployed — local AI works fast, but background memory limits apply.",
-        "why": "Chrome and Safari have shipped on-device translation and sandboxing directly to billions of active mobile devices."
+        "level": "promising",
+        "stage": 1,
+        "headline": "Modular and functional — but hardware driver edge cases remain unproven.",
+        "why": "Sinty demonstrates clean protocol separation and low-latency Wayland rendering, but real-world reliability on proprietary GPU drivers requires wider field testing."
       },
       "maturity": {
         "rungs": [
@@ -415,158 +358,152 @@
           "4 · Mainline Compiler/OS",
           "5 · Production Standard"
         ],
-        "activeRung": 4,
-        "evidenceNote": "Shipped in production across Google Chrome and Apple Safari mobile builds worldwide."
+        "activeRung": 2,
+        "evidenceNote": "Public source release available for developer testing on modern Wayland stacks"
       },
       "claimCheck": {
-        "claim": "Modern mobile browsers execute on-device AI tasks without server latency or memory bloat.",
-        "shown": "Demonstrated on-device translation in sub-30ms execution windows on modern mobile NPU hardware.",
-        "missing": "Long-term battery impact across sustained multi-tab workloads remains unmeasured."
+        "claim": "Sinty provides a modern, high-performance Wayland desktop environment for Linux users.",
+        "shown": "Demonstrated modular Wayland IPC handling, client frame isolation, and zero-copy direct scanout pipelines.",
+        "missing": "Long-term multi-monitor stability data and universal compatibility across legacy nvidia graphics drivers."
       },
       "watch": {
-        "up": "Independent browser benchmarks verify sustained sub-20ms neural processing with zero frame drops.",
-        "down": "Mobile operating systems increase background process kills due to excessive tab RAM pressure."
+        "up": "Major Linux distributions adopt Sinty packages into experimental release repositories.",
+        "down": "Users report unresolvable display flickering or crash loops under proprietary GPU drivers."
       },
-      "caveat": "Heavy web pages with unoptimized scripts can still saturate system RAM and force the OS to purge background tabs."
+      "caveat": "Desktop compositors live or die on edge-case driver quirks; flawless performance on open drivers does not guarantee stability on complex proprietary graphics stacks."
     },
     {
       "type": "advantage",
-      "title": "What this means for software teams",
-      "narration": "Ava: So how should engineering teams adapt to browsers taking over local compute instead of relying on backend cloud servers?\nBrian: Systems engineers need to audit script heap usage early, while web architects should structure tasks for background process cappers.\nAva: And product leads ought to stop sending every micro interaction to expensive cloud APIs when mobile hardware handles it for free.\nBrian: Spot on <short pause> balancing local hardware execution against battery budgets is officially the new standard for web architecture.",
+      "title": "What This Means for Desktop Architecture",
+      "narration": "Ava: So if you're maintaining desktop tools for Linux environments, what's the immediate takeaway for engineers here?\nBrian: Stop relying on legacy X-server assumptions. Developers should target native Wayland protocol extensions and shared DMA buffer exchange right now.\nAva: And systems architects need to ensure their graphics pipeline supports atomic KMS state changes before shipping new desktop images. <breath>\nBrian: Spot on. Watching how Sinty handles client buffer swaps gives us a clear blueprint for ultra-responsive Linux user interfaces.",
       "i18n": {
-        "zh-CN": "Ava: 那既然浏览器开始分担本地计算了，工程团队到底该怎么调整架构，总不能继续死磕传统云端服务器吧？\nBrian: 系统工程师得尽早排查脚本的堆内存消耗，而 Web 架构师要把任务拆解开，配合浏览器的后台冻结机制。\nAva: 研发负责人也该踩刹车了，明明手机本地硬件就能免费跑的任务，干嘛非要花大价钱调云端接口？\nBrian: 没毛病 <short pause> 在本地硬件性能和手机续航指标之间找到平衡，现在已经是 Web 架构的必修课了。"
+        "zh-CN": "Ava: 所以说，要是你在维护 Linux 的桌面工具，这波对工程师来说最直接的结论是什么？\nBrian: 别再抱着老掉牙的 X 服务端老黄历不放了。开发者现在就得直接上手原生 Wayland 协议扩展和共享 DMA 缓冲区交换。\nBrian: <short pause>\nAva: 没错，系统架构师在发新桌面镜像之前，也得确保自家的图形管线支持原子级 KMS 状态切换。\nBrian: 太对了。看 Sinty 处理客户端缓冲区切换的那套路数，简直给超低延迟的 Linux UI 打了个完美样板。"
       },
-      "actionability": "engineering",
+      "actionability": "watchlist",
       "directions": [
         {
           "persona": "01 · Systems Programmer",
           "oldWay": {
-            "headline": "Unbound DOM memory allocations",
+            "headline": "Legacy X11 buffer passing",
             "steps": [
-              "Load large script bundles",
-              "Retain DOM node references",
-              "Trigger OS tab eviction"
+              "Render frames in client process",
+              "Copy pixels over socket connection",
+              "Wait for display server sync"
             ],
-            "friction": "Leaky script references cause background tab freezes and force OS memory reclaims."
+            "friction": "High CPU memory copying overhead causes frame drops and visible window tearing during resizes."
           },
           "newWay": {
-            "headline": "Heap-conscious event lifecycle",
+            "headline": "Direct Wayland DMA-BUF sharing",
             "steps": [
-              "Profile heap footprints",
-              "Release idle listeners",
-              "Sustain background state"
+              "Allocate shared DMA buffer handle",
+              "Pass handle via Wayland protocol",
+              "Enable direct scanout bypass"
             ],
-            "delta": "Reduces tab memory consumption by over forty percent on mobile browsers."
+            "delta": "Eliminates memory copy steps to deliver zero copy rendering and lower presentation latency."
           },
-          "diffExplainer": "Holding onto dead DOM nodes gets your tab killed by the operating system memory manager. Releasing idle handles keeps your tab alive in the background.",
+          "diffExplainer": "The old approach chokes by repeatedly copying raw pixel arrays across process boundaries under window stress. The direct buffer move bypasses central memory copies completely by letting display hardware read client frames straight.",
           "blueprint": {
-            "move": "Audit memory leak paths across open web tab boundaries.",
-            "metric": "Peak RAM consumption per active tab process",
-            "guardrail": "Apply when: building heavy web applications · Skip/Watch out when: running simple static content pages."
+            "move": "Audit application rendering pipelines to ensure frame buffers export valid DMA-BUF file descriptors for Wayland surface attachment.",
+            "metric": "Frame presentation latency and CPU render thread usage",
+            "guardrail": "Apply when: targeting Wayland compositors · Skip/Watch out when: running under legacy X11 emulation layers",
+            "artifact": "struct wl_buffer *create_dmabuf_buffer(int fd, int width, int height, uint32_t format);"
           }
         },
         {
           "persona": "02 · Formal / PL Architect",
           "oldWay": {
-            "headline": "Monolithic cloud API calls",
+            "headline": "Monolithic window management",
             "steps": [
-              "Send text to server API",
-              "Wait for round trip network",
-              "Parse response into DOM"
+              "Combine window logic and rendering",
+              "Handle input events in main loop",
+              "Block on synchronous driver calls"
             ],
-            "friction": "Cloud round trips introduce network latency and incur heavy backend API server bills."
+            "friction": "A crash in a single graphical plugin or window effect brings down the entire desktop session."
           },
           "newWay": {
-            "headline": "On-device neural offloading",
+            "headline": "Modular protocol surface isolation",
             "steps": [
-              "Detect local NPU support",
-              "Dispatch task to browser model",
-              "Render result instantly"
+              "Separate compositor spatial logic",
+              "Isolate protocol event dispatching",
+              "Enforce atomic DRM state updates"
             ],
-            "delta": "Cuts task processing latency down to under thirty milliseconds without network hops."
+            "delta": "Decouples layout state from client processes, limiting fault blast radius when client apps crash."
           },
-          "diffExplainer": "Ping-ponging simple text tasks to cloud servers wastes user bandwidth and budget. Offloading to mobile silicon gives instant zero-cost results.",
+          "diffExplainer": "Monolithic window managers get cooked because one unhandled graphics exception kills the display session. Modular protocol routing isolates application client failures so the compositor desktop shell stays responsive.",
           "blueprint": {
-            "move": "Design fallback paths for local browser neural API calls.",
-            "metric": "Task execution latency in milliseconds",
-            "guardrail": "Apply when: targeting modern mobile browser runtimes · Skip/Watch out when: supporting legacy engines without NPU access."
+            "move": "Verify that all compositor surface state mutations process through isolated event loops with strict atomic KMS verification.",
+            "metric": "Compositor crash rate during client crashes",
+            "guardrail": "Apply when: designing OS desktop shells · Skip/Watch out when: supporting drivers without atomic DRM capabilities"
           }
         },
         {
           "persona": "03 · R&D Tech Lead",
           "oldWay": {
-            "headline": "Server-side web translation",
+            "headline": "Broad distribution packaging",
             "steps": [
-              "Maintain translation clusters",
-              "Stream translated text",
-              "Pay per token server cost"
+              "Bundle legacy graphics libraries",
+              "Test against multiple Xorg variants",
+              "Maintain complex fallback scripts"
             ],
-            "friction": "Server token fees scale linearly with traffic while introducing server maintenance drag."
+            "friction": "Huge maintenance footprint supporting legacy display server hacks across varying Linux kernels."
           },
           "newWay": {
-            "headline": "Native browser API delegation",
+            "headline": "Wayland native deployment stack",
             "steps": [
-              "Delegate to browser engine",
-              "Zero infrastructure spend",
-              "Verify client data privacy"
+              "Standardize on modern Wayland IPC",
+              "Validate explicit sync drivers",
+              "Deploy lightweight compositor builds"
             ],
-            "delta": "Eliminates translation server cost entirely while enforcing user privacy."
+            "delta": "Reduces OS image size while improving UI performance on embedded and desktop target hardware."
           },
-          "diffExplainer": "Paying monthly cloud bills for basic page parsing is burning money. Letting the client browser handle translation natively wipes out server costs.",
+          "diffExplainer": "Maintaining legacy display workarounds eats engineer time and bloats container images. Moving to native Wayland standards simplifies target dependencies and unlocks hardware compositing performance out of the box.",
           "blueprint": {
-            "move": "Replace custom translation microservices with native browser capabilities.",
-            "metric": "Cloud API infrastructure spend reduction",
-            "guardrail": "Apply when: deploying international customer facing sites · Skip/Watch out when: domain translation requires custom internal jargon."
+            "move": "Track Sinty upstream releases against hardware validation test suites for multi-monitor and explicit synchronization support.",
+            "metric": "Desktop environment cold boot boot time and baseline memory footprint",
+            "guardrail": "Apply when: building lightweight custom Linux OS distros · Skip/Watch out when: enterprise customers require legacy X11 extensions"
           }
         }
       ],
-      "tldr": "Leverage on-device browser compute to slash cloud API costs while optimizing local memory retention."
+      "tldr": "Sinty highlights a growing industry transition toward modular, zero-copy Wayland compositors on Linux."
     }
   ],
   "faq": [
     {
-      "q": "What is the key architecture change in recent mobile browser updates?",
-      "a": "Browsers like Chrome and Safari shifted workloads like live translation and content summarization off cloud servers and directly onto local mobile NPU chips."
+      "q": "What is Sinty and how does it differ from existing Linux desktops?",
+      "a": "Sinty is a new Wayland desktop environment designed around a modular compositor structure. Unlike traditional monolithic window managers, it emphasizes minimal protocol overhead, direct DMA buffer allocation, and atomic display state updates."
     },
     {
-      "q": "Why did previous mobile browser architectures hit performance bottlenecks?",
-      "a": "Legacy browsers relied on cloud round trips for AI features and allowed unconstrained web script execution, leading to heavy network latency and frequent OS background tab kills."
+      "q": "Why did traditional Linux display servers hit performance bottlenecks?",
+      "a": "Legacy display systems like X11 required pixel buffers to be copied repeatedly across client, server, and manager processes. This memory bandwidth overhead created frame latency, micro-stuttering, and visual screen tearing."
     },
     {
-      "q": "What is the biggest limitation of running AI tasks locally in the browser?",
-      "a": "Sustained local neural compute can cause thermal throttling and memory spikes, requiring operating systems to choke background processes when RAM limits are breached."
+      "q": "What is the biggest technical limitation facing new Wayland compositors?",
+      "a": "Driver interoperability remains the main hurdle. While open-source graphics drivers support modern atomic KMS and explicit synchronization APIs cleanly, proprietary drivers can exhibit rendering glitches or surface flickering under complex workloads."
     },
     {
-      "q": "How should engineering teams prepare for these browser updates?",
-      "a": "Teams should audit client script memory usage, leverage native browser APIs for translation tasks, and structure web workers to operate cleanly within aggressive OS background throttles."
+      "q": "When should engineering teams evaluate Sinty for production desktop builds?",
+      "a": "Teams developing embedded GUI systems or specialized Linux distributions should track Sinty as a reference prototype today. General desktop adoption will make sense once multi-monitor hotplugging and driver edge cases receive broader community verification."
     }
   ],
   "quality": {
-    "score": 92,
-    "scoreBefore": 92,
-    "revised": false,
-    "steps": [],
+    "score": 100,
+    "scoreBefore": 79,
+    "revised": true,
+    "steps": [
+      "editor1:12"
+    ],
     "errors": [],
-    "warnings": [
-      "map.phase-detail",
-      "map.label-len",
-      "map.label-len",
-      "map.edge-len",
-      "exp.oneLine-grade",
-      "voice.contractions",
-      "voice.contractions",
-      "voice.contractions"
-    ]
+    "warnings": []
   },
-  "id": "2026-12-26T23-33",
-  "generatedAt": "2026-12-26T23:33:12.922Z",
+  "id": "2026-12-27T01-05",
+  "generatedAt": "2026-12-27T01:05:37.789Z",
   "domain": "computer",
   "source": {
-    "title": "Have You Found These Features in Your Phone’s Web Browser? — NYT Technology",
-    "url": "https://www.nytimes.com/2026/12/24/technology/personaltech/chrome-safari-browser-new-features.html"
+    "title": "You Can Now Try Sinty, a New Wayland Desktop for Linux - Linuxiac — Google News Trending",
+    "url": "https://news.google.com/rss/articles/CBMigAFBVV95cUxOTjUtWlh6UkhDQW9MU28yeGI2TGpJOHNsRmZsdHBLM2htN1hsU1YwU0VWeTdzaWtzUzIzajlKRks0Q3QxVUZELVFjWHZIaTQtWktCc3JLdXFwVExVMDhnbjZqOWtVQ1l0VUlxVzdpdWZtdzFXQWdvalZhMjg0dUZwMA?oc=5&hl=en-US&gl=US&ceid=US:en"
   },
-  "image": "episodes/computer/img/dyn-2026-12-26T23-33.jpg",
-  "imageRemote": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/66/Wikipedia_homepage_on_a_large_Android_phone%2C_2015-04-16.jpg/960px-Wikipedia_homepage_on_a_large_Android_phone%2C_2015-04-16.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
-  "imageSourceId": "wiki:Wikipedia_homepage_on_a_large_Android_phone,_2015-04-16.jpg",
-  "imageAlt": "Wikipedia (Smartphone): Handheld mobile device"
+  "image": "episodes/computer/img/dyn-2026-12-27T01-05.jpg",
+  "imageRemote": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/13/Weston_10.0_screenshot.png/960px-Weston_10.0_screenshot.png?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+  "imageSourceId": "wiki:Weston_10.0_screenshot.png",
+  "imageAlt": "Wikipedia (Wayland (protocol)): Display system intended to replace X11"
 }
