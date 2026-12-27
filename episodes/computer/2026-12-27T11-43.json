@@ -1,0 +1,486 @@
+{
+  "headline": "Asahi Linux Uncovers Clock Sync Flaw in M1 Audio",
+  "scenes": [
+    {
+      "type": "system",
+      "title": "I2S Clock Desynchronization in M1 Audio Codecs",
+      "narration": "Ava: The Asahi Linux team tried giving M one Macs crisper sound by boosting sample rates to ninety-six kilohertz, bypassing software resampling.\nBrian: That speedup worked great on newer models, but it'd suddenly trigger constant safety crashes on older M one MacBooks. <short pause>\nAva: Everyone assumed the software stack broke, but it wasn't a software bug—it was a tiny hardware timing glitch.\nBrian: Right! Doubling speed misaligned the bit clock and frame clock, making the amplifier return completely corrupted sensor readings.",
+      "i18n": {
+        "zh-CN": "Ava: Asahi Linux 团队之前不是想让 M1 Mac 的声音更清脆嘛，就把采样率直接拉到了 96kHz，想绕过软件重采样。\nBrian: 这招在新款上效果拔群，结果老款的 M1 MacBook 用起来直接触发了无限安全崩溃。<short pause>\nAva: 当时大家都以为是软件栈崩了，结果根本不是什么软件 Bug，居然是个极小的硬件时序毛病。\nBrian: 对啊！频率翻倍直接导致位时钟和帧时钟对不齐了，功放芯片读回来的传感器数据全成了乱码。"
+      },
+      "hook": "Increasing audio sample rates triggered false safety shutdowns on early M1 hardware due to clock misalignments.",
+      "signals": [
+        {
+          "value": "96 kHz",
+          "label": "Max speaker sample rate target"
+        },
+        {
+          "value": "192 kHz",
+          "label": "Max headset sample rate target"
+        }
+      ],
+      "layers": [
+        {
+          "id": "l1",
+          "label": "Driver & Config",
+          "boundary": false
+        },
+        {
+          "id": "l2",
+          "label": "Kernel I2S Subsystem",
+          "boundary": true
+        },
+        {
+          "id": "l3",
+          "label": "Hardware Audio Codec",
+          "boundary": false
+        },
+        {
+          "id": "l4",
+          "label": "Safety Guard",
+          "boundary": false
+        }
+      ],
+      "nodes": [
+        {
+          "id": "n1",
+          "layer": "l1",
+          "label": "Sample Rate Request",
+          "badge": "SOURCE",
+          "tone": "input",
+          "crux": false,
+          "plainName": "high res audio request",
+          "plain": "Asks the system to play high-frequency audio without extra processing.",
+          "intuition": "Think of this like asking a factory worker to double their assembly speed.",
+          "deep": "Requesting a high sample rate allows the system to stream high-resolution digital audio directly to hardware interfaces without heavy software resampling. By bypassing software resampling, the kernel minimizes audio processing delay and reduces CPU consumption. However, raising the target playback frequency up to 96 kHz or 192 kHz places strict constraints on downstream bus clock timing and hardware codec configuration.",
+          "mechanism": "Initiates high-frequency PCM playback request.",
+          "constraint": "Higher sample rates require precise hardware timing alignment."
+        },
+        {
+          "id": "n2",
+          "layer": "l1",
+          "label": "Software Resampler",
+          "badge": "DRIVER",
+          "tone": "core",
+          "crux": false,
+          "plainName": "software sound bypass",
+          "plain": "Bypasses extra audio conversion steps to reduce latency.",
+          "intuition": "Think of this like taking a express bypass lane on a highway.",
+          "deep": "Bypassing fixed sample rate caps eliminates unnecessary hardware resampling steps in the audio processing graph. Streaming raw audio directly to lower driver layers cuts latency and CPU usage. However, driving high sample rate streams across the I2S bus requires raising the bit clock frequency dynamically.",
+          "mechanism": "Bypasses 48kHz fixed sample rate capping.",
+          "constraint": "Exposes downstream hardware drivers to raw timing variations."
+        },
+        {
+          "id": "n3",
+          "layer": "l2",
+          "label": "I2S Clock Latching",
+          "badge": "KERNEL",
+          "tone": "lever",
+          "crux": true,
+          "plainName": "clock signal alignment",
+          "plain": "Coordinates the bit clock and frame clock timing signals.",
+          "intuition": "Think of two dancers needing to hit their marks on the exact same beat.",
+          "deep": "The I2S bus relies on two synchronized clock signals: the bit clock (BCLK) for serial bit timing and the frame clock (FCLK) for audio word boundaries. Operating at high sample rate settings requires precise alignment between these signals. When driving higher frequencies, a subtle clock phase shift causes the latching edge to misalign, corrupting digital words transferred across the physical bus interface.",
+          "mechanism": "Latches audio data words against bit and frame clock edges.",
+          "constraint": "Fails when clock edges fall out of phase at 96kHz on TI TAS2770 chips."
+        },
+        {
+          "id": "n4",
+          "layer": "l2",
+          "label": "Register Control",
+          "badge": "DRIVER",
+          "tone": "guard",
+          "crux": false,
+          "plainName": "hardware register driver",
+          "plain": "Sets hardware registers according to system operating state.",
+          "intuition": "Think of setting switchboard dials before pushing start.",
+          "deep": "The hardware driver configures control registers on the audio codec to set up target operating parameters for incoming stream formats. When switching sample rate modes, register writes adjust internal clock dividers and signal paths within the chip. Proper register initialization ensures the codec amplifier remains properly synchronized with the system bit clock and frame clock during high-frequency playback.",
+          "mechanism": "Writes configuration bits to codec control registers.",
+          "constraint": "Must match specific amplifier chip variants."
+        },
+        {
+          "id": "n5",
+          "layer": "l3",
+          "label": "TI TAS2770 Amp",
+          "badge": "HARDWARE",
+          "tone": "core",
+          "crux": false,
+          "plainName": "speaker amp chip",
+          "plain": "Drives physical speaker hardware and collects sensor feedback.",
+          "intuition": "Think of an engine motor that reports its own temperature while running.",
+          "deep": "The Texas Instruments TAS2770 codec amplifier converts incoming digital PCM audio streams into analog signals for speaker playback while simultaneously running internal diagnostic hardware. It continuously measures real-time physical parameters using hardware voltage sensing and current sensing lines across speaker coils. If input bit clock and frame clock timing drifts out of alignment, the chip generates corrupted diagnostic frames.",
+          "mechanism": "Converts digital audio streams into physical acoustic drive.",
+          "constraint": "Outputs corrupt sense frames if input clocks shift alignment."
+        },
+        {
+          "id": "n6",
+          "layer": "l3",
+          "label": "Telemetry Feedback",
+          "badge": "FEEDBACK",
+          "tone": "core",
+          "crux": false,
+          "plainName": "voltage current sensor",
+          "plain": "Sends live speaker power metrics back to the kernel.",
+          "intuition": "Think of a safety sensor reporting pressure levels back to a dashboard.",
+          "deep": "The amplifier streams real-time voltage sensing and current sensing telemetry packets back across the digital bus to monitor hardware speaker safety. These sensor readings allow upstream system daemons to calculate thermal load and electrical stress on physical speaker components. When clock phase shift corrupts these telemetry packets, the return payload presents nonsensical voltage spikes and corrupted current measurements.",
+          "mechanism": "Streams current and voltage telemetry data packets.",
+          "constraint": "Data payload breaks when sample clock latching drifts."
+        },
+        {
+          "id": "n7",
+          "layer": "l4",
+          "label": "speakersafetyd",
+          "badge": "GUARANTEE",
+          "tone": "outcome",
+          "crux": false,
+          "plainName": "speaker protection daemon",
+          "plain": "Shuts down audio if hardware telemetry signals danger.",
+          "intuition": "Think of a circuit breaker popping when electrical spikes occur.",
+          "deep": "The speakersafetyd daemon runs in user space to continuously analyze voltage sensing and current sensing feedback from the codec amplifier. Its primary role is protecting physical speaker hardware from thermal damage and overcurrent conditions. When I2S bus desynchronization corrupts telemetry frames, speakersafetyd misinterprets the invalid measurements as physical overcurrent and immediately triggers a protective system mute.",
+          "mechanism": "Monitors telemetry to prevent coil overheating.",
+          "constraint": "Triggers false-positive crashes under corrupted sensor inputs."
+        }
+      ],
+      "edges": [
+        {
+          "from": "n1",
+          "to": "n2",
+          "label": "requests hi-res",
+          "effect": "flow"
+        },
+        {
+          "from": "n2",
+          "to": "n3",
+          "label": "raises bus rate",
+          "effect": "flow"
+        },
+        {
+          "from": "n4",
+          "to": "n3",
+          "label": "sets clock div",
+          "effect": "flow"
+        },
+        {
+          "from": "n3",
+          "to": "n5",
+          "label": "shifts clock edge",
+          "effect": "fault"
+        },
+        {
+          "from": "n5",
+          "to": "n6",
+          "label": "corrupts data",
+          "effect": "fault"
+        },
+        {
+          "from": "n6",
+          "to": "n7",
+          "label": "trips daemon",
+          "effect": "inhibit"
+        }
+      ],
+      "flow": [
+        "n1",
+        "n2",
+        "n3",
+        "n5",
+        "n6",
+        "n7"
+      ],
+      "explain": {
+        "oneLine": "Boosting sound quality on older Mac laptops broke hardware clock timing, making safety software falsely turn off the speakers.",
+        "analogy": "Think of it like speeding up a conveyor belt until the package scanner loses track of box edges and trips an emergency stop.",
+        "flowSummary": "Requesting high sample rate audio bypasses hardware resampling, but mismatched bit clock and frame clock cycles on the I2S bus corrupt voltage sensing data, causing speakersafetyd to kill playback.",
+        "flowPhases": [
+          {
+            "title": "High Resolution Audio Request Pipeline",
+            "nodeIds": [
+              "n1",
+              "n2"
+            ],
+            "detail": "The system receives high-resolution audio requests and bypasses fixed sample rate conversion to eliminate unnecessary processing delay and lower CPU consumption. Passing raw digital PCM streams directly down the stack forces the kernel driver to reconfigure the hardware interface for high-frequency operation up to ninety-six kilohertz."
+          },
+          {
+            "title": "Kernel Clock Latching Bottleneck",
+            "nodeIds": [
+              "n3",
+              "n4"
+            ],
+            "detail": "The kernel driver configures control registers and drives the physical I2S bus to handle higher throughput. However, doubling the target sample rate alters timing relationships between the serial bit clock and word frame clock. On specific Texas Instruments codec variants, this relative timing offset misaligns data sampling on the latching edge."
+          },
+          {
+            "title": "Hardware Feedback and Protection Trigger",
+            "nodeIds": [
+              "n5",
+              "n6",
+              "n7"
+            ],
+            "detail": "The TAS2770 codec amplifier processes misaligned clock signals, causing its internal hardware telemetry generators to produce corrupted diagnostic frames. The return stream passes invalid voltage sensing and current sensing metrics back to the operating system. Consequently, the speakersafetyd protection daemon misinterprets these corrupted sensor readings as physical overcurrent and triggers an emergency audio shutdown."
+          }
+        ],
+        "whyCare": "Understanding low-level hardware clocking prevents false safety crashes when optimizing embedded device performance."
+      },
+      "glossary": [
+        {
+          "term": "sensor readings",
+          "def": "Telemetry data measurements of voltage and current returned by audio hardware codecs."
+        },
+        {
+          "term": "bit clock",
+          "def": "The high-frequency serial clock line that latches individual bits of digital audio data.",
+          "aka": [
+            "BCLK"
+          ]
+        },
+        {
+          "term": "frame clock",
+          "def": "The clock signal that marks the start of each audio frame or word boundary.",
+          "aka": [
+            "FCLK",
+            "LRCLK"
+          ]
+        },
+        {
+          "term": "I2S bus",
+          "def": "A standard digital audio bus interface used to transfer PCM audio data between chips.",
+          "aka": [
+            "Inter-IC Sound"
+          ]
+        },
+        {
+          "term": "sample rate",
+          "def": "The number of audio samples processed per second, such as 48 kHz or 96 kHz."
+        },
+        {
+          "term": "hardware resampling",
+          "def": "The process of converting audio from one sample rate to another using software or hardware DSP."
+        },
+        {
+          "term": "codec amplifier",
+          "def": "An integrated circuit that converts digital audio signals into amplified analog signals for speakers.",
+          "aka": [
+            "audio codec"
+          ]
+        },
+        {
+          "term": "voltage sensing",
+          "def": "Real-time measurement of physical voltage applied across speaker terminals."
+        },
+        {
+          "term": "current sensing",
+          "def": "Real-time measurement of electrical current flowing through speaker voice coils."
+        },
+        {
+          "term": "speakersafetyd",
+          "def": "A user-space protection daemon that monitors speaker power metrics to prevent physical damage.",
+          "aka": [
+            "safety daemon"
+          ]
+        },
+        {
+          "term": "energy aware scheduling",
+          "def": "Kernel scheduling strategy optimizing task placement across CPU cores for power efficiency.",
+          "aka": [
+            "EAS"
+          ]
+        },
+        {
+          "term": "operating point",
+          "def": "A predefined combination of frequency and voltage for operating system hardware components.",
+          "aka": [
+            "OPP"
+          ]
+        },
+        {
+          "term": "latching edge",
+          "def": "The specific clock signal edge where data lines are sampled by digital logic circuits."
+        },
+        {
+          "term": "clock phase shift",
+          "def": "A relative timing offset or delay between two synchronized clock signals."
+        }
+      ],
+      "stress": {
+        "label": "What if sample rate doubles to 96 kHz?",
+        "targetNode": "n3",
+        "path": [
+          "n3",
+          "n5",
+          "n6",
+          "n7"
+        ],
+        "outcome": "contained",
+        "detail": "The clock shift corrupts current feedback, but speakersafetyd safely catches the bad data and mutes the system before physical hardware damage occurs."
+      }
+    },
+    {
+      "type": "crux",
+      "title": "Is this a software bug or a hardware limit?",
+      "narration": "Ava: So when the kernel requested higher quality audio, the physical chips lost track of their own timing cycles.\nBrian: Pretty much! The I two S bus needs both a bit clock for raw data and a frame clock for word boundaries. <breath>\nAva: If those two clock lines drift out of sync, the protection daemon thinks laptop speakers're burning out.\nBrian: Exactly! The safety engine shuts off audio to prevent physical damage, even though it's just corrupted sensor data.",
+      "i18n": {
+        "zh-CN": "Ava: 刚才内核一申请高清音频，那几个实体芯片自己内部的时钟周期就全乱套了。\nBrian: 可不嘛！I²S总线那玩意儿，既得靠位时钟传输原始数据，还得靠帧时钟来界定字边界。<breath>\nAva: 要是这两条时钟线稍微有点不同步，那个保护守护进程直接就以为笔记本喇嘛要烧了。\nBrian: 完全就是这样！安全引擎直接就把音频给掐了，就为了防止物理损坏，哪怕这其实只是一堆错乱的传感器数据。"
+      },
+      "verdict": {
+        "level": "solid",
+        "stage": 3,
+        "headline": "Clock timing flaw identified during high sample rate audio playback.",
+        "why": "Asahi Linux developers isolated speakersafetyd crashes on TI TAS2770 codecs to I2S bit clock and frame clock misalignment at 96 kHz."
+      },
+      "maturity": {
+        "rungs": [
+          "1 · Formal Proof / Theory",
+          "2 · Reference Prototype",
+          "3 · Artifact Verified",
+          "4 · Mainline Compiler/OS",
+          "5 · Production Standard"
+        ],
+        "activeRung": 4,
+        "evidenceNote": "Tested and patched in mainline Linux kernel release candidate patches for Apple Silicon."
+      },
+      "claimCheck": {
+        "claim": "Increasing audio sample rates to ninety-six kilohertz crashed speaker safety daemons on original M1 laptops.",
+        "shown": "Asahi Linux team reproduced speakersafetyd crashes on TAS2770 codec hardware and traced it to I2S clock alignment errors.",
+        "missing": "Long-term telemetry verification across all secondary board revisions."
+      },
+      "watch": {
+        "up": "Mainline Linux kernel merges updated DeviceTree clock timing patches for M1 MacBook Air.",
+        "down": "Users report continued audio mutes on high sample rate playback in future Linux releases."
+      },
+      "caveat": "Different hardware revisions of the same laptop model use different amplifier chips, requiring customized clock profiles."
+    },
+    {
+      "type": "advantage",
+      "title": "What this means for you",
+      "narration": "Ava: Driver teams can't just bump up system clock speeds without testing how older chip variants react to higher sample rates.\nBrian: That's right! Clean software abstractions love to hide tiny hardware timing assumptions until you push new kernel code to different amplifier models. <short pause>\nAva: If you're writing custom kernel drivers, you've got to validate physical hardware signals whenever bus parameters change on the fly.\nBrian: <chuckle> Otherwise, your nice high frequency audio upgrade'll trip false safety alarms and mute your end users' sound completely!",
+      "i18n": {
+        "zh-CN": "Ava: 车载软件团队可不能光顾着把系统时钟频率往上提，压根不管老款芯片对高采样率有没有不良反应。\nBrian: 就是嘛！那些看似完美的软件抽象层，最喜欢把一些微乎其微的硬件时序假设给藏起来，直到你把新的内核代码推送到不同的功放型号上，问题才全爆出来。 <short pause>\nAva: 所以说，你要是自己写内核驱动，只要总线参数一动态调整，就必须得去老老实实验证物理硬件信号。\nBrian: <chuckle> 不然的话，你费老大劲搞的高频音频升级，分分钟就会触发误报的安全警报，直接把用户的声音给搞没电了！"
+      },
+      "actionability": "engineering",
+      "directions": [
+        {
+          "persona": "01 · Systems Programmer",
+          "oldWay": {
+            "headline": "Global Bus Rate Capping",
+            "steps": [
+              "Lock global rate to 48 kHz",
+              "Force CPU software resampling",
+              "Ignore hardware chip variants"
+            ],
+            "friction": "Wastes CPU cycles on unnecessary resampling and adds system processing latency."
+          },
+          "newWay": {
+            "headline": "Dynamic Rate with Codec Audit",
+            "steps": [
+              "Query exact codec chip variant",
+              "Apply specific bus clock limits",
+              "Bypass resampler per hardware"
+            ],
+            "delta": "Eliminates resampling latency while maintaining rock-solid speaker protection."
+          },
+          "diffExplainer": "Static caps keep things safe but burn CPU cycles on useless software resampling. Customizing clock profiles per chip model gives you low latency without tripping safety alarms.",
+          "blueprint": {
+            "move": "Audit I2S bit clock latching behavior across all amplifier chip revisions before raising global system sample rate defaults.",
+            "metric": "Bus latency reduction in milliseconds",
+            "guardrail": "Apply when: Upgrading audio driver sample rates. · Skip/Watch out when: Codec hardware lacks dedicated telemetry feedback validation."
+          }
+        },
+        {
+          "persona": "02 · Formal / PL Architect",
+          "oldWay": {
+            "headline": "Unverified Driver Parameters",
+            "steps": [
+              "Assume ideal bus clock sync",
+              "Trust generic driver interfaces",
+              "Catch timing errors at runtime"
+            ],
+            "friction": "Timing assumptions break silenty under high clock rates, triggering unpredictable daemon crashes."
+          },
+          "newWay": {
+            "headline": "Formally Constrained State Trees",
+            "steps": [
+              "Encode clock phase bounds",
+              "Validate timing relationships",
+              "Reject unsafe configurations"
+            ],
+            "delta": "Prevents unsafe bus state combinations directly at configuration load time."
+          },
+          "diffExplainer": "Relying on runtime error catching turns timing bugs into system panics. Formal clock constraints stop invalid bus frequencies before they ever reach hardware registers.",
+          "blueprint": {
+            "move": "Model I2S bit clock and frame clock phase relationship constraints inside hardware description specifications.",
+            "metric": "Zero invalid clock configurations loaded",
+            "guardrail": "Apply when: Designing driver abstraction layers for heterogeneous SoCs. · Skip/Watch out when: Hardware platform uses unified clock domains."
+          }
+        },
+        {
+          "persona": "03 · R&D Tech Lead",
+          "oldWay": {
+            "headline": "Monolithic Hardware Testing",
+            "steps": [
+              "Test single reference model",
+              "Assume revision parity",
+              "Ship uniform driver updates"
+            ],
+            "friction": "Misses component swaps like amplifier variations across different manufacturing runs."
+          },
+          "newWay": {
+            "headline": "Variant-Aware Device Matrix",
+            "steps": [
+              "Catalog all board component IDs",
+              "Automate regression test suites",
+              "Deploy revision-tagged trees"
+            ],
+            "delta": "Catches edge-case telemetry corruption before end users experience muted audio."
+          },
+          "diffExplainer": "Testing only flagship models hides bugs that hit secondary hardware revisions. Matrix testing across every chip variant ensures system updates don't break older devices.",
+          "blueprint": {
+            "move": "Establish matrix testing for audio hardware telemetry verification across every supported device tree variant.",
+            "metric": "Test coverage across amplifier chip revisions",
+            "guardrail": "Apply when: Rollout targets multiple hardware generations. · Skip/Watch out when: Hardware specifications are strictly homogenous."
+          }
+        }
+      ],
+      "tldr": "Hardware timing constraints must be validated per component variant when optimizing system kernel performance."
+    }
+  ],
+  "faq": [
+    {
+      "q": "Why did increasing the audio sample rate crash the speaker safety daemon?",
+      "a": "Raising the sample rate to ninety-six kilohertz changed the I2S bus timing, causing bit clock and frame clock misalignments on TI TAS2770 amplifier chips. This corrupted current and voltage telemetry, causing speakersafetyd to trip false overcurrent alarms."
+    },
+    {
+      "q": "Why were only certain M1 Mac models affected by this crash?",
+      "a": "Different Apple Silicon models use different audio amplifier chips. While most machines use the Texas Instruments TAS2764, the M1 MacBook Air and thirteen-inch M1 MacBook Pro use the TAS2770, which reacted differently to the doubled bus clock speed."
+    },
+    {
+      "q": "What is the downside of running speakers at a fixed forty-eight kilohertz rate?",
+      "a": "Forcing a fixed forty-eight kilohertz rate requires software resampling whenever audio is played at other rates. This resampling adds unnecessary processing delay and increases CPU consumption."
+    },
+    {
+      "q": "How is the Asahi Linux team fixing this issue in the kernel?",
+      "a": "The team isolated the timing mismatch and updated the DeviceTree clock configuration patches for affected M1 machines, ensuring correct I2S bit clock and frame clock latching without rolling back sample rate upgrades."
+    }
+  ],
+  "quality": {
+    "score": 87,
+    "scoreBefore": 55,
+    "revised": true,
+    "steps": [
+      "editor1:19",
+      "editor2:7"
+    ],
+    "errors": [
+      "idea.coverage"
+    ],
+    "warnings": [
+      "hype.contrast"
+    ]
+  },
+  "id": "2026-12-27T11-43",
+  "generatedAt": "2026-12-27T11:43:19.229Z",
+  "domain": "computer",
+  "source": {
+    "title": "Asahi Linux M5 Boot: 3 Models Listed, No Installer - shattered.io — Hacker News",
+    "url": "https://asahilinux.org/2026/12/progress-report-7-4/"
+  },
+  "image": "episodes/computer/img/photo-17-systems-code.jpg"
+}
