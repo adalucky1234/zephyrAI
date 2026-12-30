@@ -12,7 +12,7 @@ const narrationOk = (n) => {
   const sp = speakers(norm);
   const w = wc(norm.replace(/^(Ava|Brian)\s*:/gim, ""));
   const laughs = (norm.match(/<(?:laugh|laughter|giggle|cackle|chuckle|chuckles)>/gi) || []).length;
-  const hasCliche = NARRATION_CLICHE_RE.test(norm) || /<(?:laugh|laughter|giggle|cackle)>/i.test(norm) || laughs > 1;
+  const hasCliche = NARRATION_CLICHE_RE.test(norm) || laughs > 4;
   return (sp === "ava,brian,ava" || sp === "ava,brian,ava,brian") && w >= 60 && w <= 130 && !hasCliche;
 };
 
@@ -45,11 +45,11 @@ ${sceneFacts(ep, i)}
 CURRENT NARRATION (needs rewrite):
 ${s.narration || ""}
 
-Write 4 lively, unscripted coffee-shop banter turns in strict newline order: Ava, Brian, Ava, Brian. Total 80-115 spoken words (each turn 16-30 words).
-STRICT ANTI-NEWSREADER, ANTI-CLICHÉ & ZERO-FAKE-LAUGH RULES:
+Write 4 lively, unscripted NotebookLM-style podcast banter turns in strict newline order: Ava, Brian, Ava, Brian. Total 80-115 spoken words (each turn 16-30 words).
+STRICT ANTI-NEWSREADER, ANTI-CLICHÉ & VOCAL ACTING RULES:
 - NEVER sound like two TV news anchors reading a report! Give them real push-and-pull reactions ("Come on, Brian--", "Oh please,", "Fair point, but...", "Here's the sneaky part--").
 - NEVER start with "Wait, hold on..." and NEVER use stock catchphrases ("Take off the spacesuit", "from first principles", "I am your navigator", "Welcome to").
-- NEVER use <laugh>; default to ZERO laughter tags (place <short pause> or <breath> 1-2 times only at genuine human breath/thought pivots).
+- Include 2-3 inline vocal tags (<chuckle>, <laugh>, <sigh>, <short pause>, <breath>) for warm two-host podcast banter and light chuckles/laughs (skip laughter tags only on grim tragedy/cancer/fatality stories).
 - Use contractions, short spoken sentences (<16 words each), at most one "!" per turn. Spell out numbers ("ninety-eight percent", "tenfold"—NEVER write digits like "10x"). No digits, symbols, parentheses, markdown or emojis. Do not add any fact or number not in FACTS.
 Return ONLY JSON: {"narration":"Ava: ...\\nBrian: ...\\nAva: ...\\nBrian: ..."}`;
     for (let attempt = 0; attempt < 2; attempt++) {

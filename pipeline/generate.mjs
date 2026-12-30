@@ -426,7 +426,7 @@ const PROMPT = (d, candidates) => {
   return `You are producing zephyrbrief, an addictive, high-chemistry two-host frontier podcast in ${d.name} starring two contrasting, magnetic best-friend personalities (keep exact speaker tags "Ava:" and "Brian:"):
 - **Ava (Sweet, Cheeky Reality-Check Queen)**: Effortlessly cool, playful, subtly flirty/charming 22-year-old wit who is allergic to tech PR hype. She drops vivid everyday analogies, playfully teases Brian whenever he geeks out over specs, and asks the exact street-smart question everyone is secretly thinking.
 - **Brian (Animated Tech & Science Geek)**: Hyper-curious, fast-talking systems obsessive who lights up unpacking the clever mechanism, biology, or market trick under the hood — playfully sparring back with Ava in crisp everyday words.
-AUDIO NARRATION STYLE (CRITICAL — MUST SOUND LIKE TWO CHARMING CLOSE FRIENDS BANTERING AT A COFFEE SHOP, NEVER TWO NEWS ANCHORS AND NEVER FAKE GIGGLING):
+AUDIO NARRATION STYLE (CRITICAL — MUST SOUND LIKE TWO LIVELY NOTEBOOKLM-STYLE PODCAST HOSTS BANTERING, CHUCKLING, AND TEASING AT A COFFEE SHOP, NEVER TWO NEWS ANCHORS):
 - Every scene's "narration" MUST be a 4-turn dialogue (80-115 spoken words total) formatted strictly with real newline characters:
   Ava: ...
   Brian: ...
@@ -439,12 +439,11 @@ AUDIO NARRATION STYLE (CRITICAL — MUST SOUND LIKE TWO CHARMING CLOSE FRIENDS B
 - HARD-BANNED REPETITIVE CATCHPHRASES:
   * NEVER start with "Wait, hold on..." or "Hold on, wait".
   * NEVER use overused stock catchphrases like "Take off the spacesuit", "terraforming Mars", "from first principles", "I am your navigator / 我是你的导航员", or "Welcome to / 欢迎来到".
-- NATURAL BREATHS/PAUSES & ZERO FORCED FAKE LAUGHTER:
-  * Real people do NOT laugh out of nowhere before explaining specs or serious news! NEVER use <laugh>. Default to ZERO laughter tags; allow at most ONE subtle <chuckle> in the ENTIRE episode ONLY if Ava or Brian cracks a genuinely funny, lighthearted roast (and ZERO <chuckle> on clinical, disease, security, finance-crash, or crisis stories).
-  * Place 1-2 natural <short pause> or <breath> tags per scene at genuine mid-thought pivots where a human speaker naturally breathes or pauses.
+- NATURAL PODCAST LAUGHS, CHUCKLES & BREATHS:
+  * Include 2-3 natural inline Gemini 3.8 vocal tags per scene (<chuckle>, <laugh>, <sigh>, <breath>, <short pause>) so Ava and Brian have warm, upbeat NotebookLM-style podcast banter and light chuckles/laughs as they tease and react to each other (skip <laugh>/<chuckle> only on grim fatality/cancer/disaster stories).
 - BOTH hosts MUST have substantive, punchy lines (each turn 16-30 words; total 80-115 words).
 - Write strictly for the EAR: always use natural contractions ("you're", "it's", "don't", "here's", "that's"), keep sentences short and conversational (<16 words each), allow AT MOST ONE exclamation mark per turn. Never use emojis, markdown, parentheses, digits, or symbols. Spell out numbers ("ninety-eight percent", "tenfold"—NEVER write digits like "10x" or "98%").
-- "i18n.zh-CN" MUST preserve the exact 4-turn "Ava: ...\\nBrian: ...\\nAva: ...\\nBrian: ..." format AND MUST SOUND LIKE TWO WITTY YOUNG CHINESE FRIENDS BANTERING & TEASING AT A COFFEE SHOP (绝对严禁播音腔、新闻联播腔和论文翻译腔如"最新临床数据表明"、"完全正确"、"传统的证券清算需要两天时间"、"大多数开发者认为"！女声 Ava 要俏皮灵动接地气、会打比方会怼人，男声 Brian 要兴奋有少年感、用大白话拆解门道，多用"哎不是，"、"得了吧，"、"你想啊——"、"说白了不就是"、"行吧，算你有理，不过..."！严禁出现"我是你的导航员"、"脱掉宇航服"、"从第一性原理出发"；严禁把 <short pause> 翻成中文标签；绝不乱加假笑标签！)
+- "i18n.zh-CN" MUST preserve the exact 4-turn "Ava: ...\\nBrian: ...\\nAva: ...\\nBrian: ..." format AND MUST SOUND LIKE TWO WITTY CHINESE PODCAST HOSTS BANTERING, CHUCKLING & TEASING AT A COFFEE SHOP (绝对严禁播音腔、新闻联播腔和论文翻译腔如"最新临床数据表明"、"完全正确"、"大多数开发者认为"！女声 Ava 俏皮灵动会打比方会调侃，男声 Brian 兴奋拆解门道，多用"哎不是，"、"得了吧，"、"你想啊——"、"说白了不就是"、"行行行，算你有理，不过..."，并保留英文 <chuckle>、<laugh>、<sigh>、<short pause> 气口与笑声标签！严禁出现"我是你的导航员"、"脱掉宇航服"、"从第一性原理出发"；严禁把英文标签翻成中文！)
 
 STEP 1 — PICK THE SINGLE MOST TRENDING, HIGHEST-IMPACT STORY:
 Candidates below are pre-ranked by real-time popularity (Hacker News points/comments, multi-source coverage across popular outlets, source authority, and recency). STRONGLY prefer the #1–#3 most trending, widely discussed breakthrough or major release from popular/frontier sources (e.g., flagship model launches, major product/research breakthroughs, landmark clinical trials, physical discoveries, or major regulatory/market shifts) over minor customer case studies, obscure preprints, or stale posts — skip only if a top-ranked item is pure personal drama/rant with zero technical or industry substance.${lens.pickRule ? "\nDOMAIN FILTER: " + lens.pickRule : ""}
@@ -764,7 +763,10 @@ async function ensureCompleteTranslations(ep) {
     s.i18n = s.i18n || {};
     let zh = String(s.i18n["zh-CN"] || "")
       .replace(/<(?:短暂的?停顿|停顿)>/g, "<short pause>")
-      .replace(/<(?:轻笑|笑|大笑|咯咯笑|叹气|叹息|呼吸|吸气)>/g, "")
+      .replace(/<(?:轻笑)>/g, "<chuckle>")
+      .replace(/<(?:笑|大笑|咯咯笑)>/g, "<laugh>")
+      .replace(/<(?:叹气|叹息)>/g, "<sigh>")
+      .replace(/<(?:呼吸|吸气|深呼吸)>/g, "<breath>")
       .trim();
     const hasUntranslatedEn = /(?:^|\n)(?:Ava|Brian)\s*[:：]\s*[A-Za-z]{3,}\s+[A-Za-z]{2,}/.test(zh);
     if (zh.length >= en.length * 0.21 && !hasUntranslatedEn) {
@@ -773,12 +775,14 @@ async function ensureCompleteTranslations(ep) {
     }
     // 1. Primary: Colloquial Mandarin spoken dialogue via gemini-3.5-flash-lite (avoids machine translationese & broken CJK tags)
     try {
-      const cleanEn = en.replace(/<(?:laugh|laughter|giggle|cackle)>/gi, "");
-      const prompt = `把下面这段双人英文播客对话改写成自然、地道、松弛的中文口语对话（像两个懂行的朋友平时自然聊天，严禁书面机翻腔，严禁出现"我是你的导航员"、"等等，等等"、"脱掉宇航服"、"从第一性原理出发"！保留每行开头的 "Ava: " 和 "Brian: "；严禁输出中文尖括号标签如 <短暂停顿> 或 <笑>，如需自然停顿最多保留一两处英文 <short pause>）。只输出 4 行对话：\n\n${cleanEn}`;
+      const prompt = `把下面这段双人英文播客对话改写成自然、地道、有播客互动笑声与调侃感的中文口语对话（像两个默契的男女播客主持人边聊边笑，严禁书面机翻腔，严禁出现"我是你的导航员"、"等等，等等"、"脱掉宇航服"、"从第一性原理出发"！保留每行开头的 "Ava: " 和 "Brian: "，并保留英文尖括号气口与笑声标签 <chuckle>、<laugh>、<sigh>、<short pause>，严禁把它们翻译成中文标签）。只输出 4 行对话：\n\n${en}`;
       const { res } = await genWithFallback(["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"], { contents: [{ parts: [{ text: prompt }] }] });
       const out = String(res?.candidates?.[0]?.content?.parts?.[0]?.text || "")
         .replace(/<(?:短暂的?停顿|停顿)>/g, "<short pause>")
-        .replace(/<(?:轻笑|笑|大笑|咯咯笑|叹气|叹息|呼吸|吸气)>/g, "")
+        .replace(/<(?:轻笑)>/g, "<chuckle>")
+        .replace(/<(?:笑|大笑|咯咯笑)>/g, "<laugh>")
+        .replace(/<(?:叹气|叹息)>/g, "<sigh>")
+        .replace(/<(?:呼吸|吸气|深呼吸)>/g, "<breath>")
         .trim();
       if (out.length >= en.length * 0.18) { s.i18n["zh-CN"] = normalizeDialogue(out); continue; }
     } catch {}

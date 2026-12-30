@@ -263,8 +263,8 @@ export function lintEpisode(ep, d = {}, source = {}) {
   ep.scenes.forEach((s, i) => {
     const rawN = String(s.narration || "").replace(/([^\n])\s+(?=(?:Ava|Brian)\s*[:：])/gi, "$1\n");
     const laughMatches = rawN.match(/<(?:laugh|laughter|giggle|cackle|chuckle|chuckles)>/gi) || [];
-    if (/<(?:laugh|laughter|giggle|cackle)>/i.test(rawN) || laughMatches.length > 1) {
-      W("voice.overlaugh", `scene ${i + 1}: narration has ${laughMatches.length} laugh/chuckle tag(s) (never use <laugh>; max 1 subtle <chuckle> when genuinely funny)`);
+    if (laughMatches.length > 4) {
+      W("voice.overlaugh", `scene ${i + 1}: narration has ${laughMatches.length} laugh/chuckle tags (keep to 1–3 natural <chuckle>/<laugh> tags per scene)`);
     }
     if (NARRATION_CLICHE_RE.test(rawN) || NARRATION_CLICHE_RE.test(String(s.i18n?.["zh-CN"] || ""))) {
       W("voice.cliche", `scene ${i + 1}: narration uses banned template cliché ("Wait, hold on...", "spacesuit", "from first principles", or "navigator")`);
