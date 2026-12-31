@@ -850,7 +850,7 @@ async function translateDialogueServer(enTurns, tl, apiKey = process.env.GEMINI_
           body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] }),
           signal: AbortSignal.timeout(10000),
         });
-        if (r.status === 402 || r.status === 401 || r.status === 403) {
+        if (r.status === 402 || r.status === 401 || r.status === 403 || r.status === 429) {
           keyDepleted = true;
           break;
         }
