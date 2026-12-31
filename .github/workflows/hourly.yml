@@ -1,7 +1,11 @@
 name: hourly-episode
 on:
   schedule:
-    - cron: "7 * * * *"
+    # Cost-optimized 2x/day PST editions (~89% lower volume than 24x/day hourly runs):
+    # 14:07 UTC (6:07 AM PST) — Morning Flagship Edition across all 18 frontier domains
+    # 23:07 UTC (3:07 PM PST) — Afternoon Fast-Moving Edition across 7 Core Tech & Finance domains
+    - cron: "7 14 * * *"
+    - cron: "7 23 * * *"
   workflow_dispatch:
     inputs:
       domain:
@@ -24,7 +28,7 @@ jobs:
           node-version: 22
       - name: Install dependencies
         run: npm ci || npm install
-      - name: Generate tiered briefings (Tech & Finance 1h · Academic Science & Health 4h)
+      - name: Generate twice-daily briefings (Morning all 18 domains · Afternoon 7 Tech & Finance)
         run: |
           INPUT_DOM="${{ github.event.inputs.domain }}"
           if [ -n "$INPUT_DOM" ]; then
@@ -35,20 +39,21 @@ jobs:
             fi
           else
             HOUR_UTC=$((10#$(date -u +%H)))
-            if [ $((HOUR_UTC % 4)) -eq 0 ]; then
-              echo "4-hour cycle (${HOUR_UTC}:00 UTC): refreshing all 18 domains (Tech/Finance + Academic Science/Health)"
+            if [ "$HOUR_UTC" -lt 19 ]; then
+              echo "Morning flagship cycle (${HOUR_UTC}:00 UTC): refreshing all 18 frontier domains"
               TARGETS="all"
             else
-              echo "Hourly cycle (${HOUR_UTC}:00 UTC): refreshing 7 Core Tech & Finance domains"
+              echo "Afternoon cycle (${HOUR_UTC}:00 UTC): refreshing 7 Core Tech & Finance domains"
               TARGETS="ai,cybersecurity,cloud,chips,computer,startups,finance"
             fi
           fi
           node pipeline/generate.mjs "$TARGETS"
         env:
           GEMINI_API_KEY: "${{ secrets.GEMINI_API_KEY }}"
+          GEMINI_FREE_API_KEY: "${{ secrets.GEMINI_FREE_API_KEY }}"
           PUSH_SECRET: "${{ secrets.PUSH_SECRET }}"
           NTFY_TOPIC: "${{ secrets.NTFY_TOPIC }}"
-          DOMAIN_CONCURRENCY: "3"
+          DOMAIN_CONCURRENCY: "2"
           MAX_RUN_MINUTES: "35"
       - name: Pull latest main, rebuild feeds & publish
         if: always()

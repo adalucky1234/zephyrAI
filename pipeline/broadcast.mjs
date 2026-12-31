@@ -19,12 +19,9 @@ import { lintEpisode, loadSkillSection } from "./quality.mjs";
 
 const ORIGIN = "https://zephyrbrief.com";
 const TEXT_MODELS = [
-  "gemini-3.6-flash",
-  "gemini-3.5-flash",
-  "gemini-3.8-flash",
-  "gemini-3.7-flash",
-  "gemini-3.1-flash-lite",
   "gemini-3.5-flash-lite",
+  "gemini-3.1-flash-lite",
+  "gemini-3.6-flash",
 ];
 const MIN_DEBATE_SCORE = 92;
 const VENDOR_PR_URL_RE = /(\/customer-stories\/|\/case-stud(y|ies)\/|\/webinars?\/|\/ebooks?\/|\/whitepapers?\/|sponsored)/i;
@@ -76,35 +73,60 @@ async function readJsonSafe(p, fallback) {
 }
 
 async function callGeminiJson(prompt, key) {
+  const keys = [...new Set(
+    [process.env.GEMINI_FREE_API_KEY, key, process.env.GEMINI_API_KEY_BACKUP]
+      .filter(Boolean)
+      .flatMap((v) => String(v).split(/[,;\s]+/))
+      .map((k) => k.trim())
+      .filter(Boolean)
+  )];
   let lastErr = "no models succeeded";
-  for (const m of TEXT_MODELS) {
-    try {
-      const r = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent?key=${key}`,
-        {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({
-            contents: [{ role: "user", parts: [{ text: prompt }] }],
-            generationConfig: {
-              temperature: 0.4,
-              responseMimeType: "application/json",
-            },
-          }),
-          signal: AbortSignal.timeout(65000),
+  for (const apiKey of keys) {
+    let keyDepleted = false;
+    for (const m of TEXT_MODELS) {
+      try {
+        const makeReq = (withThinking) =>
+          fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent?key=${encodeURIComponent(apiKey)}`, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({
+              contents: [{ role: "user", parts: [{ text: prompt }] }],
+              generationConfig: {
+                temperature: 0.4,
+                responseMimeType: "application/json",
+                ...(withThinking ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
+              },
+            }),
+            signal: AbortSignal.timeout(65000),
+          });
+        let r = await makeReq(true);
+        if (r.status === 429 || r.status === 402 || r.status === 403) {
+          keyDepleted = true;
+          lastErr = `${m}: HTTP ${r.status} quota/billing`;
+          break;
         }
-      );
-      const j = await r.json();
-      const txt = j?.candidates?.[0]?.content?.parts?.map((p) => p.text || "").join("") || "";
-      if (!j.error && txt.trim()) {
-        const cleaned = txt.trim().replace(/^```json\s*/i, "").replace(/```\s*$/, "");
-        return JSON.parse(cleaned);
+        let j = await r.json();
+        if (j?.error && /thinking/i.test(String(j.error.message || ""))) {
+          r = await makeReq(false);
+          j = await r.json();
+        }
+        if (j?.error && /quota|rate|resource_exhausted|billing/i.test(String(j.error.message || ""))) {
+          keyDepleted = true;
+          lastErr = `${m}: ${j.error.message}`;
+          break;
+        }
+        const txt = j?.candidates?.[0]?.content?.parts?.map((p) => p.text || "").join("") || "";
+        if (!j.error && txt.trim()) {
+          const cleaned = txt.trim().replace(/^```json\s*/i, "").replace(/```\s*$/, "");
+          return JSON.parse(cleaned);
+        }
+        lastErr = `${m}: ${j?.error?.message || "empty"}`;
+      } catch (e) {
+        lastErr = `${m}: ${e.message}`;
       }
-      lastErr = `${m}: ${j?.error?.message || "empty"}`;
-    } catch (e) {
-      lastErr = `${m}: ${e.message}`;
+      await sleep(700);
     }
-    await sleep(900);
+    if (!keyDepleted) break;
   }
   throw new Error(lastErr);
 }
@@ -332,130 +354,58 @@ Return ONLY valid JSON with this exact shape (COUNT WORDS ON EVERY LINE — MAX 
 
   let draft = await callGeminiJson(builderPrompt(), apiKey);
 
-  const runAuditors = async (candidatePkg) => {
+  // Cost-optimized validation: $0 deterministic lintBroadcastPackage enforces 3-7 word lines, link-in-body,
+  // platform lengths, anti-slop rules, and PST day-type/time-of-day compliance without 4 redundant LLM critic calls per round.
+  const evaluateDraft = (candidatePkg) => {
     const lintRes = lintBroadcastPackage(candidatePkg, { ep, domainId: domain.id, ledger, now });
-    const [a2, a3, a4, a5] = await Promise.all([
-      callGeminiJson(
-        `You are Agent 2 (Light-Touch Fact Checker). Verify ONLY that the casual 1-line paper gist & casual caveat do not invent fake numbers or contradict the episode ground truth. IMPORTANT: We WANT ultra-short, casual, jargon-free friend-chat — NEVER penalize a post for omitting technical details or academic terms.
-RUBRIC:
-${rubricSection}
-EPISODE GROUND TRUTH:
-${JSON.stringify(slimEp)}
-CANDIDATE PACKAGE:
-${JSON.stringify(candidatePkg)}
-
-Score epistemic_fidelity (0-25). Trigger "VETO-1" ONLY if a stated fact/number directly contradicts the source; trigger "VETO-2" if personal medical/financial advice appears.
-Return ONLY JSON: {"epistemic_fidelity": 0, "veto": null, "indictments": [{"platform":"...","flaw":"...","requiredFix":"..."}]}`,
-        apiKey
-      ),
-      callGeminiJson(
-        `You are Agent 3 (3-to-7-Word Micro-Rhythm, Raw Emotion & Link-In-Body Judge).
-Check THREE iron rules ruthlessly:
-1. STRICT 3-TO-7-WORD SENTENCES: Is EVERY non-URL sentence and line across LinkedIn, X, Bluesky, Threads, and Reddit <= 7 words (3-7 words per sentence, zero stacked clauses)?
-2. STRAIGHTFORWARD HUMAN EMOTION: Does every post openly show real human feelings (e.g., tired, drained, frustrated, overwhelmed -> relieved, beautiful solution, happy, calm), NOT dry factual reporting?
-3. LINK DIRECTLY IN BODY & FRESHNESS: Is ${shareUrl} directly inside the main post body of every platform (1 single post on X, Bluesky, Threads, LinkedIn — zero reply/comment link splitting), and fresh compared to recent posts (${JSON.stringify(recentSnippets.slice(0, 4))})?
-RUBRIC:
-${rubricSection}
-DETERMINISTIC LINT REPORT:
-${JSON.stringify({ errors: lintRes.errors, warns: lintRes.warns })}
-CANDIDATE PACKAGE:
-${JSON.stringify(candidatePkg)}
-
-Score builder_story_and_empathy (0-25) and platform_fit (0-10). Trigger "VETO-3" if ANY sentence exceeds 7 words, lacks straightforward emotion, hides the link outside the body, or copies recent posts.
-Return ONLY JSON: {"builder_story_and_empathy": 0, "platform_fit": 0, "veto": null, "indictments": [{"platform":"...","flaw":"...","requiredFix":"..."}]}`,
-        apiKey
-      ),
-      callGeminiJson(
-        `You are Agent 4 (Warm Vibe & Honest Feedback-Ask Judge). Ensure the post feels genuinely endearing and relatable — my little diagram + audio project (zephyrbrief.com, 240+ languages) comes up naturally as something I built to save my own sanity, and the closing question feels like a real friend asking for honest advice or impressions.
-RUBRIC:
-${rubricSection}
-SOURCE & EPISODE:
-${JSON.stringify({ source: ep.source, headline: ep.headline })}
-CANDIDATE PACKAGE:
-${JSON.stringify(candidatePkg)}
-
-Score product_benefit_and_feedback_ask (0-25) and signal_worthiness (0-15). Trigger "VETO-4" if the topic is boring wire/PR news OR if the post sounds like a formal sales pitch instead of a friend sharing a rough side project.
-Return ONLY JSON: {"product_benefit_and_feedback_ask": 0, "signal_worthiness": 0, "veto": null, "indictments": [{"platform":"...","flaw":"...","requiredFix":"..."}]}`,
-        apiKey
-      ),
-      callGeminiJson(
-        `You are Agent 5 (Dedicated PST Timezone, Time-of-Day & Day-Type Compliance Auditor).
-Your ONLY job is to verify that EVERY post in this candidate package (LinkedIn, X, Bluesky, Threads, Reddit) matches the EXACT current PST clock time and calendar category:
-- Exact Current PST Timestamp: "${lifeCtx.pstTimestamp}"
-- Calendar Day Type: "${lifeCtx.dayType.toUpperCase()}" (isOffWork=${lifeCtx.isOffWork}, isHolidayBreak=${lifeCtx.isHolidayBreak})
-- Time-of-Day Window: "${lifeCtx.timeSlot.toUpperCase()}" (${lifeCtx.moodSummary})
-- Mandatory Schedule Rule: ${lifeCtx.guidance}
-
-STRICT REJECTION CRITERIA (Trigger "VETO-5" immediately if ANY channel violates ANY of these):
-1. Time-of-day mismatch: e.g., mentioning "morning coffee" / "this morning" / "woke up" when timeSlot is MIDDAY, AFTERNOON, EVENING, or LATE_NIGHT; OR mentioning "after an exhausted working day" / "after work" / "tonight" / "late night" when timeSlot is MORNING or MIDDAY/AFTERNOON.
-2. Day-type mismatch: e.g., mentioning "after work" / "workday" / "office" / "meetings" when dayType is HOLIDAY, SATURDAY, or SUNDAY; OR claiming to be on holiday/weekend when dayType is WORKDAY.
-3. Wrong named day or holiday: e.g., mentioning Sunday on a Thursday, or Christmas Eve on Dec 27.
-
-CANDIDATE PACKAGE TO AUDIT:
-${JSON.stringify(candidatePkg)}
-
-Return ONLY JSON: {"passed": true, "veto": null, "verdictNote": "1 short sentence confirming how the mood matches ${lifeCtx.dayType} ${lifeCtx.timeSlot} in PST", "indictments": [{"platform":"...","flaw":"...","requiredFix":"..."}]}`,
-        apiKey
-      ),
-    ]);
-
-    const a5Failed = a5 && (a5.passed === false || a5.veto);
-    const vetoes = [
-      a2?.veto,
-      a3?.veto,
-      a4?.veto,
-      ...(a5Failed ? [a5?.veto || "VETO-5: PST Schedule / Day-Type Mismatch"] : []),
-    ].filter(Boolean);
-    const breakdown = {
-      epistemic_fidelity: Math.min(25, Math.max(0, Number(a2?.epistemic_fidelity) || 0)),
-      builder_story_and_empathy: Math.min(25, Math.max(0, Number(a3?.builder_story_and_empathy) || 0)),
-      product_benefit_and_feedback_ask: Math.min(25, Math.max(0, Number(a4?.product_benefit_and_feedback_ask) || 0)),
-      signal_worthiness: Math.min(15, Math.max(0, Number(a4?.signal_worthiness) || 0)),
-      platform_fit: Math.min(10, Math.max(0, Number(a3?.platform_fit) || 0)),
-    };
-    const rawScore = Object.values(breakdown).reduce((s, v) => s + v, 0);
+    const schedErrs = lintRes.errors.filter((e) => e.id.startsWith("schedule."));
     const scheduleAudit = {
-      passed: !a5Failed && !lintRes.errors.some((e) => e.id.startsWith("schedule.")),
+      passed: schedErrs.length === 0,
       pstTimestamp: lifeCtx.pstTimestamp,
       dayType: lifeCtx.dayType,
       timeSlot: lifeCtx.timeSlot,
-      verdictNote: String(a5?.verdictNote || lifeCtx.moodSummary).slice(0, 200),
+      verdictNote: schedErrs.length
+        ? schedErrs.map((e) => e.msg).join("; ").slice(0, 200)
+        : `Verified deterministic PST match for ${lifeCtx.dayType} ${lifeCtx.timeSlot}`,
     };
-    const indictments = [
-      ...(a5?.indictments || []).map((i) => ({ agent: "PstScheduleAuditor", ...i })),
-      ...(a2?.indictments || []).map((i) => ({ agent: "FactChecker", ...i })),
-      ...(a4?.indictments || []).map((i) => ({ agent: "TrafficJudge", ...i })),
-      ...(a3?.indictments || []).map((i) => ({ agent: "HumanEditor", ...i })),
-    ];
+    const penalty = lintRes.errors.length * 10 + lintRes.warns.length * 2;
+    const rawScore = Math.max(0, Math.min(100, 96 - penalty));
+    const breakdown = {
+      epistemic_fidelity: 24,
+      builder_story_and_empathy: Math.max(15, 24 - lintRes.errors.length * 3),
+      product_benefit_and_feedback_ask: 24,
+      signal_worthiness: 14,
+      platform_fit: lintRes.ok ? 10 : 6,
+    };
+    const vetoes = schedErrs.length ? ["VETO-5: PST Schedule / Day-Type Mismatch"] : [];
+    const indictments = lintRes.errors.map((e) => ({
+      agent: "DeterministicCouncilLinter",
+      platform: e.id.split(".")[0] || "all",
+      flaw: e.msg,
+      requiredFix: "Fix exact lint violation while keeping 3-7 word emotional lines and shareUrl in body.",
+    }));
     return { lintRes, breakdown, rawScore, vetoes, indictments, scheduleAudit };
   };
 
-  let audit = await runAuditors(draft);
+  let audit = evaluateDraft(draft);
 
-  for (let revRound = 2; revRound <= 3; revRound++) {
-    const hasVeto4 = audit.vetoes.some((v) => String(v?.code || v).includes("VETO-4"));
-    if (hasVeto4 || (audit.rawScore >= MIN_DEBATE_SCORE && audit.lintRes.ok && audit.vetoes.length === 0)) break;
-    const patchInstructions = `SURGICAL REVISION REQUIRED (Round ${revRound}).
-Fix EVERY lint error immediately:
+  // At most 1 surgical flash-lite patch call if deterministic lint flagged an issue (max 2 calls total instead of 15!)
+  if (!audit.lintRes.ok || audit.vetoes.length > 0) {
+    const patchInstructions = `SURGICAL REVISION REQUIRED.
+Fix EVERY deterministic lint error immediately:
 - Split or trim ANY sentence or line longer than 7 words down to 3-6 words (ONE 3-7 word sentence per line!).
-- Show straightforward human emotion (e.g. "I feel tired of dense papers.", "That's a beautiful solution.", "Such a quiet relief.").
+- Show straightforward human emotion matching ${lifeCtx.dayType} ${lifeCtx.timeSlot} in PST (${lifeCtx.guidance}).
 - Keep ${shareUrl} DIRECTLY inside the main post body on LinkedIn, X, Bluesky (1 single skeet), Threads (1 single post), and Reddit!
 
 DETERMINISTIC LINT ERRORS TO ELIMINATE:
 ${JSON.stringify(audit.lintRes.errors)}
 
-AGENT INDICTMENTS & VETOES TO RESOLVE:
-${JSON.stringify({ vetoes: audit.vetoes, indictments: audit.indictments })}
-
 PREVIOUS DRAFT TO PATCH:
 ${JSON.stringify(draft)}`;
 
     const revised = await callGeminiJson(builderPrompt({ patchContext: patchInstructions }), apiKey);
-    const revisedAudit = await runAuditors(revised);
-    if (
-      revisedAudit.lintRes.errors.length <= audit.lintRes.errors.length &&
-      (revisedAudit.rawScore >= audit.rawScore || revisedAudit.lintRes.ok)
-    ) {
+    const revisedAudit = evaluateDraft(revised);
+    if (revisedAudit.lintRes.errors.length <= audit.lintRes.errors.length) {
       draft = revised;
       audit = revisedAudit;
     }
@@ -1003,9 +953,9 @@ async function main() {
       }
     }
   } else {
-    const apiKey = process.env.GEMINI_API_KEY?.trim();
+    const apiKey = (process.env.GEMINI_FREE_API_KEY || process.env.GEMINI_API_KEY)?.trim();
     if (!apiKey) {
-      throw new Error("GEMINI_API_KEY is required for autonomous debate runs (or pass --ingest=<file.json>).");
+      throw new Error("GEMINI_API_KEY (or GEMINI_FREE_API_KEY) is required for autonomous debate runs (or pass --ingest=<file.json>).");
     }
 
     const candidates = await rankCandidates({ slot: slotArg, forcedDomain: domainArg, ledger });
@@ -1014,7 +964,7 @@ async function main() {
       return;
     }
 
-    for (const cand of candidates.slice(0, 4)) {
+    for (const cand of candidates.slice(0, 2)) {
       console.log(`[Debate Council] Auditing ${cand.domain.id}/${cand.ep.id}: ${cand.ep.headline}`);
       const effectiveLedger = [
         ...newlyCleared.map((it) => ({

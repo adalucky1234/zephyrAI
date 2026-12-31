@@ -18,8 +18,8 @@ import sharp from "sharp";
 
 const execFileAsync = promisify(execFile);
 const BOT_UA = "ZephyrBriefBot/1.0 (https://zephyrbrief.com; contact@zephyrbrief.com)";
-const VISION_MODELS = ["gemini-3.5-flash-lite", "gemini-3.5-flash", "gemini-3.6-flash", "gemini-3.1-flash-lite"];
-const PLANNER_MODELS = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.5-flash"];
+const VISION_MODELS = ["gemini-3.1-flash-lite", "gemini-3.5-flash-lite"];
+const PLANNER_MODELS = ["gemini-3.1-flash-lite", "gemini-3.5-flash-lite"];
 const ROLLING_LOCAL_WINDOW = 30; // Max dyn-*.jpg files retained per domain (~22MB total ceiling across all 18 domains)
 
 const BAD_FILENAME_RE = /\.(?:svg|gif|tif|tiff|pdf|webm|ogv)(?:\.png|\.jpg)?(?:\?|$)/i;
@@ -87,38 +87,57 @@ function curlPostString(url, bodyStr, timeoutSec = 25) {
 }
 
 async function callGeminiJson(models, parts, apiKey, timeoutSec = 25) {
-  if (!apiKey) return null;
+  const keys = [...new Set(
+    [process.env.GEMINI_FREE_API_KEY, apiKey, process.env.GEMINI_API_KEY_BACKUP]
+      .filter(Boolean)
+      .flatMap((v) => String(v).split(/[,;\s]+/))
+      .map((k) => k.trim())
+      .filter(Boolean)
+  )];
+  if (!keys.length) return null;
   const payload = JSON.stringify({
     contents: [{ parts }],
-    generationConfig: { responseMimeType: "application/json", temperature: 0.2 },
+    generationConfig: { responseMimeType: "application/json", temperature: 0.2, thinkingConfig: { thinkingBudget: 0 } },
   });
-  for (const model of models) {
-    try {
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey.trim())}`;
-      let rawBody = "";
+  for (const key of keys) {
+    let keyDepleted = false;
+    for (const model of models) {
       try {
-        const res = await fetch(url, {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: payload,
-          signal: AbortSignal.timeout(timeoutSec * 1000),
-        });
-        rawBody = await res.text();
-      } catch (fe) {
-        if (String(fe?.cause?.code || fe?.message || "").includes("CERT")) {
-          rawBody = await curlPostString(url, payload, timeoutSec);
-        } else {
-          throw fe;
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(key)}`;
+        let rawBody = "";
+        try {
+          const res = await fetch(url, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: payload,
+            signal: AbortSignal.timeout(timeoutSec * 1000),
+          });
+          if (res.status === 429 || res.status === 402 || res.status === 403) {
+            keyDepleted = true;
+            break;
+          }
+          rawBody = await res.text();
+        } catch (fe) {
+          if (String(fe?.cause?.code || fe?.message || "").includes("CERT")) {
+            rawBody = await curlPostString(url, payload, timeoutSec);
+          } else {
+            throw fe;
+          }
         }
+        const data = JSON.parse(rawBody);
+        if (data?.error && /quota|rate|resource_exhausted|billing/i.test(String(data.error.message || ""))) {
+          keyDepleted = true;
+          break;
+        }
+        const raw = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+        if (!raw) continue;
+        const cleaned = String(raw).trim().replace(/^```json\s*|\s*```$/gi, "").replace(/,\s*([}\]])/g, "$1");
+        return JSON.parse(cleaned);
+      } catch {
+        await sleep(250);
       }
-      const data = JSON.parse(rawBody);
-      const raw = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-      if (!raw) continue;
-      const cleaned = String(raw).trim().replace(/^```json\s*|\s*```$/gi, "").replace(/,\s*([}\]])/g, "$1");
-      return JSON.parse(cleaned);
-    } catch {
-      await sleep(250);
     }
+    if (!keyDepleted) break;
   }
   return null;
 }
@@ -126,26 +145,33 @@ async function callGeminiJson(models, parts, apiKey, timeoutSec = 25) {
 function fallbackPlanFromEpisode(ep, domain) {
   const headline = String(ep.headline || "").trim();
   const srcTitle = typeof ep.source === "string" ? ep.source.split(" — ")[0] : (ep.source?.title || "");
-  const stop = new Set(["the", "and", "for", "with", "from", "into", "over", "amid", "after", "via", "how", "why", "new", "first", "its", "are", "can", "may", "will", "says", "study", "report", "finds", "shows", "unveils", "triggers", "matches"]);
-  const words = `${headline} ${srcTitle}`
+  const nodeTerms = (ep.scenes?.[0]?.nodes || []).slice(0, 4).map((n) => n.label || "").join(" ");
+  const stop = new Set(["the", "and", "for", "with", "from", "into", "over", "amid", "after", "via", "how", "why", "new", "first", "its", "are", "can", "may", "will", "says", "study", "report", "finds", "shows", "unveils", "triggers", "matches", "launches", "reveals", "using", "based"]);
+  const words = `${headline} ${srcTitle} ${nodeTerms}`
     .replace(/[^A-Za-z0-9\s-]/g, " ")
     .split(/\s+/)
     .filter((w) => w.length >= 3 && !stop.has(w.toLowerCase()));
-  const top4 = words.slice(0, 4).join(" ");
-  const top2 = words.slice(0, 2).join(" ");
+  const uniq = [...new Set(words)];
+  const top4 = uniq.slice(0, 4).join(" ");
+  const top2 = uniq.slice(0, 2).join(" ");
+  const mid2 = uniq.slice(2, 5).join(" ");
   return {
-    wikiEntities: [top2, words[0], domain?.name || ""].filter(Boolean),
-    photoQueries: [top4, `${top2} ${domain?.name || ""}`.trim(), domain?.name || "science laboratory"].filter(Boolean),
+    wikiEntities: [top2, uniq[0], mid2, domain?.name || ""].filter(Boolean).slice(0, 4),
+    photoQueries: [top4, `${top2} ${domain?.name || ""}`.trim(), mid2 || domain?.name || "science laboratory"].filter(Boolean).slice(0, 3),
     nasaQuery: ["space", "physics", "energy"].includes(domain?.id) ? top2 : "",
     idealSubject: `A clear real-world photograph directly illustrating: ${headline}`,
   };
 }
 
 export async function planVisualSearch(ep, domain, apiKey = process.env.GEMINI_API_KEY) {
+  // Zero-LLM deterministic visual search planner ($0.00, 0ms) unless --llm-plan is explicitly requested
+  if (!process.argv.includes("--llm-plan")) {
+    return fallbackPlanFromEpisode(ep, domain);
+  }
   const headline = String(ep.headline || "").trim();
   const srcTitle = typeof ep.source === "string" ? ep.source.split(" — ")[0] : (ep.source?.title || "");
   const oneLine = ep.scenes?.[0]?.explain?.oneLine || ep.scenes?.[0]?.hook || "";
-  if (!apiKey) return fallbackPlanFromEpisode(ep, domain);
+  if (!apiKey && !process.env.GEMINI_FREE_API_KEY) return fallbackPlanFromEpisode(ep, domain);
 
   const prompt =
     `You are a photo editor at The New York Times & Quanta Magazine picking a real-world cover photograph for this article:\n` +
@@ -385,9 +411,9 @@ async function prepareCandidatePreview(c) {
 }
 
 export async function judgeBestCandidateWithVision(ep, domain, plan, rawCandidates, apiKey = process.env.GEMINI_API_KEY) {
-  const prepped = (await Promise.all(rawCandidates.map(prepareCandidatePreview))).filter(Boolean);
+  const prepped = (await Promise.all(rawCandidates.slice(0, 5).map(prepareCandidatePreview))).filter(Boolean);
   if (!prepped.length) return null;
-  if (prepped.length === 1 || !apiKey) return prepped[0];
+  if (prepped.length === 1 || (!apiKey && !process.env.GEMINI_FREE_API_KEY)) return prepped[0];
 
   const headline = String(ep.headline || "").trim();
   const srcTitle = typeof ep.source === "string" ? ep.source.split(" — ")[0] : (ep.source?.title || "");

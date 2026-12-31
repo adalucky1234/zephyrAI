@@ -11,7 +11,7 @@ const CHROMIUM_FULL_VERSION = "143.0.3650.75";
 const CHROMIUM_MAJOR = "143";
 const SEC_MS_GEC_VERSION = `2-${CHROMIUM_FULL_VERSION}`;
 const OUTPUT_FORMAT = "audio-24khz-96kbitrate-mono-mp3"; // Tier-2 fallback format (Edge TTS)
-const GEMINI_TTS_MODELS = ["gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts"];
+const GEMINI_TTS_MODELS = ["gemini-3.8-flash-lite-tts", "gemini-3.8-flash-tts"];
 const VOCAL_TAG_RE = /<(?:laugh|laughter|chuckle|chuckles|giggle|cackle|sigh|sighs|breath|heavy breath|exhales|gasp|groan|snicker|phew|pff|tsk|cough|throat-clearing|short pause|long pause|短暂的?停顿|长停顿|停顿|轻笑|笑|大笑|咯咯笑|叹气|叹息|呼吸|吸气|深呼吸|清嗓)>/gi;
 const LAUGH_TAG_RE = /<(?:laugh|laughter|chuckle|chuckles|giggle|cackle)>/i;
 const SERIOUS_TOPIC_RE = /\b(cancer|tumou?r|mortality|fatal\w*|death|suicide|stroke|alzheimer|casualt\w*)\b|(癌症|肿瘤|死亡|致命|自杀|中风|伤亡)/i;
@@ -398,9 +398,10 @@ function buildExpressiveGeminiTurns(turns, lang = "en") {
 const GEMINI_FEMALE_VOICES = new Set(["Aoede", "Leda", "Achernar", "Zephyr", "Autonoe", "Despina"]);
 
 function collectGeminiApiKeys(primaryKey = process.env.GEMINI_API_KEY) {
+  // Always spend $0 Free-Tier project keys first before falling back to any paid/backup key
   const rawList = [
-    primaryKey,
     process.env.GEMINI_FREE_API_KEY,
+    primaryKey,
     process.env.GEMINI_API_KEY_BACKUP,
     process.env.GOOGLE_API_KEY,
   ]
@@ -841,13 +842,16 @@ async function translateDialogueServer(enTurns, tl, apiKey = process.env.GEMINI_
   const keys = collectGeminiApiKeys(apiKey);
   for (const key of keys) {
     let keyDepleted = false;
-    for (const m of ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"]) {
+    for (const m of ["gemini-3.1-flash-lite", "gemini-3.5-flash-lite"]) {
       try {
         const prompt = `Translate and adapt this 2-host podcast banter into lively, playful, idiomatic spoken ${targetDesc} — like two witty NotebookLM-style podcast co-hosts (Ava and Brian) bantering, chuckling, and teasing each other over coffee! Use short punchy spoken phrases, vivid everyday vernacular, and natural push-and-pull energy — NEVER sound like a TV news broadcast or stiff translationese, NEVER add host self-introductions, and keep any vocal tags strictly in English angle brackets (<chuckle>, <laugh>, <sigh>, <short pause>). Keep the exact "Ava: ..." and "Brian: ..." prefixes on separate lines and output ONLY the translated dialogue:\n\n${joined}`;
         const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent?key=${encodeURIComponent(key)}`, {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] }),
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: prompt }] }],
+            generationConfig: { thinkingConfig: { thinkingBudget: 0 }, temperature: 0.35 },
+          }),
           signal: AbortSignal.timeout(10000),
         });
         if (r.status === 402 || r.status === 401 || r.status === 403 || r.status === 429) {
@@ -981,7 +985,7 @@ export default async function handler(req, res) {
     if (geminiOut?.fallbackReason) {
       res.setHeader("X-TTS-Fallback-Reason", geminiOut.fallbackReason);
     }
-    res.setHeader("Cache-Control", "public, max-age=60, s-maxage=60, stale-while-revalidate=30");
+    res.setHeader("Cache-Control", "public, max-age=3600, s-maxage=86400, stale-while-revalidate=3600");
     res.statusCode = 200;
     return res.end(mp3);
   } catch (e) {

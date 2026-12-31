@@ -2016,7 +2016,7 @@ async function loadEpisode(want) {
   }
   mountArticleBar($("#article-bar"), { domain: curDomain, ep, hook: ep.scenes?.[0]?.explain?.oneLine || ep.scenes?.[0]?.hook || "" });
   show(0);
-  setTimeout(() => prewarmSceneAudio(0, curLang), 500);
+  // Cost guard: synthesize /api/tts lazily only when the reader presses Play (Scene 2+ still prewarms once playback begins).
   mountDigestSignup("#digest-slot", { topic: curDomain.id, domainName: curDomain.name, variant: "inline", source: "reader" });
   renderSponsorSlot("#sponsor-slot", { domainId: curDomain.id });
   renderMoreStories();

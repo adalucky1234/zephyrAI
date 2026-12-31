@@ -1006,7 +1006,7 @@ async function openSeamlessReader(entry) {
   }
   history.pushState({ spaReader: true, d: d.id, ep: item.id }, "", href(d, item.id));
   window.scrollTo(0, 0);
-  await import("./player.js?v=66");
+  await import("./player.js?v=67");
 }
 
 const prewarmedHomeUrls = new Set();
@@ -1032,7 +1032,7 @@ function prewarmLeadCoverAudio() {
 renderFilters();
 renderDomainPills();
 await loadAll();
-setTimeout(prewarmLeadCoverAudio, 1200);
+// Cost guard: synthesize /api/tts lazily only when a reader explicitly clicks Play (never on passive page load).
 
 window.addEventListener("zephyr:pins", render);
 window.addEventListener("zephyr:progress", render);

@@ -7,15 +7,52 @@ import { lintEpisode, loadSkillSection } from "./quality.mjs";
 import { polishEpisode } from "./polish.mjs";
 import { assignDynamicMatchedPhoto, pruneOldDynamicPhotos } from "./photo-match.mjs";
 
-const TEXT_MODELS = ["gemini-3.6-flash", "gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.8-flash", "gemini-3.7-flash"];
-const KEY = process.env.GEMINI_API_KEY;
+const PRIMARY_MODELS = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.6-flash", "gemini-3.5-flash"];
+const POLISH_MODELS = ["gemini-3.1-flash-lite", "gemini-3.5-flash-lite"];
+const API_KEYS = [...new Set(
+  [process.env.GEMINI_FREE_API_KEY, process.env.GEMINI_API_KEY, process.env.GEMINI_API_KEY_BACKUP]
+    .filter(Boolean)
+    .flatMap((v) => String(v).split(/[,;\s]+/))
+    .map((k) => k.trim())
+    .filter(Boolean)
+)];
+const KEY = API_KEYS[0] || process.env.GEMINI_API_KEY;
 const FORCE = process.argv.includes("--force");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-const gen = (model, body) =>
-  fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${KEY}`, {
-    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(60000),
-  }).then((r) => r.json());
+async function gen(model, body) {
+  let lastRes = { error: { message: "missing GEMINI_API_KEY" } };
+  const keys = API_KEYS.length ? API_KEYS : [KEY].filter(Boolean);
+  for (const apiKey of keys) {
+    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(60000),
+    }).then((res) => res.json());
+    // Auto-fallback if an endpoint rejects thinkingConfig
+    if (r?.error && /thinking/i.test(String(r.error.message || "")) && body?.generationConfig?.thinkingConfig) {
+      const stripped = { ...body, generationConfig: { ...body.generationConfig } };
+      delete stripped.generationConfig.thinkingConfig;
+      const r2 = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(stripped),
+        signal: AbortSignal.timeout(60000),
+      }).then((res) => res.json());
+      if (!r2?.error) return r2;
+      lastRes = r2;
+    } else {
+      if (!r?.error) return r;
+      lastRes = r;
+    }
+    const code = Number(lastRes?.error?.code || 0);
+    const msg = String(lastRes?.error?.message || "");
+    if (code === 429 || code === 402 || code === 403 || /quota|rate|resource_exhausted|billing/i.test(msg)) continue;
+    break;
+  }
+  return lastRes;
+}
 
 async function genWithFallback(models, body) {
   let lastErr = "all models failed";
@@ -443,7 +480,6 @@ AUDIO NARRATION STYLE (CRITICAL — MUST SOUND LIKE TWO LIVELY NOTEBOOKLM-STYLE 
   * Include 2-3 natural inline Gemini 3.8 vocal tags per scene (<chuckle>, <laugh>, <sigh>, <breath>, <short pause>) so Ava and Brian have warm, upbeat NotebookLM-style podcast banter and light chuckles/laughs as they tease and react to each other (skip <laugh>/<chuckle> only on grim fatality/cancer/disaster stories).
 - BOTH hosts MUST have substantive, punchy lines (each turn 16-30 words; total 80-115 words).
 - Write strictly for the EAR: always use natural contractions ("you're", "it's", "don't", "here's", "that's"), keep sentences short and conversational (<16 words each), allow AT MOST ONE exclamation mark per turn. Never use emojis, markdown, parentheses, digits, or symbols. Spell out numbers ("ninety-eight percent", "tenfold"—NEVER write digits like "10x" or "98%").
-- "i18n.zh-CN" MUST preserve the exact 4-turn "Ava: ...\\nBrian: ...\\nAva: ...\\nBrian: ..." format AND MUST SOUND LIKE TWO WITTY CHINESE PODCAST HOSTS BANTERING, CHUCKLING & TEASING AT A COFFEE SHOP (绝对严禁播音腔、新闻联播腔和论文翻译腔如"最新临床数据表明"、"完全正确"、"大多数开发者认为"！女声 Ava 俏皮灵动会打比方会调侃，男声 Brian 兴奋拆解门道，多用"哎不是，"、"得了吧，"、"你想啊——"、"说白了不就是"、"行行行，算你有理，不过..."，并保留英文 <chuckle>、<laugh>、<sigh>、<short pause> 气口与笑声标签！严禁出现"我是你的导航员"、"脱掉宇航服"、"从第一性原理出发"；严禁把英文标签翻成中文！)
 
 STEP 1 — PICK THE SINGLE MOST TRENDING, HIGHEST-IMPACT STORY:
 Candidates below are pre-ranked by real-time popularity (Hacker News points/comments, multi-source coverage across popular outlets, source authority, and recency). STRONGLY prefer the #1–#3 most trending, widely discussed breakthrough or major release from popular/frontier sources (e.g., flagship model launches, major product/research breakthroughs, landmark clinical trials, physical discoveries, or major regulatory/market shifts) over minor customer case studies, obscure preprints, or stale posts — skip only if a top-ranked item is pure personal drama/rant with zero technical or industry substance.${lens.pickRule ? "\nDOMAIN FILTER: " + lens.pickRule : ""}
@@ -467,7 +503,6 @@ EXACT JSON SCHEMA (scenes[0].nodes MUST contain 6 to 8 distinct nodes across 3 t
       "type": "system",
       "title": "<=46 chars mechanism/system map title",
       "narration": "80-115 words formatted as 4 natural turns ('Ava: ...\\nBrian: ...\\nAva: ...\\nBrian: ...') unpacking the core mechanism and turning point without 'Wait, hold on' or gimmick catchphrases (no digits/symbols).",
-      "i18n": { "zh-CN": "Complete 4-turn 'Ava: ...\\nBrian: ...\\nAva: ...\\nBrian: ...' spoken Simplified Chinese dialogue matching the full English narration" },
       "hook": "1 crisp sentence stating the core paradox, bottleneck, or breakthrough.",
       "signals": [
         { "value": "unit-bearing figure ONLY if explicitly in source (e.g. 'N=282', '£781k', '9 mo', '5σ', '<15ms', '40 yr')", "label": "<=34 chars what it measures" }
@@ -516,7 +551,6 @@ EXACT JSON SCHEMA (scenes[0].nodes MUST contain 6 to 8 distinct nodes across 3 t
       "type": "crux",
       "title": "<=46 chars PLAIN-ENGLISH question a curious friend would ask, e.g. 'Is this the real deal?' or 'Will it survive the factory?' (NO jargon, NO the word 'equilibrium')",
       "narration": "80-115 words formatted as 4 natural turns ('Ava: ...\\nBrian: ...\\nAva: ...\\nBrian: ...') weighing what the evidence actually proved versus the biggest real-world caveat and what to watch next (no digits/symbols).",
-      "i18n": { "zh-CN": "Complete 4-turn 'Ava: ...\\nBrian: ...\\nAva: ...\\nBrian: ...' spoken Simplified Chinese dialogue matching the full English narration" },
       "verdict": {
         "level": "solid | promising | early | shaky  (solid = independently confirmed or official record; promising = good evidence but self-reported/small/early-phase; early = preprint, animal, theory, or launch-day claim; shaky = contradicted, cherry-picked, or marketing-only)",
         "stage": "integer 0-3: 0 = just an idea/theory, 1 = works in the lab, 2 = being used in the real world, 3 = proven at scale",
@@ -543,7 +577,6 @@ EXACT JSON SCHEMA (scenes[0].nodes MUST contain 6 to 8 distinct nodes across 3 t
       "type": "advantage",
       "title": "<=46 chars plain title, e.g. 'What this means for you' (NEVER use the words unfair, advantage or playbook)",
       "narration": "80-115 words formatted as 4 lively turns ('Ava: ...\\nBrian: ...\\nAva: ...\\nBrian: ...')—concrete banter on why the old habit gets cooked and what each of the three audiences should actually do next. Never say 'unfair advantage' or 'playbook' (no digits/symbols).",
-      "i18n": { "zh-CN": "Complete 4-turn 'Ava: ...\\nBrian: ...\\nAva: ...\\nBrian: ...' spoken Simplified Chinese dialogue matching the full English narration" },
       "actionability": "protocol | engineering | watchlist (MUST be 'watchlist' if activeRung <= 2 such as animal/cell studies or pure math conjectures!)",
       "directions": [
         {
@@ -909,21 +942,24 @@ function parseEpisodeJson(raw) {
 }
 
 const QUALITY_MIN = Number(process.env.QUALITY_MIN ?? 80); // briefings below this lint score are not published (0 disables the gate)
-const MAX_SAMPLES = 3; // how many full generations we are willing to polish per domain per run
+const MAX_SAMPLES = 2; // capped at 2 samples with flash-lite first to eliminate multi-sample token burn
 
 async function genJsonRetry(prompt) {
-  const { res } = await genWithFallback(TEXT_MODELS, { contents: [{ parts: [{ text: prompt }] }], generationConfig: { responseMimeType: "application/json" } });
+  const { res } = await genWithFallback(POLISH_MODELS, {
+    contents: [{ parts: [{ text: prompt }] }],
+    generationConfig: { responseMimeType: "application/json", thinkingConfig: { thinkingBudget: 0 } },
+  });
   return parseEpisodeJson(res.candidates[0].content.parts[0].text);
 }
 
 async function genValidatedEpisode(d, candidates) {
   const body = {
     contents: [{ parts: [{ text: PROMPT(d, candidates) }] }],
-    generationConfig: { responseMimeType: "application/json" },
+    generationConfig: { responseMimeType: "application/json", thinkingConfig: { thinkingBudget: 512 } },
   };
   let lastErr = "all models failed";
   let best = null, samples = 0;
-  for (const m of TEXT_MODELS) {
+  for (const m of PRIMARY_MODELS) {
     if (samples >= MAX_SAMPLES) break;
     try {
       const r = await gen(m, body);
@@ -935,7 +971,7 @@ async function genValidatedEpisode(d, candidates) {
         validate(ep, d);
         samples++;
         const pick = Number.isInteger(ep.sourceIndex) && ep.sourceIndex >= 1 && ep.sourceIndex <= candidates.length ? candidates[ep.sourceIndex - 1] : candidates[0];
-        const out = await polishEpisode({ ep, d, item: pick, genJson: genJsonRetry, validate, minScore: QUALITY_MIN, mode: QUALITY_MODE });
+        const out = await polishEpisode({ ep, d, item: pick, genJson: genJsonRetry, validate, minScore: QUALITY_MIN, mode: QUALITY_MODE, maxEditorRounds: 1 });
         ep = out.ep;
         const report = out.report;
         ep.quality = { score: report.score, scoreBefore: out.startScore, revised: out.revised, steps: out.steps, errors: report.errors.map((e) => e.id), warnings: report.warns.map((w) => w.id).slice(0, 12) };
@@ -981,7 +1017,7 @@ async function run(d) {
   ep.domain = d.id;
   ep.source = { title: srcTitle, url: item.url };
 
-  await ensureCompleteTranslations(ep);
+  // Non-English translations are synthesized lazily on-demand by /api/tts & player.js and cached for 1 year on Vercel Edge CDN.
   await addImage(dir, ep, d, idx);
 
   await writeFile(`${dir}/latest.json`, JSON.stringify(ep, null, 2));
