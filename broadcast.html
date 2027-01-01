@@ -108,7 +108,7 @@
         <video src="${esc(v.file)}" controls preload="metadata" playsinline></video>
         <div class="promo-tile-lbl">${esc(v.title)}</div>
         <div class="bcast-actions" style="margin-top:2px;">
-          <a class="bcast-btn primary" style="font-size:11px;padding:5px 9px;" href="https://x.com/intent/tweet?text=${encodeURIComponent(v.caption)}" target="_blank" rel="noopener">↗ X Text</a>
+          <button class="bcast-btn primary" type="button" style="font-size:11px;padding:5px 9px;" data-x-video="${esc(v.file)}" data-x-name="zephyrbrief-${esc(v.id)}.mp4" data-x-intent="https://x.com/intent/tweet?text=${encodeURIComponent(v.caption)}">⬇+↗ Post Video on X</button>
           <a class="bcast-btn" style="font-size:11px;padding:5px 9px;" href="${esc(v.file)}" download="zephyrbrief-${esc(v.id)}.mp4">⬇ MP4</a>
         </div>
       </div>`).join("");
@@ -210,15 +210,16 @@
     const promoXIntent = `https://x.com/intent/tweet?text=${encodeURIComponent(promo.caption)}`;
     const promoBoxHtml = `
       <div class="bcast-box" style="margin-top:12px;">
-        <div class="bcast-box-head"><span>Companion Post #2 · Rotating Promo Video (${esc(promo.id)}.mp4 · Auto-Sent on Bluesky / LinkedIn / Threads)</span></div>
+        <div class="bcast-box-head"><span>Companion Post #2 · Rotating Promo Video (${esc(promo.id)}.mp4 · Auto-Uploaded on Bluesky / LinkedIn / Threads)</span></div>
+        <div class="bcast-warn" style="margin-bottom:10px;"><strong>How free X video works (1 click + 1 drag):</strong> X blocks external links from pre-attaching <code>.mp4</code> files directly into <code>x.com</code>. Clicking the orange button below <strong>auto-downloads <code>zephyrbrief-${esc(promo.id)}.mp4</code> AND opens X</strong> — just drag the downloaded <code>.mp4</code> from your browser's top-right Downloads icon straight into the X post box!</div>
         <div class="promo-inline">
           <video src="${esc(promo.file)}" controls preload="metadata" playsinline></video>
           <div class="promo-inline-body">
             <pre class="bcast-pre">${esc(promo.caption)}</pre>
             <div class="bcast-actions">
-              <a class="bcast-btn primary" href="${esc(promoXIntent)}" target="_blank" rel="noopener">↗ 1-Click Post Promo Caption on X</a>
-              <a class="bcast-btn" href="${esc(promo.file)}" download="zephyrbrief-${esc(promo.id)}.mp4">⬇ Download Promo MP4</a>
-              <button class="bcast-btn" data-copy="${esc(promo.caption)}">Copy Promo Caption</button>
+              <button class="bcast-btn primary" type="button" data-x-video="${esc(promo.file)}" data-x-name="zephyrbrief-${esc(promo.id)}.mp4" data-x-intent="${esc(promoXIntent)}">⬇ + ↗ Download MP4 &amp; Open X Composer</button>
+              <a class="bcast-btn" href="${esc(promo.file)}" download="zephyrbrief-${esc(promo.id)}.mp4">⬇ Download MP4 Only</a>
+              <button class="bcast-btn" type="button" data-copy="${esc(promo.caption)}">Copy Promo Caption</button>
             </div>
           </div>
         </div>
@@ -305,6 +306,22 @@ ${esc(rdBody)}</pre>
       listEl.innerHTML = "<p>No dispatches queued yet.</p>";
     } else {
       listEl.innerHTML = items.map(renderItem).join("");
+      document.addEventListener("click", (e) => {
+        const xvBtn = e.target.closest("[data-x-video]");
+        if (xvBtn) {
+          const dl = document.createElement("a");
+          dl.href = xvBtn.getAttribute("data-x-video");
+          dl.download = xvBtn.getAttribute("data-x-name") || "zephyrbrief-promo.mp4";
+          document.body.appendChild(dl);
+          dl.click();
+          dl.remove();
+          window.open(xvBtn.getAttribute("data-x-intent"), "_blank", "noopener");
+          const prev = xvBtn.textContent;
+          xvBtn.textContent = "✓ MP4 Downloaded — Drag into X Tab!";
+          setTimeout(() => { xvBtn.textContent = prev; }, 4000);
+          return;
+        }
+      });
       listEl.addEventListener("click", (e) => {
         const copyBtn = e.target.closest("[data-copy]");
         if (copyBtn) {
