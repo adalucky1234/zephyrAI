@@ -18,6 +18,165 @@ import { ensureEpisodeDiagramPng } from "./capture-diagram.mjs";
 import { lintEpisode, loadSkillSection } from "./quality.mjs";
 
 const ORIGIN = "https://zephyrbrief.com";
+
+export const PROMO_VIDEOS = [
+  {
+    id: "creator-split",
+    file: "assets/promo/creator-split.mp4",
+    title: "Creator Split · Interactive System Maps & Hype Verdicts",
+    width: 1080,
+    height: 1920,
+    caption: [
+      "Dense papers used to drain me.",
+      "Forty pages felt way too heavy.",
+      "So I built a calmer way.",
+      "Visual maps plus two-minute audio:",
+      "https://zephyrbrief.com",
+      "Does this layout feel clear?",
+    ].join("\n"),
+  },
+  {
+    id: "tactile-3d",
+    file: "assets/promo/tactile-3d.mp4",
+    title: "Tactile 3D · 40-Page PDFs Shrunk to 3 Crisp Views",
+    width: 1080,
+    height: 1920,
+    caption: [
+      "Forty-page PDFs hurt my eyes.",
+      "I wanted honest clarity in minutes.",
+      "Three simple views changed my routine:",
+      "https://zephyrbrief.com",
+      "Works across 240+ native languages too.",
+      "How does this flow feel?",
+    ].join("\n"),
+  },
+  {
+    id: "spotlight-browser",
+    file: "assets/promo/spotlight-browser.mp4",
+    title: "Spotlight Browser · Clickable Diagrams & Evidence Audit",
+    width: 1080,
+    height: 1920,
+    caption: [
+      "Skimming dense papers felt so frustrating.",
+      "I kept losing the real point.",
+      "Now I tap clickable visual maps:",
+      "https://zephyrbrief.com",
+      "Honest proof checks save my sanity.",
+      "What would you simplify first?",
+    ].join("\n"),
+  },
+  {
+    id: "avatar-stage",
+    file: "assets/promo/avatar-stage.mp4",
+    title: "Avatar Stage · Visual Maps & Voice Audio in 240+ Languages",
+    width: 1080,
+    height: 1920,
+    caption: [
+      "Academic jargon makes my head spin.",
+      "I craved plain English plus depth.",
+      "Built clickable diagrams with voice audio:",
+      "https://zephyrbrief.com",
+      "Supports over 240 spoken languages free.",
+      "Does the voice feel natural?",
+    ].join("\n"),
+  },
+  {
+    id: "rapid-punch",
+    file: "assets/promo/rapid-punch.mp4",
+    title: "Rapid Punch · Hype vs Real Proof in Seconds",
+    width: 1080,
+    height: 1920,
+    caption: [
+      "Loud tech hype feels exhausting lately.",
+      "I just want real lab proof.",
+      "Mapped frontier papers into visual blocks:",
+      "https://zephyrbrief.com",
+      "Plain view plus expert depth toggle.",
+      "Does the verdict feel fair?",
+    ].join("\n"),
+  },
+  {
+    id: "benchmark-flip",
+    file: "assets/promo/benchmark-flip.mp4",
+    title: "Benchmark Flip · 40 Pages to 3 Interactive Views ($0 Free)",
+    width: 1080,
+    height: 1920,
+    caption: [
+      "My saved paper tabs felt overwhelming.",
+      "Thirty unread PDFs gave me guilt.",
+      "Shrank forty pages into three views:",
+      "https://zephyrbrief.com",
+      "Free in browser, zero login wall.",
+      "How many tabs haunt you?",
+    ].join("\n"),
+  },
+  {
+    id: "side-notes",
+    file: "assets/promo/side-notes.mp4",
+    title: "Side Notes · Replayable System Map & Bilingual Voice Walkthrough",
+    width: 1920,
+    height: 1080,
+    caption: [
+      "I hate choosing between two extremes.",
+      "Either dense math or shallow hype.",
+      "Built step-by-step interactive paper maps instead:",
+      "https://zephyrbrief.com",
+      "Separates proven results from open gaps.",
+      "Which part feels most helpful?",
+    ].join("\n"),
+  },
+  {
+    id: "caustic-split",
+    file: "assets/promo/caustic-split.mp4",
+    title: "Caustic Split · One Brief, Full Clarity in 240+ Languages",
+    width: 1080,
+    height: 1920,
+    caption: [
+      "Reading outside my field felt painful.",
+      "Every paragraph hid behind heavy terms.",
+      "Visual diagrams brought such quiet relief:",
+      "https://zephyrbrief.com",
+      "Hover any term for plain definitions.",
+      "Does this feel easy enough?",
+    ].join("\n"),
+  },
+  {
+    id: "editorial-kinetic",
+    file: "assets/promo/editorial-kinetic.mp4",
+    title: "Editorial Kinetic · Role Lenses & Plain/Expert Depth",
+    width: 1080,
+    height: 1920,
+    caption: [
+      "I felt burned out by PDFs.",
+      "Still wanted to stay curious daily.",
+      "Built role lenses plus two-minute audio:",
+      "https://zephyrbrief.com",
+      "Toggle plain English or expert view.",
+      "Which lens fits you best?",
+    ].join("\n"),
+  },
+  {
+    id: "kernel-neon",
+    file: "assets/promo/kernel-neon.mp4",
+    title: "Kernel Neon · Click Any Node, See How It Works",
+    width: 1080,
+    height: 1920,
+    caption: [
+      "Important math gets buried in walls.",
+      "Forty pages hide one core idea.",
+      "Tap any node on my map:",
+      "https://zephyrbrief.com",
+      "Hear two-minute audio in 240+ languages.",
+      "What detail feels unclear here?",
+    ].join("\n"),
+  },
+];
+
+export function pickNextPromoVideo(ledger = []) {
+  const lastId = ledger.find((x) => x?.promoVideoId)?.promoVideoId || "";
+  const lastIdx = PROMO_VIDEOS.findIndex((v) => v.id === lastId);
+  return PROMO_VIDEOS[(lastIdx + 1) % PROMO_VIDEOS.length];
+}
 const TEXT_MODELS = [
   "gemini-3.5-flash-lite",
   "gemini-3.1-flash-lite",
@@ -831,6 +990,291 @@ async function publishToMastodon(pkg, { shareUrl }) {
   return { status: "sent", linkInBody: true };
 }
 
+// ---------------- Companion Rotating Promo Video Publishers (10-Video Round-Robin) ----------------
+async function publishPromoVideoToBluesky(promo) {
+  const identifier = process.env.BLUESKY_HANDLE?.trim();
+  const password = process.env.BLUESKY_APP_PASSWORD?.trim();
+  if (!identifier || !password) return { status: "queued_web_intent", videoId: promo.id };
+
+  const mp4Buf = await readFile(promo.file);
+  const pds = (process.env.BLUESKY_PDS?.trim() || "https://bsky.social").replace(/\/$/, "");
+  const sessRes = await fetch(`${pds}/xrpc/com.atproto.server.createSession`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ identifier, password }),
+    signal: AbortSignal.timeout(15000),
+  });
+  const sess = await sessRes.json();
+  if (!sessRes.ok || !sess.accessJwt) throw new Error(`Bluesky promo auth ${sessRes.status}`);
+
+  const pdsEndpoint =
+    sess.didDoc?.service?.find((s) => s.id === "#atproto_pds" || s.type === "AtprotoPersonalDataServer")?.serviceEndpoint || pds;
+  const pdsHost = new URL(pdsEndpoint).host;
+
+  let videoBlob = null;
+  try {
+    const exp = Math.floor(Date.now() / 1000) + 1800;
+    const authUrl = `${pdsEndpoint.replace(/\/$/, "")}/xrpc/com.atproto.server.getServiceAuth?aud=${encodeURIComponent(`did:web:${pdsHost}`)}&lxm=com.atproto.repo.uploadBlob&exp=${exp}`;
+    const saRes = await fetch(authUrl, {
+      headers: { authorization: `Bearer ${sess.accessJwt}` },
+      signal: AbortSignal.timeout(15000),
+    });
+    const saJson = await saRes.json().catch(() => ({}));
+    if (saRes.ok && saJson?.token) {
+      const upUrl = new URL("https://video.bsky.app/xrpc/app.bsky.video.uploadVideo");
+      upUrl.searchParams.set("did", sess.did);
+      upUrl.searchParams.set("name", `${promo.id}.mp4`);
+      const upRes = await fetch(upUrl, {
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${saJson.token}`,
+          "content-type": "video/mp4",
+          "content-length": String(mp4Buf.length),
+        },
+        body: mp4Buf,
+        signal: AbortSignal.timeout(45000),
+      });
+      const upJson = await upRes.json().catch(() => ({}));
+      const initialJob = upJson?.jobStatus || upJson;
+      videoBlob = initialJob?.blob || null;
+      const jobId = initialJob?.jobId;
+      if (!videoBlob && jobId) {
+        for (let attempt = 0; attempt < 30; attempt++) {
+          await sleep(2000);
+          const stRes = await fetch(
+            `https://video.bsky.app/xrpc/app.bsky.video.getJobStatus?jobId=${encodeURIComponent(jobId)}`,
+            { signal: AbortSignal.timeout(15000) }
+          );
+          const stJson = await stRes.json().catch(() => ({}));
+          const js = stJson?.jobStatus || stJson;
+          if (js?.blob) {
+            videoBlob = js.blob;
+            break;
+          }
+          if (js?.state === "JOB_STATE_FAILED") {
+            throw new Error(`Bluesky video job failed: ${js?.error || js?.message || "unknown"}`);
+          }
+        }
+      }
+    }
+  } catch {}
+
+  // Fallback to direct PDS uploadBlob if video.bsky.app preprocessing did not return a blob
+  if (!videoBlob) {
+    const directRes = await fetch(`${pdsEndpoint.replace(/\/$/, "")}/xrpc/com.atproto.repo.uploadBlob`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${sess.accessJwt}`, "content-type": "video/mp4" },
+      body: mp4Buf,
+      signal: AbortSignal.timeout(45000),
+    });
+    const directJson = await directRes.json().catch(() => ({}));
+    if (!directRes.ok || !directJson?.blob) {
+      throw new Error(`Bluesky video uploadBlob ${directRes.status}: ${JSON.stringify(directJson).slice(0, 140)}`);
+    }
+    videoBlob = directJson.blob;
+  }
+
+  const facets = buildBlueskyUrlFacets(promo.caption);
+  const record = {
+    $type: "app.bsky.feed.post",
+    text: promo.caption,
+    langs: ["en"],
+    createdAt: new Date().toISOString(),
+    ...(facets.length ? { facets } : {}),
+    embed: {
+      $type: "app.bsky.embed.video",
+      video: videoBlob,
+      alt: `${promo.title} — zephyrbrief.com`,
+      aspectRatio: { width: promo.width, height: promo.height },
+    },
+  };
+  const cr = await fetch(`${pdsEndpoint.replace(/\/$/, "")}/xrpc/com.atproto.repo.createRecord`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${sess.accessJwt}`, "content-type": "application/json" },
+    body: JSON.stringify({ repo: sess.did, collection: "app.bsky.feed.post", record }),
+    signal: AbortSignal.timeout(15000),
+  });
+  const cj = await cr.json().catch(() => ({}));
+  if (!cr.ok || !cj?.uri) throw new Error(`Bluesky promo createRecord ${cr.status}: ${JSON.stringify(cj).slice(0, 150)}`);
+  const rkey = cj.uri.split("/").pop();
+  return {
+    status: "sent",
+    videoId: promo.id,
+    uri: cj.uri,
+    url: `https://bsky.app/profile/${sess.handle || identifier}/post/${rkey}`,
+  };
+}
+
+async function publishPromoVideoToLinkedIn(promo) {
+  const token = process.env.LINKEDIN_ACCESS_TOKEN?.trim();
+  const author = process.env.LINKEDIN_AUTHOR_URN?.trim();
+  if (!token || !author) return { status: "queued_manual_copy", videoId: promo.id };
+
+  const mp4Buf = await readFile(promo.file);
+  const liHeaders = {
+    authorization: `Bearer ${token}`,
+    "LinkedIn-Version": "202611",
+    "X-Restli-Protocol-Version": "2.0.0",
+    "content-type": "application/json",
+  };
+
+  const initRes = await fetch("https://api.linkedin.com/rest/videos?action=initializeUpload", {
+    method: "POST",
+    headers: liHeaders,
+    body: JSON.stringify({
+      initializeUploadRequest: {
+        owner: author,
+        fileSizeBytes: mp4Buf.length,
+        uploadCaptions: false,
+        uploadThumbnail: false,
+      },
+    }),
+    signal: AbortSignal.timeout(20000),
+  });
+  if (!initRes.ok) throw new Error(`LinkedIn video init ${initRes.status}: ${(await initRes.text()).slice(0, 150)}`);
+  const initJson = await initRes.json().catch(() => ({}));
+  const videoUrn = initJson?.value?.video;
+  const uploadToken = initJson?.value?.uploadToken || "";
+  const instructions = initJson?.value?.uploadInstructions || [];
+  if (!videoUrn || !instructions.length) throw new Error("LinkedIn video init missing uploadInstructions");
+
+  const uploadedPartIds = [];
+  for (const part of instructions) {
+    const chunk = mp4Buf.subarray(part.firstByte, part.lastByte + 1);
+    const putRes = await fetch(part.uploadUrl, {
+      method: "PUT",
+      headers: { "content-type": "application/octet-stream" },
+      body: chunk,
+      signal: AbortSignal.timeout(45000),
+    });
+    if (!putRes.ok) throw new Error(`LinkedIn video part PUT ${putRes.status}`);
+    const etag = (putRes.headers.get("etag") || "").replace(/^"|"$/g, "");
+    if (etag) uploadedPartIds.push(etag);
+  }
+
+  const finRes = await fetch("https://api.linkedin.com/rest/videos?action=finalizeUpload", {
+    method: "POST",
+    headers: liHeaders,
+    body: JSON.stringify({
+      finalizeUploadRequest: {
+        video: videoUrn,
+        uploadToken,
+        uploadedPartIds,
+      },
+    }),
+    signal: AbortSignal.timeout(20000),
+  });
+  if (!finRes.ok) throw new Error(`LinkedIn video finalize ${finRes.status}: ${(await finRes.text()).slice(0, 150)}`);
+
+  // Poll up to ~36s until LinkedIn marks the video AVAILABLE
+  for (let i = 0; i < 12; i++) {
+    await sleep(3000);
+    const stRes = await fetch(`https://api.linkedin.com/rest/videos/${encodeURIComponent(videoUrn)}`, {
+      headers: liHeaders,
+      signal: AbortSignal.timeout(15000),
+    });
+    if (stRes.ok) {
+      const stJson = await stRes.json().catch(() => ({}));
+      if (stJson?.status === "AVAILABLE") break;
+      if (stJson?.status === "PROCESSING_FAILED") {
+        throw new Error(`LinkedIn video processing failed: ${stJson?.processingFailureReason || "unknown"}`);
+      }
+    }
+  }
+
+  const postRes = await fetch("https://api.linkedin.com/rest/posts", {
+    method: "POST",
+    headers: liHeaders,
+    body: JSON.stringify({
+      author,
+      commentary: promo.caption,
+      visibility: "PUBLIC",
+      distribution: { feedDistribution: "MAIN_FEED", targetEntities: [], thirdPartyDistributionChannels: [] },
+      content: {
+        media: {
+          id: videoUrn,
+          title: `${promo.title} — zephyrbrief.com`,
+        },
+      },
+      lifecycleState: "PUBLISHED",
+      isReshareDisabledByAuthor: false,
+    }),
+    signal: AbortSignal.timeout(20000),
+  });
+  if (!postRes.ok) throw new Error(`LinkedIn video post ${postRes.status}: ${(await postRes.text()).slice(0, 160)}`);
+  const postUrn = postRes.headers.get("x-restli-id") || "created";
+  const url = postUrn.startsWith("urn:li:") ? `https://www.linkedin.com/feed/update/${postUrn}/` : undefined;
+  return { status: "sent", videoId: promo.id, videoUrn, postUrn, ...(url ? { url } : {}) };
+}
+
+async function publishPromoVideoToThreads(promo) {
+  const uid = process.env.THREADS_USER_ID?.trim();
+  const token = process.env.THREADS_ACCESS_TOKEN?.trim();
+  if (!uid || !token) return { status: "queued_web_intent", videoId: promo.id };
+
+  const publicVideoUrl = `${ORIGIN}/${promo.file}`;
+  try {
+    const head = await fetch(publicVideoUrl, { method: "HEAD", signal: AbortSignal.timeout(6000) });
+    if (!head.ok) {
+      return { status: "pending_cdn_deploy", videoId: promo.id, videoUrl: publicVideoUrl };
+    }
+  } catch {
+    return { status: "pending_cdn_deploy", videoId: promo.id, videoUrl: publicVideoUrl };
+  }
+
+  const cRes = await fetch(`https://graph.threads.net/v1.0/${uid}/threads`, {
+    method: "POST",
+    body: new URLSearchParams({
+      media_type: "VIDEO",
+      video_url: publicVideoUrl,
+      text: promo.caption.slice(0, 495),
+      access_token: token,
+    }),
+    signal: AbortSignal.timeout(20000),
+  });
+  const cJson = await cRes.json().catch(() => ({}));
+  if (!cRes.ok || !cJson?.id) {
+    throw new Error(`Threads video container ${cRes.status}: ${JSON.stringify(cJson).slice(0, 160)}`);
+  }
+
+  let ready = false;
+  for (let i = 0; i < 18; i++) {
+    await sleep(5000);
+    const stRes = await fetch(
+      `https://graph.threads.net/v1.0/${cJson.id}?fields=status,error_message&access_token=${encodeURIComponent(token)}`,
+      { signal: AbortSignal.timeout(15000) }
+    );
+    const stJson = await stRes.json().catch(() => ({}));
+    if (stJson?.status === "FINISHED") {
+      ready = true;
+      break;
+    }
+    if (stJson?.status === "ERROR" || stJson?.status === "EXPIRED") {
+      throw new Error(`Threads video transcode ${stJson.status}: ${stJson?.error_message || "unknown"}`);
+    }
+  }
+  if (!ready) throw new Error("Threads video transcode timed out after 90s");
+
+  const pRes = await fetch(`https://graph.threads.net/v1.0/${uid}/threads_publish`, {
+    method: "POST",
+    body: new URLSearchParams({ creation_id: cJson.id, access_token: token }),
+    signal: AbortSignal.timeout(20000),
+  });
+  const pJson = await pRes.json().catch(() => ({}));
+  if (!pRes.ok || !pJson?.id) {
+    throw new Error(`Threads video publish ${pRes.status}: ${JSON.stringify(pJson).slice(0, 160)}`);
+  }
+  let url;
+  try {
+    const pr = await fetch(`https://graph.threads.net/v1.0/${pJson.id}?fields=permalink&access_token=${encodeURIComponent(token)}`, {
+      signal: AbortSignal.timeout(10000),
+    });
+    const pj = await pr.json().catch(() => ({}));
+    if (pr.ok && pj?.permalink) url = pj.permalink;
+  } catch {}
+  return { status: "sent", videoId: promo.id, rootId: pJson.id, ...(url ? { url } : {}) };
+}
+
 export function buildOneClickIntents(pkg, { shareUrl }) {
   const xText = ensureShareUrlInBody(pkg.x?.root || "", shareUrl);
   const bskyText = ensureShareUrlInBody(pkg.bluesky?.skeets?.[0] || xText, shareUrl);
@@ -845,17 +1289,24 @@ export function buildOneClickIntents(pkg, { shareUrl }) {
   };
 }
 
-export async function dispatchClearedRecord(record, { ledger, dryRun = false, forceChannels = false } = {}) {
+export async function dispatchClearedRecord(record, { ledger, dryRun = false, forceChannels = false, promoVideo = null } = {}) {
   const { domainObj, ep, package: pkg } = record;
   const shareUrl = `${ORIGIN}/share/${domainObj.id}/${ep.id}`;
+  const promo = promoVideo || pickNextPromoVideo(ledger);
   await ensureEpisodeDiagramPng(domainObj.id, ep.id).catch(() => null);
   const deliveries = {
     reddit: { status: "human_only_quarantine", note: "Never auto-post to Reddit; use 1-click submit with link in post body" },
     hackernews: { status: "human_only_quarantine", note: "Official HN rules forbid automated submissions" },
+    promoVideo: {
+      videoId: promo.id,
+      file: promo.file,
+      title: promo.title,
+      channels: {},
+    },
   };
 
   if (dryRun) {
-    deliveries.dryRun = { status: "simulated" };
+    deliveries.dryRun = { status: "simulated", promoVideoId: promo.id };
   } else {
     for (const [name, fn] of [
       ["x", () => publishToX(pkg, { shareUrl }, ledger)],
@@ -870,6 +1321,31 @@ export async function dispatchClearedRecord(record, { ledger, dryRun = false, fo
         deliveries[name] = { status: "error", error: String(e.message || e).slice(0, 180) };
       }
     }
+
+    // Companion Post #2: Rotating Promo Video (1 -> 2 -> ... -> 10) on every active channel that published Post #1!
+    await sleep(6000);
+    const promoTasks = [
+      ["bluesky", deliveries.bluesky?.status === "sent", () => publishPromoVideoToBluesky(promo)],
+      ["linkedin", deliveries.linkedin?.status === "sent", () => publishPromoVideoToLinkedIn(promo)],
+      ["threads", deliveries.threads?.status === "sent", () => publishPromoVideoToThreads(promo)],
+    ];
+    for (const [ch, active, pfn] of promoTasks) {
+      if (!active) {
+        deliveries.promoVideo.channels[ch] = { status: "skipped_with_main", reason: deliveries[ch]?.status || "inactive" };
+        continue;
+      }
+      try {
+        deliveries.promoVideo.channels[ch] = await pfn();
+      } catch (e) {
+        deliveries.promoVideo.channels[ch] = { status: "error", videoId: promo.id, error: String(e.message || e).slice(0, 180) };
+      }
+    }
+    deliveries.promoVideo.channels.x = {
+      status: "queued_web_intent",
+      videoId: promo.id,
+      videoUrl: `${ORIGIN}/${promo.file}`,
+      xIntent: `https://x.com/intent/tweet?text=${encodeURIComponent(promo.caption)}`,
+    };
   }
   return deliveries;
 }
@@ -913,9 +1389,10 @@ async function main() {
       }
       // Only dispatch the lead item live if not dryRun; rest populate the clean /broadcast.html queue
       const shouldDispatchThis = !dryRun && idx === 0;
+      const assignedPromo = PROMO_VIDEOS[(pickNextPromoVideo(ledger) ? PROMO_VIDEOS.indexOf(pickNextPromoVideo(ledger)) + idx : idx) % PROMO_VIDEOS.length];
       const deliveries = await dispatchClearedRecord(
         { domainObj, ep, package: pkg },
-        { ledger, dryRun: !shouldDispatchThis, forceChannels }
+        { ledger, dryRun: !shouldDispatchThis, forceChannels, promoVideo: assignedPromo }
       );
       const item = {
         id: `${domainObj.id}__${ep.id}`,
@@ -928,6 +1405,7 @@ async function main() {
         shareUrl,
         ogUrl,
         primaryUrl,
+        promoVideo: assignedPromo,
         debateScore: entry.debateScore || 96,
         breakdown: entry.breakdown || null,
         vetoes: [],
@@ -945,6 +1423,7 @@ async function main() {
           domain: item.domain,
           episodeId: item.episodeId,
           headline: item.headline,
+          promoVideoId: assignedPromo.id,
           debateScore: item.debateScore,
           deliveries: item.deliveries,
           linkedinOpener: String(pkg.linkedin?.memo || "").slice(0, 110),
@@ -1001,9 +1480,13 @@ async function main() {
       const ogUrl = `${ORIGIN}/api/og?d=${encodeURIComponent(cand.domain.id)}&ep=${encodeURIComponent(cand.ep.id)}&v=real3`;
       const primaryUrl = String(cand.ep.source?.url || "").trim();
       const pkg = res.package;
+      const assignedPromo = pickNextPromoVideo([
+        ...newlyCleared.map((it) => ({ promoVideoId: it.promoVideo?.id })),
+        ...ledger,
+      ]);
       const deliveries = await dispatchClearedRecord(
         { domainObj: cand.domain, ep: cand.ep, package: pkg },
-        { ledger, dryRun, forceChannels }
+        { ledger, dryRun, forceChannels, promoVideo: assignedPromo }
       );
       const item = {
         id: `${cand.domain.id}__${cand.ep.id}`,
@@ -1019,6 +1502,7 @@ async function main() {
         shareUrl,
         ogUrl,
         primaryUrl,
+        promoVideo: assignedPromo,
         debateScore: res.effectiveScore,
         breakdown: res.breakdown,
         vetoes: res.vetoes,
@@ -1038,6 +1522,7 @@ async function main() {
           domain: item.domain,
           episodeId: item.episodeId,
           headline: item.headline,
+          promoVideoId: assignedPromo.id,
           debateScore: item.debateScore,
           deliveries: item.deliveries,
           linkedinOpener: String(pkg.linkedin?.memo || "").slice(0, 110),

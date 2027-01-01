@@ -29,10 +29,10 @@ Write in **raw, straightforward, first-person (`"I"`, `"I'm"`, `"my"`, `"me"`) e
   - **Real relief / delight / beauty:** `"That's a beautiful solution."`, `"Honestly, such a relief."`, `"Finally feels calm and clear."`, `"I love how simple this feels."`, `"Made me genuinely happy today."`
 - **80% how I feel + why this simple visual/audio brief felt good**, **20% one dead-simple 5–7 word line on today's breakthrough + one 4–7 word honest caveat**.
 
-### 3. Link Directly in the Main Post Body (ZERO Comment/Reply Links)
-- Every platform publishes **ONE single main post** with `https://zephyrbrief.com/share/<domain>/<episodeId>` placed **directly inside the main post body** on its own clean line.
-- **NEVER** hide links in a comment, self-reply, or second skeet/thread post.
-- **NEVER** write `"link in comments"` or `"link below in reply"`.
+### 3. Link Directly in the Main Post Body (ZERO Comment/Reply Links) + Rotating 10-Video Companion Promo Post
+- Every platform publishes **Post #1 (Today's News Brief)** with `https://zephyrbrief.com/share/<domain>/<episodeId>` placed **directly inside the main post body** on its own clean line + native System Map Diagram PNG.
+- Immediately after Post #1 succeeds, the broadcaster publishes **Post #2 (Rotating Brand Promo Video)** rotating round-robin (`1 → 2 → ... → 10`) across the 10 `zephyrbrief.com`-watermarked MP4 reels in `assets/promo/*.mp4` (Bluesky `app.bsky.embed.video`, LinkedIn `/rest/videos`, Threads `media_type=VIDEO`, and 1-click X/download on `/broadcast.html`), each paired with a 3–7 word emotional caption and `https://zephyrbrief.com` directly in the body.
+- **NEVER** hide links in a comment or self-reply, and **NEVER** write `"link in comments"` or `"link below in reply"`.
 
 ### 4. 2D PST Time-of-Day × Day-Type Schedule Matrix & Dedicated Audit Layer
 Every post is generated and audited against the **exact `America/Los_Angeles` (PST/PDT) clock hour and calendar day**:
