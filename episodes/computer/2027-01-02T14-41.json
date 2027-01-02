@@ -1,0 +1,420 @@
+{
+  "headline": "The Text Editor That Could Hack Your Laptop",
+  "scenes": [
+    {
+      "type": "system",
+      "title": "The Terminal Feedback Vulnerability",
+      "narration": "Ava: You know, I just want to open a text file without my laptop staging a coup. <chuckle> Is that too much to ask?\nBrian: It shouldn't be, but that's basically what's happening with this new Vim bug. You open a file, and suddenly it's running scripts you never touched.\nAva: Right, because apparently, a simple README file can trick your terminal into acting like a puppet. It's sneaky, Brian.\nBrian: It really is. It takes these configuration comments and turns them into actual keystrokes. It basically gaslights your own computer into hitting enter for a hacker. <sigh>",
+      "hook": "A text editor configuration loophole allows attackers to turn file metadata into malicious system commands.",
+      "signals": [],
+      "layers": [
+        {
+          "id": "l1",
+          "label": "File Input",
+          "boundary": false
+        },
+        {
+          "id": "l2",
+          "label": "Vim Configuration",
+          "boundary": true
+        },
+        {
+          "id": "l3",
+          "label": "Terminal Engine",
+          "boundary": false
+        },
+        {
+          "id": "l4",
+          "label": "System Execution",
+          "boundary": false
+        }
+      ],
+      "nodes": [
+        {
+          "id": "n1",
+          "layer": "l1",
+          "label": "Malicious Modeline",
+          "badge": "SOURCE",
+          "tone": "input",
+          "crux": false,
+          "plainName": "Hidden configuration lines",
+          "plain": "A file contains a special line that tells the editor how to configure itself.",
+          "intuition": "Think of it like leaving a note in a hotel room telling the cleaning staff to rearrange all the furniture while you are gone.",
+          "deep": "A modeline is a comment line that specifies settings for a file. When opened, the editor parses this string to configure options like indentation or filetype, often trusting the content implicitly.",
+          "mechanism": "Parses embedded configuration metadata.",
+          "constraint": "Trusts file content by default."
+        },
+        {
+          "id": "n2",
+          "layer": "l2",
+          "label": "Option Index Skip",
+          "badge": "COMPILER",
+          "tone": "core",
+          "crux": false,
+          "plainName": "Bypassing safety checks",
+          "plain": "The editor fails to run security checks because the option index is marked as negative.",
+          "intuition": "It is like the security guard at the door who skips checking the ID because the paperwork looks weirdly formatted.",
+          "deep": "The validate opt idx function checks if an option change is allowed. For terminal key codes, the option index is negative, causing the editor to skip all security restriction checks.",
+          "mechanism": "Bypasses validator for specific option types.",
+          "constraint": "Negative indices disable security."
+        },
+        {
+          "id": "n3",
+          "layer": "l2",
+          "label": "Key Code Mapping",
+          "badge": "COMPILER",
+          "tone": "core",
+          "crux": false,
+          "plainName": "Defining fake keys",
+          "plain": "The editor accepts a command to redefine what certain terminal key codes actually do.",
+          "intuition": "Imagine someone changing the definition of your backspace key to perform a delete all command instead.",
+          "deep": "By setting terminal key codes, the attacker defines arbitrary mappings for terminal responses. The editor treats these as valid configuration, creating a bridge between file data and terminal behavior.",
+          "mechanism": "Maps terminal responses to arbitrary strings.",
+          "constraint": "Allows remapping of input codes."
+        },
+        {
+          "id": "n4",
+          "layer": "l3",
+          "label": "Terminal Response",
+          "badge": "KERNEL",
+          "tone": "lever",
+          "crux": true,
+          "plainName": "Triggering fake input",
+          "plain": "The terminal replies to a cursor query, which the editor misinterprets as user keystrokes.",
+          "intuition": "It is like asking someone for the time and them writing a threatening note instead, which you then read aloud.",
+          "deep": "When the editor performs a cursor position request, the terminal sends a response. The editor treats this response as keyboard input, enabling arbitrary command execution via injected key presses.",
+          "mechanism": "Treats terminal feedback as user input.",
+          "constraint": "Lacks input validation."
+        },
+        {
+          "id": "n5",
+          "layer": "l4",
+          "label": "Sandbox Gap",
+          "badge": "GUARANTEE",
+          "tone": "guard",
+          "crux": false,
+          "plainName": "Breaking the sandbox",
+          "plain": "The malicious keystrokes execute outside the intended safety rules, bypassing the sandbox gap.",
+          "intuition": "The prisoner uses the guards' own routine responses to unlock the gate from the inside.",
+          "deep": "The sandbox gap occurs when key codes trigger command execution. Because these occur through terminal responses, the system treats them as legitimate user interaction, bypassing the security restriction.",
+          "mechanism": "Escapes security constraints.",
+          "constraint": "Fails to isolate terminal input."
+        },
+        {
+          "id": "n6",
+          "layer": "l4",
+          "label": "Command Execution",
+          "badge": "GUARANTEE",
+          "tone": "outcome",
+          "crux": false,
+          "plainName": "Running unauthorized commands",
+          "plain": "The system shell runs the commands embedded by the attacker without user consent.",
+          "intuition": "The final stage where the locked gate opens and the intruder gains full access to the house.",
+          "deep": "The editor executes the synthesized instructions in the system shell. This leads to arbitrary command execution with the privileges of the user who opened the file.",
+          "mechanism": "Executes payload on host system.",
+          "constraint": "Full privilege exposure."
+        }
+      ],
+      "edges": [
+        {
+          "from": "n1",
+          "to": "n2",
+          "label": "initiates",
+          "effect": "flow"
+        },
+        {
+          "from": "n2",
+          "to": "n3",
+          "label": "permits",
+          "effect": "flow"
+        },
+        {
+          "from": "n3",
+          "to": "n4",
+          "label": "primes",
+          "effect": "flow"
+        },
+        {
+          "from": "n4",
+          "to": "n5",
+          "label": "exploits",
+          "effect": "fault"
+        },
+        {
+          "from": "n5",
+          "to": "n6",
+          "label": "triggers",
+          "effect": "flow"
+        }
+      ],
+      "flow": [
+        "n1",
+        "n2",
+        "n3",
+        "n4",
+        "n5",
+        "n6"
+      ],
+      "explain": {
+        "oneLine": "A flaw in how text editors interpret configuration lines allows malicious files to trick your terminal into running dangerous commands automatically.",
+        "analogy": "Think of it like leaving a note in a hotel room that tells the cleaning staff to rearrange all the furniture while you are away, but the staff accidentally lets an intruder in because the note looked official.",
+        "flowSummary": "The process begins when a malicious modeline defines fake terminal key codes. These codes are processed because the editor skips security restriction checks. Finally, a cursor position request tricks the terminal into sending back input that the editor executes as unauthorized commands.",
+        "flowPhases": [
+          {
+            "title": "Configuring the malicious trap",
+            "nodeIds": [
+              "n1",
+              "n2"
+            ],
+            "detail": "The attack starts with a malicious modeline embedded in a text file. The editor processes this, but due to a missing security restriction, the validator incorrectly assumes the option index is safe. This creates an opening for the attacker to inject dangerous settings."
+          },
+          {
+            "title": "Weaponizing the terminal response",
+            "nodeIds": [
+              "n3",
+              "n4"
+            ],
+            "detail": "The editor maps these settings to terminal key codes. When a cursor position request triggers a terminal response, the editor treats that raw feedback as user keystrokes. This is the core exploit where legitimate system communication becomes an attack vector."
+          },
+          {
+            "title": "Executing the payload",
+            "nodeIds": [
+              "n5",
+              "n6"
+            ],
+            "detail": "The synthetic key presses bypass the sandbox gap by appearing as real user actions. The system shell then executes the unauthorized commands, granting the attacker control over the host environment without any explicit user confirmation."
+          }
+        ],
+        "whyCare": "Opening a simple text file from an untrusted source could now silently give an attacker full control over your computer."
+      },
+      "glossary": [
+        {
+          "term": "modeline",
+          "def": "A special comment line in a file that tells the editor how to configure itself for that specific document."
+        },
+        {
+          "term": "terminal key codes",
+          "def": "Sequences of characters the terminal sends to the editor to signal special keys like function keys or cursor movements."
+        },
+        {
+          "term": "sandbox gap",
+          "def": "A loophole where security restrictions meant to protect the system are accidentally bypassed by specific configuration operations."
+        },
+        {
+          "term": "validate opt idx",
+          "def": "A function that normally checks if a setting is allowed but fails to catch malicious terminal key definitions."
+        },
+        {
+          "term": "cursor position request",
+          "def": "A query the editor sends to the terminal to find where the cursor is, which triggers a reply from the terminal."
+        },
+        {
+          "term": "key presses",
+          "def": "Simulated keystrokes generated when the terminal replies to a query, which the editor then executes as commands."
+        },
+        {
+          "term": "terminal response",
+          "def": "The data sent back by the terminal in answer to a query, which malicious code disguises as legitimate configuration."
+        },
+        {
+          "term": "system shell",
+          "def": "The command processor that interprets and runs instructions on a computer, often targeted for full control."
+        },
+        {
+          "term": "unauthorized commands",
+          "def": "Instructions executed without user consent that exploit the trust the editor places in the file content."
+        },
+        {
+          "term": "security restriction",
+          "def": "Rules that prevent a text editor from running dangerous commands or altering sensitive configurations during file opening."
+        },
+        {
+          "term": "arbitrary command execution",
+          "def": "The ability of an attacker to run any command of their choice on the victim’s machine."
+        },
+        {
+          "term": "option index",
+          "def": "A numerical reference for editor settings, which, when negative, signals a terminal key code that skips safety checks."
+        }
+      ],
+      "stress": {
+        "label": "What if you disable modelines?",
+        "targetNode": "n1",
+        "path": [
+          "n1",
+          "n2"
+        ],
+        "outcome": "contained",
+        "detail": "Disabling modelines prevents the parser from reading the malicious instructions in the file. This stops the exploit chain before the configuration can even be processed."
+      }
+    },
+    {
+      "type": "crux",
+      "title": "Is opening a file actually that dangerous?",
+      "narration": "Ava: Okay, so wait. I just open a text file to check a note, and suddenly my computer is doing things I didn't ask for? That sounds like a horror movie.\nBrian: It's pretty bad. The security team confirmed it. You don't even have to type anything. Just opening the file triggers the terminal feedback loop.\nAva: So, the editor is basically trusting the file too much. It's like letting a stranger into your house just because they brought a gift. <chuckle>\nBrian: Exactly. And once they're inside, they start redecorating your command line. It's a solid, confirmed vulnerability that you need to patch.",
+      "verdict": {
+        "level": "solid",
+        "stage": 3,
+        "headline": "Confirmed vulnerability—a file can execute code on your machine.",
+        "why": "This is a documented security advisory with an assigned CVE identifier, meaning the mechanism is verified and critical."
+      },
+      "maturity": {
+        "rungs": [
+          "1 · Formal Proof / Theory",
+          "2 · Reference Prototype",
+          "3 · Artifact Verified",
+          "4 · Mainline Compiler/OS",
+          "5 · Production Standard"
+        ],
+        "activeRung": 3,
+        "evidenceNote": "Publicly disclosed security advisory with confirmed exploit path."
+      },
+      "claimCheck": {
+        "claim": "Opening a file in Vim allows remote attackers to run commands.",
+        "shown": "Official security advisory documents arbitrary command execution via modelines in older versions.",
+        "missing": "Does not apply to updated versions where this behavior is restricted."
+      },
+      "watch": {
+        "up": "Security researchers demonstrate the exploit against the latest patched version.",
+        "down": "Users successfully update their editor and the attack vector is neutralized."
+      },
+      "caveat": "The risk is strictly limited to versions older than the patch; updated software effectively neutralizes the threat."
+    },
+    {
+      "type": "advantage",
+      "title": "How to keep your editor safe",
+      "narration": "Ava: Alright, so how do we make sure our text editors don't betray us? I feel like I need a security blanket just to code now. <laugh>\nBrian: First, update your editor. That's the non-negotiable step. The developers have already released a fix that closes the gate.\nAva: And for the people who are stuck on older versions for legacy reasons? They aren't just sitting ducks, right?\nBrian: Not if they're smart. Disable modelines globally. If you don't need the feature, turn it off and lock the door for good.",
+      "actionability": "protocol",
+      "directions": [
+        {
+          "persona": "01 · Systems Programmer",
+          "oldWay": {
+            "headline": "Default configuration trust",
+            "steps": [
+              "Open untrusted file",
+              "Implicit modeline parse",
+              "System shell access"
+            ],
+            "friction": "Implicit trust in file metadata allows arbitrary code execution without user warning."
+          },
+          "newWay": {
+            "headline": "Hardened editor settings",
+            "steps": [
+              "Update to patched version",
+              "Disable modelines",
+              "Strict permission check"
+            ],
+            "delta": "Removes the exploit vector by disabling dangerous configuration parsing or applying security patches."
+          },
+          "diffExplainer": "The old way blindly trusts file metadata, which is like leaving your front door unlocked. The new move hardens your config so the editor ignores dangerous instructions entirely.",
+          "blueprint": {
+            "move": "Check your editor version and run the update command immediately to include the latest security patches.",
+            "metric": "Vim version number",
+            "guardrail": "Apply when: Using versions older than the patch · Skip: If version is already secure"
+          }
+        },
+        {
+          "persona": "02 · Formal / PL Architect",
+          "oldWay": {
+            "headline": "Unbounded metadata parsing",
+            "steps": [
+              "Parse untrusted input",
+              "Execute terminal logic",
+              "Leaky security sandbox"
+            ],
+            "friction": "Parser design conflates file configuration with active system commands."
+          },
+          "newWay": {
+            "headline": "Isolated configuration scope",
+            "steps": [
+              "Sanitize metadata",
+              "Validate option indices",
+              "Restrict terminal interaction"
+            ],
+            "delta": "Forces validation of configuration inputs before they can influence terminal behavior."
+          },
+          "diffExplainer": "You have to treat configuration input like user data, not trusted logic. Validating those indices prevents the compiler from ever reaching the dangerous execution path.",
+          "blueprint": {
+            "move": "Implement strict validation for all modeline parameters to ensure they never trigger terminal key codes.",
+            "metric": "Parser validation success",
+            "guardrail": "Apply when: Reviewing configuration logic · Skip: If input is fully trusted/sanitized"
+          }
+        },
+        {
+          "persona": "03 · R&D Tech Lead",
+          "oldWay": {
+            "headline": "Loose environment hygiene",
+            "steps": [
+              "Allow any file source",
+              "No access restriction",
+              "Default editor permissions"
+            ],
+            "friction": "Lax file handling exposes host systems to compromise via simple file loads."
+          },
+          "newWay": {
+            "headline": "Zero-trust file loading",
+            "steps": [
+              "Vet file sources",
+              "Mandatory policy updates",
+              "Global modeline disable"
+            ],
+            "delta": "Reduces the attack surface by enforcing secure defaults and preventing execution in unvetted files."
+          },
+          "diffExplainer": "Stop assuming a text file is just text. Applying global policy changes stops the bleeding before you even touch the code.",
+          "blueprint": {
+            "move": "Enforce a company-wide policy to disable modelines across all engineering workstations and development environments.",
+            "metric": "Security policy compliance rate",
+            "guardrail": "Apply when: Deploying editor configs · Skip: If using sandboxed / virtual editors"
+          }
+        }
+      ],
+      "tldr": "Update your text editor immediately and disable automatic configuration parsing to prevent malicious files from exploiting your terminal."
+    }
+  ],
+  "faq": [
+    {
+      "q": "Why does the editor allow terminal codes to change key mappings?",
+      "a": "It was designed as a convenience feature to allow editors to interact with terminal-specific behaviors, but the implementation failed to include necessary security checks."
+    },
+    {
+      "q": "Can I prevent this without updating?",
+      "a": "Yes, you can disable modelines entirely in your configuration file, which stops the editor from parsing these lines and eliminates the risk."
+    },
+    {
+      "q": "Is this vulnerability limited only to Vim?",
+      "a": "The advisory specifically mentions Vim, but any editor that implements similar modeline parsing and interacts with terminal key codes could potentially face identical issues."
+    },
+    {
+      "q": "What is the biggest limitation of this exploit?",
+      "a": "It requires the user to open a specific malicious file, meaning it is not a remote network attack; it relies on social engineering or accidental file opening."
+    }
+  ],
+  "quality": {
+    "score": 80,
+    "scoreBefore": 80,
+    "revised": false,
+    "steps": [],
+    "errors": [],
+    "warnings": [
+      "map.edges",
+      "exp.deep-thin",
+      "exp.deep-thin",
+      "exp.deep-thin",
+      "exp.deep-thin",
+      "exp.oneLine-grade",
+      "gloss.box-thin",
+      "gloss.box-thin"
+    ]
+  },
+  "id": "2027-01-02T14-41",
+  "generatedAt": "2027-01-02T14:41:29.961Z",
+  "domain": "computer",
+  "source": {
+    "title": "Vim flaw allows Linux, macOS command execution when opening files — Hacker News",
+    "url": "https://github.com/vim/vim/security/advisories/GHSA-f7c2-f595-5frh"
+  },
+  "image": "episodes/computer/img/dyn-2027-01-02T14-41.jpg",
+  "imageRemote": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/26/Mousepad_screenshot.png/960px-Mousepad_screenshot.png?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+  "imageSourceId": "wiki:Mousepad_screenshot.png",
+  "imageAlt": "Wikipedia (Text editor): Software for editing plain text documents"
+}
